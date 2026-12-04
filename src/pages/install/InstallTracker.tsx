@@ -5,7 +5,7 @@ import { clsx } from "clsx";
 import { API, fileHref, ApiError } from "../../api";
 import { EmptyState } from "../../components/EmptyState";
 import { Skeleton } from "../../components/Skeleton";
-import { G } from "../../lib/constants";
+import { G, TEAM_ALPHABETICAL } from "../../lib/constants";
 import { useAutoTutorial } from "../../lib/contexts";
 import type { IconType, InstallStatus, InstallZone, InventoryItem, Page, Project, TaskPriority, TutorialStep, AsBuilt, InstallDevice } from "../../types";
 import { cacheData, isNetworkError, readCachedData, submit } from "../../lib/offlineQueue";
@@ -125,6 +125,17 @@ export function InstallTracker({ navigate: _navigate }: { navigate: (p: Page) =>
     } catch { toast.error("Failed to save device status"); fetchData(); }
   };
 
+  const assignDevice = async (zoneId: string, device: InstallDevice, assignee: string) => {
+    setDevice(zoneId, device.id, { assignee });
+    try { await API.install.assignDevice(zoneId, device.id, assignee); }
+    catch (err) { toast.error(((err instanceof ApiError ? (err.body as { error?: string } | null)?.error : null)) || "Failed to assign device"); fetchData(); }
+  };
+  const assignZone = async (zone: InstallZone, assignee: string) => {
+    setZones((prev) => prev.map((z) => z.id !== zone.id ? z : { ...z, devices: z.devices.map((d) => ({ ...d, assignee })) }));
+    try { await API.install.assignZone(zone.id, assignee); toast.success(assignee ? `${zone.name} assigned to ${assignee}` : `${zone.name} unassigned`); }
+    catch (err) { toast.error(((err instanceof ApiError ? (err.body as { error?: string } | null)?.error : null)) || "Failed to assign zone"); fetchData(); }
+  };
+
   const handleDevicePhotoUpload = async (projectId: string, zoneId: string, deviceId: string, e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -215,7 +226,23 @@ export function InstallTracker({ navigate: _navigate }: { navigate: (p: Page) =>
                       </div>
                     </div>
                   )}
-                  {isExpanded && projectDevices.map((device) => {
+                  {isExpanded && projectZones.map((zone) => {
+                    const zoneDevices = zone.devices.filter(d => statusFilter === "all" || d.status === statusFilter);
+                    if (zoneDevices.length === 0 && statusFilter !== "all") return null;
+                    return (
+                      <div key={zone.id}>
+                        <div className="flex items-center gap-2 px-4 py-2" style={{ borderTop: "1px solid rgba(255,255,255,0.06)", background: "rgba(255,255,255,0.02)" }}>
+                          <span className="flex-1 text-[#c9d1d9] text-[12px] font-extrabold uppercase tracking-widest">{zone.name} <span className="text-[#8b949e] normal-case tracking-normal font-semibold">· {zone.devices.length} device{zone.devices.length === 1 ? "" : "s"}</span></span>
+                          {zone.devices.length > 0 && (
+                            <select value="" onChange={(e) => { if (e.target.value) assignZone(zone, e.target.value === "__none" ? "" : e.target.value); }} className="h-7 rounded-lg px-2 text-[12px] font-bold cursor-pointer" style={{ ...G.input, background: "#0d1117", color: "#e6edf3" }} title="Assign every device in this zone">
+                              <option value="">Assign whole zone…</option>
+                              {TEAM_ALPHABETICAL.map((t) => <option key={t.name} value={t.name}>{t.name}</option>)}
+                              <option value="__none">Nobody (unassign)</option>
+                            </select>
+                          )}
+                        </div>
+                        {zoneDevices.length === 0 && <p className="px-4 py-2 text-[#484f58] text-[12px]">No devices in this zone.</p>}
+                  {zoneDevices.map((device) => {
                     const meta = STATUS_META[device.status];
                     const TypeIcon = typeIcons[device.type] ?? Camera;
                     return (
@@ -223,7 +250,11 @@ export function InstallTracker({ navigate: _navigate }: { navigate: (p: Page) =>
                         <div className="grid gap-2 px-3 py-3 items-center" style={{ gridTemplateColumns: "36px 2fr 1fr 120px" }}>
                           <div className="w-7 h-7 rounded-xl flex items-center justify-center" style={{ background: "rgba(255,255,255,0.04)" }}><TypeIcon className="w-3.5 h-3.5 text-[#8b949e]" /></div>
                           <div className="min-w-0"><p className="text-white text-[13px] font-bold truncate">{device.name}</p><p className="text-[#8b949e] text-[11px]">{device.location}</p></div>
-                          <span className="text-[#8b949e] text-[12px] truncate">{device.assignee}</span>
+                          <select value={device.assignee || ""} onChange={(e) => assignDevice(zone.id, device, e.target.value)} className="w-full h-7 rounded-xl px-2 text-[12px] font-bold cursor-pointer truncate" style={{ ...G.input, background: "#0d1117", color: device.assignee ? "#e6edf3" : "#8b949e" }} title="Assigned to">
+                            <option value="">Unassigned</option>
+                            {device.assignee && !TEAM_ALPHABETICAL.some((t) => t.name === device.assignee) && <option value={device.assignee}>{device.assignee}</option>}
+                            {TEAM_ALPHABETICAL.map((t) => <option key={t.name} value={t.name}>{t.name}</option>)}
+                          </select>
                           <select value={device.status} onChange={(e) => { const z = projectZones.find(z => z.devices.some(d => d.id === device.id)); if (z) updateStatus(z.id, device, e.target.value as InstallStatus); }} className={clsx("w-full h-7 rounded-xl border px-2 text-[12px] font-extrabold appearance-none cursor-pointer", meta.bg, meta.color)} style={{ background: "#0d1117" }}>
                             {Object.entries(STATUS_META).map(([val, m]) => (<option key={val} value={val} style={{ background: "#0d1117", color: "#e6edf3" }}>{m.label}</option>))}
                           </select>
@@ -241,6 +272,9 @@ export function InstallTracker({ navigate: _navigate }: { navigate: (p: Page) =>
                           </label>
                           <button onClick={() => { const z = projectZones.find(z => z.devices.some(d => d.id === device.id)); if (z) setRemoveFor({ zoneId: z.id, device }); }} className="inline-flex items-center gap-1 text-[11px] text-rose-400 cursor-pointer ml-auto"><Trash2 className="w-3 h-3" /> Remove</button>
                         </div>
+                      </div>
+                    );
+                  })}
                       </div>
                     );
                   })}

@@ -40,3 +40,8 @@ export function sessionIdentity(email: string | null | undefined, displayName: s
   const member = teamMemberForEmail(email);
   return { name: member?.name ?? display, displayName: display };
 }
+
+// Whether a name is one of the team's names (how assignees, owners and collaborators are stored).
+export function isTeamName(name: unknown): name is string {
+  return typeof name === "string" && teamDirectory().some((m) => m.name === name);
+}

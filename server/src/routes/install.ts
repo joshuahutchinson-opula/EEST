@@ -5,6 +5,8 @@ import { signFileUrls, toStoredFileUrl } from "../lib/uploads";
 import { mapAsBuilt, parseAsBuilt } from "../lib/asBuilt";
 import { SET_INSTALL_STATUS } from "../lib/installStatus";
 import { applyAction, defaultLocationId, InventoryError, ITEM_SELECT, mapItem } from "../lib/inventory";
+import { logProjectAudit } from "../lib/audit";
+import { isTeamName } from "../lib/team";
 
 const router = Router();
 
@@ -140,6 +142,24 @@ router.delete("/zones/:zoneId", async (req: Request, res: Response) => {
   }
 });
 
+// POST /api/install/zones/:zoneId/assign { assignee } — assigns every device in the zone.
+router.post("/zones/:zoneId/assign", async (req: Request, res: Response) => {
+  try {
+    const assignee = req.body?.assignee;
+    if (assignee !== "" && !isTeamName(assignee)) return res.status(400).json({ error: "Assign the zone to a team member" });
+    const zone = (await pool.query(`SELECT id, name, project_id FROM install_zones WHERE id::text = $1`, [req.params.zoneId])).rows[0];
+    if (!zone) return res.status(404).json({ error: "Zone not found" });
+    const updated = await pool.query(`UPDATE install_devices SET assignee = $2 WHERE zone_id = $1 AND COALESCE(assignee, '') <> $2`, [zone.id, assignee]);
+    if (zone.project_id && updated.rowCount) {
+      await logProjectAudit(req, zone.project_id, "Device assigned", assignee ? `All devices in ${zone.name} (${updated.rowCount}) assigned to ${assignee}` : `All devices in ${zone.name} unassigned`);
+    }
+    res.json({ success: true, updated: updated.rowCount });
+  } catch (err) {
+    console.error("POST /install/zones/:zoneId/assign error:", err);
+    res.status(500).json({ error: "Failed to assign zone" });
+  }
+});
+
 // POST /api/install/zones/:zoneId/devices
 router.post("/zones/:zoneId/devices", async (req: Request, res: Response) => {
   try {
@@ -164,7 +184,19 @@ router.post("/zones/:zoneId/devices", async (req: Request, res: Response) => {
 router.patch("/zones/:zoneId/devices/:deviceId", async (req: Request, res: Response) => {
   try {
     const { zoneId, deviceId } = req.params;
-    const { status, addPhoto, asBuilt } = req.body;
+    const { status, addPhoto, asBuilt, assignee } = req.body;
+    // assignee: a team member's name, or "" to unassign.
+    if (assignee !== undefined && assignee !== "" && !isTeamName(assignee)) return res.status(400).json({ error: "Assign the device to a team member" });
+    if (assignee !== undefined) {
+      const updated = await pool.query(
+        `UPDATE install_devices d SET assignee = $3 FROM install_zones z, install_devices old
+         WHERE d.id::text = $1 AND d.zone_id::text = $2 AND z.id = d.zone_id AND old.id = d.id AND COALESCE(old.assignee, '') <> $3
+         RETURNING d.name, z.project_id`,
+        [deviceId, zoneId, assignee]
+      );
+      const dev = updated.rows[0];
+      if (dev?.project_id) await logProjectAudit(req, dev.project_id, "Device assigned", assignee ? `${dev.name} assigned to ${assignee}` : `${dev.name} unassigned`);
+    }
     if (asBuilt !== undefined) {
       const parsed = parseAsBuilt(asBuilt);
       if (typeof parsed === "string") return res.status(400).json({ error: parsed });

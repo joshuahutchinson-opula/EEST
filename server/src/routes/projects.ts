@@ -6,6 +6,8 @@ import { TEAM_MEMBERS } from "../lib/teamMembers";
 import { buildCloseoutReport } from "../lib/closeoutReport";
 import { linkProjectClient } from "../lib/clients";
 import { patchSets } from "../lib/patch";
+import { logProjectAudit } from "../lib/audit";
+import { isTeamName } from "../lib/team";
 
 const router = Router();
 
@@ -139,9 +141,22 @@ router.patch("/:id", async (req: Request, res: Response) => {
       if (current.rows[0].pipeline_type !== "project") return res.status(403).json({ error: "Forbidden for this role" });
     }
     const body: Record<string, any> = { ...stripTechWriteFields(req.body, tech) };
-    // Tech can't move a project into the Sales pipeline.
-    if (tech) delete body.pipelineType;
+    // Tech can't move a project into the Sales pipeline, or change its owner (they can edit the team).
+    if (tech) { delete body.pipelineType; delete body.assignee; }
     const { client, assignee } = body;
+    const before = (await pool.query("SELECT assignee_name, collaborators, contacts FROM projects WHERE id = $1 AND deleted_at IS NULL", [id])).rows[0];
+    // Owners and collaborators are team members, recorded by team name. Someone already on the team
+    // under an older name may stay.
+    const onProject = (name: unknown) => (Array.isArray(before?.collaborators) ? before.collaborators : []).some((c: any) => c?.name === name);
+    if (assignee != null && (typeof assignee !== "object" || !isTeamName(assignee.name))) return res.status(400).json({ error: "The owner must be a team member" });
+    if (body.collaborators != null) {
+      if (!Array.isArray(body.collaborators) || body.collaborators.some((c: any) => !c || !(isTeamName(c.name) || onProject(c.name)))) return res.status(400).json({ error: "Team members must be on the team list" });
+      body.collaborators = body.collaborators.map((c: any) => {
+        const style = TEAM_MEMBERS.find((m) => m.name === c.name);
+        return { name: c.name, initials: style?.initials ?? c.initials ?? "", color: style?.color ?? c.color ?? "#3b82f6", role: typeof c.role === "string" && c.role.trim() ? c.role.trim().slice(0, 80) : "Team Member" };
+      });
+    }
+    if (body.contacts != null && !Array.isArray(body.contacts)) return res.status(400).json({ error: "contacts must be a list" });
     const json = (v: unknown) => JSON.stringify(v);
     // Present fields are set ("" or null clears the clearable ones); absent fields are left alone.
     const { sets, values } = patchSets({
@@ -167,6 +182,12 @@ router.patch("/:id", async (req: Request, res: Response) => {
     );
     if (result.rows.length === 0) return res.status(404).json({ error: "Project not found" });
     let row = result.rows[0];
+    // Owner, team and contact changes go on the project's audit trail.
+    const team = (list: any) => (Array.isArray(list) ? list : []).map((c: any) => `${c.name} (${c.role || "Team Member"})`).join(", ") || "nobody";
+    const people = (list: any) => (Array.isArray(list) ? list : []).map((c: any) => c.name).filter(Boolean).join(", ") || "none";
+    if (assignee && before && assignee.name !== before.assignee_name) await logProjectAudit(req, id, "Owner changed", `Owner changed from ${before.assignee_name || "nobody"} to ${assignee.name}`);
+    if (body.collaborators != null && before && JSON.stringify(team(before.collaborators)) !== JSON.stringify(team(row.collaborators))) await logProjectAudit(req, id, "Team updated", `Team changed from ${team(before.collaborators)} to ${team(row.collaborators)}`);
+    if (body.contacts != null && before && JSON.stringify(before.contacts ?? []) !== JSON.stringify(row.contacts ?? [])) await logProjectAudit(req, id, "Contacts updated", `Contacts are now: ${people(row.contacts)}`);
     if (client !== undefined) {
       await linkProjectClient(id);
       row = (await pool.query("SELECT * FROM projects WHERE id = $1", [id])).rows[0];

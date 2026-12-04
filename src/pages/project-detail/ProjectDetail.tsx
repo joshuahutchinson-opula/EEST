@@ -14,6 +14,7 @@ import { computeSynthesisTotal, fmtDateFull, fmtDay, getDeduplicatedTeam, projec
 import { CommissioningTab } from "./CommissioningTab";
 import { GanttView } from "./GanttView";
 import { ProjectAssetsTab } from "./ProjectAssetsTab";
+import { ProjectTeamCard } from "./ProjectTeamCard";
 import { SubcontractorTab } from "./SubcontractorTab";
 import type { AuditLogEntry, ChangeOrder, InstallZone, Page, Project, ProjectAsset, Quote, SynthesisOverride, TutorialStep } from "../../types";
 import { SELECTION_CHANGED } from "../../components/GlobalSearch";
@@ -171,7 +172,7 @@ export function ProjectDetail({ navigate }: { navigate: (p: Page) => void }) {
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
           <div className="md:col-span-2 space-y-4">
             <div data-tour="pd-scope" className="rounded-2xl p-4 md:p-5" style={G.card}><h3 className="text-white text-[15px] md:text-[16px] font-extrabold mb-3">Project Scope</h3><p className="text-[#8b949e] text-[14px] leading-relaxed">{p.summary ?? "No scope defined yet."}</p></div>
-            <div data-tour="pd-team" className="rounded-2xl p-4 md:p-5" style={G.card}><h3 className="text-white text-[15px] md:text-[16px] font-extrabold mb-4">Team</h3><div className="space-y-3">{team.map((m) => (<div key={m.name} className="flex items-center gap-3"><div className="w-8 h-8 rounded-xl flex items-center justify-center text-[13px] font-extrabold text-white" style={{ background: m.color }}>{m.initials}</div><div><p className="text-white text-[14px] font-bold">{m.name}</p><p className="text-[#8b949e] text-[12px]">{m.roles.join(", ")}</p></div></div>))}</div></div>
+            <ProjectTeamCard key={p.id} project={p} tech={tech} onSaved={(updated) => { setProject(updated); API.audit.list(updated.id).then(setAuditLog).catch(() => {}); }} />
           </div>
           <div className="space-y-4">
             <div data-tour="pd-timeline" className="rounded-2xl p-4 md:p-5" style={G.card}>
