@@ -7,7 +7,7 @@ import { ApprovalDialog } from "./ApprovalDialog";
 import { EmptyState } from "../../components/EmptyState";
 import { Skeleton } from "../../components/Skeleton";
 import { ASSET_CATEGORY_LABELS, G } from "../../lib/constants";
-import { fmtDateFull, projectStageBadge } from "../../lib/utils";
+import { fmtDateFull, fmtDay, projectStageBadge } from "../../lib/utils";
 import type { PublicProjectStatus } from "../../types";
 
 export function publicAssetDescription(a: PublicProjectStatus["assets"][number]): string {
@@ -60,7 +60,7 @@ export function ClientStatusPage({ token }: { token: string }) {
                 {[
                   { label: "Stage", value: projectStageBadge(data.project.projectStage).label, color: "#3b82f6" },
                   { label: "Cameras", value: String(data.project.cameras), color: "#8b5cf6" },
-                  { label: "Due Date", value: fmtDateFull(data.project.dueDate), color: "#f59e0b" },
+                  { label: "Due Date", value: fmtDay(data.project.dueDate, { year: true }), color: "#f59e0b" },
                   { label: "Progress", value: `${data.project.progress}%`, color: "#10b981" },
                 ].map((s) => (
                   <div key={s.label} className="rounded-2xl px-3 py-3 text-center" style={{ background: "rgba(255,255,255,0.04)", border: "1px solid rgba(255,255,255,0.08)" }}>
@@ -97,7 +97,7 @@ export function ClientStatusPage({ token }: { token: string }) {
                       return (
                         <div key={i} className="flex items-center gap-3">
                           <div className={clsx("w-5 h-5 rounded-full flex items-center justify-center flex-shrink-0", isLast ? "bg-blue-500/20 ring-2 ring-blue-500/40" : "bg-emerald-500/20")}>{isLast ? <Clock className="w-3 h-3 text-blue-400" /> : <CheckCircle2 className="w-3 h-3 text-emerald-400" />}</div>
-                          <div className="flex-1 flex items-center justify-between"><span className={clsx("text-[13px] font-bold", isLast ? "text-white" : "text-[#8b949e]")}>{entry.stage.replace(/-/g, " ").replace(/\b\w/g, (c) => c.toUpperCase())}</span><span className="text-[#8b949e] text-[12px]">{fmtDateFull(entry.date)}</span></div>
+                          <div className="flex-1 flex items-center justify-between"><span className={clsx("text-[13px] font-bold", isLast ? "text-white" : "text-[#8b949e]")}>{entry.stage.replace(/-/g, " ").replace(/\b\w/g, (c) => c.toUpperCase())}</span><span className="text-[#8b949e] text-[12px]">{fmtDay(entry.date, { year: true })}</span></div>
                         </div>
                       );
                     })}

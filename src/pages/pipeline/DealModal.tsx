@@ -7,7 +7,7 @@ import { DocumentList } from "../../components/DocumentList";
 import { TaskList } from "../../components/TaskList";
 import { G, LEAD_SOURCE_STYLES, SUPPORT_TYPE_LABELS } from "../../lib/constants";
 import { isTechRole, useCurrency, useRole } from "../../lib/contexts";
-import { fmtDateFull, getDeduplicatedTeam, projectStageBadge } from "../../lib/utils";
+import { fmtDay, getDeduplicatedTeam, projectStageBadge } from "../../lib/utils";
 import { WorkbookSynthesisPreview } from "./WorkbookSynthesisPreview";
 import { SUPPORT_TYPES } from "./shared";
 import type { Column, Page, PipelineType, Project, ProjectColumn, SupportType } from "../../types";
@@ -123,7 +123,7 @@ export function DealModal({ project, column, onClose, navigate, onUpdate, onDele
                     : [{ label: "Value", value: fmt(project.value, true), color: "#3b82f6" }]),
                   { label: "Devices", value: String(project.devices), color: "#06b6d4" },
                   { label: "Cameras", value: String(project.cameras), color: "#8b5cf6" },
-                  { label: "Due Date", value: fmtDateFull(project.dueDate), color: "#f59e0b" },
+                  { label: "Due Date", value: fmtDay(project.dueDate, { year: true }), color: "#f59e0b" },
                 ].map((s) => (
                   <div key={s.label} className="rounded-2xl px-3 py-3 text-center" style={{ background: "rgba(255,255,255,0.04)", border: "1px solid rgba(255,255,255,0.08)" }}>
                     <p className="text-[12px] font-extrabold uppercase tracking-widest mb-1" style={{ color: "rgba(139,148,158,0.85)" }}>{s.label}</p>

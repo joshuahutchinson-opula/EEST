@@ -7,6 +7,7 @@ import { API } from "../api";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { Skeleton } from "./Skeleton";
 import { G, TEAM, TEAM_ALPHABETICAL } from "../lib/constants";
+import { fmtDay } from "../lib/utils";
 import type { Subcontractor, Task, TaskPriority, TaskStatus } from "../types";
 
 export function TaskList({ projectId }: { projectId: string }) {
@@ -20,7 +21,6 @@ export function TaskList({ projectId }: { projectId: string }) {
   const [newSubcontractorId, setNewSubcontractorId] = useState("");
   const [newPriority, setNewPriority] = useState<TaskPriority>("medium");
   const [newDueDate, setNewDueDate] = useState("");
-  const [newDueTime, setNewDueTime] = useState("");
   const [statusFilter, setStatusFilter] = useState<TaskStatus | "all">("all");
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
   const [editingTask, setEditingTask] = useState<Task | null>(null);
@@ -38,10 +38,10 @@ export function TaskList({ projectId }: { projectId: string }) {
   const handleCreate = async () => {
     if (!newTitle.trim()) return;
     try {
-      const dueDate = newDueDate ? `${newDueDate}${newDueTime ? "T" + newDueTime : ""}` : undefined;
+      const dueDate = newDueDate || undefined;
       const created = await API.tasks.create(projectId, { title: newTitle.trim(), description: newDescription.trim() || undefined, assignee: newAssignee || undefined, subcontractorId: newSubcontractorId || undefined, priority: newPriority, dueDate, status: "todo" });
       setTasks(prev => [created, ...prev]);
-      setNewTitle(""); setNewDescription(""); setNewAssignee(""); setNewSubcontractorId(""); setNewPriority("medium"); setNewDueDate(""); setNewDueTime(""); setShowNew(false);
+      setNewTitle(""); setNewDescription(""); setNewAssignee(""); setNewSubcontractorId(""); setNewPriority("medium"); setNewDueDate(""); setShowNew(false);
       toast.success("Task added");
     } catch { toast.error("Failed to create task"); }
   };
@@ -92,7 +92,6 @@ export function TaskList({ projectId }: { projectId: string }) {
               <option value="high" style={{ background: "#0d1117", color: "#f87171" }}>● High</option>
             </select>
             <input type="date" value={newDueDate} onChange={(e) => setNewDueDate(e.target.value)} className="h-7 rounded-lg px-2 text-[12px]" style={{ ...G.input, colorScheme: "dark", background: "#0d1117", color: "#e6edf3" }} />
-            <input type="time" value={newDueTime} onChange={(e) => setNewDueTime(e.target.value)} className="h-7 rounded-lg px-2 text-[12px]" style={{ ...G.input, colorScheme: "dark", background: "#0d1117", color: "#e6edf3" }} />
             <button onClick={handleCreate} className="h-7 px-3 rounded-lg text-[12px] font-extrabold text-white cursor-pointer" style={{ background: "#10b981" }}>Save</button>
           </div>
         </motion.div>
@@ -137,7 +136,7 @@ export function TaskList({ projectId }: { projectId: string }) {
                       {assignee && <span className="text-[#8b949e] text-[12px] flex items-center gap-1"><div className="w-3.5 h-3.5 rounded-full flex items-center justify-center text-[9px] font-extrabold text-white" style={{ background: assignee.color }}>{assignee.initials}</div><span className="text-[#e6edf3]">{assignee.name}</span></span>}
                       {subcontractor && <span className="text-[12px] font-bold px-1.5 py-0.5 rounded flex items-center gap-1" style={{ background: "rgba(139,92,246,0.15)", color: "#a78bfa" }}><Users className="w-2.5 h-2.5" /> {subcontractor.name}</span>}
                       <span className="text-[12px] font-extrabold" style={{ color: priorityColors[task.priority] }}>{task.priority}</span>
-                      {task.dueDate && <span className="text-[#8b949e] text-[12px]">{new Date(task.dueDate).toLocaleString("en-US", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}</span>}
+                      {task.dueDate && <span className="text-[#8b949e] text-[12px]">{fmtDay(task.dueDate)}</span>}
                     </div>
                   </div>
                   <button onClick={(e) => { e.stopPropagation(); setConfirmDelete(task.id); }} className="opacity-0 group-hover:opacity-100 w-6 h-6 rounded-lg hover:bg-rose-500/10 flex items-center justify-center cursor-pointer"><Trash2 className="w-3 h-3 text-rose-400" /></button>

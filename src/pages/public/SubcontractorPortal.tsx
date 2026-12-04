@@ -6,6 +6,7 @@ import { API, fileHref } from "../../api";
 import { EmptyState } from "../../components/EmptyState";
 import { Skeleton } from "../../components/Skeleton";
 import { G } from "../../lib/constants";
+import { fmtDay } from "../../lib/utils";
 import type { PublicSubcontractor, TaskPriority } from "../../types";
 
 export function SubcontractorPortal({ token }: { token: string }) {
@@ -49,7 +50,7 @@ export function SubcontractorPortal({ token }: { token: string }) {
                             {task.description && <p className="text-[#8b949e] text-[12px] mt-0.5">{task.description}</p>}
                             <div className="flex items-center gap-2 mt-1">
                               <span className="text-[11px] font-extrabold" style={{ color: priorityColors[task.priority] }}>{task.priority}</span>
-                              {task.dueDate && <span className="text-[#8b949e] text-[11px]">{new Date(task.dueDate).toLocaleDateString("en-US", { month: "short", day: "numeric" })}</span>}
+                              {task.dueDate && <span className="text-[#8b949e] text-[11px]">{fmtDay(task.dueDate)}</span>}
                             </div>
                           </div>
                         </div>

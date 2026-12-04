@@ -6,7 +6,8 @@ import { clsx } from "clsx";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { LEAD_SOURCE_STYLES, SUPPORT_TYPE_LABELS } from "../../lib/constants";
 import { isTechRole, useCurrency, useRole } from "../../lib/contexts";
-import { fmtDate, projectStageBadge } from "../../lib/utils";
+import { fmtDay, projectStageBadge } from "../../lib/utils";
+import { daysUntil } from "../dashboard/shared";
 import type { Column, Project, ProjectColumn } from "../../types";
 
 export function KanbanCard({ project, column, dragging, onDragStart, onDragEnd, onClick, onQuickView, onDelete, onMoveToProjects, liveValue }: { project: Project; column: Column | ProjectColumn; dragging: string | null; onDragStart: (e: React.DragEvent<HTMLDivElement>, id: string) => void; onDragEnd: () => void; onClick: () => void; onQuickView: () => void; onDelete: (id: string) => void; onMoveToProjects?: (id: string) => void; liveValue?: number | null; }) {
@@ -17,8 +18,8 @@ export function KanbanCard({ project, column, dragging, onDragStart, onDragEnd, 
   const [confirmDelete, setConfirmDelete] = useState(false);
   const ls = project.leadSource ? LEAD_SOURCE_STYLES[project.leadSource] : null;
   const isProjectPipeline = project.pipelineType === "project";
-  const isOverdue = project.dueDate ? new Date(project.dueDate) < new Date() && !["win","lose","complete"].includes(project.stage) && project.projectStage !== "complete" : false;
-  const isDueSoon = project.dueDate && !isOverdue ? (new Date(project.dueDate).getTime() - new Date().getTime()) < 7 * 24 * 60 * 60 * 1000 && !["win","lose","complete"].includes(project.stage) && project.projectStage !== "complete" : false;
+  const isOverdue = project.dueDate ? daysUntil(project.dueDate) < 0 && !["win","lose","complete"].includes(project.stage) && project.projectStage !== "complete" : false;
+  const isDueSoon = project.dueDate && !isOverdue ? daysUntil(project.dueDate) < 7 && !["win","lose","complete"].includes(project.stage) && project.projectStage !== "complete" : false;
   const [showNotes, setShowNotes] = useState(false);
   const allCollaborators = project.collaborators || [];
   const psBadge = isProjectPipeline ? projectStageBadge(project.projectStage || "planning") : null;
@@ -86,7 +87,7 @@ export function KanbanCard({ project, column, dragging, onDragStart, onDragEnd, 
                 </div>
               )}
             </div>
-            <span className={clsx("flex items-center gap-1 text-[14px] md:text-[15px] font-bold", isOverdue ? "text-rose-400" : isDueSoon ? "text-amber-400" : "text-[#484f58]")}><Calendar className="w-3 h-3" />{fmtDate(project.dueDate)}</span>
+            <span className={clsx("flex items-center gap-1 text-[14px] md:text-[15px] font-bold", isOverdue ? "text-rose-400" : isDueSoon ? "text-amber-400" : "text-[#484f58]")}><Calendar className="w-3 h-3" />{fmtDay(project.dueDate)}</span>
           </div>
           {project.stage === "win" && !isProjectPipeline && onMoveToProjects && (
             <button onClick={(e) => { e.stopPropagation(); onMoveToProjects(project.id); }} className="mt-2 w-full h-7 rounded-lg text-[12px] font-extrabold text-white cursor-pointer" style={{ background: "#8b5cf6" }}>Move to Projects</button>

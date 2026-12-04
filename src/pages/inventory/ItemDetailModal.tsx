@@ -6,6 +6,7 @@ import { API, ApiError, fileHref } from "../../api";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { G } from "../../lib/constants";
 import { isTechRole, useRole } from "../../lib/contexts";
+import { fmtDay } from "../../lib/utils";
 import type { InventoryAction, InventoryCategory, InventoryItemDetail, InventoryLocation, Project } from "../../types";
 import { ItemFormModal } from "./ItemFormModal";
 import {
@@ -76,8 +77,8 @@ export function ItemDetailModal({ itemId, locations, categories, onClose, onChan
   const photos = item.photos.length ? item.photos : item.deviceImageUrl ? [item.deviceImageUrl] : [];
   const meta = item.status ? UNIT_STATUS_META[item.status] : null;
   const details: [string, string | undefined][] = unit
-    ? [["Category", item.category], ["Make / model", [item.manufacturer, item.model].filter(Boolean).join(" ") || undefined], ["Serial", item.serialNumber], ["MAC", item.macAddress], ["Purchase date", item.purchaseDate],
-       ["Warranty expiry", item.warrantyExpiry], ["Supplier", item.supplier], ...(!tech ? [["Purchase cost", item.purchaseCost !== undefined ? item.purchaseCost.toLocaleString("en-US", { style: "currency", currency: "USD" }) : undefined] as [string, string | undefined]] : []),
+    ? [["Category", item.category], ["Make / model", [item.manufacturer, item.model].filter(Boolean).join(" ") || undefined], ["Serial", item.serialNumber], ["MAC", item.macAddress], ["Purchase date", item.purchaseDate && fmtDay(item.purchaseDate, { year: true })],
+       ["Warranty expiry", item.warrantyExpiry && fmtDay(item.warrantyExpiry, { year: true })], ["Supplier", item.supplier], ...(!tech ? [["Purchase cost", item.purchaseCost !== undefined ? item.purchaseCost.toLocaleString("en-US", { style: "currency", currency: "USD" }) : undefined] as [string, string | undefined]] : []),
        ["Location", whereLabel(item)], ["Held by", item.status === "checked_out" ? item.holderName : undefined]]
     : [["Category", item.category], ["Part number", item.partNumber], ["Size / spec", item.sizeSpec], ["Compatible with", item.compatibleWith], ["Supplier", item.supplier],
        ["Low-stock level", item.lowStockLevel?.toString()], ["Location", whereLabel(item)]];

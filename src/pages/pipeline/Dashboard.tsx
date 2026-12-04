@@ -9,6 +9,7 @@ import { Skeleton } from "../../components/Skeleton";
 import { G, PROJECT_COLUMNS } from "../../lib/constants";
 import { isTechRole, useAutoTutorial, useCurrency, useRole } from "../../lib/contexts";
 import { computeSynthesisTotal, latestQuoteFor } from "../../lib/utils";
+import { daysUntil } from "../dashboard/shared";
 import { DealModal } from "./DealModal";
 import { KanbanColumn } from "./KanbanColumn";
 import { NewProjectModal } from "./NewProjectModal";
@@ -85,7 +86,7 @@ export function Dashboard({ navigate }: { navigate: (p: Page) => void }) {
 
   const activeProjects = projectProjects.filter(p => p.projectStage !== "complete").length;
   const inInstallation = projectProjects.filter(p => p.projectStage === "installation").length;
-  const overdueProjects = projectProjects.filter(p => p.dueDate && new Date(p.dueDate) < new Date() && p.projectStage !== "complete").length;
+  const overdueProjects = projectProjects.filter(p => p.dueDate && daysUntil(p.dueDate) < 0 && p.projectStage !== "complete").length;
   const ticketsResolved = projectProjects.filter(p => p.projectStage === "support" && p.stage === "win").length;
 
   const logAudit = async (projectId: string, event: string, details: string, change?: { field: string; oldValue: string; newValue: string }) => { try { await API.audit.log(projectId, event, details, change); } catch {} };

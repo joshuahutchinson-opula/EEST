@@ -17,6 +17,20 @@ export function fmtDate(d: string) { return new Date(d).toLocaleDateString("en-U
 
 export function fmtDateFull(d: string) { return new Date(d).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }); }
 
+// Date-only values (due, purchase and warranty dates) are calendar days, not instants.
+// new Date("2026-11-04") reads one as UTC midnight, which is the evening of Nov 3 in Jamaica. This
+// takes the YYYY-MM-DD part as a local calendar day instead, with no timezone conversion. Use it to
+// compare such dates, and fmtDay to show them.
+export function localDay(d: string | null | undefined): Date | null {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(d ?? "");
+  return m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])) : null;
+}
+
+export function fmtDay(d: string | null | undefined, opts: { year?: boolean } = {}): string {
+  const day = localDay(d);
+  return day ? day.toLocaleDateString("en-US", { month: "short", day: "numeric", ...(opts.year ? { year: "numeric" as const } : {}) }) : "—";
+}
+
 export function makeFmt(currency: "USD" | "JMD", rate?: number) {
   return (usdAmt: number, compact = false): string => {
     const amt = currency === "JMD" ? usdAmt * (rate ?? parseFloat(localStorage.getItem("fx_rate") || String(DEFAULT_EXCHANGE_RATE))) : usdAmt;

@@ -5,7 +5,7 @@ import { API } from "../../api";
 import { Skeleton } from "../../components/Skeleton";
 import { G, PROJECT_COLUMNS } from "../../lib/constants";
 import { isTechRole, useAutoTutorial, useRole } from "../../lib/contexts";
-import { fmtDateFull } from "../../lib/utils";
+import { fmtDay, localDay } from "../../lib/utils";
 import { CalendarSection } from "./CalendarSection";
 import { daysUntil } from "./shared";
 import type { CommissioningItem, Page, Project, Task, TutorialStep } from "../../types";
@@ -89,7 +89,7 @@ export function OpsDashboard({ navigate }: { navigate: (p: Page) => void }) {
   const nextItems = [
     ...projectPipeline.filter((p) => p.dueDate && daysUntil(p.dueDate) >= 0 && daysUntil(p.dueDate) <= OPS_LOOKAHEAD_DAYS).map((p) => ({ label: p.name, sublabel: "Project due", date: p.dueDate })),
     ...openTasks.filter((t) => t.dueDate && daysUntil(t.dueDate) >= 0 && daysUntil(t.dueDate) <= OPS_LOOKAHEAD_DAYS).map((t) => ({ label: t.title, sublabel: "Task due", date: t.dueDate! })),
-  ].sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
+  ].sort((a, b) => (localDay(a.date)?.getTime() ?? 0) - (localDay(b.date)?.getTime() ?? 0));
 
   const urgencyStyle = { high: { border: "#f43f5e", bg: "rgba(244,63,94,0.08)", badge: "bg-rose-500/20 text-rose-400" }, medium: { border: "#f59e0b", bg: "rgba(245,158,11,0.08)", badge: "bg-amber-500/20 text-amber-400" }, low: { border: "#8b949e", bg: "rgba(139,148,158,0.06)", badge: "bg-white/[0.08] text-[#8b949e]" } };
 
@@ -150,7 +150,7 @@ export function OpsDashboard({ navigate }: { navigate: (p: Page) => void }) {
           <div>{nextItems.map((item, i) => (
             <div key={i} className="flex items-center justify-between px-4 py-2.5" style={{ borderBottom: "1px solid rgba(255,255,255,0.04)" }}>
               <div className="min-w-0"><p className="text-white text-[13px] font-bold truncate">{item.label}</p><p className="text-[#8b949e] text-[11px]">{item.sublabel}</p></div>
-              <span className="text-[#8b949e] text-[12px] flex-shrink-0">{fmtDateFull(item.date)}</span>
+              <span className="text-[#8b949e] text-[12px] flex-shrink-0">{fmtDay(item.date, { year: true })}</span>
             </div>
           ))}</div>
         )}

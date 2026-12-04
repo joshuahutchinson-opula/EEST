@@ -10,7 +10,7 @@ import { Skeleton } from "../../components/Skeleton";
 import { TaskList } from "../../components/TaskList";
 import { G, LEAD_SOURCE_STYLES, SUPPORT_TYPE_LABELS, TEAM } from "../../lib/constants";
 import { isTechRole, useAutoTutorial, useCurrency, useRole } from "../../lib/contexts";
-import { computeSynthesisTotal, fmtDate, fmtDateFull, getDeduplicatedTeam, projectStageBadge, stageBadge, latestQuoteFor } from "../../lib/utils";
+import { computeSynthesisTotal, fmtDateFull, fmtDay, getDeduplicatedTeam, projectStageBadge, stageBadge, latestQuoteFor } from "../../lib/utils";
 import { CommissioningTab } from "./CommissioningTab";
 import { GanttView } from "./GanttView";
 import { ProjectAssetsTab } from "./ProjectAssetsTab";
@@ -153,7 +153,7 @@ export function ProjectDetail({ navigate }: { navigate: (p: Page) => void }) {
           ...valueCard,
           { label: "Cameras", value: String(liveCameraCount), icon: Camera, color: "#8b5cf6" },
           { label: "Devices", value: String(liveDeviceCount), icon: Fingerprint, color: "#06b6d4" },
-          { label: "Due Date", value: fmtDate(p.dueDate), icon: Calendar, color: "#f59e0b" },
+          { label: "Due Date", value: fmtDay(p.dueDate), icon: Calendar, color: "#f59e0b" },
           { label: "Progress", value: `${liveProgress}%`, icon: Activity, color: "#10b981" },
         ].map((s) => (
           <div key={s.label} className="rounded-2xl p-3 md:p-4" style={G.card}>
@@ -182,7 +182,7 @@ export function ProjectDetail({ navigate }: { navigate: (p: Page) => void }) {
                   return (
                     <div key={i} className="flex items-center gap-3">
                       <div className={clsx("w-5 h-5 rounded-full flex items-center justify-center flex-shrink-0", isLast ? "bg-blue-500/20 ring-2 ring-blue-500/40" : "bg-emerald-500/20")}>{isLast ? <Clock className="w-3 h-3 text-blue-400" /> : <CheckCircle2 className="w-3 h-3 text-emerald-400" />}</div>
-                      <div className="flex-1 flex items-center justify-between"><span className={clsx("text-[13px] font-bold", isLast ? "text-white" : "text-[#8b949e]")}>{typeof entry.stage === "string" ? entry.stage.replace(/-/g, " ").replace(/\b\w/g, c => c.toUpperCase()) : entry.stage}</span><span className="text-[#8b949e] text-[12px]">{fmtDateFull(entry.date)}</span></div>
+                      <div className="flex-1 flex items-center justify-between"><span className={clsx("text-[13px] font-bold", isLast ? "text-white" : "text-[#8b949e]")}>{typeof entry.stage === "string" ? entry.stage.replace(/-/g, " ").replace(/\b\w/g, c => c.toUpperCase()) : entry.stage}</span><span className="text-[#8b949e] text-[12px]">{fmtDay(entry.date, { year: true })}</span></div>
                     </div>
                   );
                 })}
@@ -194,7 +194,7 @@ export function ProjectDetail({ navigate }: { navigate: (p: Page) => void }) {
                     {priorPipelineHistory.map((entry, i) => (
                       <div key={i} className="flex items-center gap-3">
                         <div className="w-5 h-5 rounded-full flex items-center justify-center flex-shrink-0 bg-white/[0.06]"><CheckCircle2 className="w-3 h-3 text-[#8b949e]" /></div>
-                        <div className="flex-1 flex items-center justify-between"><span className="text-[13px] font-bold text-[#8b949e]">{typeof entry.stage === "string" ? entry.stage.replace(/-/g, " ").replace(/\b\w/g, c => c.toUpperCase()) : entry.stage}</span><span className="text-[#8b949e] text-[12px]">{fmtDateFull(entry.date)}</span></div>
+                        <div className="flex-1 flex items-center justify-between"><span className="text-[13px] font-bold text-[#8b949e]">{typeof entry.stage === "string" ? entry.stage.replace(/-/g, " ").replace(/\b\w/g, c => c.toUpperCase()) : entry.stage}</span><span className="text-[#8b949e] text-[12px]">{fmtDay(entry.date, { year: true })}</span></div>
                       </div>
                     ))}
                   </div>

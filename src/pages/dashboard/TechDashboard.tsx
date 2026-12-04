@@ -5,7 +5,7 @@ import { API } from "../../api";
 import { Skeleton } from "../../components/Skeleton";
 import { G } from "../../lib/constants";
 import { useSessionUser } from "../../lib/contexts";
-import { fmtDateFull } from "../../lib/utils";
+import { fmtDay, localDay } from "../../lib/utils";
 import { daysUntil } from "./shared";
 import type { Page, Subcontractor, Task, TaskStatus } from "../../types";
 
@@ -60,8 +60,8 @@ export function TechDashboard({ navigate }: { navigate: (p: Page) => void }) {
 
   const sortedTasks = [...myTasks].sort((a, b) => {
     if ((a.status === "complete") !== (b.status === "complete")) return a.status === "complete" ? 1 : -1;
-    const aDue = a.dueDate ? new Date(a.dueDate).getTime() : Infinity;
-    const bDue = b.dueDate ? new Date(b.dueDate).getTime() : Infinity;
+    const aDue = localDay(a.dueDate)?.getTime() ?? Infinity;
+    const bDue = localDay(b.dueDate)?.getTime() ?? Infinity;
     return aDue - bDue;
   });
   const openTasks = myTasks.filter((t) => t.status !== "complete");
@@ -88,7 +88,7 @@ export function TechDashboard({ navigate }: { navigate: (p: Page) => void }) {
           </div>
           <p className="text-[#8b949e] text-[11px] mt-0.5">{task.projectName}</p>
         </div>
-        {task.dueDate && <span className={clsx("text-[12px] flex-shrink-0 ml-2", overdue ? "text-rose-400 font-extrabold" : "text-[#8b949e]")}>{fmtDateFull(task.dueDate)}</span>}
+        {task.dueDate && <span className={clsx("text-[12px] flex-shrink-0 ml-2", overdue ? "text-rose-400 font-extrabold" : "text-[#8b949e]")}>{fmtDay(task.dueDate, { year: true })}</span>}
       </div>
     );
   };
