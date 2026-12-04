@@ -2,7 +2,7 @@ import { Router, Request, Response } from "express";
 import pool from "../db";
 import { isTech, requireAdmin, techMayAccessProject } from "../lib/roles";
 import { getLiveExchangeRate } from "../lib/exchangeRate";
-import { syncAssetLineItem } from "../lib/assetSync";
+import { getWorkingQuote, syncAssetLineItem } from "../lib/assetSync";
 import { latestQuoteId, quoteIdForCategory, quoteIdForLineItem, reviseQuoteStandalone } from "../lib/quoteRevisions";
 
 function mapQuote(q: any, categories: any[]) {
@@ -175,6 +175,30 @@ router.post("/", requireAdmin, async (req: Request, res: Response) => {
   } catch (err) {
     console.error("POST /quotes error:", err);
     res.status(500).json({ error: "Failed to create quote" });
+  }
+});
+
+// POST /api/quotes/start { projectId } — "Start quote" in the Workbook: the project's first quote
+// version, with every system's sections (same logic the asset sync uses). Works for Sales deals and
+// Projects alike; returns the existing newest version if the project already has one.
+router.post("/start", requireAdmin, async (req: Request, res: Response) => {
+  const client = await pool.connect();
+  try {
+    const projectId = typeof req.body?.projectId === "string" ? req.body.projectId : "";
+    await client.query("BEGIN");
+    // Locking the project keeps two clicks from creating two first versions.
+    const project = await client.query(`SELECT id FROM projects WHERE id::text = $1 AND deleted_at IS NULL FOR UPDATE`, [projectId]);
+    if (!project.rows.length) { await client.query("ROLLBACK"); return res.status(404).json({ error: "Project not found" }); }
+    const quoteId = await getWorkingQuote(client, project.rows[0].id, ["VSS", "EAC", "Intercom"]);
+    await client.query("COMMIT");
+    const quote = (await pool.query(`SELECT * FROM quotes WHERE id = $1`, [quoteId])).rows[0];
+    res.status(201).json(mapQuote(quote, await loadCategories(quote.id, Number(quote.exchange_rate))));
+  } catch (err) {
+    await client.query("ROLLBACK").catch(() => {});
+    console.error("POST /quotes/start error:", err);
+    res.status(500).json({ error: "Failed to start the quote" });
+  } finally {
+    client.release();
   }
 });
 

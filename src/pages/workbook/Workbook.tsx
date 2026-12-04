@@ -453,6 +453,20 @@ export function Workbook({ navigate }: { navigate: (p: Page) => void }) {
     } catch { toast.error("Failed to reset cost"); }
   };
 
+  // "Start quote": the project's first version, with every system's sections.
+  const [startingQuote, setStartingQuote] = useState(false);
+  const startQuote = async () => {
+    if (!selectedProjectId) return;
+    setStartingQuote(true);
+    try {
+      const created = await API.quotes.start(selectedProjectId);
+      setQuotes(prev => prev.some(q => q.id === created.id) ? prev : [created, ...prev]);
+      setSelectedQuoteId(created.id);
+      toast.success("Quote started");
+    } catch { toast.error("Failed to start the quote"); }
+    finally { setStartingQuote(false); }
+  };
+
   // Copies the selected version into a new one with the next revision number.
   const createVersion = async () => {
     if (!selectedQuote) return;
@@ -565,8 +579,10 @@ export function Workbook({ navigate }: { navigate: (p: Page) => void }) {
         </div>
       </div>
       <FieldAuditModal open={showAuditModal} entries={workbookAudit} onClose={() => setShowAuditModal(false)} onRevert={revertAuditEntry} />
-      {!selectedQuote && projectAssets.length === 0 ? (
-        <div className="flex-1 flex items-center justify-center"><EmptyState icon={DollarSign} title="No workbook" description="Select a project to view its workbook." action={{ label: "Select Project", onClick: () => setShowProjectSelect(true) }} /></div>
+      {!selectedQuote ? (
+        <div className="flex-1 flex items-center justify-center">{selectedProject
+          ? <EmptyState icon={DollarSign} title="No quote yet" description={`${selectedProject.name} doesn't have a quote. Start one to price it in the Workbook — adding assets fills it in too.`} action={{ label: startingQuote ? "Starting…" : "Start quote", onClick: () => { if (!startingQuote) startQuote(); } }} />
+          : <EmptyState icon={DollarSign} title="No workbook" description="Select a project to view its workbook." action={{ label: "Select Project", onClick: () => setShowProjectSelect(true) }} />}</div>
       ) : (
         <div className="flex-1 flex flex-col overflow-hidden">
           <div className="px-4 md:px-6 pt-3 flex-shrink-0">

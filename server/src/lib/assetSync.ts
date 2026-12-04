@@ -61,8 +61,10 @@ function resolveSection(asset: AssetRow, system: SystemType, device: DeviceRow |
   return { sectionNumber, markup };
 }
 
-// The project's newest quote version. Creates the first quote if the project has none.
-async function getWorkingQuote(client: PoolClient, projectId: string, system: SystemType): Promise<string> {
+// The project's newest quote version. Creates the first quote if the project has none, with the
+// sections of the given system(s): an asset's own system, or all three for "Start quote".
+export async function getWorkingQuote(client: PoolClient, projectId: string, systems: SystemType | SystemType[]): Promise<string> {
+  const systemList = Array.isArray(systems) ? systems : [systems];
   const existing = await client.query(`SELECT id FROM quotes WHERE project_id = $1 ORDER BY revision DESC, created_at DESC LIMIT 1`, [projectId]);
   if (existing.rows.length > 0) return existing.rows[0].id;
 
@@ -71,16 +73,17 @@ async function getWorkingQuote(client: PoolClient, projectId: string, system: Sy
   const inserted = await client.query(
     `INSERT INTO quotes (client_name, ref_number, date, quote_type, exchange_rate, project_id)
      VALUES ($1, $2, CURRENT_DATE, $3, $4, $5) RETURNING id`,
-    [proj.rows[0]?.client || "", `Q-${projectId.slice(0, 8).toUpperCase()}`, system === "Intercom" ? "Intercom" : "Multiple", exchangeRate, projectId]
+    [proj.rows[0]?.client || "", `Q-${projectId.slice(0, 8).toUpperCase()}`, systemList.length === 1 && systemList[0] === "Intercom" ? "Intercom" : "Multiple", exchangeRate, projectId]
   );
   const quoteId = inserted.rows[0].id;
-  const sections = SYSTEM_CATEGORIES[system];
-  for (let i = 0; i < sections.length; i++) {
-    const sc = sections[i];
-    await client.query(
-      `INSERT INTO quote_categories (quote_id, name, type, system, section_number, import_rate_percent, sort_order) VALUES ($1,$2,$3,$4,$5,$6,$7)`,
-      [quoteId, sc.name, quoteTypeForSystem(system), system, sc.sectionNumber, sc.importRatePercent, i]
-    );
+  let sortOrder = 0;
+  for (const system of systemList) {
+    for (const sc of SYSTEM_CATEGORIES[system]) {
+      await client.query(
+        `INSERT INTO quote_categories (quote_id, name, type, system, section_number, import_rate_percent, sort_order) VALUES ($1,$2,$3,$4,$5,$6,$7)`,
+        [quoteId, sc.name, quoteTypeForSystem(system), system, sc.sectionNumber, sc.importRatePercent, sortOrder++]
+      );
+    }
   }
   return quoteId;
 }

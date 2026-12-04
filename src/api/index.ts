@@ -109,6 +109,7 @@ export const API = {
     updateLineItem: (itemId: string, data: Partial<QuoteLineItem> & { version: number }) => apiFetch<QuoteLineItem>(`/quotes/line-items/${itemId}`, { method: "PATCH", body: JSON.stringify(data) }),
     deleteLineItem: (itemId: string, version: number) => apiFetch<void>(`/quotes/line-items/${itemId}?version=${version}`, { method: "DELETE" }),
     revise: (id: string) => apiFetch<Quote>(`/quotes/${id}/revise`, { method: "POST" }),
+    start: (projectId: string) => apiFetch<Quote>("/quotes/start", { method: "POST", body: JSON.stringify({ projectId }) }),
     reorderLineItems: (categoryId: string, itemIds: string[]) => apiFetch<void>(`/quotes/categories/${categoryId}/order`, { method: "PUT", body: JSON.stringify({ itemIds }) }),
   },
   devices: {
