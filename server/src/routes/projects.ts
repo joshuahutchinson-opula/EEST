@@ -5,6 +5,7 @@ import { isTech, requireAdmin, sessionUserName } from "../lib/roles";
 import { TEAM_MEMBERS } from "../lib/teamMembers";
 import { buildCloseoutReport } from "../lib/closeoutReport";
 import { linkProjectClient } from "../lib/clients";
+import { patchSets } from "../lib/patch";
 
 const router = Router();
 
@@ -137,22 +138,32 @@ router.patch("/:id", async (req: Request, res: Response) => {
       if (current.rows.length === 0) return res.status(404).json({ error: "Project not found" });
       if (current.rows[0].pipeline_type !== "project") return res.status(403).json({ error: "Forbidden for this role" });
     }
-    const { name, client, value, stage, risk, assignee, dueDate, cameras, devices, location, contacts, summary, notes, collaborators, leadSource, stageHistory, projectStage, supportType } = stripTechWriteFields(req.body, tech);
+    const body: Record<string, any> = { ...stripTechWriteFields(req.body, tech) };
     // Tech can't move a project into the Sales pipeline.
-    const pipelineType = tech ? undefined : req.body.pipelineType;
+    if (tech) delete body.pipelineType;
+    const { client, assignee } = body;
+    const json = (v: unknown) => JSON.stringify(v);
+    // Present fields are set ("" or null clears the clearable ones); absent fields are left alone.
+    const { sets, values } = patchSets({
+      ...body,
+      ...(assignee && typeof assignee === "object" ? { assigneeName: assignee.name, assigneeInitials: assignee.initials, assigneeColor: assignee.color } : {}),
+    }, [
+      { key: "name", column: "name" }, { key: "client", column: "client" }, { key: "value", column: "value" },
+      { key: "stage", column: "stage" }, { key: "risk", column: "risk" },
+      { key: "assigneeName", column: "assignee_name" }, { key: "assigneeInitials", column: "assignee_initials" }, { key: "assigneeColor", column: "assignee_color" },
+      { key: "dueDate", column: "due_date", clearable: true },
+      { key: "cameras", column: "cameras" }, { key: "devices", column: "devices" },
+      { key: "location", column: "location", clearable: true },
+      { key: "contacts", column: "contacts", toParam: json },
+      { key: "summary", column: "summary", clearable: true }, { key: "notes", column: "notes", clearable: true },
+      { key: "collaborators", column: "collaborators", toParam: json },
+      { key: "leadSource", column: "lead_source" }, { key: "stageHistory", column: "stage_history", toParam: json },
+      { key: "pipelineType", column: "pipeline_type" }, { key: "projectStage", column: "project_stage" },
+      { key: "supportType", column: "support_type", clearable: true },
+    ], 2);
     const result = await pool.query(
-      `UPDATE projects SET name=COALESCE($2,name), client=COALESCE($3,client), value=COALESCE($4,value), stage=COALESCE($5,stage), risk=COALESCE($6,risk),
-       assignee_name=COALESCE($7,assignee_name), assignee_initials=COALESCE($8,assignee_initials), assignee_color=COALESCE($9,assignee_color),
-       due_date=COALESCE($10,due_date), cameras=COALESCE($11,cameras), devices=COALESCE($12,devices), location=COALESCE($13,location),
-       contacts=COALESCE($14,contacts),
-       summary=COALESCE($15,summary), notes=COALESCE($16,notes), collaborators=COALESCE($17,collaborators),
-       lead_source=COALESCE($18,lead_source), stage_history=COALESCE($19,stage_history),
-       pipeline_type=COALESCE($20,pipeline_type), project_stage=COALESCE($21,project_stage), support_type=COALESCE($22,support_type),
-       updated_at=NOW() WHERE id=$1 AND deleted_at IS NULL RETURNING *`,
-      [id, name, client, value, stage, risk, assignee?.name, assignee?.initials, assignee?.color, dueDate, cameras, devices, location,
-       contacts ? JSON.stringify(contacts) : null, summary, notes, collaborators ? JSON.stringify(collaborators) : null,
-       leadSource, stageHistory ? JSON.stringify(stageHistory) : null,
-       pipelineType, projectStage, supportType]
+      `UPDATE projects SET ${[...sets, "updated_at = NOW()"].join(", ")} WHERE id=$1 AND deleted_at IS NULL RETURNING *`,
+      [id, ...values]
     );
     if (result.rows.length === 0) return res.status(404).json({ error: "Project not found" });
     let row = result.rows[0];

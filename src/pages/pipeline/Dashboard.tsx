@@ -132,7 +132,7 @@ export function Dashboard({ navigate }: { navigate: (p: Page) => void }) {
   };
 
   const handleDelete = async (id: string) => { setProjects((prev) => prev.filter((p) => p.id !== id)); try { await API.projects.delete(id); toast.success("Project deleted"); } catch { toast.error("Failed to delete project"); fetchProjects(); } };
-  const handleUpdate = async (updated: Project) => { setProjects((prev) => prev.map((p) => p.id === updated.id ? updated : p)); setSelectedDeal(updated); try { await API.projects.update(updated.id, updated); toast.success("Updated"); } catch { toast.error("Failed to save project"); fetchProjects(); } };
+  const handleUpdate = async (updated: Project, changes: Partial<Project>) => { setProjects((prev) => prev.map((p) => p.id === updated.id ? updated : p)); setSelectedDeal(updated); if (Object.keys(changes).length === 0) return; try { await API.projects.update(updated.id, changes); toast.success("Updated"); } catch { toast.error("Failed to save project"); fetchProjects(); } };
 
   const selectedColumn = selectedDeal ? [...COLUMNS, ...PROJECT_COLUMNS].find((c) => (pipelineType === "sales" ? c.id === selectedDeal.stage : c.id === selectedDeal.projectStage))! : null;
   const STAT_COLORS = ["#3b82f6", "#10b981", "#f97316", "#8b5cf6"];

@@ -3,6 +3,7 @@ import pool from "../db";
 import { requireProjectAccess, sessionUserName } from "../lib/roles";
 import { notifyTaskAssigned } from "../lib/alerts";
 import { removeTaskFromCalendar, syncTaskToCalendar } from "../lib/calendarSync";
+import { patchSets } from "../lib/patch";
 
 const router = Router();
 router.param("projectId", requireProjectAccess());
@@ -59,17 +60,24 @@ router.post("/:projectId", async (req: Request, res: Response) => {
 router.patch("/:projectId/:id", async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
-    const { title, description, assignee, subcontractorId, status, priority, dueDate } = req.body;
     const before = (await pool.query("SELECT assignee FROM tasks WHERE id = $1 AND project_id = $2", [id, req.params.projectId])).rows[0];
-    // A new due date re-arms the overdue alert.
+    // Present fields are set ("" or null clears the clearable ones); absent fields are left alone.
+    const { sets, values, paramFor } = patchSets(req.body ?? {}, [
+      { key: "title", column: "title" },
+      { key: "description", column: "description", clearable: true },
+      { key: "assignee", column: "assignee", clearable: true },
+      { key: "subcontractorId", column: "subcontractor_id", clearable: true },
+      { key: "status", column: "status" }, { key: "priority", column: "priority" },
+      { key: "dueDate", column: "due_date", clearable: true },
+    ], 3);
+    // A changed (or cleared) due date re-arms the overdue alert. SET expressions see the old row.
+    if (paramFor.dueDate) {
+      values.push(values[paramFor.dueDate - 3]);
+      sets.push(`overdue_notified_at = CASE WHEN $${values.length + 2}::date IS DISTINCT FROM due_date::date THEN NULL ELSE overdue_notified_at END`);
+    }
     const result = await pool.query(
-      `UPDATE tasks SET title=COALESCE($2,title), description=COALESCE($3,description),
-       assignee=COALESCE($4,assignee), subcontractor_id=COALESCE($5,subcontractor_id), status=COALESCE($6,status),
-       priority=COALESCE($7,priority),
-       overdue_notified_at = CASE WHEN $8::timestamptz IS NOT NULL AND $8::timestamptz IS DISTINCT FROM due_date THEN NULL ELSE overdue_notified_at END,
-       due_date=COALESCE($8,due_date),
-       updated_at=NOW() WHERE id=$1 AND project_id=$9 RETURNING *`,
-      [id, title, description, assignee, subcontractorId, status, priority, dueDate, req.params.projectId]
+      `UPDATE tasks SET ${[...sets, "updated_at = NOW()"].join(", ")} WHERE id=$1 AND project_id=$2 RETURNING *`,
+      [id, req.params.projectId, ...values]
     );
     if (result.rows.length === 0) return res.status(404).json({ error: "Task not found" });
     res.json(mapRow(result.rows[0]));

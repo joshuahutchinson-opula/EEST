@@ -12,7 +12,7 @@ import { WorkbookSynthesisPreview } from "./WorkbookSynthesisPreview";
 import { SUPPORT_TYPES } from "./shared";
 import type { Column, Page, PipelineType, Project, ProjectColumn, SupportType } from "../../types";
 
-export function DealModal({ project, column, onClose, navigate, onUpdate, onDelete, pipelineType, liveValue }: { project: Project; column: Column | ProjectColumn; onClose: () => void; navigate: (p: Page) => void; onUpdate: (p: Project) => void; onDelete: (id: string) => void; pipelineType: PipelineType; liveValue?: number | null }) {
+export function DealModal({ project, column, onClose, navigate, onUpdate, onDelete, pipelineType, liveValue }: { project: Project; column: Column | ProjectColumn; onClose: () => void; navigate: (p: Page) => void; onUpdate: (p: Project, changes: Partial<Project>) => void; onDelete: (id: string) => void; pipelineType: PipelineType; liveValue?: number | null }) {
   const [activeTab, setActiveTab] = useState("info");
   const { fmt } = useCurrency();
   const tech = isTechRole(useRole());
@@ -22,10 +22,9 @@ export function DealModal({ project, column, onClose, navigate, onUpdate, onDele
   const [editLocation, setEditLocation] = useState(project.location);
   const [editValue, setEditValue] = useState(String(project.value));
   const [editRisk, setEditRisk] = useState(project.risk);
-  const [editDueDate, setEditDueDate] = useState(project.dueDate);
-  const [editSummary, setEditSummary] = useState(project.summary || "");
-  const [editNotes, setEditNotes] = useState(project.notes || "");
-  const [editSupportType, setEditSupportType] = useState<SupportType>(project.supportType || "contract-support");
+  const [editDueDate, setEditDueDate] = useState(project.dueDate || "");
+  // Only Support-stage projects get a support type by default.
+  const [editSupportType, setEditSupportType] = useState<SupportType | "">(project.supportType || (project.projectStage === "support" ? "contract-support" : ""));
   const [saving, setSaving] = useState(false);
   const ls = project.leadSource ? LEAD_SOURCE_STYLES[project.leadSource] : null;
   const team = getDeduplicatedTeam(project);
@@ -34,8 +33,18 @@ export function DealModal({ project, column, onClose, navigate, onUpdate, onDele
 
   const handleSave = async () => {
     setSaving(true);
-    const updated: Project = { ...project, name: editName, client: editClient, location: editLocation, value: parseFloat(editValue) || project.value, risk: editRisk, dueDate: editDueDate, summary: editSummary, notes: editNotes, supportType: isProjectPipeline ? editSupportType : undefined, updatedAt: new Date().toISOString() };
-    onUpdate(updated);
+    // Send only the fields this form edits, and only those that changed ("" clears).
+    const changes: Partial<Project> = {};
+    if (editName !== project.name) changes.name = editName;
+    if (editClient !== project.client) changes.client = editClient;
+    if (editLocation !== (project.location || "")) changes.location = editLocation;
+    const value = parseFloat(editValue) || project.value;
+    if (!isProjectPipeline && value !== project.value) changes.value = value;
+    if (editRisk !== project.risk) changes.risk = editRisk;
+    if (editDueDate !== (project.dueDate || "")) changes.dueDate = editDueDate;
+    if (isProjectPipeline && editSupportType !== (project.supportType || "")) changes.supportType = (editSupportType || null) as SupportType | undefined;
+    const updated: Project = { ...project, ...changes, supportType: "supportType" in changes ? editSupportType || undefined : project.supportType, updatedAt: new Date().toISOString() };
+    onUpdate(updated, changes);
     setEditing(false);
     setSaving(false);
   };
@@ -89,7 +98,7 @@ export function DealModal({ project, column, onClose, navigate, onUpdate, onDele
               {!isProjectPipeline && <input type="number" value={editValue} onChange={(e) => setEditValue(e.target.value)} placeholder="Value" className="w-full h-8 rounded-xl px-2 text-[14px] text-[#e6edf3]" style={G.input} />}
               <select value={editRisk} onChange={(e) => setEditRisk(e.target.value as "low"|"medium"|"high")} className="w-full h-8 rounded-xl px-2 text-[14px] cursor-pointer" style={{ ...G.input, background: "#0d1117", color: "#e6edf3" }}>{["low","medium","high"].map((r) => <option key={r} value={r} style={{ background: "#0d1117", color: "#e6edf3" }}>{r}</option>)}</select>
               <input type="date" value={editDueDate} onChange={(e) => setEditDueDate(e.target.value)} className="w-full h-8 rounded-xl px-2 text-[14px]" style={{ ...G.input, colorScheme: "dark", background: "#0d1117", color: "#e6edf3" }} />
-              {isProjectPipeline && <select value={editSupportType} onChange={(e) => setEditSupportType(e.target.value as SupportType)} className="w-full h-8 rounded-xl px-2 text-[14px] cursor-pointer" style={{ ...G.input, background: "#0d1117", color: "#e6edf3" }}>{SUPPORT_TYPES.map(st => <option key={st.id} value={st.id} style={{ background: "#0d1117", color: "#e6edf3" }}>{st.label}</option>)}</select>}
+              {isProjectPipeline && <select value={editSupportType} onChange={(e) => setEditSupportType(e.target.value as SupportType | "")} className="w-full h-8 rounded-xl px-2 text-[14px] cursor-pointer" style={{ ...G.input, background: "#0d1117", color: "#e6edf3" }}><option value="" style={{ background: "#0d1117", color: "#e6edf3" }}>No support type</option>{SUPPORT_TYPES.map(st => <option key={st.id} value={st.id} style={{ background: "#0d1117", color: "#e6edf3" }}>{st.label}</option>)}</select>}
             </div>
           )}
           {editing && (

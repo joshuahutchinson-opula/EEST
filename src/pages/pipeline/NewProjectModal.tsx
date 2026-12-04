@@ -74,7 +74,7 @@ export function NewProjectModal({ onClose, onAdd, pipelineType }: { onClose: () 
       updatedAt: now,
       pipelineType,
       projectStage: pipelineType === "project" ? projectStage : undefined,
-      supportType: pipelineType === "project" ? supportType : undefined,
+      supportType: pipelineType === "project" && projectStage === "support" ? supportType : undefined,
     };
     onAdd(newProject);
     setSubmitting(false);
@@ -150,7 +150,7 @@ export function NewProjectModal({ onClose, onAdd, pipelineType }: { onClose: () 
               </div>
               <div><label className={labelCls}>Due Date</label><input type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} className={inputCls} style={{ ...G.input, colorScheme: "dark" }} /></div>
             </div>
-            {pipelineType === "project" && (
+            {pipelineType === "project" && projectStage === "support" && (
               <div>
                 <label className={labelCls}>Support Type</label>
                 <div className="relative">
