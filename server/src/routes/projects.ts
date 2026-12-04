@@ -8,6 +8,7 @@ import { linkProjectClient } from "../lib/clients";
 import { patchSets } from "../lib/patch";
 import { logProjectAudit } from "../lib/audit";
 import { isTeamName } from "../lib/team";
+import { applyAction, defaultLocationId } from "../lib/inventory";
 
 const router = Router();
 
@@ -205,8 +206,37 @@ router.patch("/:id", async (req: Request, res: Response) => {
 router.delete("/:id", requireAdmin, async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
-    await pool.query("UPDATE projects SET deleted_at=NOW() WHERE id=$1", [id]);
-    res.json({ success: true });
+    const by = { name: sessionUserName(req), email: (req as any).user?.email || null };
+    const client = await pool.connect();
+    try {
+      await client.query("BEGIN");
+      const deleted = await client.query("SELECT id FROM projects WHERE id::text=$1 AND deleted_at IS NULL FOR UPDATE", [id]);
+      // Inventory units tied to the project are released, each logged as a transaction: reserved
+      // ones go back to storage, installed ones are marked to be returned.
+      let released = 0;
+      let toReturn = 0;
+      if (deleted.rows.length) {
+        const units = await client.query(`SELECT id, status FROM inventory_items WHERE kind = 'unit' AND project_id = $1 AND status IN ('reserved', 'installed')`, [deleted.rows[0].id]);
+        const storage = await defaultLocationId(client);
+        for (const u of units.rows) {
+          if (u.status === "reserved") {
+            await applyAction(client, u.id, { action: "check_in", locationId: storage, projectId: deleted.rows[0].id, purpose: "Project deleted", notes: "Reservation released because the project was deleted" }, by);
+            released += 1;
+          } else {
+            await applyAction(client, u.id, { action: "remove_from_site", purpose: "Project deleted", notes: "Marked to be returned because the project was deleted" }, by);
+            toReturn += 1;
+          }
+        }
+        await client.query("UPDATE projects SET deleted_at=NOW() WHERE id=$1", [deleted.rows[0].id]);
+      }
+      await client.query("COMMIT");
+      res.json({ success: true, unitsReleased: released, unitsToBeReturned: toReturn });
+    } catch (err) {
+      await client.query("ROLLBACK").catch(() => {});
+      throw err;
+    } finally {
+      client.release();
+    }
   } catch (err) {
     console.error("DELETE /projects/:id error:", err);
     res.status(500).json({ error: "Failed to delete project" });

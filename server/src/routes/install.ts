@@ -27,13 +27,13 @@ router.param("zoneId", async (req, res, next, zoneId) => {
 // GET /api/install/zones
 router.get("/zones", async (req: Request, res: Response) => {
   try {
-    const zonesResult = isTech(req)
-      ? await pool.query(
-          `SELECT * FROM install_zones
-           WHERE project_id IS NULL OR project_id IN (SELECT id FROM projects WHERE pipeline_type = 'project' AND deleted_at IS NULL)
-           ORDER BY sort_order`
-        )
-      : await pool.query("SELECT * FROM install_zones ORDER BY sort_order");
+    // Zones of deleted projects are left out for every role; Tech also sees only Projects-pipeline zones.
+    const zonesResult = await pool.query(
+      `SELECT * FROM install_zones
+       WHERE project_id IS NULL OR project_id IN (SELECT id FROM projects WHERE deleted_at IS NULL AND ($1 = FALSE OR pipeline_type = 'project'))
+       ORDER BY sort_order`,
+      [isTech(req)]
+    );
     // The inventory unit installed as each device, if one was picked.
     const units = await pool.query(`SELECT id, install_device_id FROM inventory_items WHERE install_device_id IS NOT NULL`);
     const unitByDevice = new Map(units.rows.map((u) => [u.install_device_id, u.id]));
