@@ -1,4 +1,5 @@
 import type { PoolClient } from "pg";
+import { installTypeFor } from "./categories";
 
 // Install devices follow project assets (R1): every non-cable asset has one install device per unit
 // of quantity, named "<Make Model> #n" (or the asset's purpose), linked by project_asset_id, in the
@@ -7,9 +8,6 @@ import type { PoolClient } from "pg";
 
 export const UNASSIGNED_ZONE = "Unassigned";
 
-const DEVICE_TYPE_FOR_CATEGORY: Record<string, string | null> = {
-  camera: "camera", "access-control": "access", "network-hardware": "server", "cable-wire": null, intercom: "intercom", software: "software", other: "panel",
-};
 
 const CATEGORY_LABEL: Record<string, string> = {
   camera: "Camera", "access-control": "Access Control", "network-hardware": "Network Hardware", intercom: "Intercom", software: "Software", other: "Device",
@@ -45,13 +43,13 @@ async function removeDevices(client: PoolClient, ids: string[]) {
 // cut that touched devices block).
 export async function syncAssetDevices(client: PoolClient, assetId: string): Promise<string[]> {
   const asset = (await client.query(
-    `SELECT pa.*, d.manufacturer, d.model FROM project_assets pa LEFT JOIN devices d ON d.id::text = pa.device_store_ref WHERE pa.id = $1`,
+    `SELECT pa.*, d.manufacturer, d.model, d.category AS device_category FROM project_assets pa LEFT JOIN devices d ON d.id::text = pa.device_store_ref WHERE pa.id = $1`,
     [assetId]
   )).rows[0];
   if (!asset?.project_id) return [];
 
-  const type = DEVICE_TYPE_FOR_CATEGORY[asset.category] ?? "panel";
-  const wanted = DEVICE_TYPE_FOR_CATEGORY[asset.category] === null ? 0 : Math.max(0, Number(asset.quantity) || 0);
+  const type = installTypeFor(asset.category, asset.device_category);
+  const wanted = type === null ? 0 : Math.max(0, Number(asset.quantity) || 0);
   const base = (asset.model ? `${asset.manufacturer || ""} ${asset.model}`.trim() : "") || String(asset.purpose || "").trim() || CATEGORY_LABEL[asset.category] || "Device";
 
   // The asset's zone if it belongs to this project, otherwise "Unassigned".

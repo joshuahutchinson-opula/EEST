@@ -1,3 +1,4 @@
+import { inventoryCategoryFor } from "../lib/categories";
 import { Router, Request, Response } from "express";
 import multer from "multer";
 import path from "path";
@@ -192,6 +193,14 @@ router.get("/items/:id", async (req: Request, res: Response) => {
   }
 });
 
+// The inventory category for a Device Library model, by the shared category mapping (lib/categories.ts).
+async function categoryIdForDevice(db: { query: typeof pool.query }, deviceId: string): Promise<string | null> {
+  const device = (await db.query(`SELECT category FROM devices WHERE id::text = $1`, [deviceId])).rows[0];
+  const name = inventoryCategoryFor(device?.category);
+  if (!name) return null;
+  return (await db.query(`SELECT id FROM inventory_categories WHERE lower(name) = lower($1) LIMIT 1`, [name])).rows[0]?.id ?? null;
+}
+
 // POST /api/inventory/items — adding an item logs it as received.
 router.post("/items", requireAdmin, async (req: Request, res: Response) => {
   const client = await pool.connect();
@@ -208,6 +217,8 @@ router.post("/items", requireAdmin, async (req: Request, res: Response) => {
     if (!Number.isInteger(qty) || qty < 0) return res.status(400).json({ error: "Quantity must be a whole number" });
     await client.query("BEGIN");
     const locationId = f.location_id || (await defaultLocationId(client));
+    // Linked to a Device Library model with no category picked: take the model's category.
+    if (!f.category_id && f.device_id) f.category_id = await categoryIdForDevice(client, f.device_id);
     const created = await client.query(
       `INSERT INTO inventory_items (kind, status, name, quantity_on_hand, device_id, category_id, part_number, size_spec, compatible_with, supplier, photos, notes,
          low_stock_level, serial_number, mac_address, purchase_date, warranty_expiry, purchase_cost, location_id, storage_spot)
@@ -259,8 +270,14 @@ router.patch("/items/:id", requireAdmin, async (req: Request, res: Response) => 
       sets.push(`${col} = $${values.length}${col === "photos" ? "::jsonb" : ""}`);
     }
     if (sets.length) {
-      const result = await pool.query(`UPDATE inventory_items SET ${sets.join(", ")}, updated_at = NOW() WHERE id::text = $1 RETURNING id`, values);
+      const result = await pool.query(`UPDATE inventory_items SET ${sets.join(", ")}, updated_at = NOW() WHERE id::text = $1 RETURNING id, device_id, category_id`, values);
       if (!result.rows.length) return res.status(404).json({ error: "Item not found" });
+      // Linked to a Device Library model with no category: take the model's category.
+      const it = result.rows[0];
+      if (!it.category_id && it.device_id) {
+        const categoryId = await categoryIdForDevice(pool, String(it.device_id));
+        if (categoryId) await pool.query(`UPDATE inventory_items SET category_id = $2 WHERE id = $1`, [it.id, categoryId]);
+      }
     }
     const row = await pool.query(`${ITEM_SELECT} WHERE ii.id::text = $1`, [req.params.id]);
     if (!row.rows.length) return res.status(404).json({ error: "Item not found" });

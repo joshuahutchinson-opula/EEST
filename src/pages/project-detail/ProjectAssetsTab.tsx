@@ -6,18 +6,17 @@ import { EmptyState } from "../../components/EmptyState";
 import { InlineEditCell } from "../../components/InlineEditCell";
 import { Skeleton } from "../../components/Skeleton";
 import { ASSET_CATEGORY_LABELS, G } from "../../lib/constants";
+import { ASSET_CATEGORIES, deviceCategoriesForAsset, installTypeFor } from "../../../server/src/lib/categories";
 import { isTechRole, useAutoTutorial, useCurrency, useRole } from "../../lib/contexts";
 import type { AccessControlType, AssetCategory, CableSpec, CatalogDevice, InstallZone, ProjectAsset, SystemType, TutorialStep } from "../../types";
 
-export const CATALOG_CATEGORIES_FOR_ASSET: Record<AssetCategory, CatalogDevice["category"][]> = {
-  camera: ["camera"],
-  "access-control": ["access-control"],
-  "network-hardware": ["switch", "poe-injector", "patch-panel", "rack", "ups", "nvr", "server"],
-  "cable-wire": [],
-  intercom: ["intercom"],
-  software: ["analytics"],
-  other: ["camera", "access-control", "nvr", "analytics", "intercom", "other", "switch", "poe-injector", "patch-panel", "rack", "ups", "server"],
-};
+// Device Library categories offered for each asset category, and each asset's install device type,
+// come from the one category mapping shared with the server (server/src/lib/categories.ts).
+export const CATALOG_CATEGORIES_FOR_ASSET: Record<AssetCategory, CatalogDevice["category"][]> = Object.fromEntries(
+  (Object.keys(ASSET_CATEGORIES) as AssetCategory[]).map((c) => [c, deviceCategoriesForAsset(c)])
+) as Record<AssetCategory, CatalogDevice["category"][]>;
+export const INSTALL_DEVICE_TYPE_FOR_ASSET = (asset: ProjectAsset, storeDevices: CatalogDevice[]) =>
+  installTypeFor(asset.category, storeDevices.find((d) => d.id === asset.deviceStoreRef)?.category);
 
 export const DEFAULT_SYSTEM_FOR_ASSET: Record<AssetCategory, SystemType> = { camera: "VSS", "access-control": "EAC", "network-hardware": "VSS", "cable-wire": "VSS", intercom: "Intercom", software: "VSS", other: "VSS" };
 
@@ -358,7 +357,7 @@ export function ProjectAssetsTab({ projectId, projectName, clientName }: { proje
                         <span className="text-[#484f58] text-[11px]">· Total {fmt(assetUnitCost(asset, storeDevices) * asset.quantity)}</span>
                       </div>
                     )}
-                    {asset.category !== "cable-wire" && <p className="text-[#484f58] text-[11px] mt-0.5">Zone: {(asset.zoneId && zones.find(z => z.id === asset.zoneId)?.name) || "Unassigned"}</p>}
+                    {INSTALL_DEVICE_TYPE_FOR_ASSET(asset, storeDevices) && <p className="text-[#484f58] text-[11px] mt-0.5">Zone: {(asset.zoneId && zones.find(z => z.id === asset.zoneId)?.name) || "Unassigned"} · {asset.quantity} install device{asset.quantity === 1 ? "" : "s"}</p>}
                     {asset.notes && <p className="text-[#484f58] text-[11px] mt-0.5 italic">{asset.notes}</p>}
                     {asset.category === "camera" && asset.coveragePhotos && asset.coveragePhotos.length > 0 && (
                       <div className="flex gap-2 mt-2 flex-wrap">

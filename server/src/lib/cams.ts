@@ -1,5 +1,6 @@
 // Client for CAMS, E-Tech's asset management app (repo joshuahutchinson-opula/E-Tech-CCSM).
 // EEST's server talks to CAMS with one dedicated CAMS admin account; the browser never does.
+import { ASSET_CATEGORY_FOR_INSTALL_TYPE, camsTypeForCategories } from "./categories";
 
 export type CamsImportType = "cameras" | "doors" | "servers" | "switches" | "software";
 export const CAMS_IMPORT_TYPES: CamsImportType[] = ["cameras", "doors", "servers", "switches", "software"];
@@ -66,19 +67,15 @@ const SKIPPED_CATEGORY_LABEL: Record<string, string> = {
 };
 
 export function camsTypeFor(d: CamsSourceDevice): { type: CamsImportType } | { skip: string } {
-  const category = d.assetCategory ?? ({ camera: "camera", access: "access-control", door: "access-control", nvr: "network-hardware", software: "software", intercom: "intercom" } as Record<string, string>)[d.type] ?? null;
+  // The shared category mapping (lib/categories.ts); devices with no linked asset go by install type.
+  const category = d.assetCategory ?? ASSET_CATEGORY_FOR_INSTALL_TYPE[d.type] ?? null;
   const catalog = d.catalogCategory ?? (d.type === "nvr" ? "nvr" : null);
-  if (category === "camera") return { type: "cameras" };
-  if (category === "access-control") return { type: "doors" };
-  if (category === "software") return { type: "software" };
-  if (category === "network-hardware") {
-    if (catalog === "server" || catalog === "nvr") return { type: "servers" };
-    if (catalog === "switch" || catalog === "poe-injector") return { type: "switches" };
-    if (!catalog) return { skip: "Network hardware with no catalog device, so it can't be told apart as a server or switch" };
-    return { skip: `${SKIPPED_CATEGORY_LABEL[catalog] || catalog} aren't tracked in CAMS` };
-  }
-  if (category) return { skip: `${SKIPPED_CATEGORY_LABEL[category] || category} aren't tracked in CAMS` };
-  return { skip: `"${d.type}" devices with no linked Project Asset aren't tracked in CAMS` };
+  if (!category) return { skip: `"${d.type}" devices with no linked Project Asset aren't tracked in CAMS` };
+  const type = camsTypeForCategories(category, catalog);
+  if (type) return { type };
+  if (category === "network-hardware" && !catalog) return { skip: "Network hardware with no catalog device, so it can't be told apart as a server or switch" };
+  const label = category === "network-hardware" || category === "other" ? catalog ?? category : category;
+  return { skip: `${SKIPPED_CATEGORY_LABEL[label] || label} aren't tracked in CAMS` };
 }
 
 // --- Rows in the shape of each CAMS import (index.html ASSET_CSV_COLUMNS) ---------------------

@@ -1,21 +1,13 @@
 import type { PoolClient } from "pg";
 import { SYSTEM_CATEGORIES, SystemType, normalizeSystem, quoteTypeForSystem } from "./workbookSections";
 import { getLiveExchangeRate } from "./exchangeRate";
+import { quoteSectionFor } from "./categories";
 
 // Each project asset owns exactly one quote line item (matched by project_asset_id), so Cost &
 // Margin, BOM and Synthesis reflect the asset's real category/system/cost/quantity. This runs
 // server-side on asset create/update/delete — the client never re-sends the quote, which is
 // what used to let a Tech user's redacted $0 costs overwrite real ones.
 
-const CATEGORY_SECTION: Record<string, Partial<Record<SystemType, number>>> = {
-  camera: { VSS: 400, EAC: 1000, Intercom: 1500 },
-  "access-control": { VSS: 400, EAC: 1000, Intercom: 1500 },
-  "network-hardware": { VSS: 500, EAC: 1000, Intercom: 1500 },
-  "cable-wire": { VSS: 600, EAC: 1100, Intercom: 1600 },
-  intercom: { VSS: 400, EAC: 1000, Intercom: 1500 },
-  software: { VSS: 100, EAC: 900, Intercom: 1400 },
-  other: { VSS: 400, EAC: 1000, Intercom: 1500 },
-};
 
 interface AssetRow {
   id: string;
@@ -48,15 +40,11 @@ function assetUnitCost(asset: AssetRow, device: DeviceRow | null): number {
   return 0;
 }
 
-// network-hardware covers both servers and network gear, which the Workbook splits into
-// separate sections — only distinguishable once a catalog device is picked.
+// The section comes from the shared category mapping (lib/categories.ts): network-hardware covers
+// servers/NVRs (Compute and Storage) and network gear, told apart once a catalog device is picked.
 function resolveSection(asset: AssetRow, system: SystemType, device: DeviceRow | null): { sectionNumber: number; markup: number } {
   const sysCategories = SYSTEM_CATEGORIES[system];
-  let sectionNumber = CATEGORY_SECTION[asset.category]?.[system] ?? sysCategories[3]?.sectionNumber ?? sysCategories[0].sectionNumber;
-  if (asset.category === "network-hardware" && device?.category === "server") {
-    if (system === "VSS") sectionNumber = 200;
-    else if (system === "EAC") sectionNumber = 1050;
-  }
+  const sectionNumber = quoteSectionFor(asset.category, system, device?.category);
   const markup = sysCategories.find((s) => s.sectionNumber === sectionNumber)?.defaultMarkup ?? 0.35;
   return { sectionNumber, markup };
 }
