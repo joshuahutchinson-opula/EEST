@@ -600,6 +600,9 @@ export async function initDB() {
     await client.query(`ALTER TABLE tasks ADD COLUMN IF NOT EXISTS outlook_sync BOOLEAN NOT NULL DEFAULT TRUE`);
     await client.query(`CREATE UNIQUE INDEX IF NOT EXISTS tasks_planner_task_id_uniq ON tasks (planner_task_id) WHERE planner_task_id IS NOT NULL`);
 
+    // Some databases already have an older, unrelated `notifications` table. Keep it (never drop
+    // it) under another name so the bell's table can be created.
+    await moveLegacyNotificationsTable(client);
     // In-app notifications (the bell): one row per recipient. See lib/notify.ts.
     await client.query(`
       CREATE TABLE IF NOT EXISTS notifications (
@@ -727,4 +730,48 @@ async function backfillTeamNames(client: import("pg").PoolClient) {
      WHERE jsonb_typeof(p.collaborators) = 'array' AND EXISTS (SELECT 1 FROM jsonb_array_elements(p.collaborators) c WHERE c->>'name' = ANY($1))`,
     [from, to]
   );
+}
+
+// If a `notifications` table exists without a recipient_email column, it predates the bell's table
+// (R8): rename it to notifications_legacy (or notifications_legacy_<timestamp> if that's taken).
+// Its constraints and indexes are renamed too, since names like notifications_pkey would otherwise
+// clash with the new table's. Nothing is dropped.
+async function moveLegacyNotificationsTable(client: import("pg").PoolClient) {
+  const table = await client.query(`SELECT to_regclass('public.notifications') AS oid`);
+  if (!table.rows[0].oid) return;
+  const hasRecipient = await client.query(
+    `SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'notifications' AND column_name = 'recipient_email'`
+  );
+  if (hasRecipient.rows.length) return;
+
+  const taken = (await client.query(`SELECT to_regclass('public.notifications_legacy') AS oid`)).rows[0].oid;
+  const newName = taken ? `notifications_legacy_${new Date().toISOString().replace(/\D/g, "").slice(0, 14)}` : "notifications_legacy";
+  const quote = (s: string) => `"${s.replace(/"/g, '""')}"`;
+  const renamed = (name: string) => (name.startsWith("notifications") ? newName + name.slice("notifications".length) : `${newName}_${name}`);
+
+  await client.query("BEGIN");
+  try {
+    await client.query(`ALTER TABLE public.notifications RENAME TO ${quote(newName)}`);
+    const constraints = await client.query(
+      `SELECT conname FROM pg_constraint WHERE conrelid = $1::regclass AND conname LIKE 'notifications%'`,
+      [`public.${newName}`]
+    );
+    for (const c of constraints.rows) {
+      await client.query(`ALTER TABLE public.${quote(newName)} RENAME CONSTRAINT ${quote(c.conname)} TO ${quote(renamed(c.conname))}`);
+    }
+    // Indexes left over that don't back a constraint (renaming a constraint renames its index).
+    const indexes = await client.query(
+      `SELECT indexname FROM pg_indexes WHERE schemaname = 'public' AND tablename = $1 AND indexname LIKE 'notifications%'`,
+      [newName]
+    );
+    for (const i of indexes.rows) {
+      if (i.indexname.startsWith(newName)) continue; // already renamed with its constraint
+      await client.query(`ALTER INDEX public.${quote(i.indexname)} RENAME TO ${quote(renamed(i.indexname))}`);
+    }
+    await client.query("COMMIT");
+    console.log(`Renamed the older notifications table to ${newName}`);
+  } catch (err) {
+    await client.query("ROLLBACK");
+    throw err;
+  }
 }
