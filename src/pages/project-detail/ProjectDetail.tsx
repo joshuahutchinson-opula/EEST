@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { motion } from "motion/react";
-import { Activity, AlertTriangle, Building2, Calendar, Camera, CheckCircle2, CheckSquare, ChevronRight, Clock, Copy, DollarSign, FileDown, Fingerprint, History, MapPin, Package, Plus, Share2, FileText } from "lucide-react";
+import { Activity, AlertTriangle, Building2, Calendar, Camera, CheckCircle2, CheckSquare, ChevronRight, Clock, CloudUpload, Copy, DollarSign, FileDown, Fingerprint, History, MapPin, Package, Plus, Share2, FileText } from "lucide-react";
 import { clsx } from "clsx";
 import { API, downloadBlob } from "../../api";
 import { DocumentList } from "../../components/DocumentList";
@@ -12,6 +12,8 @@ import { G, LEAD_SOURCE_STYLES, SUPPORT_TYPE_LABELS, TEAM } from "../../lib/cons
 import { isTechRole, useAutoTutorial, useCurrency, useRole } from "../../lib/contexts";
 import { computeSynthesisTotal, fmtDateFull, fmtDay, getDeduplicatedTeam, projectStageBadge, stageBadge, latestQuoteFor } from "../../lib/utils";
 import { CommissioningTab } from "./CommissioningTab";
+import { CamsSendModal } from "../install/CamsSendModal";
+import { INSTALL_EXPAND_PROJECT_KEY } from "../install/InstallTracker";
 import { GanttView } from "./GanttView";
 import { ProjectAssetsTab } from "./ProjectAssetsTab";
 import { ProjectTeamCard } from "./ProjectTeamCard";
@@ -47,6 +49,10 @@ export function ProjectDetail({ navigate }: { navigate: (p: Page) => void }) {
   const [installZones, setInstallZones] = useState<InstallZone[]>([]);
   const [projectQuote, setProjectQuote] = useState<Quote | null>(null);
   const [synthOverrides, setSynthOverrides] = useState<SynthesisOverride[]>([]);
+  // Send to CAMS is offered only when the server has CAMS credentials.
+  const [camsConfigured, setCamsConfigured] = useState(false);
+  const [showCamsSend, setShowCamsSend] = useState(false);
+  useEffect(() => { API.cams.status().then((s) => setCamsConfigured(s.configured)).catch(() => {}); }, []);
 
   useEffect(() => { localStorage.setItem("pd_tab", activeTab); }, [activeTab]);
 
@@ -116,6 +122,7 @@ export function ProjectDetail({ navigate }: { navigate: (p: Page) => void }) {
 
   return (
     <div className="px-3 md:px-5 py-4 md:py-6 max-w-[1600px] mx-auto w-full">
+      {showCamsSend && <CamsSendModal projectId={p.id} projectName={p.name} onClose={() => setShowCamsSend(false)} onSent={() => { API.install.zones().then(zones => setInstallZones(zones.filter(z => z.projectId === p.id))).catch(() => {}); }} />}
       {showShareModal && (
         <div className="fixed inset-0 z-[400] flex items-center justify-center p-4" onClick={() => setShowShareModal(false)}>
           <div className="absolute inset-0" style={{ background: "rgba(0,0,0,0.65)", backdropFilter: "blur(8px)" }} />
@@ -142,9 +149,10 @@ export function ProjectDetail({ navigate }: { navigate: (p: Page) => void }) {
           <p className="text-[#8b949e] text-[14px] md:text-[15px] flex items-center gap-1.5"><Building2 className="w-3.5 h-3.5" /> {p.clientId ? <button onClick={() => { localStorage.setItem("active_client_id", p.clientId!); navigate("clients"); }} className="hover:text-white underline-offset-2 hover:underline cursor-pointer">{p.client}</button> : p.client} · <MapPin className="w-3.5 h-3.5 ml-1" /> {p.location}</p>
         </div>
         <div data-tour="pd-quick-actions" className="flex items-center gap-2 flex-shrink-0 flex-wrap">
-          {[{ label: "Assets", icon: Package, action: () => setActiveTab("assets") },{ label: "Installation", icon: CheckSquare, action: () => navigate("install-tracker") }].map(({ label, icon: Icon, action }) => (
+          {[{ label: "Assets", icon: Package, action: () => setActiveTab("assets") },{ label: "Installation", icon: CheckSquare, action: () => { localStorage.setItem(INSTALL_EXPAND_PROJECT_KEY, p.id); navigate("install-tracker"); } }].map(({ label, icon: Icon, action }) => (
             <button key={label} onClick={action} className="flex items-center gap-1.5 h-9 px-3 md:px-4 rounded-xl text-white text-[13px] md:text-[14px] font-bold hover:bg-white/[0.10] cursor-pointer min-h-[44px]" style={G.btn}><Icon className="w-3.5 h-3.5" /> {label}</button>
           ))}
+          {camsConfigured && isProjPipe && (p.projectStage === "installation" || p.projectStage === "commissioning" || p.projectStage === "complete") && <button onClick={() => setShowCamsSend(true)} className="flex items-center gap-1.5 h-9 px-3 rounded-xl text-white text-[13px] font-bold cursor-pointer" style={G.btn} title="Send this project's completed devices to CAMS"><CloudUpload className="w-3.5 h-3.5" /> Send to CAMS</button>}
           {!tech && isProjPipe && (p.projectStage === "commissioning" || p.projectStage === "complete") && <button onClick={async () => { try { const { blob, filename } = await API.projects.closeoutReport(p.id); downloadBlob(blob, filename); toast.success("Close-out report generated"); } catch { toast.error("Failed to generate close-out report"); } }} className="flex items-center gap-1.5 h-9 px-3 rounded-xl text-white text-[13px] font-bold cursor-pointer" style={G.btn} title="Internal close-out report (Word)"><FileText className="w-3.5 h-3.5" /> Close-out report</button>}
           {!tech && <button onClick={handleGenerateShareLink} className="flex items-center gap-1.5 h-9 px-3 rounded-xl text-white text-[13px] font-bold cursor-pointer" style={G.btn}><Share2 className="w-3.5 h-3.5" /> Share</button>}
         </div>

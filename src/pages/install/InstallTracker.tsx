@@ -22,19 +22,32 @@ export const STATUS_META: Record<InstallStatus, { label: string; color: string; 
 };
 
 export const INSTALL_TRACKER_STEPS: TutorialStep[] = [
-  { target: "it-progress", title: "Overall Progress", description: "Percent complete across every zone in every project currently in the Installation stage, broken down by Complete, In Progress, Failed, and Pending." },
+  { target: "it-progress", title: "Overall Progress", description: "Percent complete across every project listed here (Installation and Commissioning stages), broken down by Complete, In Progress, Failed, and Pending." },
   { target: "it-filter", title: "Status Filter", description: "Narrow the device list down to just one status." },
   { target: "it-project-row", title: "Projects & Zones", description: "Click a project to expand its zones and devices. \"Task\" adds a quick task (title, priority, due date) directly to that project." },
   { target: "it-device-row", title: "Device Status", description: "Each device shows its assignee and a status dropdown — Pending, In Progress, Complete, or Failed — that updates immediately." },
   { target: "it-device-photo", title: "As-Installed Photo", description: "Attach a photo of the device as it was actually installed — separate from the pre-install coverage photo on Project Assets." },
 ];
 
+// The stages whose projects this page lists, in order — the same projects CAMS mobile shows as jobs.
+export const INSTALL_PAGE_STAGES = [
+  { id: "installation", label: "Installation" },
+  { id: "commissioning", label: "Commissioning" },
+] as const;
+const onInstallPage = (p: Project) => p.pipelineType === "project" && INSTALL_PAGE_STAGES.some((s) => s.id === p.projectStage);
+// Project Detail's "Installation" quick action sets this so the page opens with that project expanded.
+export const INSTALL_EXPAND_PROJECT_KEY = "install_expand_project_id";
+
 export function InstallTracker({ navigate: _navigate }: { navigate: (p: Page) => void }) {
   useAutoTutorial("install-tracker", INSTALL_TRACKER_STEPS);
   const [projects, setProjects] = useState<Project[]>([]);
   const [zones, setZones] = useState<InstallZone[]>([]);
   const [loading, setLoading] = useState(true);
-  const [expandedProject, setExpandedProject] = useState<string | null>(null);
+  const [expandedProject, setExpandedProject] = useState<string | null>(() => {
+    const id = localStorage.getItem(INSTALL_EXPAND_PROJECT_KEY);
+    localStorage.removeItem(INSTALL_EXPAND_PROJECT_KEY);
+    return id;
+  });
   const [statusFilter, setStatusFilter] = useState<InstallStatus | "all">("all");
   const [addTaskProjectId, setAddTaskProjectId] = useState<string | null>(null);
   const [taskTitle, setTaskTitle] = useState("");
@@ -50,13 +63,13 @@ export function InstallTracker({ navigate: _navigate }: { navigate: (p: Page) =>
     setLoading(true);
     try {
       const [projData, zoneData] = await Promise.all([API.projects.list(), API.install.zones()]);
-      setProjects(projData.filter((p: Project) => p.projectStage === "installation"));
+      setProjects(projData.filter(onInstallPage));
       setZones(zoneData);
       cacheData("install", { projects: projData, zones: zoneData });
     } catch (err) {
       // Offline: fall back to the last data loaded on this device.
       const cached = isNetworkError(err) ? readCachedData<{ projects: Project[]; zones: InstallZone[] }>("install") : null;
-      if (cached) { setProjects(cached.projects.filter((p) => p.projectStage === "installation")); setZones(cached.zones); toast.message("Offline — showing the last loaded installation data", { id: "offline-install" }); }
+      if (cached) { setProjects(cached.projects.filter(onInstallPage)); setZones(cached.zones); toast.message("Offline — showing the last loaded installation data", { id: "offline-install" }); }
       else { setProjects([]); setZones([]); }
     }
     finally { setLoading(false); }
@@ -164,7 +177,10 @@ export function InstallTracker({ navigate: _navigate }: { navigate: (p: Page) =>
 
   if (loading) return (<div className="px-3 md:px-5 py-4 md:py-6 space-y-4"><Skeleton className="h-10 w-48" /><Skeleton className="h-32 rounded-2xl" /><Skeleton className="h-48 rounded-2xl" /></div>);
 
-  const allDevices = zones.flatMap((z) => z.devices);
+  // Counts cover only the projects listed here.
+  const listedIds = new Set(projects.map((p) => p.id));
+  const listedZones = zones.filter((z) => z.projectId && listedIds.has(z.projectId));
+  const allDevices = listedZones.flatMap((z) => z.devices);
   const complete = allDevices.filter((d) => d.status === "complete").length;
   const total = allDevices.length;
   const pct = total > 0 ? Math.round((complete / total) * 100) : 0;
@@ -176,9 +192,9 @@ export function InstallTracker({ navigate: _navigate }: { navigate: (p: Page) =>
       {removeFor && <RemoveDeviceModal device={removeFor.device} busy={removing} onConfirm={removeDevice} onClose={() => setRemoveFor(null)} />}
       {asBuiltFor && <AsBuiltModal deviceName={asBuiltFor.device.name} value={asBuiltFor.device.asBuilt} onClose={() => setAsBuiltFor(null)} onSave={(v) => saveAsBuilt(asBuiltFor.zoneId, asBuiltFor.device.id, v)} />}
       <div className="mb-4 md:mb-6 flex items-center justify-between">
-        <div><h1 className="text-white font-extrabold text-2xl md:text-3xl tracking-tight">Installation</h1><p className="text-[#8b949e] text-[13px] mt-0.5">{total} devices across {zones.length} zones</p></div>
+        <div><h1 className="text-white font-extrabold text-2xl md:text-3xl tracking-tight">Installation</h1><p className="text-[#8b949e] text-[13px] mt-0.5">{projects.length} project{projects.length === 1 ? "" : "s"} · {total} devices across {listedZones.length} zones</p></div>
       </div>
-      {projects.length === 0 && zones.length === 0 ? <EmptyState icon={CheckSquare} title="No active installs" description="Projects in Installation stage will appear here." /> : (
+      {projects.length === 0 ? <EmptyState icon={CheckSquare} title="No active installs" description="Projects in the Installation and Commissioning stages will appear here." /> : (
         <>
           <div data-tour="it-progress" className="rounded-2xl p-4 md:p-5 mb-4" style={G.card}>
             <div className="flex flex-col md:flex-row md:items-center justify-between mb-4 gap-3">
@@ -199,8 +215,15 @@ export function InstallTracker({ navigate: _navigate }: { navigate: (p: Page) =>
               <button key={s} onClick={() => setStatusFilter(s)} className={clsx("h-7 px-2.5 rounded-lg text-[12px] font-bold cursor-pointer", statusFilter === s ? "text-white" : "text-[#8b949e]")} style={statusFilter === s ? { background: "rgba(255,255,255,0.10)" } : G.btn}>{s === "all" ? "All" : s === "in-progress" ? "In Progress" : s.charAt(0).toUpperCase() + s.slice(1)}</button>
             ))}
           </div>
-          <div className="space-y-3">
-            {projects.map((project) => {
+          <div className="space-y-5">
+            {INSTALL_PAGE_STAGES.map((stage) => {
+              const stageProjects = projects.filter((p) => p.projectStage === stage.id);
+              if (stageProjects.length === 0) return null;
+              return (
+              <div key={stage.id}>
+              <h2 className="text-[#8b949e] text-[12px] font-extrabold uppercase tracking-widest mb-2">{stage.label} <span className="normal-case tracking-normal font-semibold">· {stageProjects.length} project{stageProjects.length === 1 ? "" : "s"}</span></h2>
+              <div className="space-y-3">
+            {stageProjects.map((project) => {
               const projectZones = zones.filter((z) => z.projectId === project.id);
               const projectDevices = projectZones.flatMap((z) => z.devices).filter(d => statusFilter === "all" || d.status === statusFilter);
               const isExpanded = expandedProject === project.id;
@@ -279,6 +302,10 @@ export function InstallTracker({ navigate: _navigate }: { navigate: (p: Page) =>
                     );
                   })}
                 </div>
+              );
+            })}
+              </div>
+              </div>
               );
             })}
           </div>
