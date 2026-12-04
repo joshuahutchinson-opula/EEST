@@ -1,6 +1,6 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
-import { Building2, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, DollarSign, FileDown, History, Loader2, AlertTriangle } from "lucide-react";
+import { Building2, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, DollarSign, FileDown, History, Loader2, AlertTriangle, Share2 } from "lucide-react";
 import { clsx } from "clsx";
 import { computeWorkbookTotals, isImportSection } from "../../../server/src/lib/workbookTotals";
 import { API, ApiError, downloadBlob } from "../../api";
@@ -453,6 +453,17 @@ export function Workbook({ navigate }: { navigate: (p: Page) => void }) {
     } catch { toast.error("Failed to reset cost"); }
   };
 
+  // The client share link shows at most one version per project; sharing one unshares the rest.
+  const toggleShared = async () => {
+    if (!selectedQuote) return;
+    const shared = !selectedQuote.sharedWithClient;
+    try {
+      await API.quotes.share(selectedQuote.id, shared);
+      setQuotes(prev => prev.map(q => q.projectId !== selectedQuote.projectId ? q : { ...q, sharedWithClient: q.id === selectedQuote.id ? shared : (shared ? false : q.sharedWithClient) }));
+      toast.success(shared ? `Rev ${selectedQuote.revision ?? 1} is now what the client sees` : "The client share link no longer shows a quote");
+    } catch { toast.error("Failed to change what the client sees"); }
+  };
+
   // "Start quote": the project's first version, with every system's sections.
   const [startingQuote, setStartingQuote] = useState(false);
   const startQuote = async () => {
@@ -538,9 +549,10 @@ export function Workbook({ navigate }: { navigate: (p: Page) => void }) {
             <button onClick={() => setShowProjectSelect(true)} className="flex items-center gap-1.5 text-[#8b949e] hover:text-white text-[13px] font-bold cursor-pointer" style={{ ...G.btn, padding: "4px 10px", borderRadius: "8px" }}><Building2 className="w-3 h-3" />{selectedProject ? selectedProject.name : "Select project"}<ChevronDown className="w-3 h-3" /></button>
             {selectedQuote && (
               <select value={selectedQuoteId} onChange={e => setSelectedQuoteId(e.target.value)} className="h-7 rounded-lg px-2 text-[12px] font-extrabold cursor-pointer" style={{ ...G.input, background: "#0d1117", color: "#e6edf3" }} title="Quote version">
-                {projectQuotes.map(q => <option key={q.id} value={q.id} style={{ background: "#0d1117", color: "#e6edf3" }}>{q.refNumber} · Rev {q.revision ?? 1}</option>)}
+                {projectQuotes.map(q => <option key={q.id} value={q.id} style={{ background: "#0d1117", color: "#e6edf3" }}>{q.refNumber} · Rev {q.revision ?? 1}{q.sharedWithClient ? " · shared" : ""}</option>)}
               </select>
             )}
+            {selectedQuote && <button onClick={toggleShared} className={clsx("flex items-center gap-1 h-7 px-2.5 rounded-lg text-[12px] font-extrabold cursor-pointer", selectedQuote.sharedWithClient ? "text-emerald-400" : "text-[#8b949e] hover:text-white")} style={G.btn} title={selectedQuote.sharedWithClient ? "The client share link shows this version. Click to stop sharing it." : "Show this version on the client share link (instead of any other version)"}>{selectedQuote.sharedWithClient ? <CheckCircle2 className="w-3 h-3" /> : <Share2 className="w-3 h-3" />}{selectedQuote.sharedWithClient ? "Shared with client" : "Share with client"}</button>}
             {selectedQuote && <button onClick={createVersion} className="h-7 px-2.5 rounded-lg text-[12px] font-extrabold text-white cursor-pointer" style={G.btn} title="Copy this version into a new revision">New version</button>}
             {saveStatus === "saving" && <span className="text-[12px] text-[#8b949e] flex items-center gap-1"><Loader2 className="w-3 h-3 animate-spin" /> Saving…</span>}
             {saveStatus === "saved" && <span className="text-[12px] text-emerald-400 flex items-center gap-1"><CheckCircle2 className="w-3 h-3" /> Saved</span>}

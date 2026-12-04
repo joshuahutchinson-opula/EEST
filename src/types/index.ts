@@ -120,6 +120,8 @@ export interface Quote {
   projectId?: string;
   // Quote versions: only a draft can be edited; sending freezes it.
   revision?: number;
+  // The one version per project the client share link shows.
+  sharedWithClient?: boolean;
   createdAt?: string;
   updatedAt?: string;
 }

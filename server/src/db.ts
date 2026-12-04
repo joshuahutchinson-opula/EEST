@@ -400,6 +400,18 @@ export async function initDB() {
       WHERE q.id = r.id AND q.revision = 1 AND r.rn > 1
         AND NOT EXISTS (SELECT 1 FROM quotes q2 WHERE q2.project_id = q.project_id AND q2.revision > 1)
     `);
+    // The one version per project the client share link shows. When the column first appears, each
+    // project's newest version is shared so existing links keep showing what they showed.
+    const hadSharedColumn = (await client.query(`SELECT 1 FROM information_schema.columns WHERE table_name = 'quotes' AND column_name = 'shared_with_client'`)).rows.length > 0;
+    await client.query(`ALTER TABLE quotes ADD COLUMN IF NOT EXISTS shared_with_client BOOLEAN NOT NULL DEFAULT FALSE`);
+    if (!hadSharedColumn) {
+      await client.query(`
+        UPDATE quotes q SET shared_with_client = TRUE
+        FROM (SELECT DISTINCT ON (project_id) id FROM quotes WHERE project_id IS NOT NULL ORDER BY project_id, revision DESC, created_at DESC) newest
+        WHERE q.id = newest.id
+      `);
+    }
+    await client.query(`CREATE UNIQUE INDEX IF NOT EXISTS quotes_one_shared_per_project ON quotes (project_id) WHERE shared_with_client`);
     // Synthesis overrides belong to a quote version, so a sent version's totals can't change.
     await client.query(`ALTER TABLE synthesis_overrides ADD COLUMN IF NOT EXISTS quote_id UUID REFERENCES quotes(id) ON DELETE CASCADE`);
     await client.query(`

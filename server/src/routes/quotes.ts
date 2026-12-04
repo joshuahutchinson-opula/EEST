@@ -9,7 +9,7 @@ function mapQuote(q: any, categories: any[]) {
   return {
     id: q.id, clientName: q.client_name, refNumber: q.ref_number, date: q.date ? new Date(q.date).toISOString().slice(0, 10) : "",
     quoteType: q.quote_type, categories, exchangeRate: Number(q.exchange_rate),
-    projectId: q.project_id || undefined, revision: Number(q.revision) || 1,
+    projectId: q.project_id || undefined, revision: Number(q.revision) || 1, sharedWithClient: q.shared_with_client === true,
     createdAt: q.created_at, updatedAt: q.updated_at,
   };
 }
@@ -197,6 +197,29 @@ router.post("/start", requireAdmin, async (req: Request, res: Response) => {
     await client.query("ROLLBACK").catch(() => {});
     console.error("POST /quotes/start error:", err);
     res.status(500).json({ error: "Failed to start the quote" });
+  } finally {
+    client.release();
+  }
+});
+
+// POST /api/quotes/:id/share { shared } — the version the client share link shows. At most one per
+// project: sharing a version unshares the others.
+router.post("/:id/share", requireAdmin, async (req: Request, res: Response) => {
+  const client = await pool.connect();
+  try {
+    const shared = req.body?.shared === true;
+    await client.query("BEGIN");
+    const quote = (await client.query(`SELECT id, project_id FROM quotes WHERE id::text = $1 FOR UPDATE`, [req.params.id])).rows[0];
+    if (!quote) { await client.query("ROLLBACK"); return res.status(404).json({ error: "Quote not found" }); }
+    if (!quote.project_id) { await client.query("ROLLBACK"); return res.status(400).json({ error: "Only a project's quote can be shared" }); }
+    if (shared) await client.query(`UPDATE quotes SET shared_with_client = FALSE WHERE project_id = $1 AND id <> $2 AND shared_with_client`, [quote.project_id, quote.id]);
+    await client.query(`UPDATE quotes SET shared_with_client = $2 WHERE id = $1`, [quote.id, shared]);
+    await client.query("COMMIT");
+    res.json({ success: true, sharedWithClient: shared });
+  } catch (err) {
+    await client.query("ROLLBACK").catch(() => {});
+    console.error("POST /quotes/:id/share error:", err);
+    res.status(500).json({ error: "Failed to change what the client sees" });
   } finally {
     client.release();
   }
