@@ -3,6 +3,7 @@ import dotenv from "dotenv";
 import { NO_CLIENT_RECORD_NAMES } from "./lib/clientNames";
 import { teamDirectory } from "./lib/team";
 import { TEAM_MEMBERS } from "./lib/teamMembers";
+import { backfillAssetDevices } from "./lib/installSync";
 
 dotenv.config();
 
@@ -588,6 +589,7 @@ export async function initDB() {
     await client.query(`CREATE UNIQUE INDEX IF NOT EXISTS tasks_planner_task_id_uniq ON tasks (planner_task_id) WHERE planner_task_id IS NOT NULL`);
 
     await backfillTeamNames(client);
+    await backfillAssetDevices(client);
 
     console.log("Database tables initialized");
   } finally {

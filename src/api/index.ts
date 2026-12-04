@@ -121,6 +121,9 @@ export const API = {
   install: {
     zones: () => apiFetch<InstallZone[]>("/install/zones"),
     createZone: (data: { name: string; projectId?: string; isQuickSupport?: boolean }) => apiFetch<InstallZone>("/install/zones", { method: "POST", body: JSON.stringify(data) }),
+    renameZone: (zoneId: string, name: string) => apiFetch<{ id: string; name: string }>(`/install/zones/${zoneId}`, { method: "PATCH", body: JSON.stringify({ name }) }),
+    deleteZone: (zoneId: string) => apiFetch<void>(`/install/zones/${zoneId}`, { method: "DELETE" }),
+    reorderZones: (projectId: string, zoneIds: string[]) => apiFetch<void>("/install/zones/reorder", { method: "POST", body: JSON.stringify({ projectId, zoneIds }) }),
     addDevice: (zoneId: string, data: Partial<InstallDevice>) => apiFetch<InstallDevice>(`/install/zones/${zoneId}/devices`, { method: "POST", body: JSON.stringify(data) }),
     updateStatus: (zoneId: string, deviceId: string, status: InstallStatus) => apiFetch<void>(`/install/zones/${zoneId}/devices/${deviceId}`, { method: "PATCH", body: JSON.stringify({ status }) }),
     addInstalledPhoto: (zoneId: string, deviceId: string, photoUrl: string) => apiFetch<void>(`/install/zones/${zoneId}/devices/${deviceId}`, { method: "PATCH", body: JSON.stringify({ addPhoto: photoUrl }) }),
@@ -137,9 +140,10 @@ export const API = {
   },
   projectAssets: {
     list: (projectId: string) => apiFetch<ProjectAsset[]>(`/projects/${projectId}/assets`),
-    create: (projectId: string, data: Partial<ProjectAsset>) => apiFetch<ProjectAsset>(`/projects/${projectId}/assets`, { method: "POST", body: JSON.stringify(data) }),
-    update: (projectId: string, assetId: string, data: Partial<ProjectAsset>) => apiFetch<ProjectAsset>(`/projects/${projectId}/assets/${assetId}`, { method: "PATCH", body: JSON.stringify(data) }),
-    delete: (projectId: string, assetId: string) => apiFetch<void>(`/projects/${projectId}/assets/${assetId}`, { method: "DELETE" }),
+    // warnings: install-device sync notes (e.g. devices kept because they've been worked on).
+    create: (projectId: string, data: Partial<ProjectAsset>) => apiFetch<ProjectAsset & { warnings?: string[] }>(`/projects/${projectId}/assets`, { method: "POST", body: JSON.stringify(data) }),
+    update: (projectId: string, assetId: string, data: Partial<ProjectAsset>) => apiFetch<ProjectAsset & { warnings?: string[] }>(`/projects/${projectId}/assets/${assetId}`, { method: "PATCH", body: JSON.stringify(data) }),
+    delete: (projectId: string, assetId: string) => apiFetch<{ success: boolean; warnings?: string[] }>(`/projects/${projectId}/assets/${assetId}`, { method: "DELETE" }),
     equipmentSummary: (projectId: string) => apiFetchBlob(`/projects/${projectId}/assets/equipment-summary`),
   },
   search: (q: string) => apiFetch<SearchResults>(`/search?q=${encodeURIComponent(q)}`),

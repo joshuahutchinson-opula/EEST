@@ -37,7 +37,11 @@ router.get("/zones", async (req: Request, res: Response) => {
     const unitByDevice = new Map(units.rows.map((u) => [u.install_device_id, u.id]));
     const zones = [];
     for (const z of zonesResult.rows) {
-      const devicesResult = await pool.query("SELECT * FROM install_devices WHERE zone_id = $1 ORDER BY id", [z.id]);
+      // "Make Model #2" before "Make Model #10".
+      const devicesResult = await pool.query(
+        `SELECT * FROM install_devices WHERE zone_id = $1 ORDER BY regexp_replace(name, ' #[0-9]+$', ''), NULLIF(substring(name from '#([0-9]+)$'), '')::int NULLS FIRST, id`,
+        [z.id]
+      );
       zones.push({
         id: z.id,
         name: z.name,
@@ -55,6 +59,7 @@ router.get("/zones", async (req: Request, res: Response) => {
           asBuilt: mapAsBuilt(d),
           camsSentAt: d.cams_sent_at || undefined,
           inventoryUnitId: unitByDevice.get(d.id) || undefined,
+          projectAssetId: d.project_asset_id || undefined,
         })),
       });
     }
@@ -68,18 +73,70 @@ router.get("/zones", async (req: Request, res: Response) => {
 // POST /api/install/zones
 router.post("/zones", async (req: Request, res: Response) => {
   try {
-    const { name, projectId, isQuickSupport } = req.body;
+    const { projectId, isQuickSupport } = req.body;
+    const name = typeof req.body.name === "string" ? req.body.name.trim() : "";
+    if (!name) return res.status(400).json({ error: "Give the zone a name" });
     if (isTech(req) && projectId && !(await techMayAccessProject(projectId))) {
       return res.status(403).json({ error: "Forbidden for this role" });
     }
+    // New zones go last.
     const result = await pool.query(
-      "INSERT INTO install_zones (name, project_id, is_quick_support) VALUES ($1, $2, $3) RETURNING *",
+      `INSERT INTO install_zones (name, project_id, is_quick_support, sort_order)
+       VALUES ($1, $2, $3, (SELECT COALESCE(MAX(sort_order), -1) + 1 FROM install_zones WHERE project_id IS NOT DISTINCT FROM $2::uuid)) RETURNING *`,
       [name, projectId || null, isQuickSupport || false]
     );
     res.status(201).json({ id: result.rows[0].id, name: result.rows[0].name, projectId: result.rows[0].project_id || undefined, isQuickSupport: result.rows[0].is_quick_support, devices: [] });
   } catch (err) {
     console.error("POST /install/zones error:", err);
     res.status(500).json({ error: "Failed to create zone" });
+  }
+});
+
+// POST /api/install/zones/reorder { projectId, zoneIds } — sets the project's zone order.
+router.post("/zones/reorder", async (req: Request, res: Response) => {
+  try {
+    const { projectId, zoneIds } = req.body;
+    if (typeof projectId !== "string" || !Array.isArray(zoneIds)) return res.status(400).json({ error: "projectId and zoneIds are required" });
+    if (isTech(req) && !(await techMayAccessProject(projectId))) return res.status(403).json({ error: "Forbidden for this role" });
+    await pool.query(
+      `UPDATE install_zones z SET sort_order = o.ord - 1 FROM unnest($2::text[]) WITH ORDINALITY AS o(id, ord)
+       WHERE z.id::text = o.id AND z.project_id::text = $1`,
+      [projectId, zoneIds.map(String)]
+    );
+    res.json({ success: true });
+  } catch (err) {
+    console.error("POST /install/zones/reorder error:", err);
+    res.status(500).json({ error: "Failed to reorder zones" });
+  }
+});
+
+// PATCH /api/install/zones/:zoneId { name } — renames a zone.
+router.patch("/zones/:zoneId", async (req: Request, res: Response) => {
+  try {
+    const name = typeof req.body.name === "string" ? req.body.name.trim() : "";
+    if (!name) return res.status(400).json({ error: "Give the zone a name" });
+    const result = await pool.query(`UPDATE install_zones SET name = $2 WHERE id::text = $1 RETURNING id, name`, [req.params.zoneId, name]);
+    if (!result.rows.length) return res.status(404).json({ error: "Zone not found" });
+    res.json(result.rows[0]);
+  } catch (err) {
+    console.error("PATCH /install/zones/:zoneId error:", err);
+    res.status(500).json({ error: "Failed to rename zone" });
+  }
+});
+
+// DELETE /api/install/zones/:zoneId — only an empty zone. Assets that pointed at it fall back to
+// the Unassigned zone.
+router.delete("/zones/:zoneId", async (req: Request, res: Response) => {
+  try {
+    const zoneId = req.params.zoneId;
+    const used = await pool.query(`SELECT COUNT(*)::int AS n FROM install_devices WHERE zone_id::text = $1`, [zoneId]);
+    if (used.rows[0].n > 0) return res.status(409).json({ error: `This zone still has ${used.rows[0].n} device${used.rows[0].n === 1 ? "" : "s"}. Move or remove them first.` });
+    await pool.query(`UPDATE project_assets SET zone_id = NULL WHERE zone_id::text = $1`, [zoneId]);
+    await pool.query(`DELETE FROM install_zones WHERE id::text = $1`, [zoneId]);
+    res.json({ success: true });
+  } catch (err) {
+    console.error("DELETE /install/zones/:zoneId error:", err);
+    res.status(500).json({ error: "Failed to delete zone" });
   }
 });
 

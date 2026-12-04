@@ -4,6 +4,7 @@ import pool from "../db";
 import { isTech, requireProjectAccess } from "../lib/roles";
 import { buildEquipmentSummaryDocx } from "../lib/docxDocuments";
 import { syncAssetLineItem, removeAssetLineItem } from "../lib/assetSync";
+import { releaseAssetDevices, syncAssetDevices } from "../lib/installSync";
 import { signFileUrls, toStoredFileUrls } from "../lib/uploads";
 
 const router = Router();
@@ -74,8 +75,8 @@ router.get("/:projectId/assets", async (req: Request, res: Response) => {
   }
 });
 
-// Runs the asset write and its quote line-item sync in one transaction, so the Workbook never
-// sees an asset without its line item (or vice versa).
+// Runs the asset write, its quote line-item sync and its install-device sync in one transaction, so
+// the Workbook and Installation never see an asset without its line item or devices (or vice versa).
 async function withSync<T>(fn: (client: PoolClient) => Promise<T>): Promise<T> {
   const client = await pool.connect();
   try {
@@ -106,9 +107,10 @@ router.post("/:projectId/assets", async (req: Request, res: Response) => {
         [projectId, category, system, deviceStoreRef || null, accessControlType || null, sanitizedCableSpec ? JSON.stringify(sanitizedCableSpec) : null, tech ? null : (unitCost ?? null), quantity || 1, location || "", zoneId || null, purpose || "", notes || null]
       );
       await syncAssetLineItem(client, result.rows[0].id);
-      return result.rows[0];
+      const warnings = await syncAssetDevices(client, result.rows[0].id);
+      return { ...result.rows[0], warnings };
     });
-    res.status(201).json(mapRow(row, tech));
+    res.status(201).json({ ...mapRow(row, tech), warnings: row.warnings });
   } catch (err) {
     console.error("POST /projects/:projectId/assets error:", err);
     res.status(500).json({ error: "Failed to create project asset" });
@@ -139,20 +141,23 @@ router.patch("/:projectId/assets/:assetId", async (req: Request, res: Response) 
           unit_cost = COALESCE($8, unit_cost),
           quantity = COALESCE($9, quantity),
           location = COALESCE($10, location),
-          zone_id = COALESCE($11, zone_id),
+          zone_id = CASE WHEN $15 THEN $11::uuid ELSE zone_id END,
           purpose = COALESCE($12, purpose),
           coverage_photos = COALESCE($13, coverage_photos),
           notes = COALESCE($14, notes),
           updated_at = NOW()
          WHERE id = $1 AND project_id = $2 RETURNING *`,
-        [assetId, projectId, category, system, deviceStoreRef, accessControlType, sanitizedCableSpec ? JSON.stringify(sanitizedCableSpec) : undefined, tech ? undefined : unitCost, quantity, location, zoneId, purpose, coveragePhotos ? JSON.stringify(toStoredFileUrls(coveragePhotos)) : undefined, notes]
+        [assetId, projectId, category, system, deviceStoreRef, accessControlType, sanitizedCableSpec ? JSON.stringify(sanitizedCableSpec) : undefined, tech ? undefined : unitCost, quantity, location, zoneId || null, purpose, coveragePhotos ? JSON.stringify(toStoredFileUrls(coveragePhotos)) : undefined, notes,
+         // zoneId present: set it ("" or null = no zone, i.e. the Unassigned zone); absent: keep.
+         zoneId !== undefined]
       );
       if (result.rows.length === 0) return null;
       await syncAssetLineItem(client, assetId);
-      return result.rows[0];
+      const warnings = await syncAssetDevices(client, assetId);
+      return { ...result.rows[0], warnings };
     });
     if (!row) return res.status(404).json({ error: "Asset not found" });
-    res.json(mapRow(row, tech));
+    res.json({ ...mapRow(row, tech), warnings: row.warnings });
   } catch (err) {
     console.error("PATCH /projects/:projectId/assets/:assetId error:", err);
     res.status(500).json({ error: "Failed to update project asset" });
@@ -163,13 +168,15 @@ router.patch("/:projectId/assets/:assetId", async (req: Request, res: Response) 
 router.delete("/:projectId/assets/:assetId", async (req: Request, res: Response) => {
   try {
     const { projectId, assetId } = req.params;
-    await withSync(async (client) => {
+    const warnings = await withSync(async (client) => {
       const owned = await client.query(`SELECT 1 FROM project_assets WHERE id = $1 AND project_id = $2`, [assetId, projectId]);
-      if (owned.rows.length === 0) return;
+      if (owned.rows.length === 0) return [];
       await removeAssetLineItem(client, assetId);
+      const kept = await releaseAssetDevices(client, assetId);
       await client.query("DELETE FROM project_assets WHERE id = $1 AND project_id = $2", [assetId, projectId]);
+      return kept;
     });
-    res.json({ success: true });
+    res.json({ success: true, warnings });
   } catch (err) {
     console.error("DELETE /projects/:projectId/assets/:assetId error:", err);
     res.status(500).json({ error: "Failed to delete project asset" });

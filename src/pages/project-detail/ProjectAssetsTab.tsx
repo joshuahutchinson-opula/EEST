@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
-import { Download, FileDown, Loader2, Package, Plus, Search, Trash2, Upload } from "lucide-react";
+import { ArrowDown, ArrowUp, Download, FileDown, Loader2, MapPin, Package, Pencil, Plus, Search, Trash2, Upload } from "lucide-react";
 import { API, downloadBlob, fileHref } from "../../api";
 import { EmptyState } from "../../components/EmptyState";
 import { InlineEditCell } from "../../components/InlineEditCell";
 import { Skeleton } from "../../components/Skeleton";
 import { ASSET_CATEGORY_LABELS, G } from "../../lib/constants";
 import { isTechRole, useAutoTutorial, useCurrency, useRole } from "../../lib/contexts";
-import type { AccessControlType, AssetCategory, CableSpec, CatalogDevice, InstallDevice, InstallZone, ProjectAsset, SystemType, TutorialStep } from "../../types";
+import type { AccessControlType, AssetCategory, CableSpec, CatalogDevice, InstallZone, ProjectAsset, SystemType, TutorialStep } from "../../types";
 
 export const CATALOG_CATEGORIES_FOR_ASSET: Record<AssetCategory, CatalogDevice["category"][]> = {
   camera: ["camera"],
@@ -18,8 +18,6 @@ export const CATALOG_CATEGORIES_FOR_ASSET: Record<AssetCategory, CatalogDevice["
   software: ["analytics"],
   other: ["camera", "access-control", "nvr", "analytics", "intercom", "other", "switch", "poe-injector", "patch-panel", "rack", "ups", "server"],
 };
-
-export const INSTALL_DEVICE_TYPE_FOR_ASSET: Record<AssetCategory, InstallDevice["type"] | null> = { camera: "camera", "access-control": "access", "network-hardware": "server", "cable-wire": null, intercom: "intercom", software: "software", other: "panel" };
 
 export const DEFAULT_SYSTEM_FOR_ASSET: Record<AssetCategory, SystemType> = { camera: "VSS", "access-control": "EAC", "network-hardware": "VSS", "cable-wire": "VSS", intercom: "Intercom", software: "VSS", other: "VSS" };
 
@@ -33,7 +31,7 @@ export const ASSETS_TAB_STEPS: TutorialStep[] = [
 export const ADD_ASSET_MODAL_STEPS: TutorialStep[] = [
   { target: "aam-category", title: "Category & System", description: "Pick what kind of item this is and which system it belongs to — Video Surveillance, Access Control, or Intercom." },
   { target: "aam-type-fields", title: "Type-Specific Fields", description: "Cable/wire assets get cable type, length, and cost-per-foot fields; every other category lets you pick a specific device from the catalog (or leave it generic) with an editable unit price." },
-  { target: "aam-qty-location", title: "Quantity & Location", description: "How many, and where it's physically going." },
+  { target: "aam-qty-location", title: "Quantity, Location & Zone", description: "How many, where it's physically going, and its Installation zone. Each unit becomes a device on the Installation page." },
   { target: "aam-purpose", title: "Purpose & Notes", description: "What this item is for, plus any freeform notes." },
 ];
 
@@ -67,6 +65,9 @@ export function ProjectAssetsTab({ projectId, projectName, clientName }: { proje
   const [runDescription, setRunDescription] = useState("");
   const [costPerFt, setCostPerFt] = useState("");
   const [unitPrice, setUnitPrice] = useState("");
+  const [newZoneName, setNewZoneName] = useState("");
+  const [creatingZoneInForm, setCreatingZoneInForm] = useState(false);
+  const [renamingZone, setRenamingZone] = useState<{ id: string; name: string } | null>(null);
 
   const resetForm = () => { setCategory("camera"); setSystem("VSS"); setDeviceStoreRef(""); setAccessControlType("Card Reader"); setQuantity("1"); setLocation(""); setZoneId(""); setPurpose(""); setNotes(""); setCableType("CAT-6"); setLengthFt(""); setRunDescription(""); setCostPerFt(""); setUnitPrice(""); };
 
@@ -80,6 +81,42 @@ export function ProjectAssetsTab({ projectId, projectName, clientName }: { proje
     } catch { setAssets([]); } finally { setLoading(false); }
   }, [projectId]);
   useEffect(() => { fetchAll(); }, [fetchAll]);
+  const refreshZones = () => API.install.zones().then(z => setZones(z.filter(x => x.projectId === projectId))).catch(() => {});
+  const showWarnings = (warnings?: string[]) => (warnings || []).forEach(w => toast.warning(w, { duration: 10000 }));
+
+  const errorText = (err: unknown, fallback: string) => ((err as { body?: { error?: string } })?.body?.error) || fallback;
+  const createZone = async (name: string): Promise<InstallZone | null> => {
+    if (!name.trim()) return null;
+    try {
+      const zone = await API.install.createZone({ name: name.trim(), projectId });
+      setZones(prev => [...prev, zone]);
+      return zone;
+    } catch (err) { toast.error(errorText(err, "Failed to add zone")); return null; }
+  };
+  const renameZone = async () => {
+    if (!renamingZone || !renamingZone.name.trim()) return;
+    try {
+      await API.install.renameZone(renamingZone.id, renamingZone.name.trim());
+      setZones(prev => prev.map(z => z.id === renamingZone.id ? { ...z, name: renamingZone.name.trim() } : z));
+      setRenamingZone(null);
+    } catch (err) { toast.error(errorText(err, "Failed to rename zone")); }
+  };
+  const moveZone = async (index: number, delta: number) => {
+    const next = [...zones];
+    const [moved] = next.splice(index, 1);
+    next.splice(index + delta, 0, moved);
+    setZones(next);
+    try { await API.install.reorderZones(projectId, next.map(z => z.id)); } catch { toast.error("Failed to reorder zones"); refreshZones(); }
+  };
+  const deleteZone = async (zone: InstallZone) => {
+    try {
+      await API.install.deleteZone(zone.id);
+      setZones(prev => prev.filter(z => z.id !== zone.id));
+      setAssets(prev => prev.map(a => a.zoneId === zone.id ? { ...a, zoneId: undefined } : a));
+    } catch (err) { toast.error(errorText(err, "Failed to delete zone")); }
+  };
+  // Assets with no zone go into the project's "Unassigned" zone, so the picker shows that as the blank choice.
+  const pickableZones = zones.filter(z => z.name !== "Unassigned");
 
   const openAddForm = () => { resetForm(); setEditingAssetId(null); setShowForm(true); };
 
@@ -107,37 +144,41 @@ export function ProjectAssetsTab({ projectId, projectName, clientName }: { proje
     setShowForm(true);
   };
 
-  const closeForm = () => { setShowForm(false); setEditingAssetId(null); resetForm(); };
+  const closeForm = () => { setShowForm(false); setEditingAssetId(null); setCreatingZoneInForm(false); setNewZoneName(""); resetForm(); };
 
   const handleSave = async () => {
     const qty = parseInt(quantity) || 1;
     const cableSpec: CableSpec | undefined = category === "cable-wire" ? { cableType, lengthFt: parseFloat(lengthFt) || undefined, runDescription: runDescription.trim() || undefined, costPerFt: parseFloat(costPerFt) || undefined } : undefined;
-    const payload = { category, system, deviceStoreRef: deviceStoreRef || undefined, accessControlType: category === "access-control" ? accessControlType : undefined, cableSpec, unitCost: category === "cable-wire" ? undefined : (parseFloat(unitPrice) || 0), quantity: qty, location: location.trim(), zoneId: zoneId || undefined, purpose: purpose.trim(), notes: notes.trim() || undefined };
+    // zoneId "" = no zone (the Unassigned zone); the server creates and updates the install devices.
+    const payload = { category, system, deviceStoreRef: deviceStoreRef || undefined, accessControlType: category === "access-control" ? accessControlType : undefined, cableSpec, unitCost: category === "cable-wire" ? undefined : (parseFloat(unitPrice) || 0), quantity: qty, location: location.trim(), zoneId, purpose: purpose.trim(), notes: notes.trim() || undefined };
     setSaving(true);
     try {
       let result: ProjectAsset;
       if (editingAssetId) {
-        result = await API.projectAssets.update(projectId, editingAssetId, payload);
+        const { warnings, ...updated } = await API.projectAssets.update(projectId, editingAssetId, payload);
+        result = updated;
         setAssets(prev => prev.map(a => a.id === result.id ? result : a));
         toast.success("Asset updated");
+        showWarnings(warnings);
       } else {
-        result = await API.projectAssets.create(projectId, payload);
+        const { warnings, ...created } = await API.projectAssets.create(projectId, payload);
+        result = created;
         setAssets(prev => [...prev, result]);
-        const installType = INSTALL_DEVICE_TYPE_FOR_ASSET[category];
-        if (zoneId && installType) {
-          API.install.addDevice(zoneId, { name: describeAsset(result, storeDevices), type: installType, location: location.trim(), status: "pending", projectAssetId: result.id }).catch(() => toast.error("Asset saved, but adding it to the install tracker failed"));
-        }
         toast.success("Asset added");
+        showWarnings(warnings);
       }
       closeForm();
+      refreshZones();
     } catch { toast.error(editingAssetId ? "Failed to update asset" : "Failed to add asset"); } finally { setSaving(false); }
   };
 
   const handleDelete = async (asset: ProjectAsset) => {
     try {
-      await API.projectAssets.delete(projectId, asset.id);
+      const r = await API.projectAssets.delete(projectId, asset.id);
       setAssets(prev => prev.filter(a => a.id !== asset.id));
       toast.success("Asset removed");
+      showWarnings(r?.warnings);
+      refreshZones();
     } catch { toast.error("Failed to remove asset"); }
   };
 
@@ -223,6 +264,27 @@ export function ProjectAssetsTab({ projectId, projectName, clientName }: { proje
         </div>
       </div>
 
+      <div className="rounded-2xl p-4" style={G.card}>
+        <div className="flex items-center gap-2 mb-3"><MapPin className="w-3.5 h-3.5 text-blue-400" /><h3 className="text-white text-[14px] font-extrabold">Install Zones</h3><span className="text-[#8b949e] text-[12px]">Each asset unit becomes a device in its zone on the Installation page</span></div>
+        <div className="space-y-1.5">
+          {zones.map((zone, i) => (
+            <div key={zone.id} className="flex items-center gap-2 rounded-xl px-3 py-1.5" style={G.subtle}>
+              {renamingZone?.id === zone.id
+                ? <input autoFocus value={renamingZone.name} onChange={e => setRenamingZone({ id: zone.id, name: e.target.value })} onKeyDown={e => { if (e.key === "Enter") renameZone(); if (e.key === "Escape") setRenamingZone(null); }} onBlur={renameZone} className="flex-1 h-7 rounded-lg px-2 text-[13px] text-white focus:outline-none" style={G.input} />
+                : <span className="flex-1 text-white text-[13px] font-bold">{zone.name} <span className="text-[#8b949e] font-semibold">· {zone.devices.length} device{zone.devices.length === 1 ? "" : "s"}</span></span>}
+              <button onClick={() => moveZone(i, -1)} disabled={i === 0} className="w-7 h-7 rounded-lg flex items-center justify-center hover:bg-white/[0.06] cursor-pointer disabled:opacity-30 disabled:cursor-default" title="Move up"><ArrowUp className="w-3 h-3 text-[#8b949e]" /></button>
+              <button onClick={() => moveZone(i, 1)} disabled={i === zones.length - 1} className="w-7 h-7 rounded-lg flex items-center justify-center hover:bg-white/[0.06] cursor-pointer disabled:opacity-30 disabled:cursor-default" title="Move down"><ArrowDown className="w-3 h-3 text-[#8b949e]" /></button>
+              <button onClick={() => setRenamingZone({ id: zone.id, name: zone.name })} className="w-7 h-7 rounded-lg flex items-center justify-center hover:bg-white/[0.06] cursor-pointer" title="Rename"><Pencil className="w-3 h-3 text-[#8b949e]" /></button>
+              <button onClick={() => deleteZone(zone)} disabled={zone.devices.length > 0} className="w-7 h-7 rounded-lg flex items-center justify-center hover:bg-rose-500/10 cursor-pointer disabled:opacity-30 disabled:cursor-default" title={zone.devices.length > 0 ? "Only an empty zone can be deleted" : "Delete zone"}><Trash2 className="w-3 h-3 text-rose-400" /></button>
+            </div>
+          ))}
+          <form onSubmit={async e => { e.preventDefault(); if (await createZone(newZoneName)) setNewZoneName(""); }} className="flex items-center gap-2 pt-1">
+            <input value={newZoneName} onChange={e => setNewZoneName(e.target.value)} placeholder="New zone, e.g. Main Lobby" className="flex-1 h-8 rounded-lg px-2 text-[13px] text-white focus:outline-none" style={G.input} />
+            <button type="submit" disabled={!newZoneName.trim()} className="flex items-center gap-1 h-8 px-3 rounded-lg text-white text-[12px] font-extrabold cursor-pointer disabled:opacity-40" style={{ background: "#3b82f6" }}><Plus className="w-3 h-3" /> Add Zone</button>
+          </form>
+        </div>
+      </div>
+
       {showForm && (
         <div className="fixed inset-0 z-[400] flex items-center justify-center p-4" onClick={closeForm}>
           <div className="absolute inset-0" style={{ background: "rgba(0,0,0,0.65)", backdropFilter: "blur(8px)" }} />
@@ -251,6 +313,21 @@ export function ProjectAssetsTab({ projectId, projectName, clientName }: { proje
             <div data-tour="aam-qty-location" className="grid grid-cols-3 gap-3">
               <div><label className="text-[#8b949e] text-[11px] font-extrabold uppercase tracking-widest block mb-1">Quantity</label><input type="number" min="1" value={quantity} onChange={e => setQuantity(e.target.value)} className="w-full h-9 rounded-xl px-3 text-[13px] text-white focus:outline-none" style={G.input} /></div>
               <div className="col-span-2"><label className="text-[#8b949e] text-[11px] font-extrabold uppercase tracking-widest block mb-1">Location</label><input value={location} onChange={e => setLocation(e.target.value)} placeholder="e.g. North parking entrance" className="w-full h-9 rounded-xl px-3 text-[13px] text-white focus:outline-none" style={G.input} /></div>
+              {category !== "cable-wire" && <div className="col-span-3"><label className="text-[#8b949e] text-[11px] font-extrabold uppercase tracking-widest block mb-1">Zone</label>
+                {creatingZoneInForm ? (
+                  <div className="flex gap-2">
+                    <input autoFocus value={newZoneName} onChange={e => setNewZoneName(e.target.value)} placeholder="New zone name" className="flex-1 h-9 rounded-xl px-3 text-[13px] text-white focus:outline-none" style={G.input} />
+                    <button type="button" onClick={async () => { const z = await createZone(newZoneName); if (z) { setZoneId(z.id); setNewZoneName(""); setCreatingZoneInForm(false); } }} disabled={!newZoneName.trim()} className="h-9 px-3 rounded-xl text-white text-[13px] font-extrabold cursor-pointer disabled:opacity-40" style={{ background: "#3b82f6" }}>Create</button>
+                    <button type="button" onClick={() => { setCreatingZoneInForm(false); setNewZoneName(""); }} className="h-9 px-3 rounded-xl text-[#8b949e] text-[13px] font-bold cursor-pointer" style={G.btn}>Cancel</button>
+                  </div>
+                ) : (
+                  <select value={zoneId} onChange={e => { if (e.target.value === "__new") setCreatingZoneInForm(true); else setZoneId(e.target.value); }} className="w-full h-9 rounded-xl px-2 text-[13px] cursor-pointer" style={{ ...G.input, background: "#0d1117", color: "#e6edf3" }}>
+                    <option value="">Unassigned</option>
+                    {pickableZones.map(z => <option key={z.id} value={z.id}>{z.name}</option>)}
+                    <option value="__new">+ New zone</option>
+                  </select>
+                )}
+              </div>}
             </div>
             <div data-tour="aam-purpose"><label className="text-[#8b949e] text-[11px] font-extrabold uppercase tracking-widest block mb-1">Purpose</label><input value={purpose} onChange={e => setPurpose(e.target.value)} placeholder="e.g. LPR capture at vehicle entry" className="w-full h-9 rounded-xl px-3 text-[13px] text-white focus:outline-none" style={G.input} /></div>
             <div><label className="text-[#8b949e] text-[11px] font-extrabold uppercase tracking-widest block mb-1">Notes</label><textarea value={notes} onChange={e => setNotes(e.target.value)} rows={2} className="w-full rounded-xl px-3 py-2 text-[13px] text-white focus:outline-none resize-none" style={G.input} /></div>
@@ -281,7 +358,7 @@ export function ProjectAssetsTab({ projectId, projectName, clientName }: { proje
                         <span className="text-[#484f58] text-[11px]">· Total {fmt(assetUnitCost(asset, storeDevices) * asset.quantity)}</span>
                       </div>
                     )}
-                    {asset.zoneId && <p className="text-[#484f58] text-[11px] mt-0.5">Zone: {zones.find(z => z.id === asset.zoneId)?.name || asset.zoneId}</p>}
+                    {asset.category !== "cable-wire" && <p className="text-[#484f58] text-[11px] mt-0.5">Zone: {(asset.zoneId && zones.find(z => z.id === asset.zoneId)?.name) || "Unassigned"}</p>}
                     {asset.notes && <p className="text-[#484f58] text-[11px] mt-0.5 italic">{asset.notes}</p>}
                     {asset.category === "camera" && asset.coveragePhotos && asset.coveragePhotos.length > 0 && (
                       <div className="flex gap-2 mt-2 flex-wrap">
