@@ -1,27 +1,21 @@
 import { Router, Request, Response } from "express";
 import pool from "../db";
-import { isTech, sessionUserName } from "../lib/roles";
 
+// The bell: the signed-in person's own notifications (lib/notify.ts creates them), with per-person
+// read state. Every query is scoped to the session's email, so nobody can read or mark anyone
+// else's rows.
 const router = Router();
 
-// Company-wide "System" broadcasts that are inherently sales/financial in nature and must
-// never reach Tech, who sees only their own activity — Admin still sees every System row.
-const ADMIN_ONLY_NOTIFICATION_TYPES = ["sales-win", "client-approval"];
+const me = (req: Request) => String((req as any).user?.email || "").toLowerCase();
 
 router.get("/", async (req: Request, res: Response) => {
   try {
-    const user = (req as any).user?.name || "System";
-    const tech = isTech(req);
     const result = await pool.query(
-      `SELECT id, user_name AS "user", project_id AS "projectId", event, details,
-              notification_type AS "notificationType", action_url AS "actionUrl",
-              is_read AS "isRead", created_at AS "timestamp"
-       FROM audit_logs
-       WHERE (user_name = $1 OR user_name = 'System' OR user_name IS NULL)
-         AND ($2 = FALSE OR notification_type IS NULL OR NOT (notification_type = ANY($3)))
-       ORDER BY created_at DESC
-       LIMIT 200`,
-      [user, tech, ADMIN_ONLY_NOTIFICATION_TYPES]
+      `SELECT id, type AS "notificationType", title AS event, details, project_id AS "projectId", link AS "actionUrl",
+              read_at IS NOT NULL AS "isRead", created_at AS "timestamp"
+       FROM notifications WHERE recipient_email = $1
+       ORDER BY created_at DESC LIMIT 200`,
+      [me(req)]
     );
     res.json(result.rows);
   } catch (err) {
@@ -30,65 +24,23 @@ router.get("/", async (req: Request, res: Response) => {
   }
 });
 
-router.post("/", async (req: Request, res: Response) => {
+router.patch("/read-all", async (req: Request, res: Response) => {
   try {
-    const { projectId, event, details, notificationType, actionUrl } = req.body;
-    const result = await pool.query(
-      `INSERT INTO audit_logs (project_id, event, details, user_name, notification_type, action_url)
-       VALUES ($1, $2, $3, $4, $5, $6)
-       RETURNING id, project_id AS "projectId", event, details, user_name AS "user",
-                 notification_type AS "notificationType", action_url AS "actionUrl",
-                 is_read AS "isRead", created_at AS "timestamp"`,
-      [projectId || null, event || "Notification", details || null, sessionUserName(req), notificationType || null, actionUrl || null]
-    );
-    res.status(201).json(result.rows[0]);
-  } catch (err) {
-    console.error("POST /notifications error:", err);
-    res.status(500).json({ error: "Failed to create notification" });
-  }
-});
-
-router.post("/sales-win", async (req: Request, res: Response) => {
-  try {
-    const { projectId, projectName, clientName } = req.body;
-    if (!projectId || !projectName) return res.status(400).json({ error: "projectId and projectName are required" });
-    await pool.query(
-      `INSERT INTO audit_logs (project_id, event, details, user_name, notification_type, action_url)
-       VALUES ($1, 'Sales Win', $2, 'System', 'sales-win', $3)`,
-      [projectId, `Project "${projectName}" for ${clientName || "client"} won. Ready to move to Projects Pipeline.`, `/project/${projectId}`]
-    );
+    await pool.query(`UPDATE notifications SET read_at = NOW() WHERE recipient_email = $1 AND read_at IS NULL`, [me(req)]);
     res.json({ success: true });
   } catch (err) {
-    console.error("POST /notifications/sales-win error:", err);
-    res.status(500).json({ error: "Failed to send win notification" });
+    console.error("PATCH /notifications/read-all error:", err);
+    res.status(500).json({ error: "Failed to mark all as read" });
   }
 });
 
 router.patch("/:id/read", async (req: Request, res: Response) => {
   try {
-    await pool.query(`UPDATE audit_logs SET is_read = TRUE WHERE id = $1`, [req.params.id]);
+    await pool.query(`UPDATE notifications SET read_at = COALESCE(read_at, NOW()) WHERE id::text = $1 AND recipient_email = $2`, [req.params.id, me(req)]);
     res.json({ success: true });
   } catch (err) {
     console.error("PATCH /notifications/:id/read error:", err);
     res.status(500).json({ error: "Failed to mark notification as read" });
-  }
-});
-
-router.patch("/read-all", async (req: Request, res: Response) => {
-  try {
-    const user = (req as any).user?.name || "System";
-    const tech = isTech(req);
-    await pool.query(
-      `UPDATE audit_logs SET is_read = TRUE
-       WHERE (user_name = $1 OR user_name = 'System' OR user_name IS NULL)
-         AND is_read IS NOT TRUE
-         AND ($2 = FALSE OR notification_type IS NULL OR NOT (notification_type = ANY($3)))`,
-      [user, tech, ADMIN_ONLY_NOTIFICATION_TYPES]
-    );
-    res.json({ success: true });
-  } catch (err) {
-    console.error("PATCH /notifications/read-all error:", err);
-    res.status(500).json({ error: "Failed to mark all as read" });
   }
 });
 

@@ -4,9 +4,10 @@ import { Bell } from "lucide-react";
 import { clsx } from "clsx";
 import { API } from "../api";
 import { G } from "../lib/constants";
-import type { NotificationItem } from "../types";
+import type { NotificationItem, Page } from "../types";
+import { SELECTION_CHANGED } from "./GlobalSearch";
 
-export function NotificationBell() {
+export function NotificationBell({ navigate }: { navigate: (p: Page) => void }) {
   const [open, setOpen] = useState(false);
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const [filter, setFilter] = useState<"all" | "unread">("all");
@@ -23,13 +24,13 @@ export function NotificationBell() {
   const handleNotificationClick = (n: NotificationItem) => {
     API.notifications.markRead(n.id).catch(() => {});
     setNotifications(prev => prev.map(x => x.id === n.id ? { ...x, isRead: true } : x));
-    if (n.actionUrl) {
-      if (n.actionUrl.includes("/project/")) {
-        const projectId = n.actionUrl.split("/project/")[1];
-        localStorage.setItem("active_project_id", projectId);
-        localStorage.setItem("app_page", "project-detail");
-        window.location.href = "/";
-      }
+    // Opens the project in place, the same way global search does (no page reload).
+    const projectId = n.projectId || (n.actionUrl?.includes("/project/") ? n.actionUrl.split("/project/")[1] : undefined);
+    if (projectId) {
+      localStorage.setItem("active_project_id", projectId);
+      setOpen(false);
+      navigate("project-detail");
+      window.dispatchEvent(new Event(SELECTION_CHANGED));
     }
   };
 

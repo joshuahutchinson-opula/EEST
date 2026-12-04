@@ -1,7 +1,7 @@
 import pool from "../db";
 import { graph, isGraphConfigured } from "./graph";
-import { emailForTeamMember, teamDirectory } from "./team";
-import { getRoleForEmail } from "./microsoftAuth";
+import { emailForTeamMember } from "./team";
+import { adminEmails, notifyTeamMembers } from "./notify";
 
 // Email alerts sent through Microsoft Graph sendMail from MAIL_SENDER (a mailbox in the tenant),
 // using the app registration's Mail.Send application permission. Off unless MAIL_SENDER is set
@@ -37,7 +37,6 @@ export async function sendMail(to: string[], subject: string, html: string): Pro
   }
 }
 
-const adminEmails = () => teamDirectory().filter((m) => getRoleForEmail(m.email) === "admin").map((m) => m.email);
 const dateText = (d: unknown) => (d ? new Date(String(d)).toLocaleDateString("en-JM", { day: "numeric", month: "short", year: "numeric" }) : "No due date");
 
 async function taskWithProject(taskId: string) {
@@ -67,17 +66,18 @@ export async function notifyClientApproval(details: { projectName: string; what:
   ], "Sent to E-Tech admins when a client approves through a project share link."));
 }
 
-// Emails each assignee once about each of their tasks that has become overdue.
+// Tells each assignee once about each of their tasks that has become overdue: always in-app, and by
+// email when email alerts are on.
 export async function sendOverdueAlerts(): Promise<number> {
-  if (!isMailConfigured()) return 0;
   let sent = 0;
   try {
     const overdue = await pool.query(
-      `SELECT t.id, t.title, t.assignee, t.due_date, t.priority, p.name AS project_name FROM tasks t JOIN projects p ON p.id = t.project_id
+      `SELECT t.id, t.title, t.assignee, t.due_date, t.priority, t.project_id, p.name AS project_name FROM tasks t JOIN projects p ON p.id = t.project_id
        WHERE p.deleted_at IS NULL AND t.status <> 'complete' AND t.due_date IS NOT NULL AND t.due_date < CURRENT_DATE AND t.overdue_notified_at IS NULL`
     );
     for (const t of overdue.rows) {
-      const to = emailForTeamMember(t.assignee);
+      await notifyTeamMembers([t.assignee], { type: "task-overdue", title: "Task overdue", details: `"${t.title}" on ${t.project_name} was due ${dateText(t.due_date)}.`, projectId: t.project_id });
+      const to = isMailConfigured() ? emailForTeamMember(t.assignee) : null;
       if (to) {
         await sendMail([to], `Overdue task: ${t.title}`, layout("A task assigned to you is overdue", [
           ["Task", t.title], ["Project", t.project_name], ["Priority", t.priority], ["Was due", dateText(t.due_date)],
@@ -92,9 +92,9 @@ export async function sendOverdueAlerts(): Promise<number> {
   return sent;
 }
 
-// Daily overdue check: once shortly after start, then every 24 hours.
+// Daily overdue check: once shortly after start, then every 24 hours. Runs whether or not email
+// alerts are on, since it also raises the in-app notifications.
 export function startOverdueChecks(): void {
-  if (!isMailConfigured()) return;
   setTimeout(() => { void sendOverdueAlerts(); }, 60_000);
   setInterval(() => { void sendOverdueAlerts(); }, 24 * 60 * 60 * 1000);
 }

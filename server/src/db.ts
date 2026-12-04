@@ -588,6 +588,22 @@ export async function initDB() {
     await client.query(`ALTER TABLE tasks ADD COLUMN IF NOT EXISTS outlook_sync BOOLEAN NOT NULL DEFAULT TRUE`);
     await client.query(`CREATE UNIQUE INDEX IF NOT EXISTS tasks_planner_task_id_uniq ON tasks (planner_task_id) WHERE planner_task_id IS NOT NULL`);
 
+    // In-app notifications (the bell): one row per recipient. See lib/notify.ts.
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS notifications (
+        id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+        recipient_email TEXT NOT NULL,
+        type TEXT NOT NULL,
+        title TEXT NOT NULL,
+        details TEXT,
+        project_id UUID REFERENCES projects(id) ON DELETE CASCADE,
+        link TEXT,
+        created_at TIMESTAMPTZ DEFAULT NOW(),
+        read_at TIMESTAMPTZ
+      )
+    `);
+    await client.query(`CREATE INDEX IF NOT EXISTS notifications_recipient_idx ON notifications (recipient_email, created_at DESC)`);
+
     await backfillTeamNames(client);
     await backfillAssetDevices(client);
 

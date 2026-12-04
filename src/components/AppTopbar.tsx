@@ -47,7 +47,7 @@ export function AppTopbar({ page, navigate, breadcrumb }: { page: Page; navigate
         <GlobalSearch navigate={navigate} />
         <SyncIndicator />
         <div className="hidden md:block"><CurrencyToggle /></div>
-        <NotificationBell />
+        <NotificationBell navigate={navigate} />
         <UserMenu />
       </div>
     </header>

@@ -199,10 +199,8 @@ export const API = {
   },
   notifications: {
     list: () => apiFetch<NotificationItem[]>("/notifications"),
-    create: (data: Partial<NotificationItem>) => apiFetch<void>("/notifications", { method: "POST", body: JSON.stringify(data) }),
     markRead: (id: string) => apiFetch<void>(`/notifications/${id}/read`, { method: "PATCH" }),
     markAllRead: () => apiFetch<void>("/notifications/read-all", { method: "PATCH" }),
-    salesWin: (data: { projectId: string; projectName: string; clientName?: string }) => apiFetch<void>("/notifications/sales-win", { method: "POST", body: JSON.stringify(data) }),
   },
   workbook: {
     getSettings: () => apiFetch<WorkbookSettings>("/workbook/settings"),

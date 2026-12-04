@@ -2,6 +2,7 @@ import { Router, Request, Response } from "express";
 import pool from "../db";
 import { requireProjectAccess, sessionUserName } from "../lib/roles";
 import { notifyTaskAssigned } from "../lib/alerts";
+import { notifyTeamMembers } from "../lib/notify";
 import { removeTaskFromCalendar, syncTaskToCalendar } from "../lib/calendarSync";
 import { patchSets } from "../lib/patch";
 
@@ -21,6 +22,15 @@ const mapRow = (row: any) => ({
   createdAt: row.created_at,
   updatedAt: row.updated_at,
 });
+
+// In-app notification for a task's (new) assignee, unless they assigned it to themselves.
+async function notifyAssignee(req: Request, task: any) {
+  const project = (await pool.query(`SELECT name FROM projects WHERE id = $1`, [task.project_id])).rows[0];
+  await notifyTeamMembers([task.assignee], {
+    type: "task-assigned", title: "Task assigned to you",
+    details: `${sessionUserName(req)} assigned you "${task.title}"${project ? ` on ${project.name}` : ""}.`, projectId: task.project_id,
+  }, { exceptEmail: (req as any).user?.email });
+}
 
 // GET /api/tasks/:projectId
 router.get("/:projectId", async (req: Request, res: Response) => {
@@ -49,7 +59,7 @@ router.post("/:projectId", async (req: Request, res: Response) => {
     );
     res.status(201).json(mapRow(result.rows[0]));
     void syncTaskToCalendar(result.rows[0].id);
-    if (result.rows[0].assignee) void notifyTaskAssigned(result.rows[0].id, sessionUserName(req));
+    if (result.rows[0].assignee) { void notifyTaskAssigned(result.rows[0].id, sessionUserName(req)); void notifyAssignee(req, result.rows[0]); }
   } catch (err) {
     console.error("POST /tasks/:projectId error:", err);
     res.status(500).json({ error: "Failed to create task" });
@@ -82,7 +92,7 @@ router.patch("/:projectId/:id", async (req: Request, res: Response) => {
     if (result.rows.length === 0) return res.status(404).json({ error: "Task not found" });
     res.json(mapRow(result.rows[0]));
     void syncTaskToCalendar(id);
-    if (result.rows[0].assignee && result.rows[0].assignee !== before?.assignee) void notifyTaskAssigned(id, sessionUserName(req));
+    if (result.rows[0].assignee && result.rows[0].assignee !== before?.assignee) { void notifyTaskAssigned(id, sessionUserName(req)); void notifyAssignee(req, result.rows[0]); }
   } catch (err) {
     console.error("PATCH /tasks/:projectId/:id error:", err);
     res.status(500).json({ error: "Failed to update task" });

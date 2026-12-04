@@ -106,7 +106,6 @@ export function Dashboard({ navigate }: { navigate: (p: Page) => void }) {
           try {
             await API.projects.update(dragging, { stage: newStage, stageHistory });
             await logAudit(dragging, "Stage Change", `Moved from ${oldStage} to ${newStage}`, { field: "stage", oldValue: String(oldStage), newValue: newStage });
-            if (newStage === "win") { API.notifications.salesWin({ projectId: dragging, projectName: project.name, clientName: project.client }).catch(() => {}); }
           } catch { toast.error("Failed to move the project"); fetchProjects(); }
         } else {
           const newStage = colId as ProjectStage;

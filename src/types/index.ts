@@ -74,7 +74,8 @@ export interface Task { id: string; projectId: string; title: string; descriptio
 
 export interface DocumentItem { id: string; projectId: string; filename: string; fileUrl: string; fileType?: string; fileSize?: number; uploadedBy?: string; createdAt: string; }
 
-export interface NotificationItem { id: string; user: string; projectId?: string; event: string; details?: string; isRead: boolean; timestamp: string; notificationType?: string; actionUrl?: string; }
+// The signed-in person's own notification (event = its title).
+export interface NotificationItem { id: string; projectId?: string; event: string; details?: string; isRead: boolean; timestamp: string; notificationType?: string; actionUrl?: string; }
 
 export interface QuoteLineItem {
   id: string;

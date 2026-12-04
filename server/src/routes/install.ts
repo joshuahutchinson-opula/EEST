@@ -7,6 +7,7 @@ import { SET_INSTALL_STATUS } from "../lib/installStatus";
 import { applyAction, defaultLocationId, InventoryError, ITEM_SELECT, mapItem } from "../lib/inventory";
 import { logProjectAudit } from "../lib/audit";
 import { isTeamName } from "../lib/team";
+import { notifyTeamMembers } from "../lib/notify";
 
 const router = Router();
 
@@ -153,6 +154,7 @@ router.post("/zones/:zoneId/assign", async (req: Request, res: Response) => {
     if (zone.project_id && updated.rowCount) {
       await logProjectAudit(req, zone.project_id, "Device assigned", assignee ? `All devices in ${zone.name} (${updated.rowCount}) assigned to ${assignee}` : `All devices in ${zone.name} unassigned`);
     }
+    if (assignee && updated.rowCount) void notifyTeamMembers([assignee], { type: "device-assigned", title: "Install zone assigned to you", details: `${sessionUserName(req)} assigned you the ${updated.rowCount} device${updated.rowCount === 1 ? "" : "s"} in ${zone.name}.`, projectId: zone.project_id }, { exceptEmail: (req as any).user?.email });
     res.json({ success: true, updated: updated.rowCount });
   } catch (err) {
     console.error("POST /install/zones/:zoneId/assign error:", err);
@@ -196,6 +198,7 @@ router.patch("/zones/:zoneId/devices/:deviceId", async (req: Request, res: Respo
       );
       const dev = updated.rows[0];
       if (dev?.project_id) await logProjectAudit(req, dev.project_id, "Device assigned", assignee ? `${dev.name} assigned to ${assignee}` : `${dev.name} unassigned`);
+      if (dev && assignee) void notifyTeamMembers([assignee], { type: "device-assigned", title: "Install device assigned to you", details: `${sessionUserName(req)} assigned you ${dev.name}.`, projectId: dev.project_id }, { exceptEmail: (req as any).user?.email });
     }
     if (asBuilt !== undefined) {
       const parsed = parseAsBuilt(asBuilt);

@@ -7,6 +7,7 @@ import { buildCloseoutReport } from "../lib/closeoutReport";
 import { linkProjectClient } from "../lib/clients";
 import { patchSets } from "../lib/patch";
 import { logProjectAudit } from "../lib/audit";
+import { notifyAdmins, notifyTeamMembers } from "../lib/notify";
 import { isTeamName } from "../lib/team";
 import { applyAction, defaultLocationId } from "../lib/inventory";
 
@@ -121,6 +122,8 @@ router.post("/", async (req: Request, res: Response) => {
       ]
     );
     await linkProjectClient(result.rows[0].id);
+    const teamNames = (result.rows[0].collaborators || []).map((c: any) => c?.name);
+    void notifyTeamMembers(teamNames, { type: "team-added", title: "Added to a project team", details: `${sessionUserName(req)} added you to ${result.rows[0].name}.`, projectId: result.rows[0].id }, { exceptEmail: (req as any).user?.email });
     let project = mapRow((await pool.query("SELECT * FROM projects WHERE id = $1", [result.rows[0].id])).rows[0]);
     if (isTech(req)) project = redactForTech(project);
     res.status(201).json(project);
@@ -145,7 +148,7 @@ router.patch("/:id", async (req: Request, res: Response) => {
     // Tech can't move a project into the Sales pipeline, or change its owner (they can edit the team).
     if (tech) { delete body.pipelineType; delete body.assignee; }
     const { client, assignee } = body;
-    const before = (await pool.query("SELECT assignee_name, collaborators, contacts FROM projects WHERE id = $1 AND deleted_at IS NULL", [id])).rows[0];
+    const before = (await pool.query("SELECT assignee_name, collaborators, contacts, stage FROM projects WHERE id = $1 AND deleted_at IS NULL", [id])).rows[0];
     // Owners and collaborators are team members, recorded by team name. Someone already on the team
     // under an older name may stay.
     const onProject = (name: unknown) => (Array.isArray(before?.collaborators) ? before.collaborators : []).some((c: any) => c?.name === name);
@@ -189,6 +192,15 @@ router.patch("/:id", async (req: Request, res: Response) => {
     if (assignee && before && assignee.name !== before.assignee_name) await logProjectAudit(req, id, "Owner changed", `Owner changed from ${before.assignee_name || "nobody"} to ${assignee.name}`);
     if (body.collaborators != null && before && JSON.stringify(team(before.collaborators)) !== JSON.stringify(team(row.collaborators))) await logProjectAudit(req, id, "Team updated", `Team changed from ${team(before.collaborators)} to ${team(row.collaborators)}`);
     if (body.contacts != null && before && JSON.stringify(before.contacts ?? []) !== JSON.stringify(row.contacts ?? [])) await logProjectAudit(req, id, "Contacts updated", `Contacts are now: ${people(row.contacts)}`);
+    // Tell people newly added to the team, and the admins when a deal is won.
+    if (body.collaborators != null && before) {
+      const had = new Set((Array.isArray(before.collaborators) ? before.collaborators : []).map((c: any) => c?.name));
+      const added = (row.collaborators || []).filter((c: any) => !had.has(c.name)).map((c: any) => c.name);
+      void notifyTeamMembers(added, { type: "team-added", title: "Added to a project team", details: `${sessionUserName(req)} added you to ${row.name}.`, projectId: id }, { exceptEmail: (req as any).user?.email });
+    }
+    if (before && row.stage === "win" && before.stage !== "win" && row.pipeline_type !== "project") {
+      void notifyAdmins({ type: "sales-win", title: "Deal won", details: `${row.name} for ${row.client || "a client"} was moved to Win. Ready to move to the Projects pipeline.`, projectId: id });
+    }
     if (client !== undefined) {
       await linkProjectClient(id);
       row = (await pool.query("SELECT * FROM projects WHERE id = $1", [id])).rows[0];

@@ -4,6 +4,7 @@ import { signFileUrls } from "../lib/uploads";
 import { loadProjectWorkbook } from "../lib/workbookData";
 import { buildSectionRows } from "../lib/workbookTotals";
 import { notifyClientApproval } from "../lib/alerts";
+import { notifyAdmins } from "../lib/notify";
 import { latestQuoteId } from "../lib/quoteRevisions";
 
 const MAX_SIGNATURE_LENGTH = 400_000; // characters of PNG data URL
@@ -174,6 +175,7 @@ router.post("/status/:token/approve", async (req: Request, res: Response) => {
     await client.query("COMMIT");
     res.json({ success: true });
     void notifyClientApproval({ projectName: project.name, what, signerName: signerName.trim() });
+    void notifyAdmins({ type: "client-approval", title: "Client approval", details: `${signerName.trim()} approved ${what} for ${project.name}.`, projectId: project.id });
   } catch (err) {
     await client.query("ROLLBACK").catch(() => {});
     console.error("POST /public/status/:token/approve error:", err);
