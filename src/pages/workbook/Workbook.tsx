@@ -190,19 +190,19 @@ export function Workbook({ navigate }: { navigate: (p: Page) => void }) {
     }
     return { unpriced, lowMargin, total: unpriced + lowMargin };
   }, [selectedQuote, minMargin]);
-  // Every quote version uses the live rate and saves it to the quote, so exports and the client
-  // share link match what's on screen.
-  const exchangeRate = liveRate || toNum(selectedQuote?.exchangeRate, DEFAULT_EXCHANGE_RATE);
+  // Only the project's newest version follows the live rate (saved to the quote, so exports and the
+  // client share link match the screen). Older versions keep the rate stored on them. The automatic
+  // refresh isn't a Workbook History entry.
+  const isNewestVersion = !!selectedQuote && projectQuotes[0]?.id === selectedQuote.id;
+  const followsLiveRate = isNewestVersion && !!liveRate;
+  const exchangeRate = followsLiveRate ? liveRate! : toNum(selectedQuote?.exchangeRate, liveRate || DEFAULT_EXCHANGE_RATE);
   useEffect(() => {
-    if (!selectedQuote || !liveRate || Math.abs(toNum(selectedQuote.exchangeRate) - liveRate) < 0.005) return;
-    const { id, exchangeRate: stored } = selectedQuote;
-    API.quotes.update(id, { exchangeRate: liveRate })
-      .then(() => {
-        setQuotes(prev => prev.map(q => q.id === id ? { ...q, exchangeRate: liveRate } : q));
-        API.workbook.logAudit(selectedProjectId, "Quote exchange rate (live)", toNum(stored).toFixed(2), liveRate.toFixed(2)).catch(() => {});
-      })
+    if (!selectedQuote || !followsLiveRate || Math.abs(toNum(selectedQuote.exchangeRate) - liveRate!) < 0.005) return;
+    const { id } = selectedQuote;
+    API.quotes.update(id, { exchangeRate: liveRate! })
+      .then(() => setQuotes(prev => prev.map(q => q.id === id ? { ...q, exchangeRate: liveRate! } : q)))
       .catch(() => {});
-  }, [selectedQuote?.id, selectedQuote?.exchangeRate, liveRate]);
+  }, [selectedQuote?.id, selectedQuote?.exchangeRate, liveRate, followsLiveRate]);
   // Every Workbook tab follows the USD/JMD toggle, converting at this rate.
   const fmt = useMemo(() => makeFmt(currency, exchangeRate), [currency, exchangeRate]);
   const quoteCategories = selectedQuote?.categories || [];
@@ -559,7 +559,7 @@ export function Workbook({ navigate }: { navigate: (p: Page) => void }) {
           </div>
         </div>
         <div className="flex items-center gap-2 flex-wrap">
-          <div className="flex items-center gap-2 px-3 py-1 rounded-xl" style={G.subtle} title="Live exchange rate, refreshed each time the Workbook opens"><span className="text-[#8b949e] text-[12px] font-extrabold uppercase">FX Rate</span><span className="text-white text-[14px] font-extrabold">J$ {exchangeRate.toFixed(2)}</span></div>
+          <div className="flex items-center gap-2 px-3 py-1 rounded-xl" style={G.subtle} title={followsLiveRate ? "Live exchange rate, refreshed each time the Workbook opens (newest version only)" : "The rate stored on this version. Only the newest version follows the live rate."}><span className="text-[#8b949e] text-[12px] font-extrabold uppercase">{followsLiveRate ? "FX Rate" : "FX Rate (stored)"}</span><span className="text-white text-[14px] font-extrabold">J$ {exchangeRate.toFixed(2)}</span></div>
           <button onClick={() => { API.workbook.getAudit(selectedProjectId).then(setWorkbookAudit).catch(() => {}); setShowAuditModal(true); }} className="flex items-center gap-1.5 h-9 md:h-7 px-3 rounded-lg text-[#8b949e] hover:text-white text-[12px] font-extrabold cursor-pointer" style={G.btn}><History className="w-3 h-3" /> History</button>
           <div className="relative">
             <button onClick={() => setShowExportMenu(v => !v)} className="flex items-center gap-1.5 h-9 md:h-7 px-3 rounded-lg text-[#8b949e] hover:text-white text-[12px] font-extrabold cursor-pointer" style={G.btn} title="Export this quote version"><FileDown className="w-3 h-3" /> Export <ChevronDown className="w-3 h-3" /></button>
