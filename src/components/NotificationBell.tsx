@@ -4,6 +4,7 @@ import { Bell } from "lucide-react";
 import { clsx } from "clsx";
 import { API } from "../api";
 import { G } from "../lib/constants";
+import { projectIdFromLink } from "../lib/utils";
 import type { NotificationItem, Page } from "../types";
 import { SELECTION_CHANGED } from "./GlobalSearch";
 
@@ -24,8 +25,9 @@ export function NotificationBell({ navigate }: { navigate: (p: Page) => void }) 
   const handleNotificationClick = (n: NotificationItem) => {
     API.notifications.markRead(n.id).catch(() => {});
     setNotifications(prev => prev.map(x => x.id === n.id ? { ...x, isRead: true } : x));
-    // Opens the project in place, the same way global search does (no page reload).
-    const projectId = n.projectId || (n.actionUrl?.includes("/project/") ? n.actionUrl.split("/project/")[1] : undefined);
+    // Notification links use the project route (/project/<id>); open it in place, the same way
+    // global search does (no page reload).
+    const projectId = projectIdFromLink(n.actionUrl) || n.projectId;
     if (projectId) {
       localStorage.setItem("active_project_id", projectId);
       setOpen(false);

@@ -115,6 +115,14 @@ export function contractValue(quoteTotal: number | null, approvedChangeOrders: n
   return (quoteTotal ?? 0) + co;
 }
 
+// Project links are /project/<id>: copied from the Pipeline quick view, and used by notifications.
+// Returns the id, or null when the path isn't a project link.
+export function projectIdFromLink(path: string | null | undefined): string | null {
+  return /^\/project\/([0-9a-f-]{36})\/?$/i.exec(path ?? "")?.[1] ?? null;
+}
+// Set when the app is opened on a project link, consumed once signed in.
+export const PENDING_PROJECT_KEY = "pending_project_id";
+
 // A project's newest quote version.
 export function latestQuoteFor(quotes: Quote[], projectId: string): Quote | undefined {
   return quotes.filter((q) => q.projectId === projectId).sort((a, b) => (b.revision ?? 1) - (a.revision ?? 1))[0];

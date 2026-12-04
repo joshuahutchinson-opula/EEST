@@ -98,7 +98,7 @@ export function ProjectDetail({ navigate }: { navigate: (p: Page) => void }) {
   };
 
   if (loading) return (<div className="px-3 md:px-5 py-4 md:py-6 space-y-4"><Skeleton className="h-8 w-64" /><div className="grid grid-cols-2 md:grid-cols-5 gap-2 md:gap-3">{[1,2,3,4,5].map(i => <Skeleton key={i} className="h-24 rounded-2xl" />)}</div><Skeleton className="h-64 rounded-2xl" /></div>);
-  if (!project) return <EmptyState icon={Building2} title="No project selected" description="Select a project from the Projects tab." />;
+  if (!project) return <EmptyState icon={Building2} title="No project selected" description="Select a project from the Pipeline." />;
 
   const p = project!;
   const isProjPipe = p.pipelineType === "project";

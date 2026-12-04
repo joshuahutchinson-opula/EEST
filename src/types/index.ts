@@ -243,6 +243,8 @@ export interface SearchResults {
   clients: { id: string; name: string; projectCount: number }[];
   devices: { id: string; name: string; sku?: string; category: string }[];
   serials: { id: string; deviceName: string; serialNumber?: string; macAddress?: string; projectId: string; projectName: string }[];
+  // Inventory units matched by serial or MAC.
+  units: { id: string; name: string; serialNumber?: string; macAddress?: string; status: string }[];
 }
 export interface TeamMemberInfo { name: string; email: string }
 // An Outlook event; start/end are Jamaica local "YYYY-MM-DDTHH:mm:ss".

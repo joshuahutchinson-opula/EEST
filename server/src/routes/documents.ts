@@ -25,7 +25,8 @@ router.get("/:projectId", async (req: Request, res: Response) => {
   try {
     const { projectId } = req.params;
     const result = await pool.query(
-      "SELECT * FROM documents WHERE project_id = $1 ORDER BY created_at DESC",
+      // The Files tab: photos (kind = 'photo') live on their devices, assets and checklist items instead.
+      "SELECT * FROM documents WHERE project_id = $1 AND kind <> 'photo' ORDER BY created_at DESC",
       [projectId]
     );
     res.json(result.rows.map(row => ({
@@ -45,10 +46,12 @@ router.post("/:projectId", documentUpload.single("file"), async (req: Request, r
     const { projectId } = req.params;
     if (!req.file) return res.status(400).json({ error: "No file provided" });
     const fileUrl = `/uploads/documents/${req.file.filename}`;
+    // kind "photo": an as-installed, coverage or commissioning photo, kept out of the Files tab.
+    const kind = req.body?.kind === "photo" ? "photo" : "file";
     const result = await pool.query(
-      `INSERT INTO documents (project_id, filename, file_url, file_type, file_size, uploaded_by)
-       VALUES ($1, $2, $3, $4, $5, $6) RETURNING *`,
-      [projectId, req.file.originalname, fileUrl, req.file.mimetype, req.file.size, sessionUserName(req)]
+      `INSERT INTO documents (project_id, filename, file_url, file_type, file_size, uploaded_by, kind)
+       VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING *`,
+      [projectId, req.file.originalname, fileUrl, req.file.mimetype, req.file.size, sessionUserName(req), kind]
     );
     const row = result.rows[0];
     res.status(201).json({

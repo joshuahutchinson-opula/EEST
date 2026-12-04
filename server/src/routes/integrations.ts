@@ -159,7 +159,7 @@ router.post("/devices/:id/photos", documentUpload.single("file"), async (req: Re
     if (!device) { discard(); return res.status(404).json({ error: "Device not found in your jobs" }); }
     const fileUrl = `/uploads/documents/${req.file.filename}`;
     await pool.query(
-      `INSERT INTO documents (project_id, filename, file_url, file_type, file_size, uploaded_by) VALUES ($1, $2, $3, $4, $5, $6)`,
+      `INSERT INTO documents (project_id, filename, file_url, file_type, file_size, uploaded_by, kind) VALUES ($1, $2, $3, $4, $5, $6, 'photo')`,
       [device.project_id, req.file.originalname, fileUrl, req.file.mimetype, req.file.size, auditName(member)]
     );
     const updated = await pool.query(

@@ -636,6 +636,17 @@ export async function initDB() {
     await client.query(`ALTER TABLE tasks ADD COLUMN IF NOT EXISTS completed_at TIMESTAMPTZ`);
     if (!hadCompletedAt) await client.query(`UPDATE tasks SET completed_at = updated_at WHERE status = 'complete'`);
 
+    // Photos (as-installed, coverage, commissioning) are stored as documents too, but kept out of the
+    // Files tab by kind = 'photo'. Documents a photo list already points at are marked as photos.
+    await client.query(`ALTER TABLE documents ADD COLUMN IF NOT EXISTS kind TEXT NOT NULL DEFAULT 'file'`);
+    await client.query(`
+      UPDATE documents d SET kind = 'photo'
+      WHERE d.kind <> 'photo' AND (
+        EXISTS (SELECT 1 FROM install_devices x WHERE COALESCE(x.installed_photos, '[]'::jsonb) ? d.file_url)
+        OR EXISTS (SELECT 1 FROM project_assets x WHERE COALESCE(x.coverage_photos, '[]'::jsonb) ? d.file_url)
+        OR EXISTS (SELECT 1 FROM commissioning_checklists x WHERE COALESCE(x.photos, '[]'::jsonb) ? d.file_url))
+    `);
+
     await backfillTeamNames(client);
     await backfillAssetDevices(client);
 

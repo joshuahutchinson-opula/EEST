@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from "react";
-import { Building2, Cpu, FolderKanban, Hash, Loader2, Search, X } from "lucide-react";
+import { Building2, Cpu, FolderKanban, Hash, Loader2, Package, Search, X } from "lucide-react";
 import { API } from "../api";
 import type { Page, SearchResults } from "../types";
 
 export const SELECTION_CHANGED = "eest:selection-changed";
 
-const EMPTY: SearchResults = { projects: [], clients: [], devices: [], serials: [] };
+const EMPTY: SearchResults = { projects: [], clients: [], devices: [], serials: [], units: [] };
 
 // Top-bar search across projects, clients, catalog devices and as-built serial/MAC numbers.
 export function GlobalSearch({ navigate }: { navigate: (p: Page) => void }) {
@@ -40,7 +40,7 @@ export function GlobalSearch({ navigate }: { navigate: (p: Page) => void }) {
     window.dispatchEvent(new Event(SELECTION_CHANGED));
   };
 
-  const total = results.projects.length + results.clients.length + results.devices.length + results.serials.length;
+  const total = results.projects.length + results.clients.length + results.devices.length + results.serials.length + (results.units?.length ?? 0);
   const row = "w-full flex items-center gap-2.5 px-3 py-2 text-left rounded-lg hover:bg-white/[0.06] cursor-pointer";
   const group = (label: string) => <p className="px-3 pt-2 pb-1 text-[#484f58] text-[10px] font-extrabold uppercase tracking-widest">{label}</p>;
 
@@ -62,6 +62,9 @@ export function GlobalSearch({ navigate }: { navigate: (p: Page) => void }) {
           ))}</>}
           {results.serials.length > 0 && <>{group("Serial / MAC")}{results.serials.map((s) => (
             <button key={s.id} onClick={() => go("project-detail", "active_project_id", s.projectId)} className={row}><Hash className="w-3.5 h-3.5 text-violet-400 flex-shrink-0" /><span className="min-w-0"><span className="block text-white text-[13px] font-bold truncate">{s.serialNumber || s.macAddress}</span><span className="block text-[#8b949e] text-[11px] truncate">{s.deviceName} · {s.projectName}</span></span></button>
+          ))}</>}
+          {(results.units?.length ?? 0) > 0 && <>{group("Inventory units")}{results.units.map((u) => (
+            <button key={u.id} onClick={() => go("inventory", "active_inventory_item_id", u.id)} className={row}><Package className="w-3.5 h-3.5 text-emerald-400 flex-shrink-0" /><span className="min-w-0"><span className="block text-white text-[13px] font-bold truncate">{u.serialNumber || u.macAddress}</span><span className="block text-[#8b949e] text-[11px] truncate">{u.name} · {u.status.replace(/_/g, " ")}</span></span></button>
           ))}</>}
           {results.devices.length > 0 && <>{group("Device Library")}{results.devices.map((d) => (
             <button key={d.id} onClick={() => go("device-library", "device_library_search", d.name)} className={row}><Cpu className="w-3.5 h-3.5 text-amber-400 flex-shrink-0" /><span className="min-w-0"><span className="block text-white text-[13px] font-bold truncate">{d.name}</span><span className="block text-[#8b949e] text-[11px] truncate">{d.category}{d.sku ? ` · ${d.sku}` : ""}</span></span></button>

@@ -196,7 +196,8 @@ export const API = {
   },
   documents: {
     list: (projectId: string) => apiFetch<DocumentItem[]>(`/documents/${projectId}`),
-    upload: (projectId: string, file: File) => { const fd = new FormData(); fd.append("file", file); return apiFetch<DocumentItem>(`/documents/${projectId}`, { method: "POST", body: fd }); },
+    // kind "photo" keeps an as-installed, coverage or commissioning photo out of the Files tab.
+    upload: (projectId: string, file: File, kind?: "photo") => { const fd = new FormData(); fd.append("file", file); if (kind) fd.append("kind", kind); return apiFetch<DocumentItem>(`/documents/${projectId}`, { method: "POST", body: fd }); },
     delete: (projectId: string, id: string) => apiFetch<void>(`/documents/${projectId}/${id}`, { method: "DELETE" }),
   },
   dashboard: {

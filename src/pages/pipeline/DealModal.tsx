@@ -1,8 +1,9 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { motion } from "motion/react";
 import { Building2, ExternalLink, FileText, Link2, ListTodo, Mail, Package, Paperclip, Pencil, Phone, Save, StickyNote, Trash2, Users, X } from "lucide-react";
 import { clsx } from "clsx";
+import { API } from "../../api";
 import { DocumentList } from "../../components/DocumentList";
 import { TaskList } from "../../components/TaskList";
 import { G, LEAD_SOURCE_STYLES, SUPPORT_TYPE_LABELS } from "../../lib/constants";
@@ -22,6 +23,15 @@ export function DealModal({ project, column, onClose, navigate, onUpdate, onDele
   const [editClient, setEditClient] = useState(project.client);
   const [editLocation, setEditLocation] = useState(project.location);
   const [pickedClient, setPickedClient] = useState<ClientSummary | null>(null);
+  // Camera and device counts come from the project's assets, as on Project Detail.
+  const [assetCounts, setAssetCounts] = useState<{ cameras: number; devices: number } | null>(null);
+  useEffect(() => {
+    let alive = true;
+    API.projectAssets.list(project.id)
+      .then((assets) => { if (alive) setAssetCounts({ cameras: assets.filter((a) => a.category === "camera").reduce((s, a) => s + a.quantity, 0), devices: assets.filter((a) => a.category !== "cable-wire").reduce((s, a) => s + a.quantity, 0) }); })
+      .catch(() => { if (alive) setAssetCounts(null); });
+    return () => { alive = false; };
+  }, [project.id]);
   const [addedContacts, setAddedContacts] = useState<NonNullable<Project["contacts"]>>([]);
   const [editValue, setEditValue] = useState(String(project.value));
   const [editRisk, setEditRisk] = useState(project.risk);
@@ -126,8 +136,8 @@ export function DealModal({ project, column, onClose, navigate, onUpdate, onDele
                   ...(isProjectPipeline
                     ? (liveValue != null ? [{ label: "Contract value", value: fmt(liveValue, true), color: "#3b82f6" }] : [])
                     : [{ label: "Value", value: fmt(project.value, true), color: "#3b82f6" }]),
-                  { label: "Devices", value: String(project.devices), color: "#06b6d4" },
-                  { label: "Cameras", value: String(project.cameras), color: "#8b5cf6" },
+                  { label: "Devices", value: assetCounts ? String(assetCounts.devices) : "—", color: "#06b6d4" },
+                  { label: "Cameras", value: assetCounts ? String(assetCounts.cameras) : "—", color: "#8b5cf6" },
                   { label: "Due Date", value: fmtDay(project.dueDate, { year: true }), color: "#f59e0b" },
                 ].map((s) => (
                   <div key={s.label} className="rounded-2xl px-3 py-3 text-center" style={{ background: "rgba(255,255,255,0.04)", border: "1px solid rgba(255,255,255,0.08)" }}>

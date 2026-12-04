@@ -7,7 +7,7 @@ import { AppTopbar } from "./components/AppTopbar";
 import { SpotlightTour } from "./components/SpotlightTour";
 import { DEFAULT_EXCHANGE_RATE, G } from "./lib/constants";
 import { APP_INTRO_STEPS, CurrencyContext, QuoteContext, RoleContext, SessionUserContext, TutorialContext, isTechRole, useTutorialState } from "./lib/contexts";
-import { makeFmt } from "./lib/utils";
+import { makeFmt, PENDING_PROJECT_KEY, projectIdFromLink } from "./lib/utils";
 import { LoginPage } from "./pages/auth/LoginPage";
 import { ClientsPage } from "./pages/clients/ClientsPage";
 import { OpsDashboard } from "./pages/dashboard/OpsDashboard";
@@ -27,6 +27,14 @@ export default function App() {
   if (portalMatch) return <SubcontractorPortal token={portalMatch[1]} />;
   const projectPortalMatch = window.location.pathname.match(/^\/portal\/project\/([^/]+)/);
   if (projectPortalMatch) return <ClientStatusPage token={projectPortalMatch[1]} />;
+
+  // A project link (/project/<id>) opens that project's Project Detail once signed in. The id is kept
+  // across the sign-in redirect (which always returns to "/"), and the address bar goes back to "/".
+  const linkedProjectId = projectIdFromLink(window.location.pathname);
+  if (linkedProjectId) {
+    localStorage.setItem(PENDING_PROJECT_KEY, linkedProjectId);
+    window.history.replaceState({}, "", "/" + window.location.search + window.location.hash);
+  }
 
   // Completes the Microsoft OAuth redirect: the server hands the session token back
   // in the URL fragment (never sent to a server on the next request) rather than a
@@ -51,6 +59,12 @@ export function AuthenticatedApp() {
     const stored = localStorage.getItem("app_page");
     const saved = stored === "calendar" ? "ops-dashboard" : stored === "projects" ? "pipeline" : stored;
     const loggedIn = localStorage.getItem("auth_token") || localStorage.getItem("app_logged_in");
+    const linkedProject = localStorage.getItem(PENDING_PROJECT_KEY);
+    if (loggedIn && linkedProject) {
+      localStorage.removeItem(PENDING_PROJECT_KEY);
+      localStorage.setItem("active_project_id", linkedProject);
+      return "project-detail";
+    }
     return loggedIn ? ((saved as Page) || "ops-dashboard") : "login";
   });
   // A token in localStorage only means a previous session logged in — it may since have expired
@@ -180,9 +194,9 @@ export function AuthenticatedApp() {
               <p className="text-[#8b949e] text-[14px] mb-6">Your full-lifecycle security project platform. Take a 30-second guided tour to see where everything lives.</p>
               <div className="space-y-3 mb-6 text-left">
                 {[
-                  { icon: BarChart3, label: "Pipeline", desc: "Track sales leads and manage projects through every stage", color: "#3b82f6" },
-                  { icon: Layers, label: "Projects", desc: "Manage every project's assets, workbook, and install tracker in one place", color: "#8b5cf6" },
-                  { icon: FileText, label: "Workbook", desc: "Auto-generate BOMs, cost summaries, and proposals", color: "#10b981" },
+                  { icon: BarChart3, label: "Pipeline", desc: "Track sales deals and projects through every stage, and open any project for its assets, tasks and files", color: "#3b82f6" },
+                  { icon: Layers, label: "Installation", desc: "Follow every active install device by device, with assignees, as-built details and photos", color: "#8b5cf6" },
+                  { icon: FileText, label: "Workbook", desc: "Price each quote version — Asset List, Cost & Margin, BOM and Synthesis", color: "#10b981" },
                 ].map(item => (
                   <div key={item.label} className="flex items-start gap-3 p-3 rounded-xl" style={{ background: "rgba(255,255,255,0.03)" }}>
                     <div className="w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0" style={{ background: `${item.color}20` }}><item.icon className="w-4 h-4" style={{ color: item.color }} /></div>

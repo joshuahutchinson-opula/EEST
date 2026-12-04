@@ -3,6 +3,7 @@ import { Boxes, Download, MapPin, Package, PackageOpen, Plus, Search, Tags } fro
 import { API, fileHref } from "../../api";
 import { EmptyState } from "../../components/EmptyState";
 import { Skeleton } from "../../components/Skeleton";
+import { SELECTION_CHANGED } from "../../components/GlobalSearch";
 import { G } from "../../lib/constants";
 import { isTechRole, useAutoTutorial, useRole } from "../../lib/contexts";
 import { downloadCSV } from "../../lib/utils";
@@ -41,7 +42,14 @@ export function InventoryPage({ navigate: _navigate }: { navigate: (p: Page) => 
   const [categoryFilter, setCategoryFilter] = useState("all");
   const [locationFilter, setLocationFilter] = useState("all");
   const [adding, setAdding] = useState<InventoryKind | null>(null);
-  const [openItemId, setOpenItemId] = useState<string | null>(null);
+  // Search opens an item here by setting active_inventory_item_id (read once).
+  const takeSearchedItem = () => { const id = localStorage.getItem("active_inventory_item_id"); localStorage.removeItem("active_inventory_item_id"); return id; };
+  const [openItemId, setOpenItemId] = useState<string | null>(takeSearchedItem);
+  useEffect(() => {
+    const onChange = () => { const id = takeSearchedItem(); if (id) setOpenItemId(id); };
+    window.addEventListener(SELECTION_CHANGED, onChange);
+    return () => window.removeEventListener(SELECTION_CHANGED, onChange);
+  }, []);
   const [managing, setManaging] = useState<"locations" | "categories" | null>(null);
 
   const fetchAll = useCallback(async () => {

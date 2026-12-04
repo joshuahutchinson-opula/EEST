@@ -67,6 +67,8 @@ async function run(op: OfflineOp): Promise<string | void> {
   }
   const fd = new FormData();
   fd.append("file", op.file, op.fileName);
+  // Photo ops are as-installed and commissioning photos: stored as documents, but not shown in Files.
+  fd.append("kind", "photo");
   const uploaded = await apiFetch<{ fileUrl: string }>(`/documents/${op.projectId}`, { method: "POST", body: fd });
   await apiFetch(op.path, { method: "PATCH", body: JSON.stringify({ addPhoto: uploaded.fileUrl }) });
   return uploaded.fileUrl;

@@ -200,7 +200,7 @@ export function ProjectAssetsTab({ projectId, projectName, clientName }: { proje
     if (!file) return;
     setUploadingPhoto(asset.id);
     try {
-      const result = await API.documents.upload(projectId, file);
+      const result = await API.documents.upload(projectId, file, "photo");
       const photos = [...(asset.coveragePhotos || []), result.fileUrl];
       const updated = await API.projectAssets.update(projectId, asset.id, { coveragePhotos: photos });
       setAssets(prev => prev.map(a => a.id === asset.id ? updated : a));
