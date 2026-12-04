@@ -40,15 +40,19 @@ function mapRow(row: any) {
     pipelineType: row.pipeline_type || "sales",
     projectStage: row.project_stage || null,
     supportType: row.support_type || undefined,
+    // USD total of approved change orders (contract value = newest quote total + this).
+    approvedChangeOrderTotal: row.approved_co_total != null ? Number(row.approved_co_total) : undefined,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
 }
 
+const APPROVED_CO_TOTAL = `(SELECT COALESCE(SUM(co.cost_impact), 0) FROM change_orders co WHERE co.project_id = p.id AND co.status = 'approved') AS approved_co_total`;
+
 // Tech must not see the Sales pipeline (leads/deals) at all, or any project's dollar value
 // or points-of-contact — regardless of what the frontend chooses to render.
 function redactForTech(project: ReturnType<typeof mapRow>) {
-  return { ...project, value: 0, contacts: [] };
+  return { ...project, value: 0, contacts: [], approvedChangeOrderTotal: 0 };
 }
 
 // Prevents a Tech-role write from smuggling contacts or a dollar value into the database
@@ -64,7 +68,7 @@ router.get("/", async (req: Request, res: Response) => {
   try {
     const tech = isTech(req);
     const result = await pool.query(
-      "SELECT * FROM projects WHERE deleted_at IS NULL ORDER BY created_at DESC"
+      `SELECT p.*, ${APPROVED_CO_TOTAL} FROM projects p WHERE p.deleted_at IS NULL ORDER BY p.created_at DESC`
     );
     let projects = result.rows.map(mapRow);
     if (tech) projects = projects.filter((p) => p.pipelineType === "project").map(redactForTech);
@@ -79,7 +83,7 @@ router.get("/", async (req: Request, res: Response) => {
 router.get("/:id", async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
-    const result = await pool.query("SELECT * FROM projects WHERE id = $1 AND deleted_at IS NULL", [id]);
+    const result = await pool.query(`SELECT p.*, ${APPROVED_CO_TOTAL} FROM projects p WHERE p.id = $1 AND p.deleted_at IS NULL`, [id]);
     if (result.rows.length === 0) {
       return res.status(404).json({ error: "Project not found" });
     }

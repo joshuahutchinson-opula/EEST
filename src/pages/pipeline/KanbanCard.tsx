@@ -10,7 +10,7 @@ import { fmtDay, projectStageBadge } from "../../lib/utils";
 import { daysUntil } from "../dashboard/shared";
 import type { Column, Project, ProjectColumn } from "../../types";
 
-export function KanbanCard({ project, column, dragging, onDragStart, onDragEnd, onClick, onQuickView, onDelete, onMoveToProjects, liveValue }: { project: Project; column: Column | ProjectColumn; dragging: string | null; onDragStart: (e: React.DragEvent<HTMLDivElement>, id: string) => void; onDragEnd: () => void; onClick: () => void; onQuickView: () => void; onDelete: (id: string) => void; onMoveToProjects?: (id: string) => void; liveValue?: number | null; }) {
+export function KanbanCard({ project, column, dragging, onDragStart, onDragEnd, onClick, onQuickView, onDelete, onMoveToProjects, liveValue, quoteValue }: { project: Project; column: Column | ProjectColumn; dragging: string | null; onDragStart: (e: React.DragEvent<HTMLDivElement>, id: string) => void; onDragEnd: () => void; onClick: () => void; onQuickView: () => void; onDelete: (id: string) => void; onMoveToProjects?: (id: string) => void; liveValue?: number | null; quoteValue?: number | null; }) {
   const { fmt } = useCurrency();
   const tech = isTechRole(useRole());
   const isDragging = dragging === project.id;
@@ -63,7 +63,7 @@ export function KanbanCard({ project, column, dragging, onDragStart, onDragEnd, 
             )}
           </div>
           {!isProjectPipeline && <div className="flex items-center gap-2 mb-2.5"><span className="text-white font-extrabold text-[16px] md:text-[17px] tracking-tight">{fmt(project.value, true)}</span></div>}
-          {isProjectPipeline && liveValue != null && <div className="flex items-center gap-2 mb-2.5"><span className="text-white font-extrabold text-[16px] md:text-[17px] tracking-tight">{fmt(liveValue, true)}</span></div>}
+          {isProjectPipeline && liveValue != null && <div className="flex items-baseline gap-2 mb-2.5 flex-wrap" title="Contract value: newest quote plus approved change orders"><span className="text-white font-extrabold text-[16px] md:text-[17px] tracking-tight">{fmt(liveValue, true)}</span>{quoteValue != null && Math.abs(quoteValue - liveValue) >= 0.5 && <span className="text-[#8b949e] text-[12px] font-bold">Quote {fmt(quoteValue, true)}</span>}</div>}
           <div className="flex items-center gap-3 mb-3">
             <span className="flex items-center gap-1 text-[#8b949e] text-[14px] md:text-[15px] font-semibold"><Camera className="w-3 h-3" />{project.cameras} cams</span>
             <span className="flex items-center gap-1 text-[#8b949e] text-[14px] md:text-[15px] font-semibold"><Fingerprint className="w-3 h-3" />{project.devices} devices</span>

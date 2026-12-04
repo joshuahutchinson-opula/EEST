@@ -8,7 +8,7 @@ import { EmptyState } from "../../components/EmptyState";
 import { Skeleton } from "../../components/Skeleton";
 import { G, PROJECT_COLUMNS } from "../../lib/constants";
 import { isTechRole, useAutoTutorial, useCurrency, useRole } from "../../lib/contexts";
-import { computeSynthesisTotal, latestQuoteFor } from "../../lib/utils";
+import { computeSynthesisTotal, contractValue, latestQuoteFor } from "../../lib/utils";
 import { daysUntil } from "../dashboard/shared";
 import { DealModal } from "./DealModal";
 import { KanbanColumn } from "./KanbanColumn";
@@ -69,11 +69,17 @@ export function Dashboard({ navigate }: { navigate: (p: Page) => void }) {
   // Project-pipeline items never have a manually-entered value — their card/column totals are
   // always the live Workbook Synthesis grand total (no per-project override lookup here, to
   // avoid an extra fetch per card; ProjectDetail's own stat card is override-aware).
-  const projectValues = useMemo(() => {
+  // projectValues is the contract value (quote total + approved change orders); quoteValues the quote alone.
+  const quoteValues = useMemo(() => {
     const map = new Map<string, number | null>();
     projectProjects.forEach((p) => map.set(p.id, computeSynthesisTotal(latestQuoteFor(quotes, p.id))));
     return map;
   }, [projectProjects, quotes]);
+  const projectValues = useMemo(() => {
+    const map = new Map<string, number | null>();
+    projectProjects.forEach((p) => map.set(p.id, contractValue(quoteValues.get(p.id) ?? null, p.approvedChangeOrderTotal)));
+    return map;
+  }, [projectProjects, quoteValues]);
 
   const activeSales = salesProjects.filter((p) => !["win", "lose"].includes(p.stage));
   const pipeline = activeSales.reduce((s, p) => s + p.value, 0);
@@ -295,7 +301,7 @@ export function Dashboard({ navigate }: { navigate: (p: Page) => void }) {
               {columns.map((col) => {
                 const colProjects = currentProjects.filter((p) => pipelineType === "sales" ? p.stage === col.id : p.projectStage === col.id);
                 const totalValue = pipelineType === "sales" ? colProjects.reduce((s, p) => s + p.value, 0) : colProjects.reduce((s, p) => s + (projectValues.get(p.id) || 0), 0);
-                return <KanbanColumn key={col.id} column={col} projects={colProjects} totalValue={totalValue} dragging={dragging} isOver={dragOverCol === col.id} onDragStart={handleDragStart} onDragEnd={handleDragEnd} onDragOver={(e) => { e.preventDefault(); setDragOverCol(col.id); }} onDragLeave={() => setDragOverCol(null)} onDrop={() => handleDrop(col.id)} onCardClick={(p) => openProject(p.id)} onQuickView={(p) => setSelectedDeal(p)} onDelete={handleDelete} onMoveToProjects={handleMoveToProjects} projectValues={projectValues} />;
+                return <KanbanColumn key={col.id} column={col} projects={colProjects} totalValue={totalValue} dragging={dragging} isOver={dragOverCol === col.id} onDragStart={handleDragStart} onDragEnd={handleDragEnd} onDragOver={(e) => { e.preventDefault(); setDragOverCol(col.id); }} onDragLeave={() => setDragOverCol(null)} onDrop={() => handleDrop(col.id)} onCardClick={(p) => openProject(p.id)} onQuickView={(p) => setSelectedDeal(p)} onDelete={handleDelete} onMoveToProjects={handleMoveToProjects} projectValues={projectValues} quoteValues={quoteValues} />;
               })}
             </div>
           </div>

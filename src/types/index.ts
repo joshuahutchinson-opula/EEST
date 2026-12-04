@@ -58,6 +58,8 @@ export interface Project {
   devices: number;
   location: string;
   contacts?: { name: string; title: string; email: string; phone: string }[];
+  // USD total of approved change orders (sent with project lists; 0 for Tech).
+  approvedChangeOrderTotal?: number;
   summary?: string;
   notes?: string;
   collaborators?: { name: string; initials: string; color: string; role: string }[];

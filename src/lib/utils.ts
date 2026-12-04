@@ -107,6 +107,14 @@ export function teamMemberFor(session: SessionUserInfo): { name: string; initial
   return { name: session.name.trim() || "Me", initials: initials.toUpperCase(), color: "#3b82f6" };
 }
 
+// Contract value (USD): the newest quote's total plus approved change orders. Null when there's
+// neither.
+export function contractValue(quoteTotal: number | null, approvedChangeOrders: number | undefined): number | null {
+  const co = approvedChangeOrders || 0;
+  if (quoteTotal == null && co === 0) return null;
+  return (quoteTotal ?? 0) + co;
+}
+
 // A project's newest quote version.
 export function latestQuoteFor(quotes: Quote[], projectId: string): Quote | undefined {
   return quotes.filter((q) => q.projectId === projectId).sort((a, b) => (b.revision ?? 1) - (a.revision ?? 1))[0];

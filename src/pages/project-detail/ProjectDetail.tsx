@@ -10,7 +10,7 @@ import { Skeleton } from "../../components/Skeleton";
 import { TaskList } from "../../components/TaskList";
 import { G, LEAD_SOURCE_STYLES, SUPPORT_TYPE_LABELS, TEAM } from "../../lib/constants";
 import { isTechRole, useAutoTutorial, useCurrency, useRole } from "../../lib/contexts";
-import { computeSynthesisTotal, fmtDateFull, fmtDay, getDeduplicatedTeam, projectStageBadge, stageBadge, latestQuoteFor } from "../../lib/utils";
+import { computeSynthesisTotal, contractValue, fmtDateFull, fmtDay, getDeduplicatedTeam, projectStageBadge, stageBadge, latestQuoteFor } from "../../lib/utils";
 import { CommissioningTab } from "./CommissioningTab";
 import { CamsSendModal } from "../install/CamsSendModal";
 import { INSTALL_EXPAND_PROJECT_KEY } from "../install/InstallTracker";
@@ -116,8 +116,11 @@ export function ProjectDetail({ navigate }: { navigate: (p: Page) => void }) {
   const installDevices = installZones.flatMap(z => z.devices);
   const liveProgress = installDevices.length > 0 ? Math.round((installDevices.filter(d => d.status === "complete").length / installDevices.length) * 100) : 0;
   const liveValue = isProjPipe ? computeSynthesisTotal(projectQuote, synthOverrides) : null;
-  const valueCard = tech ? [] : (isProjPipe
-    ? (liveValue != null ? [{ label: "Value", value: fmt(liveValue, true), icon: DollarSign, color: "#3b82f6" }] : [])
+  // Contract value: the newest quote plus approved change orders (USD), with the quote alongside when they differ.
+  const approvedCOs = changeOrders.filter((co) => co.status === "approved").reduce((s, co) => s + (Number(co.costImpact) || 0), 0);
+  const contract = isProjPipe ? contractValue(liveValue, approvedCOs) : null;
+  const valueCard: { label: string; value: string; icon: typeof DollarSign; color: string; sub?: string }[] = tech ? [] : (isProjPipe
+    ? (contract != null ? [{ label: "Contract value", value: fmt(contract, true), icon: DollarSign, color: "#3b82f6", sub: liveValue != null && Math.abs(liveValue - contract) >= 0.5 ? `Quote ${fmt(liveValue, true)}` : undefined }] : [])
     : [{ label: "Value", value: fmt(p.value, true), icon: DollarSign, color: "#3b82f6" }]);
 
   return (
@@ -168,6 +171,7 @@ export function ProjectDetail({ navigate }: { navigate: (p: Page) => void }) {
           <div key={s.label} className="rounded-2xl p-3 md:p-4" style={G.card}>
             <div className="flex items-center justify-between mb-2 md:mb-3"><span className="text-[#8b949e] text-[11px] md:text-[12px] font-extrabold uppercase">{s.label}</span><div className="w-6 h-6 md:w-7 md:h-7 rounded-xl flex items-center justify-center" style={{ background: `${s.color}18` }}><s.icon className="w-3 h-3" style={{ color: s.color }} /></div></div>
             <p className="text-white text-2xl md:text-3xl font-extrabold">{s.value}</p>
+            {"sub" in s && s.sub && <p className="text-[#8b949e] text-[12px] font-bold mt-0.5">{s.sub}</p>}
           </div>
         ))}
       </div>
@@ -223,7 +227,7 @@ export function ProjectDetail({ navigate }: { navigate: (p: Page) => void }) {
               <div className="space-y-2">
                 <input value={newCOTitle} onChange={(e) => setNewCOTitle(e.target.value)} placeholder="Title" className="w-full h-9 rounded-xl px-3 text-[14px] text-[#e6edf3] focus:outline-none" style={G.input} />
                 <textarea value={newCODesc} onChange={(e) => setNewCODesc(e.target.value)} placeholder="Description" rows={2} className="w-full rounded-xl px-3 py-2 text-[14px] text-[#e6edf3] focus:outline-none resize-none" style={G.input} />
-                {!tech && <input type="number" value={newCOCost} onChange={(e) => setNewCOCost(e.target.value)} placeholder="Cost Impact" className="w-full h-9 rounded-xl px-3 text-[14px] text-[#e6edf3] focus:outline-none" style={G.input} />}
+                {!tech && <input type="number" value={newCOCost} onChange={(e) => setNewCOCost(e.target.value)} placeholder="Cost impact (USD)" className="w-full h-9 rounded-xl px-3 text-[14px] text-[#e6edf3] focus:outline-none" style={G.input} />}
                 <div className="flex gap-2"><button onClick={handleCreateCO} className="flex-1 h-9 rounded-xl text-white text-[14px] font-extrabold cursor-pointer" style={{ background: "#10b981" }}>Create</button><button onClick={() => setShowNewCO(false)} className="flex-1 h-9 rounded-xl text-[#8b949e] text-[14px] font-bold cursor-pointer" style={G.btn}>Cancel</button></div>
               </div>
             </div>

@@ -119,7 +119,7 @@ export function DealModal({ project, column, onClose, navigate, onUpdate, onDele
               <div className="grid grid-cols-2 gap-2">
                 {[
                   ...(isProjectPipeline
-                    ? (liveValue != null ? [{ label: "Value", value: fmt(liveValue, true), color: "#3b82f6" }] : [])
+                    ? (liveValue != null ? [{ label: "Contract value", value: fmt(liveValue, true), color: "#3b82f6" }] : [])
                     : [{ label: "Value", value: fmt(project.value, true), color: "#3b82f6" }]),
                   { label: "Devices", value: String(project.devices), color: "#06b6d4" },
                   { label: "Cameras", value: String(project.cameras), color: "#8b5cf6" },
