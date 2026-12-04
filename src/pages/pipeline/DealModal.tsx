@@ -9,8 +9,9 @@ import { G, LEAD_SOURCE_STYLES, SUPPORT_TYPE_LABELS } from "../../lib/constants"
 import { isTechRole, useCurrency, useRole } from "../../lib/contexts";
 import { fmtDay, getDeduplicatedTeam, projectStageBadge } from "../../lib/utils";
 import { WorkbookSynthesisPreview } from "./WorkbookSynthesisPreview";
+import { ClientContactsOffer, ClientPicker } from "../../components/ClientPicker";
 import { SUPPORT_TYPES } from "./shared";
-import type { Column, Page, PipelineType, Project, ProjectColumn, SupportType } from "../../types";
+import type { ClientSummary, Column, Page, PipelineType, Project, ProjectColumn, SupportType } from "../../types";
 
 export function DealModal({ project, column, onClose, navigate, onUpdate, onDelete, pipelineType, liveValue }: { project: Project; column: Column | ProjectColumn; onClose: () => void; navigate: (p: Page) => void; onUpdate: (p: Project, changes: Partial<Project>) => void; onDelete: (id: string) => void; pipelineType: PipelineType; liveValue?: number | null }) {
   const [activeTab, setActiveTab] = useState("info");
@@ -20,6 +21,8 @@ export function DealModal({ project, column, onClose, navigate, onUpdate, onDele
   const [editName, setEditName] = useState(project.name);
   const [editClient, setEditClient] = useState(project.client);
   const [editLocation, setEditLocation] = useState(project.location);
+  const [pickedClient, setPickedClient] = useState<ClientSummary | null>(null);
+  const [addedContacts, setAddedContacts] = useState<NonNullable<Project["contacts"]>>([]);
   const [editValue, setEditValue] = useState(String(project.value));
   const [editRisk, setEditRisk] = useState(project.risk);
   const [editDueDate, setEditDueDate] = useState(project.dueDate || "");
@@ -36,7 +39,8 @@ export function DealModal({ project, column, onClose, navigate, onUpdate, onDele
     // Send only the fields this form edits, and only those that changed ("" clears).
     const changes: Partial<Project> = {};
     if (editName !== project.name) changes.name = editName;
-    if (editClient !== project.client) changes.client = editClient;
+    if (editClient !== project.client) { changes.client = editClient; if (pickedClient) changes.clientId = pickedClient.id; }
+    if (addedContacts.length > 0) changes.contacts = [...(project.contacts || []), ...addedContacts];
     if (editLocation !== (project.location || "")) changes.location = editLocation;
     const value = parseFloat(editValue) || project.value;
     if (!isProjectPipeline && value !== project.value) changes.value = value;
@@ -93,8 +97,9 @@ export function DealModal({ project, column, onClose, navigate, onUpdate, onDele
           {editing && (
             <div className="grid grid-cols-2 gap-2 mt-3">
               <input value={editName} onChange={(e) => setEditName(e.target.value)} placeholder="Name" className="w-full h-8 rounded-xl px-2 text-[14px] text-[#e6edf3]" style={G.input} />
-              <input value={editClient} onChange={(e) => setEditClient(e.target.value)} placeholder="Client" className="w-full h-8 rounded-xl px-2 text-[14px] text-[#e6edf3]" style={G.input} />
-              <input value={editLocation} onChange={(e) => setEditLocation(e.target.value)} placeholder="Location" className="w-full h-8 rounded-xl px-2 text-[14px] text-[#e6edf3]" style={G.input} />
+              <ClientPicker value={editClient} onPick={(name, record) => { setEditClient(name); setPickedClient(record); setAddedContacts([]); }} placeholder="Client" className="w-full h-8 rounded-xl px-2 text-[14px] text-[#e6edf3]" style={G.input} />
+              <div><input value={editLocation} onChange={(e) => setEditLocation(e.target.value)} placeholder="Location" className="w-full h-8 rounded-xl px-2 text-[14px] text-[#e6edf3]" style={G.input} />{pickedClient && pickedClient.sites.length > 0 && <div className="flex flex-wrap gap-1.5 mt-1.5">{pickedClient.sites.map((s) => <button key={s} type="button" onClick={() => setEditLocation(s)} className="h-6 px-2 rounded-lg text-[11px] font-bold text-[#c9d1d9] hover:text-white cursor-pointer" style={G.btn} title="Use this client site">{s}</button>)}</div>}</div>
+              {!tech && pickedClient && <div className="col-span-2"><ClientContactsOffer contacts={pickedClient.contacts} existing={[...(project.contacts || []), ...addedContacts]} onAdd={(c) => setAddedContacts((prev) => [...prev, { name: c.name, title: c.title || "", email: c.email || "", phone: c.phone || "" }])} />{addedContacts.length > 0 && <p className="text-emerald-400 text-[12px] font-bold mt-1">Adding {addedContacts.map((c) => c.name).join(", ")} on save</p>}</div>}
               {!isProjectPipeline && <input type="number" value={editValue} onChange={(e) => setEditValue(e.target.value)} placeholder="Value" className="w-full h-8 rounded-xl px-2 text-[14px] text-[#e6edf3]" style={G.input} />}
               <select value={editRisk} onChange={(e) => setEditRisk(e.target.value as "low"|"medium"|"high")} className="w-full h-8 rounded-xl px-2 text-[14px] cursor-pointer" style={{ ...G.input, background: "#0d1117", color: "#e6edf3" }}>{["low","medium","high"].map((r) => <option key={r} value={r} style={{ background: "#0d1117", color: "#e6edf3" }}>{r}</option>)}</select>
               <input type="date" value={editDueDate} onChange={(e) => setEditDueDate(e.target.value)} className="w-full h-8 rounded-xl px-2 text-[14px]" style={{ ...G.input, colorScheme: "dark", background: "#0d1117", color: "#e6edf3" }} />

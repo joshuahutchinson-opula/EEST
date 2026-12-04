@@ -49,6 +49,13 @@ function mapRow(row: any) {
 
 const APPROVED_CO_TOTAL = `(SELECT COALESCE(SUM(co.cost_impact), 0) FROM change_orders co WHERE co.project_id = p.id AND co.status = 'approved') AS approved_co_total`;
 
+// A picked client record (clientId) sets the project's client name to that record's name; the
+// project is then linked to it by name (linkProjectClient). Unknown ids are ignored.
+async function clientNameFor(clientId: unknown): Promise<string | null> {
+  if (typeof clientId !== "string" || !clientId) return null;
+  return (await pool.query(`SELECT name FROM clients WHERE id::text = $1`, [clientId])).rows[0]?.name ?? null;
+}
+
 // Tech must not see the Sales pipeline (leads/deals) at all, or any project's dollar value
 // or points-of-contact — regardless of what the frontend chooses to render.
 function redactForTech(project: ReturnType<typeof mapRow>) {
@@ -103,7 +110,8 @@ router.get("/:id", async (req: Request, res: Response) => {
 router.post("/", async (req: Request, res: Response) => {
   try {
     const tech = isTech(req);
-    const { name, client, value, stage, risk, assignee, dueDate, cameras, devices, location, contacts, summary, notes, collaborators, leadSource, stageHistory, projectStage, supportType } = stripTechWriteFields(req.body, tech);
+    const { name, value, stage, risk, assignee, dueDate, cameras, devices, location, contacts, summary, notes, collaborators, leadSource, stageHistory, projectStage, supportType } = stripTechWriteFields(req.body, tech);
+    const client = (await clientNameFor(req.body.clientId)) ?? req.body.client;
     // Tech can't see the Sales pipeline, so anything they create belongs to Projects.
     const pipelineType = tech ? "project" : req.body.pipelineType;
     // No owner given: the creator, under their team name.
@@ -151,6 +159,8 @@ router.patch("/:id", async (req: Request, res: Response) => {
     const body: Record<string, any> = { ...stripTechWriteFields(req.body, tech) };
     // Tech can't move a project into the Sales pipeline, or change its owner (they can edit the team).
     if (tech) { delete body.pipelineType; delete body.assignee; }
+    const pickedName = await clientNameFor(body.clientId);
+    if (pickedName) body.client = pickedName;
     const { client, assignee } = body;
     const before = (await pool.query("SELECT assignee_name, collaborators, contacts, stage FROM projects WHERE id = $1 AND deleted_at IS NULL", [id])).rows[0];
     // Owners and collaborators are team members, recorded by team name. Someone already on the team

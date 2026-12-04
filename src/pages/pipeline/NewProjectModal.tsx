@@ -4,14 +4,22 @@ import { ChevronDown, Plus, X } from "lucide-react";
 import { G, PROJECT_COLUMNS, TEAM, TEAM_ALPHABETICAL } from "../../lib/constants";
 import { isTechRole, useRole, useSessionUser } from "../../lib/contexts";
 import { teamMemberFor } from "../../lib/utils";
+import { ClientContactsOffer, ClientPicker } from "../../components/ClientPicker";
 import { COLUMNS, SUPPORT_TYPES } from "./shared";
-import type { LeadSource, PipelineType, Project, ProjectStage, Stage, SupportType } from "../../types";
+import type { ClientSummary, LeadSource, PipelineType, Project, ProjectStage, Stage, SupportType } from "../../types";
 
 export function NewProjectModal({ onClose, onAdd, pipelineType }: { onClose: () => void; onAdd: (p: Project) => void; pipelineType: PipelineType }) {
   const tech = isTechRole(useRole());
   const me = teamMemberFor(useSessionUser());
   const [name, setName] = useState("");
   const [client, setClient] = useState("");
+  const [pickedClient, setPickedClient] = useState<ClientSummary | null>(null);
+  // Picking a client record fills the location when the client has exactly one site.
+  const pickClient = (name: string, record: ClientSummary | null) => {
+    setClient(name);
+    setPickedClient(record);
+    if (record && record.sites.length === 1 && !location.trim()) setLocation(record.sites[0]);
+  };
   const [location, setLocation] = useState("");
   const [value, setValue] = useState("");
   const [stage, setStage] = useState<Stage>("lead");
@@ -56,6 +64,7 @@ export function NewProjectModal({ onClose, onAdd, pipelineType }: { onClose: () 
       id: crypto.randomUUID?.() || `p${Date.now()}`,
       name: name.trim(),
       client: client.trim(),
+      clientId: pickedClient?.id,
       location: location.trim() || "TBD",
       value: pipelineType === "sales" ? (Math.round(parseFloat(value.replace(/[^0-9.]/g, "")) * (value.includes("M") ? 1_000_000 : value.includes("K") ? 1000 : 1)) || 0) : 0,
       cameras: 0,
@@ -97,8 +106,8 @@ export function NewProjectModal({ onClose, onAdd, pipelineType }: { onClose: () 
           <div className="px-5 md:px-7 py-5 space-y-4">
             <div className="grid grid-cols-2 gap-4"><div className="col-span-2"><label className={labelCls}>Project Name *</label><input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. HQ — CCTV Upgrade" className={inputCls} style={G.input} /></div></div>
             <div className="grid grid-cols-2 gap-4">
-              <div><label className={labelCls}>Client *</label><input value={client} onChange={(e) => setClient(e.target.value)} placeholder="Company name" className={inputCls} style={G.input} /></div>
-              <div><label className={labelCls}>Location</label><input value={location} onChange={(e) => setLocation(e.target.value)} placeholder="Site address" className={inputCls} style={G.input} /></div>
+              <div><label className={labelCls}>Client *</label><ClientPicker value={client} onPick={pickClient} className={inputCls} style={G.input} /></div>
+              <div><label className={labelCls}>Location</label><input value={location} onChange={(e) => setLocation(e.target.value)} placeholder="Site address" className={inputCls} style={G.input} />{pickedClient && pickedClient.sites.length > 0 && <div className="flex flex-wrap gap-1.5 mt-1.5">{pickedClient.sites.map((s) => <button key={s} type="button" onClick={() => setLocation(s)} className="h-6 px-2 rounded-lg text-[11px] font-bold text-[#c9d1d9] hover:text-white cursor-pointer" style={G.btn} title="Use this client site">{s}</button>)}</div>}</div>
             </div>
             <div className="grid grid-cols-2 gap-4">
               {pipelineType === "sales" && (
@@ -187,6 +196,7 @@ export function NewProjectModal({ onClose, onAdd, pipelineType }: { onClose: () 
             </div>
             {!tech && <div style={{ borderTop: "1px solid rgba(255,255,255,0.07)", paddingTop: "12px" }}>
               <p className="text-[#8b949e] text-[12px] font-extrabold uppercase tracking-widest mb-3">Contacts (optional)</p>
+              {pickedClient && <div className="mb-3"><ClientContactsOffer contacts={pickedClient.contacts} existing={contacts} onAdd={(c) => setContacts((prev) => [...prev, { name: c.name, title: c.title || "", email: c.email || "", phone: c.phone || "" }])} /></div>}
               {contacts.length > 0 && (
                 <div className="space-y-1.5 mb-3">
                   {contacts.map((c, i) => (
