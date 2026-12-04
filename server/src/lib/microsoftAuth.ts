@@ -125,11 +125,13 @@ export function getRoleForEmail(email: string): Role {
   return TECH_EMAILS.has(email.toLowerCase()) ? "tech" : "admin";
 }
 
-export interface SessionUser { email: string; name: string; oid: string; role: Role }
+// `name` is how the person is recorded everywhere (their team name when they're on the team, see
+// lib/team.ts sessionIdentity); `displayName` is their full Microsoft name, for the user menu.
+export interface SessionUser { email: string; name: string; displayName?: string; oid: string; role: Role }
 
 export async function signSessionToken(user: SessionUser): Promise<string> {
   const { SignJWT } = await loadJose();
-  return new SignJWT({ email: user.email, name: user.name, oid: user.oid, role: user.role })
+  return new SignJWT({ email: user.email, name: user.name, displayName: user.displayName ?? user.name, oid: user.oid, role: user.role })
     .setProtectedHeader({ alg: "HS256" })
     .setIssuedAt()
     .setExpirationTime("7d")

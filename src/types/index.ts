@@ -12,7 +12,10 @@ export interface CurrencyCtx {
 export type Role = "admin" | "tech";
 
 // The real signed-in identity (from /api/auth/me), separate from RoleContext.
-export interface SessionUserInfo { name: string; email: string }
+// `name` is the team name when the signed-in email is on the team (the server resolves it at
+// sign-in); it's how tasks, owners and history record people. `displayName` is the full Microsoft
+// name, shown in the user menu.
+export interface SessionUserInfo { name: string; email: string; displayName?: string }
 
 export type Page = "login" | "ops-dashboard" | "pipeline" | "project-detail" | "workbook" | "install-tracker" | "device-library" | "clients" | "inventory";
 

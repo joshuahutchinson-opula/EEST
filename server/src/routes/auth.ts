@@ -11,6 +11,7 @@ import {
   verifySessionToken,
   ALLOWED_EMAIL_DOMAIN,
 } from "../lib/microsoftAuth";
+import { sessionIdentity } from "../lib/team";
 import { isDemoAuthConfigured, verifyDemoCredentials } from "../lib/demoAuth";
 
 const router = Router();
@@ -71,7 +72,7 @@ router.get("/microsoft/callback", async (req: Request, res: Response) => {
     }
 
     const role = getRoleForEmail(identity.email);
-    const sessionToken = await signSessionToken({ ...identity, role });
+    const sessionToken = await signSessionToken({ ...identity, ...sessionIdentity(identity.email, identity.name), role });
     res.redirect(`${APP_BASE_URL}/#auth_token=${encodeURIComponent(sessionToken)}`);
   } catch (err) {
     console.error("GET /auth/microsoft/callback error:", err);
@@ -113,7 +114,9 @@ router.get("/me", async (req: Request, res: Response) => {
   if (!token) return res.status(401).json({ error: "Unauthorized" });
   try {
     const payload = await verifySessionToken(token);
-    res.json({ email: payload.email, name: payload.name, oid: payload.oid, role: payload.role || "admin", allowedDomain: ALLOWED_EMAIL_DOMAIN });
+    // Tokens issued before team names went into the session carry the display name as `name`.
+    const { name, displayName } = sessionIdentity(payload.email, payload.displayName ?? payload.name);
+    res.json({ email: payload.email, name, displayName, oid: payload.oid, role: payload.role || "admin", allowedDomain: ALLOWED_EMAIL_DOMAIN });
   } catch {
     res.status(401).json({ error: "Invalid or expired session" });
   }

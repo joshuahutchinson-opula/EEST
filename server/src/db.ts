@@ -1,6 +1,8 @@
 import { Pool } from "pg";
 import dotenv from "dotenv";
 import { NO_CLIENT_RECORD_NAMES } from "./lib/clientNames";
+import { teamDirectory } from "./lib/team";
+import { TEAM_MEMBERS } from "./lib/teamMembers";
 
 dotenv.config();
 
@@ -585,6 +587,8 @@ export async function initDB() {
     await client.query(`ALTER TABLE tasks ADD COLUMN IF NOT EXISTS outlook_sync BOOLEAN NOT NULL DEFAULT TRUE`);
     await client.query(`CREATE UNIQUE INDEX IF NOT EXISTS tasks_planner_task_id_uniq ON tasks (planner_task_id) WHERE planner_task_id IS NOT NULL`);
 
+    await backfillTeamNames(client);
+
     console.log("Database tables initialized");
   } finally {
     client.release();
@@ -592,3 +596,74 @@ export async function initDB() {
 }
 
 export default pool;
+// People used to be recorded under their Microsoft display name ("Shanice Vernon") rather than their
+// team name ("Shanice"). Rewrites those to team names wherever the email is known, then carries each
+// display name -> team name pair learned that way over to the name-only columns (owners, uploaders,
+// workbook history). Idempotent: once rewritten, nothing matches again.
+async function backfillTeamNames(client: import("pg").PoolClient) {
+  const team = teamDirectory();
+  if (team.length === 0) return;
+  const names = team.map((m) => m.name);
+  const emails = team.map((m) => m.email);
+  const VIA_CAMS = "% (via CAMS mobile)";
+
+  // Learn the pairs before rewriting the rows they come from.
+  const pairs = (await client.query(
+    `SELECT DISTINCT user_name AS name, lower(user_email) AS email FROM audit_logs WHERE user_email IS NOT NULL
+     UNION SELECT DISTINCT user_name, lower(user_email) FROM inventory_transactions WHERE user_email IS NOT NULL
+     UNION SELECT DISTINCT holder_name, lower(holder_email) FROM inventory_items WHERE holder_email IS NOT NULL`
+  )).rows as { name: string | null; email: string }[];
+  const renames = new Map<string, string>();
+  for (const { name, email } of pairs) {
+    const member = team.find((m) => m.email === email);
+    if (member && name && name !== member.name && !name.endsWith(" (via CAMS mobile)")) renames.set(name, member.name);
+  }
+  if (names.includes("Roger") && !renames.has("Rodrick Williams")) renames.set("Rodrick Williams", "Roger");
+
+  // Rows that carry an email: map it straight to the team name.
+  const byEmail = `(SELECT m.name FROM unnest($1::text[], $2::text[]) AS m(name, email) WHERE m.email = lower(t.EMAIL))`;
+  for (const [table, nameCol, emailCol] of [
+    ["audit_logs", "user_name", "user_email"],
+    ["inventory_transactions", "user_name", "user_email"],
+    ["inventory_items", "holder_name", "holder_email"],
+  ]) {
+    await client.query(
+      `UPDATE ${table} t SET ${nameCol} = ${byEmail.replace("EMAIL", emailCol)}
+       WHERE lower(t.${emailCol}) = ANY($2) AND t.${nameCol} IS DISTINCT FROM ${byEmail.replace("EMAIL", emailCol)} AND COALESCE(t.${nameCol}, '') NOT LIKE $3`,
+      [names, emails, VIA_CAMS]
+    );
+  }
+
+  if (renames.size === 0) return;
+  const from = [...renames.keys()];
+  const to = [...renames.values()];
+  const renamed = (col: string) => `(SELECT r.to_name FROM unnest($1::text[], $2::text[]) AS r(from_name, to_name) WHERE r.from_name = ${col})`;
+  for (const [table, col] of [
+    ["tasks", "assignee"],
+    ["documents", "uploaded_by"],
+    ["subcontractor_documents", "uploaded_by"],
+    ["change_orders", "created_by"],
+    ["workbook_audit", "changed_by"],
+    ["synthesis_overrides", "overridden_by"],
+    ["audit_logs", "user_name"],
+    ["inventory_transactions", "user_name"],
+  ]) {
+    await client.query(`UPDATE ${table} SET ${col} = ${renamed(col)} WHERE ${col} = ANY($1)`, [from, to]);
+  }
+  // Project owners also carry the owner's initials and colour.
+  for (const [i, oldName] of from.entries()) {
+    const style = TEAM_MEMBERS.find((m) => m.name === to[i]);
+    await client.query(
+      `UPDATE projects SET assignee_name = $2, assignee_initials = COALESCE($3, assignee_initials), assignee_color = COALESCE($4, assignee_color) WHERE assignee_name = $1`,
+      [oldName, to[i], style?.initials ?? null, style?.color ?? null]
+    );
+  }
+  // Collaborator entries on projects are {name, initials, color, role} objects.
+  await client.query(
+    `UPDATE projects p SET collaborators = (
+       SELECT jsonb_agg(CASE WHEN c->>'name' = ANY($1) THEN jsonb_set(c, '{name}', to_jsonb(${renamed("c->>'name'")})) ELSE c END)
+       FROM jsonb_array_elements(p.collaborators) c)
+     WHERE jsonb_typeof(p.collaborators) = 'array' AND EXISTS (SELECT 1 FROM jsonb_array_elements(p.collaborators) c WHERE c->>'name' = ANY($1))`,
+    [from, to]
+  );
+}

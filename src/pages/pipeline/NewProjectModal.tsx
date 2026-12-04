@@ -9,7 +9,7 @@ import type { LeadSource, PipelineType, Project, ProjectStage, Stage, SupportTyp
 
 export function NewProjectModal({ onClose, onAdd, pipelineType }: { onClose: () => void; onAdd: (p: Project) => void; pipelineType: PipelineType }) {
   const tech = isTechRole(useRole());
-  const me = teamMemberFor(useSessionUser().name);
+  const me = teamMemberFor(useSessionUser());
   const [name, setName] = useState("");
   const [client, setClient] = useState("");
   const [location, setLocation] = useState("");

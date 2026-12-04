@@ -80,8 +80,8 @@ export function AuthenticatedApp() {
     API.auth.me()
       .then((u) => {
         if (cancelled) return;
-        setRole(u.role); setSessionUser({ name: u.name, email: u.email }); setAuthChecking(false);
-        try { localStorage.setItem("session_identity", JSON.stringify({ role: u.role, name: u.name, email: u.email })); } catch { /* storage unavailable */ }
+        setRole(u.role); setSessionUser({ name: u.name, email: u.email, displayName: u.displayName }); setAuthChecking(false);
+        try { localStorage.setItem("session_identity", JSON.stringify({ role: u.role, name: u.name, email: u.email, displayName: u.displayName })); } catch { /* storage unavailable */ }
       })
       .catch((err) => {
         if (cancelled) return;
@@ -90,7 +90,7 @@ export function AuthenticatedApp() {
         if (!(err instanceof UnauthorizedError) && !(err instanceof ApiError && err.status === 401)) {
           try {
             const id = JSON.parse(localStorage.getItem("session_identity") || "null");
-            if (id) { setRole(id.role); setSessionUser({ name: id.name, email: id.email }); setAuthChecking(false); return; }
+            if (id) { setRole(id.role); setSessionUser({ name: id.name, email: id.email, displayName: id.displayName }); setAuthChecking(false); return; }
           } catch { /* fall through to sign-out */ }
         }
         localStorage.removeItem("auth_token");
@@ -104,7 +104,7 @@ export function AuthenticatedApp() {
 
   useEffect(() => { if (page !== "login") localStorage.setItem("app_page", page); }, [page]);
   useEffect(() => { API.fx.getRate(); const interval = setInterval(() => API.fx.getRate(), 24 * 60 * 60 * 1000); return () => clearInterval(interval); }, []);
-  useEffect(() => { if (page !== "login" && !authChecking) API.auth.me().then((u) => { setRole(u.role); setSessionUser({ name: u.name, email: u.email }); }).catch(() => {}); }, [page, authChecking]);
+  useEffect(() => { if (page !== "login" && !authChecking) API.auth.me().then((u) => { setRole(u.role); setSessionUser({ name: u.name, email: u.email, displayName: u.displayName }); }).catch(() => {}); }, [page, authChecking]);
   useEffect(() => { if (isTechRole(role) && page === "workbook") setPage("ops-dashboard"); }, [role, page]);
 
   const currencyCtx: CurrencyCtx = useMemo(() => ({ currency, setCurrency, fmt: makeFmt(currency) }), [currency]);

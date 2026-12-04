@@ -24,3 +24,19 @@ export function emailForTeamMember(name: string | null | undefined): string | nu
   const n = name.trim().toLowerCase();
   return teamDirectory().find((m) => m.name.toLowerCase() === n || m.email === n)?.email ?? null;
 }
+
+// The team member an email belongs to, or null for anyone not on the team.
+export function teamMemberForEmail(email: string | null | undefined): TeamMember | null {
+  if (!email) return null;
+  const e = email.trim().toLowerCase();
+  return teamDirectory().find((m) => m.email === e) ?? null;
+}
+
+// The name a signed-in person is recorded under: their team name when their email is on the team
+// (how tasks, owners and history store people), otherwise their Microsoft display name. The full
+// display name is kept separately for the user menu.
+export function sessionIdentity(email: string | null | undefined, displayName: string | null | undefined): { name: string; displayName: string } {
+  const display = String(displayName || email || "");
+  const member = teamMemberForEmail(email);
+  return { name: member?.name ?? display, displayName: display };
+}

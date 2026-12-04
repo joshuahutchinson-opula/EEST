@@ -1,6 +1,6 @@
 import { computeWorkbookTotals } from "../../server/src/lib/workbookTotals";
 import { DEFAULT_EXCHANGE_RATE, TEAM } from "./constants";
-import type { Project, ProjectStage, Quote, Stage, SynthesisOverride } from "../types";
+import type { Project, ProjectStage, Quote, SessionUserInfo, Stage, SynthesisOverride } from "../types";
 
 export function downloadCSV(filename: string, rows: string[][]) {
   const csv = rows.map(r => r.map(c => `"${String(c ?? "").replace(/"/g, '""')}"`).join(",")).join("\n");
@@ -81,15 +81,16 @@ export function computeSynthesisTotal(quote: Quote | undefined | null, overrides
   return totals.subtotal > 0 ? totals.total : null;
 }
 
-// The signed-in user as a TEAM-style member (name, initials, colour). Matches the TEAM entry by
-// first name so initials and colour stay consistent with assignee badges elsewhere.
-export function teamMemberFor(sessionName: string): { name: string; initials: string; color: string } {
-  const first = sessionName.trim().split(/\s+/)[0]?.toLowerCase() || "";
-  const known = TEAM.find((t) => t.name.toLowerCase() === first);
+// The signed-in user as a TEAM-style member (name, initials, colour). The server maps the session's
+// email to the team directory at sign-in (TEAM_MEMBERS + TEAM_EMAILS) and sends back the team
+// name, so a TEAM entry matches only when the email is on the team — never by first name.
+export function teamMemberFor(session: SessionUserInfo): { name: string; initials: string; color: string } {
+  const known = TEAM.find((t) => t.name === session.name);
   if (known) return known;
-  const words = sessionName.trim().split(/\s+/).filter(Boolean);
+  const name = (session.displayName || session.name).trim();
+  const words = name.split(/\s+/).filter(Boolean);
   const initials = words.length > 1 ? words[0][0] + words[words.length - 1][0] : (words[0] || "?").slice(0, 2);
-  return { name: sessionName.trim() || "Me", initials: initials.toUpperCase(), color: "#3b82f6" };
+  return { name: session.name.trim() || "Me", initials: initials.toUpperCase(), color: "#3b82f6" };
 }
 
 // A project's newest quote version.

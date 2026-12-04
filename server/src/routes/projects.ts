@@ -1,7 +1,8 @@
 import { Router, Request, Response } from "express";
 import crypto from "crypto";
 import pool from "../db";
-import { isTech, requireAdmin } from "../lib/roles";
+import { isTech, requireAdmin, sessionUserName } from "../lib/roles";
+import { TEAM_MEMBERS } from "../lib/teamMembers";
 import { buildCloseoutReport } from "../lib/closeoutReport";
 import { linkProjectClient } from "../lib/clients";
 
@@ -96,12 +97,18 @@ router.post("/", async (req: Request, res: Response) => {
     const { name, client, value, stage, risk, assignee, dueDate, cameras, devices, location, contacts, summary, notes, collaborators, leadSource, stageHistory, projectStage, supportType } = stripTechWriteFields(req.body, tech);
     // Tech can't see the Sales pipeline, so anything they create belongs to Projects.
     const pipelineType = tech ? "project" : req.body.pipelineType;
+    // No owner given: the creator, under their team name.
+    const owner = assignee?.name ? assignee : (() => {
+      const me = sessionUserName(req);
+      const style = TEAM_MEMBERS.find((m) => m.name === me);
+      return { name: me, initials: style?.initials ?? "", color: style?.color ?? "#3b82f6" };
+    })();
     const result = await pool.query(
       `INSERT INTO projects (name, client, value, stage, risk, assignee_name, assignee_initials, assignee_color, due_date, cameras, devices, location, contacts, summary, notes, collaborators, lead_source, stage_history, pipeline_type, project_stage, support_type)
        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21) RETURNING *`,
       [
         name, client, value || 0, stage || "assessment-scheduled", risk || "low",
-        assignee?.name || "", assignee?.initials || "", assignee?.color || "#3b82f6",
+        owner.name, owner.initials || "", owner.color || "#3b82f6",
         dueDate || null, cameras || 0, devices || 0, location || "",
         JSON.stringify(contacts || []),
         summary || null, notes || null, JSON.stringify(collaborators || []),
