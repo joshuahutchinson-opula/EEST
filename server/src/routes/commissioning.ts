@@ -1,6 +1,5 @@
 import { Router, Request, Response } from "express";
 import pool from "../db";
-import { SET_INSTALL_STATUS } from "../lib/installStatus";
 import { buildCommissioningReportDocx } from "../lib/docxDocuments";
 import { requireProjectAccess } from "../lib/roles";
 import { signFileUrls, toStoredFileUrl, toStoredFileUrls } from "../lib/uploads";
@@ -8,6 +7,8 @@ import { mapAsBuilt, parseAsBuilt } from "../lib/asBuilt";
 
 const withSignedPhotos = (row: any) => ({ ...row, photos: signFileUrls(row.photos) });
 
+// Commissioning is separate from installation: a checklist row starts "pending" whatever the
+// device's install status, and pass/fail never changes the install status or completed_at.
 const router = Router();
 router.param("projectId", requireProjectAccess());
 
@@ -43,16 +44,16 @@ router.post("/:projectId/sync", async (req: Request, res: Response) => {
       await client.query("BEGIN");
 
       const installResult = await client.query(
-        `SELECT id, name, type, location, status FROM install_devices WHERE zone_id IN (SELECT id FROM install_zones WHERE project_id = $1)`,
+        `SELECT id, name, location FROM install_devices WHERE zone_id IN (SELECT id FROM install_zones WHERE project_id = $1)`,
         [projectId]
       );
 
       for (const row of installResult.rows) {
         await client.query(
           `INSERT INTO commissioning_checklists (project_id, device_id, device_name, location, status)
-           VALUES ($1, $2, $3, $4, $5)
+           VALUES ($1, $2, $3, $4, 'pending')
            ON CONFLICT (project_id, device_id) DO NOTHING`,
-          [projectId, row.id, row.name, row.location || null, row.status === "complete" ? "pass" : "pending"]
+          [projectId, row.id, row.name, row.location || null]
         );
       }
 
@@ -113,13 +114,6 @@ router.patch("/:projectId/:deviceId", async (req: Request, res: Response) => {
       [projectId, deviceId, status, notes, photos !== undefined ? JSON.stringify(toStoredFileUrls(photos) ?? []) : undefined, appended]
     );
     if (result.rows.length === 0) return res.status(404).json({ error: "Device not found" });
-    if (status) {
-      const installStatus = status === "pass" ? "complete" : status === "fail" ? "failed" : "pending";
-      await pool.query(
-        `UPDATE install_devices SET ${SET_INSTALL_STATUS} WHERE id::text = $2 AND zone_id IN (SELECT id FROM install_zones WHERE project_id = $3)`,
-        [installStatus, deviceId, projectId]
-      );
-    }
     res.json(withSignedPhotos(result.rows[0]));
   } catch (err) {
     console.error("PATCH /commissioning/:projectId/:deviceId error:", err);
@@ -139,11 +133,6 @@ router.post("/:projectId/bulk", async (req: Request, res: Response) => {
         await client.query(
           `UPDATE commissioning_checklists SET status = $1, updated_at = NOW() WHERE project_id = $2 AND device_id = $3`,
           [status, projectId, deviceId]
-        );
-        const installStatus = status === "pass" ? "complete" : status === "fail" ? "failed" : "pending";
-        await client.query(
-          `UPDATE install_devices SET ${SET_INSTALL_STATUS} WHERE id::text = $2 AND zone_id IN (SELECT id FROM install_zones WHERE project_id = $3)`,
-          [installStatus, deviceId, projectId]
         );
       }
       await client.query("COMMIT");
