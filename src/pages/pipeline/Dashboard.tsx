@@ -93,7 +93,9 @@ export function Dashboard({ navigate }: { navigate: (p: Page) => void }) {
   const activeProjects = projectProjects.filter(p => p.projectStage !== "complete").length;
   const inInstallation = projectProjects.filter(p => p.projectStage === "installation").length;
   const overdueProjects = projectProjects.filter(p => p.dueDate && daysUntil(p.dueDate) < 0 && p.projectStage !== "complete").length;
-  const ticketsResolved = projectProjects.filter(p => p.projectStage === "support" && p.stage === "win").length;
+  // Tasks on Support-stage items completed in the last 30 days (computed on the server).
+  const [supportTasksClosed, setSupportTasksClosed] = useState(0);
+  useEffect(() => { API.dashboard.ops().then((d) => setSupportTasksClosed(d.supportTasksClosed30d)).catch(() => {}); }, []);
 
   const logAudit = async (projectId: string, event: string, details: string, change?: { field: string; oldValue: string; newValue: string }) => { try { await API.audit.log(projectId, event, details, change); } catch {} };
 
@@ -246,7 +248,7 @@ export function Dashboard({ navigate }: { navigate: (p: Page) => void }) {
           </div>
         ) : (
           <div data-tour="db-stats" className="grid grid-cols-2 md:grid-cols-4 gap-2 md:gap-3">
-            {[{ label: "Active Projects", value: activeProjects, icon: Activity },{ label: "In Installation", value: inInstallation, icon: Wrench },{ label: "Overdue", value: overdueProjects, icon: AlertTriangle },{ label: "Tickets Resolved", value: ticketsResolved, icon: CheckCircle2 }].map((stat, i) => (
+            {[{ label: "Active Projects", value: activeProjects, icon: Activity },{ label: "In Installation", value: inInstallation, icon: Wrench },{ label: "Overdue", value: overdueProjects, icon: AlertTriangle },{ label: "Support tasks closed (30 days)", value: supportTasksClosed, icon: CheckCircle2 }].map((stat, i) => (
               <div key={stat.label} className="rounded-2xl p-3 md:p-4" style={G.card}>
                 <div className="flex items-center justify-between mb-2"><span className="text-[#8b949e] text-[12px] md:text-[14px] font-black uppercase tracking-[0.08em]">{stat.label}</span><div className="w-7 h-7 md:w-8 md:h-8 rounded-xl flex items-center justify-center" style={{ background: `${STAT_COLORS[i]}18` }}><stat.icon className="w-3 h-3 md:w-3.5 md:h-3.5" style={{ color: STAT_COLORS[i] }} /></div></div>
                 <p className="text-white text-[1.6rem] md:text-[2.2rem] font-black tracking-tight leading-none">{stat.value}</p>

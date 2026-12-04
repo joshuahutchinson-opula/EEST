@@ -76,6 +76,15 @@ export interface Task { id: string; projectId: string; title: string; descriptio
 
 export interface DocumentItem { id: string; projectId: string; filename: string; fileUrl: string; fileType?: string; fileSize?: number; uploadedBy?: string; createdAt: string; }
 
+// GET /api/dashboard/ops (server/src/routes/dashboard.ts).
+export interface OpsDashboardData {
+  thresholds: { stalledDays: number; pendingDays: number; lookaheadDays: number };
+  now: { overdueTasks: number; overdueSubcontractorTasks: number; stalledProjects: number; pendingCommissioning: number };
+  pulse: { stageCounts: Partial<Record<ProjectStage, number>>; avgDaysInStage: number; newThisWeek: number; closedThisWeek: number };
+  next: { label: string; sublabel: string; date: string }[];
+  supportTasksClosed30d: number;
+}
+
 // The signed-in person's own notification (event = its title).
 export interface NotificationItem { id: string; projectId?: string; event: string; details?: string; isRead: boolean; timestamp: string; notificationType?: string; actionUrl?: string; }
 

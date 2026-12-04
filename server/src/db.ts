@@ -616,6 +616,26 @@ export async function initDB() {
     `);
     await client.query(`CREATE INDEX IF NOT EXISTS notifications_recipient_idx ON notifications (recipient_email, created_at DESC)`);
 
+    // Dashboard activity (R15). Install devices record when they last changed (a trigger keeps it
+    // current on every update; rows from before this start at their completion time, if any).
+    await client.query(`ALTER TABLE install_devices ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ`);
+    await client.query(`ALTER TABLE install_devices ALTER COLUMN updated_at SET DEFAULT NOW()`);
+    await client.query(`UPDATE install_devices SET updated_at = completed_at WHERE updated_at IS NULL AND completed_at IS NOT NULL`);
+    await client.query(`
+      CREATE OR REPLACE FUNCTION touch_updated_at() RETURNS trigger AS $$
+      BEGIN
+        IF NEW.updated_at IS NOT DISTINCT FROM OLD.updated_at THEN NEW.updated_at := NOW(); END IF;
+        RETURN NEW;
+      END $$ LANGUAGE plpgsql
+    `);
+    await client.query(`DROP TRIGGER IF EXISTS install_devices_touch ON install_devices`);
+    await client.query(`CREATE TRIGGER install_devices_touch BEFORE UPDATE ON install_devices FOR EACH ROW EXECUTE FUNCTION touch_updated_at()`);
+    // When a task was completed. Tasks completed before this start at their last update (for
+    // Planner imports, the Planner completion time).
+    const hadCompletedAt = (await client.query(`SELECT 1 FROM information_schema.columns WHERE table_name = 'tasks' AND column_name = 'completed_at'`)).rows.length > 0;
+    await client.query(`ALTER TABLE tasks ADD COLUMN IF NOT EXISTS completed_at TIMESTAMPTZ`);
+    if (!hadCompletedAt) await client.query(`UPDATE tasks SET completed_at = updated_at WHERE status = 'complete'`);
+
     await backfillTeamNames(client);
     await backfillAssetDevices(client);
 

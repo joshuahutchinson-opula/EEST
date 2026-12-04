@@ -36,6 +36,7 @@ import clientsRouter from "./routes/clients";
 import searchRouter from "./routes/search";
 import camsRouter from "./routes/cams";
 import integrationsRouter from "./routes/integrations";
+import dashboardRouter from "./routes/dashboard";
 import { startOverdueChecks } from "./lib/alerts";
 
 dotenv.config();
@@ -75,6 +76,7 @@ app.use("/api/clients", clientsRouter);
 app.use("/api/search", searchRouter);
 app.use("/api/cams", camsRouter);
 app.use("/api/integrations/cams", integrationsRouter);
+app.use("/api/dashboard", dashboardRouter);
 
 app.get("/api/health", (_req, res) => {
   res.json({ status: "ok", timestamp: new Date().toISOString() });

@@ -53,8 +53,8 @@ router.post("/:projectId", async (req: Request, res: Response) => {
     const { projectId } = req.params;
     const { title, description, assignee, subcontractorId, status, priority, dueDate } = req.body;
     const result = await pool.query(
-      `INSERT INTO tasks (project_id, title, description, assignee, subcontractor_id, status, priority, due_date)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING *`,
+      `INSERT INTO tasks (project_id, title, description, assignee, subcontractor_id, status, priority, due_date, completed_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, CASE WHEN $6 = 'complete' THEN NOW() END) RETURNING *`,
       [projectId, title, description || null, assignee || null, subcontractorId || null, status || "todo", priority || "medium", dueDate || null]
     );
     res.status(201).json(mapRow(result.rows[0]));
@@ -80,6 +80,8 @@ router.patch("/:projectId/:id", async (req: Request, res: Response) => {
       { key: "status", column: "status" }, { key: "priority", column: "priority" },
       { key: "dueDate", column: "due_date", clearable: true },
     ], 3);
+    // Completing a task stamps completed_at; reopening it clears it.
+    if (paramFor.status) sets.push(`completed_at = CASE WHEN $${paramFor.status} = 'complete' THEN COALESCE(completed_at, NOW()) ELSE NULL END`);
     // A changed (or cleared) due date re-arms the overdue alert. SET expressions see the old row.
     if (paramFor.dueDate) {
       values.push(values[paramFor.dueDate - 3]);

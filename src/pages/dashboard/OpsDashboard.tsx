@@ -5,10 +5,9 @@ import { API } from "../../api";
 import { Skeleton } from "../../components/Skeleton";
 import { G, PROJECT_COLUMNS } from "../../lib/constants";
 import { isTechRole, useAutoTutorial, useRole } from "../../lib/contexts";
-import { fmtDay, localDay } from "../../lib/utils";
+import { fmtDay } from "../../lib/utils";
 import { CalendarSection } from "./CalendarSection";
-import { daysUntil } from "./shared";
-import type { CommissioningItem, Page, Project, Task, TutorialStep } from "../../types";
+import type { OpsDashboardData, Page, TutorialStep } from "../../types";
 
 export const OPS_DASHBOARD_STEPS: TutorialStep[] = [
   { target: "ops-now", title: "Now", description: "Everything that needs a human today — overdue tasks and overdue subcontractor work, projects with no activity in a week, and commissioning items that have been sitting too long." },
@@ -16,12 +15,6 @@ export const OPS_DASHBOARD_STEPS: TutorialStep[] = [
   { target: "ops-next", title: "Next", description: "What's coming in the next 14 days — project due dates and upcoming task deadlines, across every active project." },
   { target: "ops-calendar", title: "Calendar", description: "Everyone's Outlook calendar for the week, with project tasks added automatically. Filter by person, and add, edit or delete events — changes save to Outlook." },
 ];
-
-export const OPS_STALLED_DAYS = 7;
-
-export const OPS_PENDING_DAYS = 5;
-
-export const OPS_LOOKAHEAD_DAYS = 14;
 
 export function daysSince(dateStr: string | undefined): number {
   if (!dateStr) return 0;
@@ -32,64 +25,31 @@ export function OpsDashboard({ navigate }: { navigate: (p: Page) => void }) {
   const tech = isTechRole(useRole());
   useAutoTutorial("ops-dashboard", OPS_DASHBOARD_STEPS);
   const [loading, setLoading] = useState(true);
-  const [projects, setProjects] = useState<Project[]>([]);
-  const [tasks, setTasks] = useState<Task[]>([]);
-  const [commissioning, setCommissioning] = useState<CommissioningItem[]>([]);
+  // Now, Pulse and Next come from one request, computed on the server.
+  const [data, setData] = useState<OpsDashboardData | null>(null);
 
   useEffect(() => {
     let alive = true;
     setLoading(true);
-    API.projects.list().then(async (allProjects) => {
-      if (!alive) return;
-      const projectPipeline = allProjects.filter((p) => p.pipelineType === "project");
-      const [taskLists, commissioningLists] = await Promise.all([
-        Promise.all(projectPipeline.map((p) => API.tasks.list(p.id).catch(() => [] as Task[]))),
-        Promise.all(projectPipeline.map((p) => API.commissioning.list(p.id).catch(() => [] as CommissioningItem[]))),
-      ]);
-      if (!alive) return;
-      setProjects(allProjects);
-      setTasks(taskLists.flat());
-      setCommissioning(commissioningLists.flat());
-      setLoading(false);
-    }).catch(() => { if (alive) setLoading(false); });
+    API.dashboard.ops().then((d) => { if (alive) setData(d); }).catch(() => {}).finally(() => { if (alive) setLoading(false); });
     return () => { alive = false; };
   }, []);
 
   if (loading) return (<div className="px-3 md:px-5 py-4 md:py-6 space-y-4 max-w-[1400px] mx-auto w-full"><Skeleton className="h-8 w-48" /><Skeleton className="h-40 rounded-2xl" /><div className="grid grid-cols-3 gap-3"><Skeleton className="h-28 rounded-2xl" /><Skeleton className="h-28 rounded-2xl" /><Skeleton className="h-28 rounded-2xl" /></div><Skeleton className="h-40 rounded-2xl" /></div>);
 
-  const projectPipeline = projects.filter((p) => p.pipelineType === "project");
-  const openTasks = tasks.filter((t) => t.status !== "complete");
-  const overdueTasks = openTasks.filter((t) => t.dueDate && daysUntil(t.dueDate) < 0);
-  const overdueSubTasks = overdueTasks.filter((t) => t.subcontractorId);
-  const stalledProjects = projectPipeline.filter((p) => p.projectStage !== "complete" && daysSince(p.updatedAt) >= OPS_STALLED_DAYS);
-  const pendingCommissioning = commissioning.filter((c) => c.status === "pending" && daysSince(c.createdAt) >= OPS_PENDING_DAYS);
-
+  const t = data?.thresholds ?? { stalledDays: 7, pendingDays: 5, lookaheadDays: 14 };
   const nowRows: { label: string; count: number; urgency: "high" | "medium" | "low" }[] = ([
-    { label: "Overdue tasks", count: overdueTasks.length, urgency: "high" },
-    { label: "Overdue subcontractor tasks", count: overdueSubTasks.length, urgency: "high" },
-    { label: `Projects stalled ${OPS_STALLED_DAYS}+ days`, count: stalledProjects.length, urgency: "medium" },
-    { label: `Commissioning pending ${OPS_PENDING_DAYS}+ days`, count: pendingCommissioning.length, urgency: "medium" },
+    { label: "Overdue tasks", count: data?.now.overdueTasks ?? 0, urgency: "high" },
+    { label: "Overdue subcontractor tasks", count: data?.now.overdueSubcontractorTasks ?? 0, urgency: "high" },
+    { label: `Projects stalled ${t.stalledDays}+ days`, count: data?.now.stalledProjects ?? 0, urgency: "medium" },
+    { label: `Commissioning pending ${t.pendingDays}+ days`, count: data?.now.pendingCommissioning ?? 0, urgency: "medium" },
   ] as const).filter((r) => r.count > 0);
 
-  const stageCounts = PROJECT_COLUMNS.map((c) => ({ label: c.label, count: projectPipeline.filter((p) => p.projectStage === c.id).length })).filter((s) => s.count > 0);
-  const avgTimeInStage = projectPipeline.length > 0
-    ? Math.round(projectPipeline.reduce((sum, p) => {
-        const history = p.stageHistory || [];
-        const currentEntry = [...history].reverse().find((h) => h.stage === p.projectStage);
-        return sum + daysSince(currentEntry?.date || p.createdAt);
-      }, 0) / projectPipeline.length)
-    : 0;
-  const newThisWeek = projectPipeline.filter((p) => daysSince(p.createdAt) <= 7).length;
-  const closedThisWeek = projectPipeline.filter((p) => {
-    if (p.projectStage !== "complete") return false;
-    const lastEntry = (p.stageHistory || [])[((p.stageHistory || []).length) - 1];
-    return lastEntry?.stage === "complete" && daysSince(lastEntry.date) <= 7;
-  }).length;
-
-  const nextItems = [
-    ...projectPipeline.filter((p) => p.dueDate && daysUntil(p.dueDate) >= 0 && daysUntil(p.dueDate) <= OPS_LOOKAHEAD_DAYS).map((p) => ({ label: p.name, sublabel: "Project due", date: p.dueDate })),
-    ...openTasks.filter((t) => t.dueDate && daysUntil(t.dueDate) >= 0 && daysUntil(t.dueDate) <= OPS_LOOKAHEAD_DAYS).map((t) => ({ label: t.title, sublabel: "Task due", date: t.dueDate! })),
-  ].sort((a, b) => (localDay(a.date)?.getTime() ?? 0) - (localDay(b.date)?.getTime() ?? 0));
+  const stageCounts = PROJECT_COLUMNS.map((c) => ({ label: c.label, count: data?.pulse.stageCounts[c.id] ?? 0 })).filter((s) => s.count > 0);
+  const avgTimeInStage = data?.pulse.avgDaysInStage ?? 0;
+  const newThisWeek = data?.pulse.newThisWeek ?? 0;
+  const closedThisWeek = data?.pulse.closedThisWeek ?? 0;
+  const nextItems = data?.next ?? [];
 
   const urgencyStyle = { high: { border: "#f43f5e", bg: "rgba(244,63,94,0.08)", badge: "bg-rose-500/20 text-rose-400" }, medium: { border: "#f59e0b", bg: "rgba(245,158,11,0.08)", badge: "bg-amber-500/20 text-amber-400" }, low: { border: "#8b949e", bg: "rgba(139,148,158,0.06)", badge: "bg-white/[0.08] text-[#8b949e]" } };
 
@@ -145,7 +105,7 @@ export function OpsDashboard({ navigate }: { navigate: (p: Page) => void }) {
       <div data-tour="ops-next" className="rounded-2xl overflow-hidden" style={G.card}>
         <div className="px-4 py-3" style={{ borderBottom: "1px solid rgba(255,255,255,0.06)", background: "rgba(255,255,255,0.02)" }}><h3 className="text-white text-[15px] font-extrabold">Next 14 Days</h3></div>
         {nextItems.length === 0 ? (
-          <div className="px-4 py-6 text-center"><Calendar className="w-8 h-8 text-[#484f58] mx-auto mb-2" /><p className="text-[#8b949e] text-[13px]">Nothing due in the next {OPS_LOOKAHEAD_DAYS} days.</p></div>
+          <div className="px-4 py-6 text-center"><Calendar className="w-8 h-8 text-[#484f58] mx-auto mb-2" /><p className="text-[#8b949e] text-[13px]">Nothing due in the next {t.lookaheadDays} days.</p></div>
         ) : (
           <div>{nextItems.map((item, i) => (
             <div key={i} className="flex items-center justify-between px-4 py-2.5" style={{ borderBottom: "1px solid rgba(255,255,255,0.04)" }}>
