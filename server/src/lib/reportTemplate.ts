@@ -22,13 +22,7 @@ import { resolveUploadPath } from "./uploads";
 export type Block = Paragraph | Table;
 type Align = (typeof AlignmentType)[keyof typeof AlignmentType];
 
-export function fmtJMD(n: number): string {
-  return `J$${(Number.isFinite(n) ? n : 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-}
-
-export function fmtUSD(n: number): string {
-  return `$${(Number.isFinite(n) ? n : 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-}
+// Money in documents goes through lib/money.ts (F32: follows the USD | JMD switch).
 
 export interface ReportOptions {
   title: string;

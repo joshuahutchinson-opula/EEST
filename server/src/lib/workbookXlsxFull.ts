@@ -2,10 +2,12 @@ import ExcelJS from "exceljs";
 import { LOGO_FULL_COLOR } from "./branding";
 import { buildSectionRows, countedLineItems, isImportSection, lineItemTotals, GCT_RATE, type TotalsCategory } from "./workbookTotals";
 import type { ProjectWorkbook, WorkbookLineItem } from "./workbookData";
+import { rateNote, USD_EXPORT, type ExportCurrency } from "./money";
 
 // The full Workbook as an internal .xlsx: a branded cover sheet, then Asset List, Cost & Margin,
-// BOM and Synthesis sheets. Amounts are in both USD and JMD (JMD at the quote's locked rate,
-// held in one cell on the cover sheet). Totals are live Excel formulas, each written with its
+// BOM and Synthesis sheets. Amounts are entered in USD; when the export was made with JMD selected
+// (F32) each sheet also carries JMD columns at the live rate it was made with, held in one cell on
+// the cover sheet with the time of the rate. Totals are live Excel formulas, each written with its
 // computed result so viewers that don't recalculate still show the right numbers; the values
 // come from the shared totals (lib/workbookTotals.ts).
 
@@ -40,10 +42,11 @@ function setFormats(ws: ExcelJS.Worksheet, formats: Record<string, string>) {
   for (const [col, numFmt] of Object.entries(formats)) ws.getColumn(col).numFmt = numFmt;
 }
 
-export async function buildFullWorkbookXlsx(wb: ProjectWorkbook): Promise<Buffer> {
+export async function buildFullWorkbookXlsx(wb: ProjectWorkbook, cur: ExportCurrency = USD_EXPORT): Promise<Buffer> {
   const book = new ExcelJS.Workbook();
   book.creator = "E-Tech Systems — EEST";
-  const rate = wb.quote?.exchangeRate ?? 0;
+  const jmd = cur.currency === "JMD";
+  const rate = jmd ? cur.rate : 1;
   const counted = (cat: TotalsCategory) => countedLineItems(cat.lineItems) as WorkbookLineItem[];
 
   // --- Cover ---------------------------------------------------------------------------------
@@ -60,7 +63,7 @@ export async function buildFullWorkbookXlsx(wb: ProjectWorkbook): Promise<Buffer
     ["Project", wb.project.name],
     ["Client", wb.project.client],
     ["Quote", wb.quote ? `${wb.quote.refNumber} · Rev ${wb.quote.revision}` : "No quote yet"],
-    ["Exchange rate (J$ per US$1)", rate],
+    jmd ? ["Exchange rate (J$ per US$1)", rate] : ["Currency", "USD"],
     ["Generated", new Date().toLocaleDateString()],
   ];
   info.forEach(([label, value], i) => {
@@ -70,8 +73,8 @@ export async function buildFullWorkbookXlsx(wb: ProjectWorkbook): Promise<Buffer
     r.getCell(2).value = value;
   });
   const RATE = "Cover!$B$12"; // row 9 + 3
-  cover.getCell("B12").numFmt = "#,##0.0000";
-  cover.getCell("A15").value = "Internal — contains cost and margin. Amounts in USD and JMD at the rate above.";
+  if (jmd) cover.getCell("B12").numFmt = "#,##0.0000";
+  cover.getCell("A15").value = jmd ? `Internal — contains cost and margin. ${rateNote(cur)}; USD amounts are as entered.` : "Internal — contains cost and margin. Amounts in USD.";
   cover.getCell("A15").font = { italic: true, color: { argb: "FF666666" } };
 
   // --- Asset List ----------------------------------------------------------------------------
@@ -248,6 +251,14 @@ export async function buildFullWorkbookXlsx(wb: ProjectWorkbook): Promise<Buffer
   synTot.getCell(4).value = f(`C${synTot.number}*${RATE}`, wb.totals.total * rate);
   [synSub, synGct, synTot].forEach((r) => styleBand(r, SUBTLE));
   setFormats(syn, { C: USD, D: JMD });
+
+  // A USD export has no JMD columns.
+  if (!jmd) {
+    al.spliceColumns(10, 1);
+    cm.spliceColumns(10, 1);
+    bom.spliceColumns(6, 1);
+    syn.spliceColumns(4, 1);
+  }
 
   const buffer = await book.xlsx.writeBuffer();
   return Buffer.from(buffer);

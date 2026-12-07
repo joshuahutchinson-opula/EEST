@@ -7,6 +7,7 @@ import { ApprovalDialog } from "./ApprovalDialog";
 import { EmptyState } from "../../components/EmptyState";
 import { Skeleton } from "../../components/Skeleton";
 import { ASSET_CATEGORY_LABELS, G } from "../../lib/constants";
+import { useCurrency } from "../../lib/contexts";
 import { fmtDateFull, fmtDay, projectStageBadge } from "../../lib/utils";
 import type { PublicProjectStatus } from "../../types";
 
@@ -25,7 +26,7 @@ export function ClientStatusPage({ token }: { token: string }) {
   const load = () => API.publicStatus.get(token).then(setData).catch(() => setError(true)).finally(() => setLoading(false));
   useEffect(() => { load(); }, [token]);
 
-  const jmd = (n: number) => `J$${n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  const { fmt: fmtUSD, fmtCents: money } = useCurrency();
   const submitApproval = async (signerName: string, signature: string) => {
     if (!approving) return;
     try {
@@ -37,7 +38,6 @@ export function ClientStatusPage({ token }: { token: string }) {
     await load();
   };
 
-  const fmtUSD = (n: number) => `$${n.toLocaleString("en-US", { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`;
 
   return (
     <div className="min-h-screen p-4 md:p-8" style={{ background: "#05070d" }}>
@@ -109,7 +109,7 @@ export function ClientStatusPage({ token }: { token: string }) {
             {data.quote && (
               <div className="rounded-3xl p-6 md:p-8" style={G.liquidGlass}>
                 <div className="flex items-start justify-between gap-3 mb-4 flex-wrap">
-                  <div><p className="text-white text-[15px] font-extrabold">Quotation {data.quote.refNumber} · Rev {data.quote.revision}</p><p className="text-[#8b949e] text-[12px] mt-0.5">Prices in Jamaican dollars (J$ {data.quote.exchangeRate.toFixed(2)} per US$1)</p></div>
+                  <div><p className="text-white text-[15px] font-extrabold">Quotation {data.quote.refNumber} · Rev {data.quote.revision}</p></div>
                 </div>
                 <div className="space-y-3">
                   {data.quote.sections.map((s) => (
@@ -118,16 +118,16 @@ export function ClientStatusPage({ token }: { token: string }) {
                       {s.rows.map((r, i) => (
                         <div key={i} className="flex items-baseline justify-between gap-3 py-1 text-[13px]" style={{ borderBottom: "1px solid rgba(255,255,255,0.04)" }}>
                           <span className="text-white">{r.description}{r.quantity !== 1 && <span className="text-[#8b949e]"> × {r.quantity}</span>}</span>
-                          <span className="text-white font-bold whitespace-nowrap">{jmd(r.extendedJmd)}</span>
+                          <span className="text-white font-bold whitespace-nowrap">{money(r.extended)}</span>
                         </div>
                       ))}
                     </div>
                   ))}
                 </div>
                 <div className="mt-4 pt-3 space-y-1" style={{ borderTop: "1px solid rgba(255,255,255,0.10)" }}>
-                  <div className="flex justify-between text-[13px]"><span className="text-[#8b949e]">Subtotal</span><span className="text-white font-bold">{jmd(data.quote.subtotalJmd)}</span></div>
-                  <div className="flex justify-between text-[13px]"><span className="text-[#8b949e]">GCT (15%)</span><span className="text-white font-bold">{jmd(data.quote.gctJmd)}</span></div>
-                  <div className="flex justify-between text-[15px]"><span className="text-white font-extrabold">Total</span><span className="font-black" style={{ color: "#60a5fa" }}>{jmd(data.quote.totalJmd)}</span></div>
+                  <div className="flex justify-between text-[13px]"><span className="text-[#8b949e]">Subtotal</span><span className="text-white font-bold">{money(data.quote.subtotal)}</span></div>
+                  <div className="flex justify-between text-[13px]"><span className="text-[#8b949e]">GCT (15%)</span><span className="text-white font-bold">{money(data.quote.gct)}</span></div>
+                  <div className="flex justify-between text-[15px]"><span className="text-white font-extrabold">Total</span><span className="font-black" style={{ color: "#60a5fa" }}>{money(data.quote.total)}</span></div>
                 </div>
               </div>
             )}

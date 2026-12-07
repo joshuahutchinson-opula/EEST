@@ -26,14 +26,6 @@ export function useLineItemReorder(onReorder: (categoryId: string, orderedIds: s
 }
 import type { QuoteLineItem } from "../../types";
 
-// Converts between stored USD and whatever the USD/JMD toggle is showing, for edit fields.
-export function displayMoney(currency: "USD" | "JMD", rate: number) {
-  return {
-    toDisplay: (usd: number) => (currency === "JMD" ? usd * rate : usd),
-    fromDisplay: (shown: number) => (currency === "JMD" ? shown / rate : shown),
-  };
-}
-
 export function toNum(v: unknown, fallback = 0): number {
   const n = Number(v);
   return Number.isFinite(n) ? n : fallback;

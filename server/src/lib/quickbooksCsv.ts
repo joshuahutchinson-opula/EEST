@@ -1,5 +1,6 @@
 import { loadProjectWorkbook } from "./workbookData";
 import { buildSectionRows, GCT_RATE } from "./workbookTotals";
+import { rateNote, USD_EXPORT, type ExportCurrency } from "./money";
 
 const csvCell = (v: string | number) => {
   const s = String(v ?? "");
@@ -14,15 +15,17 @@ const qbDate = (d: Date) => `${String(d.getUTCDate()).padStart(2, "0")}/${String
 const jamaicaToday = () => new Date(`${new Date().toLocaleDateString("en-CA", { timeZone: "America/Jamaica" })}T00:00:00Z`);
 
 // A quote version as a QuickBooks invoice-import CSV: one row per line item (the same rows the
-// client sees, so overrides, contingency and imports are included), in JMD at the quote's rate,
-// with the invoice's subtotal, GCT and total repeated on every row. Dated the day it's exported,
+// client sees, so overrides, contingency and imports are included), in the currency selected when
+// it was exported (F32: USD as stored, or JMD at the live rate, which goes in the Memo), with the
+// invoice's subtotal, GCT and total repeated on every row. Dated the day it's exported,
 // due 30 days later (Jamaica dates). Returns null if the project or quote isn't found.
-export async function buildQuickbooksCsv(projectId: string, quoteId: string): Promise<{ csv: string; filename: string } | null> {
+export async function buildQuickbooksCsv(projectId: string, quoteId: string, cur: ExportCurrency = USD_EXPORT): Promise<{ csv: string; filename: string } | null> {
   const wb = await loadProjectWorkbook(projectId, quoteId);
   if (!wb?.quote) return null;
   const header = ["InvoiceNo", "Customer", "InvoiceDate", "DueDate", "Memo", "Item(Product/Service)", "ItemDescription", "ItemQuantity", "ItemRate", "ItemAmount", "ItemTaxCode", "ItemTaxAmount", "Currency", "Subtotal", "GCT", "Total"];
   const lines: string[] = [header.join(",")];
-  const rate = wb.quote.exchangeRate;
+  const rate = cur.rate;
+  const note = rateNote(cur);
   // Invoices go to the client, so Synthesis overrides are folded into the rows as on the client share link.
   const rows = buildSectionRows(wb.totals, wb.categories, { foldAdjustments: true });
   const date = jamaicaToday();
@@ -42,9 +45,9 @@ export async function buildQuickbooksCsv(projectId: string, quoteId: string): Pr
   if (drift !== 0 && absorb) { absorb.amount = cents(absorb.amount + drift); absorb.rate = absorb.amount; }
   for (const l of invoiceLines) {
     lines.push([
-      invoiceNo, wb.project.client, qbDate(date), qbDate(due), `${wb.project.name} (${l.section.section} ${l.section.name})`,
+      invoiceNo, wb.project.client, qbDate(date), qbDate(due), `${wb.project.name} (${l.section.section} ${l.section.name})${note ? ` · ${note}` : ""}`,
       l.section.name, l.description, l.quantity, money(l.rate), money(l.amount),
-      "GCT", money(l.amount * GCT_RATE), "JMD", money(wb.totals.subtotal * rate), money(wb.totals.gct * rate), money(wb.totals.total * rate),
+      "GCT", money(l.amount * GCT_RATE), cur.currency, money(wb.totals.subtotal * rate), money(wb.totals.gct * rate), money(wb.totals.total * rate),
     ].map(csvCell).join(","));
   }
   const filename = `${String(wb.project.name).replace(/\s+/g, "-")}-rev${wb.quote.revision}-quickbooks.csv`;

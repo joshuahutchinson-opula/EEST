@@ -4,7 +4,7 @@ import { useCurrency } from "../../lib/contexts";
 import { KanbanCard } from "./KanbanCard";
 import type { Column, Project, ProjectColumn } from "../../types";
 
-export function KanbanColumn({ column, projects, totalValue, dragging, isOver, onDragStart, onDragEnd, onDragOver, onDragLeave, onDrop, onCardClick, onQuickView, onDelete, onMoveToProjects }: { column: Column | ProjectColumn; projects: Project[]; totalValue: number; dragging: string | null; isOver: boolean; onDragStart: (e: React.DragEvent<HTMLDivElement>, id: string) => void; onDragEnd: () => void; onDragOver: (e: React.DragEvent<HTMLDivElement>) => void; onDragLeave: () => void; onDrop: () => void; onCardClick: (p: Project) => void; onQuickView: (p: Project) => void; onDelete: (id: string) => void; onMoveToProjects?: (id: string) => void; }) {
+export function KanbanColumn({ column, projects, totalValue, dragging, isOver, onDragStart, onDragEnd, onDragOver, onDragLeave, onDrop, onCardClick, onQuickView, onDelete, onMoveToProjects }: { column: Column | ProjectColumn; projects: Project[]; totalValue: number | null; dragging: string | null; isOver: boolean; onDragStart: (e: React.DragEvent<HTMLDivElement>, id: string) => void; onDragEnd: () => void; onDragOver: (e: React.DragEvent<HTMLDivElement>) => void; onDragLeave: () => void; onDrop: () => void; onCardClick: (p: Project) => void; onQuickView: (p: Project) => void; onDelete: (id: string) => void; onMoveToProjects?: (id: string) => void; }) {
   const { fmt } = useCurrency();
   const isProjectColumn = PROJECT_COLUMNS.some(c => c.id === column.id);
   return (
@@ -17,7 +17,7 @@ export function KanbanColumn({ column, projects, totalValue, dragging, isOver, o
           </div>
           <span className="text-[#8b949e] text-[13px] md:text-[14px] px-1.5 py-0.5 rounded-full font-extrabold" style={{ background: "rgba(255,255,255,0.08)" }}>{projects.length}</span>
         </div>
-        {!isProjectColumn && <p className="text-[#484f58] text-[14px] md:text-[15px] font-extrabold ml-4">{fmt(totalValue, true)}</p>}
+        {!isProjectColumn && totalValue != null && <p className="text-[#484f58] text-[14px] md:text-[15px] font-extrabold ml-4">{fmt(totalValue, true)}</p>}
       </div>
       <div className="flex-1 p-2 space-y-2 overflow-y-auto" style={{ scrollbarWidth: "none", scrollBehavior: "smooth", WebkitOverflowScrolling: "touch", minHeight: "120px", maxHeight: "calc(100vh - 250px)" }}>
         <AnimatePresence mode="popLayout">

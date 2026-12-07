@@ -20,7 +20,7 @@ export async function initDB() {
         id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
         name TEXT NOT NULL,
         client TEXT NOT NULL,
-        value NUMERIC DEFAULT 0,
+        value NUMERIC,
         stage TEXT DEFAULT 'lead',
         risk TEXT DEFAULT 'low',
         assignee_name TEXT,
@@ -703,6 +703,22 @@ export async function initDB() {
     // one of these (project, item, zone...), so `npm run seed:demo -- --remove` can find them all.
     for (const table of ["clients", "client_sites", "projects", "inventory_items", "inventory_locations", "subcontractors"]) {
       await client.query(`ALTER TABLE ${table} ADD COLUMN IF NOT EXISTS is_demo BOOLEAN NOT NULL DEFAULT FALSE`);
+    }
+
+    // No value is not $0 (F32): a deal's value is NULL until someone enters one. The first time this
+    // runs (the column still has its old DEFAULT 0), existing sales deals at 0 become NULL; after
+    // that the default is gone, so a 0 typed in later is kept.
+    const valueDefault = (await client.query(`SELECT column_default FROM information_schema.columns WHERE table_name = 'projects' AND column_name = 'value'`)).rows[0]?.column_default;
+    if (valueDefault != null) {
+      await client.query("BEGIN");
+      try {
+        await client.query(`ALTER TABLE projects ALTER COLUMN value DROP DEFAULT`);
+        await client.query(`UPDATE projects SET value = NULL WHERE COALESCE(pipeline_type, 'sales') = 'sales' AND value = 0`);
+        await client.query("COMMIT");
+      } catch (err) {
+        await client.query("ROLLBACK");
+        throw err;
+      }
     }
 
     await backfillTeamNames(client);

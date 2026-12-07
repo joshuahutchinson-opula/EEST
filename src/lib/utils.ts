@@ -31,18 +31,37 @@ export function fmtDay(d: string | null | undefined, opts: { year?: boolean } = 
   return day ? day.toLocaleDateString("en-US", { month: "short", day: "numeric", ...(opts.year ? { year: "numeric" as const } : {}) }) : "—";
 }
 
-export function makeFmt(currency: "USD" | "JMD", rate?: number) {
-  return (usdAmt: number, compact = false): string => {
-    const amt = currency === "JMD" ? usdAmt * (rate ?? parseFloat(localStorage.getItem("fx_rate") || String(DEFAULT_EXCHANGE_RATE))) : usdAmt;
+// The one money formatter (F32). Every amount is stored in USD; the top-bar USD | JMD switch is
+// the only way to see JMD, converted at the live rate. No value (null/undefined) is not $0: it
+// formats as an empty string so nothing is shown.
+export function storedFxRate(): number {
+  const r = parseFloat(localStorage.getItem("fx_rate") || "");
+  return r > 0 ? r : DEFAULT_EXCHANGE_RATE;
+}
+
+export function makeFmt(currency: "USD" | "JMD", rate?: number, decimals = 0) {
+  return (usdAmt: number | null | undefined, compact = false): string => {
+    if (usdAmt === null || usdAmt === undefined || Number.isNaN(Number(usdAmt))) return "";
+    const amt = Number(usdAmt) * (currency === "JMD" ? (rate ?? storedFxRate()) : 1);
     const sym = currency === "JMD" ? "J$" : "$";
+    const sign = amt < 0 ? "-" : "";
+    const abs = Math.abs(amt);
     if (compact) {
-      if (amt >= 1_000_000_000) return `${sym}${(amt / 1_000_000_000).toFixed(2)}B`;
-      if (amt >= 1_000_000) return `${sym}${(amt / 1_000_000).toFixed(2)}M`;
-      if (amt >= 1_000) return `${sym}${(amt / 1_000).toFixed(0)}K`;
-      return `${sym}${amt.toFixed(0)}`;
+      const short = (v: number, unit: string) => `${sign}${sym}${v.toFixed(1).replace(/\.0$/, "")}${unit}`;
+      if (abs >= 1_000_000_000) return short(abs / 1_000_000_000, "B");
+      if (abs >= 1_000_000) return short(abs / 1_000_000, "M");
+      if (abs >= 1_000) return `${sign}${sym}${(abs / 1_000).toFixed(0)}K`;
+      return `${sign}${sym}${abs.toFixed(0)}`;
     }
-    return `${sym}${amt.toLocaleString("en-US", { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`;
+    return `${sign}${sym}${abs.toLocaleString("en-US", { minimumFractionDigits: decimals, maximumFractionDigits: decimals })}`;
   };
+}
+
+// "1 USD = J$157.20 · updated 2:30 PM", shown beside the switch and printed on JMD exports.
+export function fxRateLabel(rate: number, updated: string | null): string {
+  const time = updated ? new Date(updated) : null;
+  const when = time && !Number.isNaN(time.getTime()) ? ` · updated ${time.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}` : "";
+  return `1 USD = J$${rate.toFixed(2)}${when}`;
 }
 
 export function stageBadge(stage: Stage | string) {

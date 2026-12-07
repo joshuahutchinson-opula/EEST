@@ -5,7 +5,6 @@ import { computeWorkbookTotals, type SectionTotal, totalsForSystems } from "../.
 import { G, SYSTEM_DISPLAY } from "../../lib/constants";
 import { useAutoTutorial } from "../../lib/contexts";
 import { OverrideIndicator } from "./OverrideIndicator";
-import { displayMoney } from "./shared";
 import type { QuoteCategory, SynthesisOverride, TutorialStep, SystemType } from "../../types";
 
 export const PM_REFERENCE_RATE = 0.05;
@@ -23,7 +22,7 @@ export const SYNTHESIS_STEPS: TutorialStep[] = [
   { target: "wb-synth-reference", title: "Reference Figures", description: "Suggested PM fee and contingency percentages. Apply PM adds a Project Management line under each system's Professional Services; Apply contingency sets the contingency lines (700.5, 1200.5, 1700.5). Nothing changes until you click." },
 ];
 
-export function SynthesisTab({ quoteCategories, synthesisOverrides, systemFilter, onSystemFilterChange, currency, exchangeRate, fmt, onSaveOverride, onApplyPmFee, fieldSaveStatus }: { quoteCategories: QuoteCategory[]; synthesisOverrides: SynthesisOverride[]; systemFilter: SystemType | "All"; onSystemFilterChange: (s: SystemType | "All") => void; currency: "USD" | "JMD"; exchangeRate: number; fmt: (n: number, compact?: boolean) => string; onSaveOverride: (sectionNumber: string, value: number | null, isOverridden: boolean) => void; onApplyPmFee: (rate: number) => void; fieldSaveStatus: Record<string, "saved" | "saving" | "">; }) {
+export function SynthesisTab({ quoteCategories, synthesisOverrides, systemFilter, onSystemFilterChange, exchangeRate, fmt, onSaveOverride, onApplyPmFee, fieldSaveStatus }: { quoteCategories: QuoteCategory[]; synthesisOverrides: SynthesisOverride[]; systemFilter: SystemType | "All"; onSystemFilterChange: (s: SystemType | "All") => void; exchangeRate: number; fmt: (n: number, compact?: boolean) => string; onSaveOverride: (sectionNumber: string, value: number | null, isOverridden: boolean) => void; onApplyPmFee: (rate: number) => void; fieldSaveStatus: Record<string, "saved" | "saving" | "">; }) {
   useAutoTutorial("workbook.synthesis", SYNTHESIS_STEPS);
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
   const [editingSection, setEditingSection] = useState<string | null>(null);
@@ -31,10 +30,9 @@ export function SynthesisTab({ quoteCategories, synthesisOverrides, systemFilter
 
   const totals = useMemo(() => computeWorkbookTotals(quoteCategories, synthesisOverrides), [quoteCategories, synthesisOverrides]);
 
-  // The override is typed in the displayed currency and stored in USD.
-  const { toDisplay, fromDisplay } = displayMoney(currency, exchangeRate);
-  const handleStartEdit = (sectionNumber: string, currentValue: number) => { setEditingSection(sectionNumber); setEditValue(String(Number(toDisplay(currentValue).toFixed(2)))); };
-  const handleSaveEdit = (sectionNumber: string) => { const val = fromDisplay(parseFloat(editValue) || 0); onSaveOverride(sectionNumber, Math.round(val * 100) / 100, true); setEditingSection(null); };
+  // The override is typed in USD (all money is entered in USD, F32).
+  const handleStartEdit = (sectionNumber: string, currentValue: number) => { setEditingSection(sectionNumber); setEditValue(String(Number((currentValue).toFixed(2)))); };
+  const handleSaveEdit = (sectionNumber: string) => { const val = (parseFloat(editValue) || 0); onSaveOverride(sectionNumber, Math.round(val * 100) / 100, true); setEditingSection(null); };
   const handleResetOverride = (sectionNumber: string) => { onSaveOverride(sectionNumber, null, false); };
 
   const visibleSystems = systemFilter === "All" ? totals.systems : totals.systems.filter(s => s.system === systemFilter);

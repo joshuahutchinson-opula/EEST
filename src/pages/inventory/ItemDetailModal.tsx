@@ -5,7 +5,7 @@ import { Boxes, Loader2, Package, Pencil, Trash2, X } from "lucide-react";
 import { API, ApiError, fileHref } from "../../api";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { G } from "../../lib/constants";
-import { isTechRole, useRole } from "../../lib/contexts";
+import { isTechRole, useCurrency, useRole } from "../../lib/contexts";
 import { fmtDay } from "../../lib/utils";
 import type { InventoryAction, InventoryCategory, InventoryItemDetail, InventoryLocation, Project } from "../../types";
 import { ItemFormModal } from "./ItemFormModal";
@@ -19,6 +19,7 @@ const when = (d: string) => new Date(d).toLocaleString("en-US", { month: "short"
 // An item's details, the actions available to the viewer, and its full transaction timeline.
 export function ItemDetailModal({ itemId, locations, categories, onClose, onChanged }: { itemId: string; locations: InventoryLocation[]; categories: InventoryCategory[]; onClose: () => void; onChanged: () => void }) {
   const tech = isTechRole(useRole());
+  const { fmtCents } = useCurrency();
   const [item, setItem] = useState<InventoryItemDetail | null>(null);
   const [action, setAction] = useState<InventoryAction | null>(null);
   const [form, setForm] = useState({ quantity: "", purpose: "", projectId: "", locationId: "", destination: "", notes: "" });
@@ -78,7 +79,7 @@ export function ItemDetailModal({ itemId, locations, categories, onClose, onChan
   const meta = item.status ? UNIT_STATUS_META[item.status] : null;
   const details: [string, string | undefined][] = unit
     ? [["Category", item.category], ["Make / model", [item.manufacturer, item.model].filter(Boolean).join(" ") || undefined], ["Serial", item.serialNumber], ["MAC", item.macAddress], ["Purchase date", item.purchaseDate && fmtDay(item.purchaseDate, { year: true })],
-       ["Warranty expiry", item.warrantyExpiry && fmtDay(item.warrantyExpiry, { year: true })], ["Supplier", item.supplier], ...(!tech ? [["Purchase cost", item.purchaseCost !== undefined ? item.purchaseCost.toLocaleString("en-US", { style: "currency", currency: "USD" }) : undefined] as [string, string | undefined]] : []),
+       ["Warranty expiry", item.warrantyExpiry && fmtDay(item.warrantyExpiry, { year: true })], ["Supplier", item.supplier], ...(!tech ? [["Purchase cost", item.purchaseCost !== undefined ? fmtCents(item.purchaseCost) : undefined] as [string, string | undefined]] : []),
        ["Location", whereLabel(item)], ["Held by", item.status === "checked_out" ? item.holderName : undefined]]
     : [["Category", item.category], ["Part number", item.partNumber], ["Size / spec", item.sizeSpec], ["Compatible with", item.compatibleWith], ["Supplier", item.supplier],
        ["Low-stock level", item.lowStockLevel?.toString()], ["Location", whereLabel(item)]];

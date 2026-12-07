@@ -8,9 +8,10 @@ export interface LabourRow { id?: string; role: string; hours: number; rateUsd: 
 
 // Professional Services labour: role x hours x rate. Each row becomes one line item in the
 // section; reopening shows the rows that generated the section's current labour items.
-export function LabourCalculatorModal({ category, currency, exchangeRate, fmt, onSave, onClose }: { category: QuoteCategory; currency: "USD" | "JMD"; exchangeRate: number; fmt: (n: number) => string; onSave: (rows: LabourRow[]) => void; onClose: () => void }) {
-  const toShown = (usd: number) => (currency === "JMD" ? usd * exchangeRate : usd);
-  const fromShown = (v: number) => (currency === "JMD" ? v / exchangeRate : v);
+export function LabourCalculatorModal({ category, fmt, onSave, onClose }: { category: QuoteCategory; fmt: (n: number) => string; onSave: (rows: LabourRow[]) => void; onClose: () => void }) {
+  // Rates are entered in USD like all money (F32); the cost column follows the top-bar switch.
+  const toShown = (usd: number) => usd;
+  const fromShown = (v: number) => v;
   const [rows, setRows] = useState<{ id?: string; role: string; hours: string; rate: string }[]>(() => {
     const existing = category.lineItems.filter((li) => li.labour).map((li) => ({ id: li.id, role: li.labour!.role, hours: String(li.labour!.hours), rate: String(Number(toShown(li.labour!.rate).toFixed(2))) }));
     return existing.length > 0 ? existing : [{ role: "", hours: "", rate: "" }];
@@ -19,7 +20,6 @@ export function LabourCalculatorModal({ category, currency, exchangeRate, fmt, o
   const parsed = rows.map((r) => ({ id: r.id, role: r.role.trim(), hours: parseFloat(r.hours) || 0, rateUsd: fromShown(parseFloat(r.rate) || 0) }));
   const valid = parsed.filter((r) => r.role && r.hours > 0);
   const total = valid.reduce((s, r) => s + r.hours * r.rateUsd, 0);
-  const sym = currency === "JMD" ? "J$" : "$";
 
   return (
     <div className="fixed inset-0 z-[400] flex items-center justify-center p-4" onClick={onClose}>
@@ -30,7 +30,7 @@ export function LabourCalculatorModal({ category, currency, exchangeRate, fmt, o
           <button onClick={onClose} className="w-8 h-8 rounded-xl flex items-center justify-center hover:bg-white/[0.08] cursor-pointer"><X className="w-4 h-4 text-[#8b949e]" /></button>
         </div>
         <div className="p-5 space-y-2">
-          <div className="grid grid-cols-[1fr_90px_110px_110px_28px] gap-2 text-[#8b949e] text-[11px] font-extrabold uppercase tracking-widest"><span>Role</span><span>Hours</span><span>Rate ({sym}/h)</span><span className="text-right">Cost</span><span /></div>
+          <div className="grid grid-cols-[1fr_90px_110px_110px_28px] gap-2 text-[#8b949e] text-[11px] font-extrabold uppercase tracking-widest"><span>Role</span><span>Hours</span><span>Rate (US$/h)</span><span className="text-right">Cost</span><span /></div>
           {rows.map((r, i) => (
             <div key={i} className="grid grid-cols-[1fr_90px_110px_110px_28px] gap-2 items-center">
               <input value={r.role} onChange={(e) => update(i, { role: e.target.value })} placeholder="e.g. Installer" className="h-8 rounded-lg px-2 text-[13px] text-white" style={G.input} />

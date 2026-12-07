@@ -10,8 +10,8 @@ import {
   sectionHeading,
   brandRuleParagraph,
   BRAND_COLORS,
-  fmtUSD,
 } from "./reportTemplate";
+import { fmtMoney, rateNote, USD_EXPORT, type ExportCurrency } from "./money";
 
 // The Word documents the app generates, all built on the shared report template.
 
@@ -118,6 +118,8 @@ export async function buildEquipmentSummaryDocx(data: EquipmentSummaryDocxData):
 
 export interface ChangeOrderDocxData {
   project: { name: string; client: string };
+  // The currency selected when it was exported (F32); USD when absent.
+  currency?: ExportCurrency;
   changeOrder: { id: string; title: string; description: string; costImpact: number; status: string; createdBy: string; createdAt: string };
 }
 
@@ -141,7 +143,8 @@ export async function buildChangeOrderDocx(data: ChangeOrderDocxData): Promise<B
       sectionHeading(co.title),
       sectionHeading("What Changed"),
       bodyText(co.description || "No description provided.", { spaceAfter: 240 }),
-      totalsTable([{ label: "Price Impact", value: fmtUSD(co.costImpact), emphasis: true }]),
+      totalsTable([{ label: "Price Impact", value: fmtMoney(co.costImpact, data.currency ?? USD_EXPORT), emphasis: true }]),
+      ...(data.currency && rateNote(data.currency) ? [bodyText(rateNote(data.currency)!, { size: 16, color: "666666" })] : []),
     ],
   });
 }

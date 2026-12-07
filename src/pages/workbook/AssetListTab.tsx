@@ -3,8 +3,8 @@ import { Download, EyeOff } from "lucide-react";
 import { clsx } from "clsx";
 import { isImportSection } from "../../../server/src/lib/workbookTotals";
 import { G } from "../../lib/constants";
-import { useAutoTutorial } from "../../lib/contexts";
-import { downloadCSV } from "../../lib/utils";
+import { useAutoTutorial, useCurrency } from "../../lib/contexts";
+import { downloadCSV, fxRateLabel } from "../../lib/utils";
 import { recalcLineItem } from "./shared";
 import type { AssetListItem, QuoteCategory, SystemType, TutorialStep } from "../../types";
 
@@ -33,11 +33,13 @@ export function AssetListTab({ quoteCategories, exchangeRate, fmt, systemFilter,
   }, [filteredCategories, exchangeRate]);
   const assetCount = items.filter(i => i.isProjectAsset).length;
 
-  // Client-facing, so in JMD at the quote's locked rate.
+  // Follows the top-bar USD | JMD switch (F32); a JMD export prints the rate and time used.
+  const { currency, rate, rateUpdated } = useCurrency();
   const exportClientView = () => {
-    const jmd = (usd: number) => (usd * exchangeRate).toFixed(2);
-    const rows = [["Item", "Section", "Qty", "Unit price (JMD)", "Total (JMD)"], ...items.map(i => [i.item, i.sourceCategory || "", String(i.qty), jmd(i.sell), jmd(i.total)])];
-    rows.push(["Total", "", "", "", jmd(items.reduce((s, i) => s + i.total, 0))]);
+    const money = (usd: number) => (usd * (currency === "JMD" ? rate : 1)).toFixed(2);
+    const rows = [["Item", "Section", "Qty", `Unit price (${currency})`, `Total (${currency})`], ...items.map(i => [i.item, i.sourceCategory || "", String(i.qty), money(i.sell), money(i.total)])];
+    rows.push(["Total", "", "", "", money(items.reduce((s, i) => s + i.total, 0))]);
+    if (currency === "JMD") rows.push([`Amounts in JMD at ${fxRateLabel(rate, rateUpdated)}`]);
     downloadCSV(`${exportName.replace(/\s+/g, "-")}-${systemFilter}-client-asset-list.csv`, rows);
   };
 

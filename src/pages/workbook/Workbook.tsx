@@ -9,7 +9,7 @@ import { EmptyState } from "../../components/EmptyState";
 import { Skeleton } from "../../components/Skeleton";
 import { DEFAULT_EXCHANGE_RATE, G } from "../../lib/constants";
 import { useCurrency, useSessionUser } from "../../lib/contexts";
-import { makeFmt, latestQuoteFor } from "../../lib/utils";
+import { latestQuoteFor } from "../../lib/utils";
 import { AssetListTab } from "./AssetListTab";
 import { BomTab } from "./BomTab";
 import { DevicePickerModal } from "./DevicePickerModal";
@@ -52,7 +52,7 @@ export const SYSTEM_CATEGORIES: Record<SystemType, { sectionNumber: number; name
 };
 
 export function Workbook({ navigate }: { navigate: (p: Page) => void }) {
-  const { currency } = useCurrency();
+  const { fmt, rate: appRate } = useCurrency();
   const sessionUser = useSessionUser();
   const [projects, setProjects] = useState<Project[]>([]);
   const [quotes, setQuotes] = useState<Quote[]>([]);
@@ -60,8 +60,6 @@ export function Workbook({ navigate }: { navigate: (p: Page) => void }) {
   const [selectedProjectId, setSelectedProjectId] = useState<string>(() => localStorage.getItem("wb_last_project") || "");
   const [selectedQuoteId, setSelectedQuoteId] = useState<string>("");
   const [showProjectSelect, setShowProjectSelect] = useState(false);
-  // Today's live JMD rate, fetched when the Workbook opens; draft quotes follow it.
-  const [liveRate, setLiveRate] = useState<number | null>(null);
   const [pendingDelete, setPendingDelete] = useState<{ categoryId: string; item: QuoteLineItem } | null>(null);
   const [pickerCategoryId, setPickerCategoryId] = useState<string | null>(null);
   const [labourCategoryId, setLabourCategoryId] = useState<string | null>(null);
@@ -107,7 +105,6 @@ export function Workbook({ navigate }: { navigate: (p: Page) => void }) {
 
   useEffect(() => { localStorage.setItem("wb_tab", activeTab); }, [activeTab]);
   useEffect(() => { API.devices.list().then(setStoreDevices).catch(() => setStoreDevices([])); }, []);
-  useEffect(() => { API.fx.getRate().then((r) => { const n = toNum(r); if (n > 0) setLiveRate(n); }).catch(() => {}); }, []);
 
   const fetchData = useCallback(async () => {
     setLoading(true);
@@ -190,9 +187,10 @@ export function Workbook({ navigate }: { navigate: (p: Page) => void }) {
     }
     return { unpriced, lowMargin, total: unpriced + lowMargin };
   }, [selectedQuote, minMargin]);
-  // Only the project's newest version follows the live rate (saved to the quote, so exports and the
-  // client share link match the screen). Older versions keep the rate stored on them. The automatic
-  // refresh isn't a Workbook History entry.
+  // The newest version keeps the live rate stored on it for history (F32: stored rates stay in the
+  // database but no page shows them; every amount on screen follows the top-bar switch and the
+  // app's live rate). The automatic refresh isn't a Workbook History entry.
+  const liveRate = appRate > 0 ? appRate : null;
   const isNewestVersion = !!selectedQuote && projectQuotes[0]?.id === selectedQuote.id;
   const followsLiveRate = isNewestVersion && !!liveRate;
   const exchangeRate = followsLiveRate ? liveRate! : toNum(selectedQuote?.exchangeRate, liveRate || DEFAULT_EXCHANGE_RATE);
@@ -203,8 +201,6 @@ export function Workbook({ navigate }: { navigate: (p: Page) => void }) {
       .then(() => setQuotes(prev => prev.map(q => q.id === id ? { ...q, exchangeRate: liveRate! } : q)))
       .catch(() => {});
   }, [selectedQuote?.id, selectedQuote?.exchangeRate, liveRate, followsLiveRate]);
-  // Every Workbook tab follows the USD/JMD toggle, converting at this rate.
-  const fmt = useMemo(() => makeFmt(currency, exchangeRate), [currency, exchangeRate]);
   const quoteCategories = selectedQuote?.categories || [];
 
   // Rows added here stay local until they get a description, so empty rows never reach the quote.
@@ -539,7 +535,7 @@ export function Workbook({ navigate }: { navigate: (p: Page) => void }) {
     <div className="flex flex-col h-[calc(100vh-56px)] overflow-hidden">
       {overrideConflict && <OverrideConflictModal open={true} sectionName={overrideConflict.sectionName} onUpdateOverride={() => { overrideConflict.pendingCallback?.(); handleSaveOverride(overrideConflict.sectionNumber, null, false); setOverrideConflict(null); }} onKeepOverride={() => { overrideConflict.pendingCallback?.(); setOverrideConflict(null); }} onCancel={() => setOverrideConflict(null)} />}
       {showProjectSelect && <SelectProjectModal onClose={() => setShowProjectSelect(false)} onSelect={(id: string) => { setSelectedProjectId(id); setSelectedQuoteId(latestQuoteFor(quotes, id)?.id || ""); setShowProjectSelect(false); }} currentId={selectedProjectId} projects={projects} />}
-      {labourCategoryId && selectedQuote?.categories.find(c => c.id === labourCategoryId) && <LabourCalculatorModal category={selectedQuote.categories.find(c => c.id === labourCategoryId)!} currency={currency} exchangeRate={exchangeRate} fmt={fmt} onClose={() => setLabourCategoryId(null)} onSave={(rows) => applyLabour(labourCategoryId, rows)} />}
+      {labourCategoryId && selectedQuote?.categories.find(c => c.id === labourCategoryId) && <LabourCalculatorModal category={selectedQuote.categories.find(c => c.id === labourCategoryId)!} fmt={fmt} onClose={() => setLabourCategoryId(null)} onSave={(rows) => applyLabour(labourCategoryId, rows)} />}
       {pickerCategoryId && <DevicePickerModal devices={storeDevices} fmt={fmt} onClose={() => setPickerCategoryId(null)} onPick={(d) => addLineItemFromDevice(pickerCategoryId, d)} />}
       {pendingDelete && <ConfirmDialog open={true} title="Delete line item" message={`Delete "${pendingDelete.item.description || "this line item"}" from the quote?`} onCancel={() => setPendingDelete(null)} onConfirm={confirmDeleteLineItem} />}
       <div className="px-4 md:px-6 py-3 flex flex-col md:flex-row md:items-center justify-between flex-shrink-0 gap-2" style={{ borderBottom: "1px solid rgba(255,255,255,0.07)" }}>
@@ -559,7 +555,6 @@ export function Workbook({ navigate }: { navigate: (p: Page) => void }) {
           </div>
         </div>
         <div className="flex items-center gap-2 flex-wrap">
-          <div className="flex items-center gap-2 px-3 py-1 rounded-xl" style={G.subtle} title={followsLiveRate ? "Live exchange rate, refreshed each time the Workbook opens (newest version only)" : "The rate stored on this version. Only the newest version follows the live rate."}><span className="text-[#8b949e] text-[12px] font-extrabold uppercase">{followsLiveRate ? "FX Rate" : "FX Rate (stored)"}</span><span className="text-white text-[14px] font-extrabold">J$ {exchangeRate.toFixed(2)}</span></div>
           <button onClick={() => { API.workbook.getAudit(selectedProjectId).then(setWorkbookAudit).catch(() => {}); setShowAuditModal(true); }} className="flex items-center gap-1.5 h-9 md:h-7 px-3 rounded-lg text-[#8b949e] hover:text-white text-[12px] font-extrabold cursor-pointer" style={G.btn}><History className="w-3 h-3" /> History</button>
           <div className="relative">
             <button onClick={() => setShowExportMenu(v => !v)} className="flex items-center gap-1.5 h-9 md:h-7 px-3 rounded-lg text-[#8b949e] hover:text-white text-[12px] font-extrabold cursor-pointer" style={G.btn} title="Export this quote version"><FileDown className="w-3 h-3" /> Export <ChevronDown className="w-3 h-3" /></button>
@@ -610,9 +605,9 @@ export function Workbook({ navigate }: { navigate: (p: Page) => void }) {
           <p className="px-4 md:px-6 pt-2.5 pb-1 text-[#8b949e] text-[12px] md:text-[13px] flex-shrink-0">{wbTabs[activeTabIndex]?.description}</p>
           <div className="flex-1 overflow-y-auto px-3 md:px-5 py-4 space-y-4" style={{ scrollbarWidth: "thin", scrollbarColor: "rgba(255,255,255,0.08) transparent" }}>
             {activeTab === "asset-list" && <AssetListTab quoteCategories={quoteCategories} exchangeRate={exchangeRate} fmt={fmt} systemFilter={systemFilters["asset-list"]} onSystemFilterChange={setTabFilter("asset-list")} exportName={selectedProject?.name || "workbook"} />}
-            {activeTab === "cost-margin" && <CostMarginTab quoteCategories={quoteCategories} exchangeRate={exchangeRate} currency={currency} fmt={fmt} onLineItemUpdate={updateQuoteLineItem} onAddLineItem={addLineItem} onAddFromLibrary={setPickerCategoryId} onOpenLabour={setLabourCategoryId} onDeleteLineItem={requestDeleteLineItem} onReorderLineItems={reorderLineItems} onResetCost={handleResetCost} priceDeviation={priceDeviation} fieldSaveStatus={fieldSaveStatus} systemFilter={systemFilters["cost-margin"]} onSystemFilterChange={setTabFilter("cost-margin")} />}
-            {activeTab === "bom" && <BomTab quoteCategories={quoteCategories} synthesisOverrides={synthesisOverrides} exchangeRate={exchangeRate} currency={currency} fmt={fmt} onLineItemUpdate={updateQuoteLineItem} onAddLineItem={addLineItem} onAddFromLibrary={setPickerCategoryId} onOpenLabour={setLabourCategoryId} onDeleteLineItem={requestDeleteLineItem} onReorderLineItems={reorderLineItems} onBomEditWithOverride={handleBomEditWithOverride} fieldSaveStatus={fieldSaveStatus} systemFilter={systemFilters["bom"]} onSystemFilterChange={setTabFilter("bom")} />}
-            {activeTab === "synthesis" && <SynthesisTab quoteCategories={quoteCategories} synthesisOverrides={synthesisOverrides} systemFilter={systemFilters.synthesis} onSystemFilterChange={setTabFilter("synthesis")} currency={currency} exchangeRate={exchangeRate} fmt={fmt} onSaveOverride={handleSaveOverride} onApplyPmFee={applyPmFee} fieldSaveStatus={fieldSaveStatus} />}
+            {activeTab === "cost-margin" && <CostMarginTab quoteCategories={quoteCategories} exchangeRate={exchangeRate} fmt={fmt} onLineItemUpdate={updateQuoteLineItem} onAddLineItem={addLineItem} onAddFromLibrary={setPickerCategoryId} onOpenLabour={setLabourCategoryId} onDeleteLineItem={requestDeleteLineItem} onReorderLineItems={reorderLineItems} onResetCost={handleResetCost} priceDeviation={priceDeviation} fieldSaveStatus={fieldSaveStatus} systemFilter={systemFilters["cost-margin"]} onSystemFilterChange={setTabFilter("cost-margin")} />}
+            {activeTab === "bom" && <BomTab quoteCategories={quoteCategories} synthesisOverrides={synthesisOverrides} exchangeRate={exchangeRate} fmt={fmt} onLineItemUpdate={updateQuoteLineItem} onAddLineItem={addLineItem} onAddFromLibrary={setPickerCategoryId} onOpenLabour={setLabourCategoryId} onDeleteLineItem={requestDeleteLineItem} onReorderLineItems={reorderLineItems} onBomEditWithOverride={handleBomEditWithOverride} fieldSaveStatus={fieldSaveStatus} systemFilter={systemFilters["bom"]} onSystemFilterChange={setTabFilter("bom")} />}
+            {activeTab === "synthesis" && <SynthesisTab quoteCategories={quoteCategories} synthesisOverrides={synthesisOverrides} systemFilter={systemFilters.synthesis} onSystemFilterChange={setTabFilter("synthesis")} exchangeRate={exchangeRate} fmt={fmt} onSaveOverride={handleSaveOverride} onApplyPmFee={applyPmFee} fieldSaveStatus={fieldSaveStatus} />}
           </div>
         </div>
       )}

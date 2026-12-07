@@ -7,8 +7,8 @@ import { Skeleton } from "../../components/Skeleton";
 import { SELECTION_CHANGED } from "../../components/GlobalSearch";
 import { DemoChip } from "../../components/DemoChip";
 import { G } from "../../lib/constants";
-import { isTechRole, useAutoTutorial, useRole, useSessionUser } from "../../lib/contexts";
-import { downloadCSV, localDay } from "../../lib/utils";
+import { isTechRole, useAutoTutorial, useCurrency, useRole, useSessionUser } from "../../lib/contexts";
+import { downloadCSV, fxRateLabel, localDay } from "../../lib/utils";
 import type { InventoryBatchAction, InventoryCategory, InventoryItem, InventoryKind, InventoryLocation, Page, TutorialStep, UnitStatus } from "../../types";
 import { BatchActionModal, ImportModal, INVENTORY_CSV_COLUMNS } from "./BatchModals";
 import { ItemDetailModal } from "./ItemDetailModal";
@@ -77,6 +77,7 @@ type Row = { type: "item"; item: InventoryItem } | { type: "group"; key: string;
 
 export function InventoryPage({ navigate: _navigate }: { navigate: (p: Page) => void }) {
   const tech = isTechRole(useRole());
+  const { currency, rate, rateUpdated } = useCurrency();
   const me = useSessionUser();
   useAutoTutorial("inventory", INVENTORY_STEPS);
   const [items, setItems] = useState<InventoryItem[]>([]);
@@ -173,15 +174,17 @@ export function InventoryPage({ navigate: _navigate }: { navigate: (p: Page) => 
 
   const exportCsv = () => {
     // Cost is only present for admins (the server never sends it to Tech).
-    const header = tech ? INVENTORY_CSV_COLUMNS.filter((c) => c !== "Purchase cost") : INVENTORY_CSV_COLUMNS;
+    // Follows the USD | JMD switch (F32); a JMD export says so and prints the rate.
+    const header = tech ? INVENTORY_CSV_COLUMNS.filter((c) => c !== "Purchase cost") : INVENTORY_CSV_COLUMNS.map((c) => (c === "Purchase cost" ? `Purchase cost (${currency})` : c));
     const csvRows = filtered.map((i) => {
       const row = [i.kind === "unit" ? "Tracked unit" : "Bulk", itemTitle(i), i.manufacturer ?? "", i.model ?? "", i.category ?? "", i.partNumber ?? "", i.sizeSpec ?? "",
         i.serialNumber ?? "", i.macAddress ?? "", String(i.quantityOnHand), i.lowStockLevel?.toString() ?? "", i.status ? UNIT_STATUS_META[i.status].label : "",
         i.locationName ?? "", i.storageSpot ?? "", i.projectName ?? "", i.holderName ?? "", i.supplier ?? "", i.purchaseDate ?? "", i.warrantyExpiry ?? ""];
-      if (!tech) row.push(i.purchaseCost?.toString() ?? "");
+      if (!tech) row.push(i.purchaseCost == null ? "" : (i.purchaseCost * (currency === "JMD" ? rate : 1)).toFixed(2));
       return row;
     });
-    downloadCSV(`inventory-${new Date().toISOString().slice(0, 10)}.csv`, [header, ...csvRows]);
+    const rateRow = !tech && currency === "JMD" ? [[`Amounts in JMD at ${fxRateLabel(rate, rateUpdated)}`]] : [];
+    downloadCSV(`inventory-${new Date().toISOString().slice(0, 10)}.csv`, [header, ...csvRows, ...rateRow]);
   };
 
   if (loading) return (<div className="px-3 md:px-5 py-4 md:py-6 space-y-4"><Skeleton className="h-10 w-48" /><Skeleton className="h-24 rounded-2xl" /><Skeleton className="h-64 rounded-2xl" /></div>);

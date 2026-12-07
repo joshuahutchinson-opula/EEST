@@ -2,6 +2,7 @@ import { Router, Request, Response } from "express";
 import pool from "../db";
 import { isTech, requireAdmin, requireProjectAccess, sessionUserName } from "../lib/roles";
 import { buildChangeOrderDocx } from "../lib/docxDocuments";
+import { exportCurrency } from "../lib/money";
 
 const router = Router();
 router.param("projectId", requireProjectAccess());
@@ -113,6 +114,7 @@ router.get("/:projectId/:id/docx", requireAdmin, async (req: Request, res: Respo
     const row = coResult.rows[0];
     const buffer = await buildChangeOrderDocx({
       project: projectResult.rows[0],
+      currency: await exportCurrency(req),
       changeOrder: {
         id: row.id,
         title: row.title,

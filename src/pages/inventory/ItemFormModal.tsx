@@ -139,7 +139,7 @@ export function ItemFormModal({ kind, item, locations, categories, onClose, onSa
           {unit ? field("purchaseDate", "Purchase date", { type: "date" }) : field("sizeSpec", "Size / spec", { placeholder: "e.g. 1.5 in, 10 m" })}
           {unit ? field("warrantyExpiry", "Warranty expiry", { type: "date" }) : field("compatibleWith", "Compatible with")}
           {field("supplier", "Supplier")}
-          {unit ? field("purchaseCost", "Purchase cost (admin only)", { type: "number" }) : field("lowStockLevel", "Low-stock level", { type: "number", placeholder: "Warn at or below" })}
+          {unit ? field("purchaseCost", "Purchase cost, USD (admin only)", { type: "number" }) : field("lowStockLevel", "Low-stock level", { type: "number", placeholder: "Warn at or below" })}
           {!unit && !item && (
             <label className={labelCls}>Starting quantity
               <input type="number" min={0} value={quantity} onChange={(e) => setQuantity(e.target.value)} className={inputCls} style={G.input} />

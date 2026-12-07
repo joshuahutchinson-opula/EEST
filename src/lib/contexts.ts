@@ -5,7 +5,10 @@ import type { CurrencyCtx, QuoteCtx, Role, SessionUserInfo, TutorialCtxValue, Tu
 export const CurrencyContext = createContext<CurrencyCtx>({
   currency: "USD",
   setCurrency: () => {},
-  fmt: (n) => `$${n.toLocaleString("en-US", { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`,
+  fmt: (n) => (n === null || n === undefined ? "" : `$${n.toLocaleString("en-US", { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`),
+  fmtCents: (n) => (n === null || n === undefined ? "" : `$${n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`),
+  rate: 0,
+  rateUpdated: null,
 });
 
 export const useCurrency = () => useContext(CurrencyContext);

@@ -11,7 +11,7 @@ const MAX_SIGNATURE_LENGTH = 400_000; // characters of PNG data URL
 const money = (n: number) => Math.round(n * 100) / 100;
 
 // The quote version the client sees: the one shared with the client in the Workbook (none shared,
-// no quote section), read-only. Amounts are JMD at the rate stored on that version.
+// no quote section), read-only. Amounts are USD; the page formats them like every other amount (F32).
 async function clientQuote(projectId: string) {
   // While the Workbook is hidden (F23) the share link shows no quote section.
   if (!workbookEnabled()) return null;
@@ -19,25 +19,23 @@ async function clientQuote(projectId: string) {
   if (!quoteId) return null;
   const wb = await loadProjectWorkbook(projectId, quoteId);
   if (!wb?.quote) return null;
-  const rate = wb.quote.exchangeRate;
   // Client-facing: Synthesis overrides are folded into the section's rows, no adjustment line.
   const rows = buildSectionRows(wb.totals, wb.categories, { foldAdjustments: true });
   return {
     id: wb.quote.id,
     refNumber: wb.quote.refNumber,
     revision: wb.quote.revision,
-    exchangeRate: rate,
     sections: wb.totals.sections
       .filter((s) => (rows.get(s.section) || []).length > 0)
       .map((s) => ({
         section: s.section,
         name: s.name,
-        totalJmd: money(s.total * rate),
-        rows: (rows.get(s.section) || []).map((r) => ({ description: r.description, quantity: r.quantity, unitPriceJmd: money(r.unitPrice * rate), extendedJmd: money(r.extended * rate) })),
+        total: money(s.total),
+        rows: (rows.get(s.section) || []).map((r) => ({ description: r.description, quantity: r.quantity, unitPrice: money(r.unitPrice), extended: money(r.extended) })),
       })),
-    subtotalJmd: money(wb.totals.subtotal * rate),
-    gctJmd: money(wb.totals.gct * rate),
-    totalJmd: money(wb.totals.total * rate),
+    subtotal: money(wb.totals.subtotal),
+    gct: money(wb.totals.gct),
+    total: money(wb.totals.total),
   };
 }
 

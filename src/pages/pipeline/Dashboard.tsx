@@ -73,13 +73,15 @@ export function Dashboard({ navigate }: { navigate: (p: Page) => void }) {
   // Money is shown on the Sales pipeline only; the Project pipeline shows no values.
 
   const activeSales = salesProjects.filter((p) => !["win", "lose"].includes(p.stage));
-  const pipeline = activeSales.reduce((s, p) => s + p.value, 0);
+  // Deals without a value add nothing (F32).
+  const pipeline = activeSales.reduce((s, p) => s + (p.value ?? 0), 0);
   const won = salesProjects.filter((p) => p.stage === "win");
   const closed = salesProjects.filter((p) => ["win", "lose"].includes(p.stage));
   const winRate = closed.length ? Math.round((won.length / closed.length) * 100) : 0;
   const negotiation = salesProjects.filter((p) => p.stage === "negotiation");
-  const negoValue = negotiation.reduce((s, p) => s + p.value, 0);
-  const avgDeal = activeSales.length ? Math.round(pipeline / activeSales.length) : 0;
+  const negoValue = negotiation.reduce((s, p) => s + (p.value ?? 0), 0);
+  const valued = activeSales.filter((p) => p.value != null);
+  const avgDeal = valued.length ? Math.round(pipeline / valued.length) : null;
 
   const activeProjects = projectProjects.filter(p => p.projectStage !== "complete").length;
   const inInstallation = projectProjects.filter(p => p.projectStage === "installation").length;
@@ -233,7 +235,7 @@ export function Dashboard({ navigate }: { navigate: (p: Page) => void }) {
             {[{ label: "Active Pipeline", value: pipeline, icon: TrendingUp },{ label: "Win Rate", value: winRate, icon: Star, isPct: true },{ label: "In Negotiation", value: negoValue, icon: BarChart3 },{ label: "Avg Deal Size", value: avgDeal, icon: DollarSign }].map((stat, i) => (
               <div key={stat.label} className="rounded-2xl p-3 md:p-4" style={G.card}>
                 <div className="flex items-center justify-between mb-2"><span className="text-[#8b949e] text-[12px] md:text-[14px] font-black uppercase tracking-[0.08em]">{stat.label}</span><div className="w-7 h-7 md:w-8 md:h-8 rounded-xl flex items-center justify-center" style={{ background: `${STAT_COLORS[i]}18` }}><stat.icon className="w-3 h-3 md:w-3.5 md:h-3.5" style={{ color: STAT_COLORS[i] }} /></div></div>
-                <p className="text-white text-[1.6rem] md:text-[2.2rem] font-black tracking-tight leading-none">{stat.isPct ? `${stat.value}%` : fmt(stat.value as number, true)}</p>
+                <p className="text-white text-[1.6rem] md:text-[2.2rem] font-black tracking-tight leading-none">{stat.isPct ? `${stat.value}%` : fmt(stat.value as number | null, true)}</p>
               </div>
             ))}
           </div>
@@ -293,7 +295,7 @@ export function Dashboard({ navigate }: { navigate: (p: Page) => void }) {
             <div className="flex gap-2 md:gap-3 min-w-max pb-3">
               {columns.map((col) => {
                 const colProjects = currentProjects.filter((p) => pipelineType === "sales" ? p.stage === col.id : p.projectStage === col.id);
-                const totalValue = pipelineType === "sales" ? colProjects.reduce((s, p) => s + p.value, 0) : 0;
+                const totalValue = pipelineType === "sales" && colProjects.some((p) => p.value != null) ? colProjects.reduce((s, p) => s + (p.value ?? 0), 0) : null;
                 return <KanbanColumn key={col.id} column={col} projects={colProjects} totalValue={totalValue} dragging={dragging} isOver={dragOverCol === col.id} onDragStart={handleDragStart} onDragEnd={handleDragEnd} onDragOver={(e) => { e.preventDefault(); setDragOverCol(col.id); }} onDragLeave={() => setDragOverCol(null)} onDrop={() => handleDrop(col.id)} onCardClick={(p) => openProject(p.id)} onQuickView={(p) => setSelectedDeal(p)} onDelete={handleDelete} onMoveToProjects={handleMoveToProjects} />;
               })}
             </div>

@@ -217,7 +217,7 @@ export function ClientsPage({ navigate }: { navigate: (p: Page) => void }) {
                       <p className="text-[#8b949e] text-[12px] truncate">{p.pipelineType === "project" ? "Projects" : "Sales"}{site ? ` · ${site.name}` : p.location ? ` · ${p.location}` : ""}{p.assigneeName ? ` · ${p.assigneeName}` : ""}</p>
                     </div>
                     <div className="flex items-center gap-2 flex-shrink-0">
-                      {!tech && p.value > 0 && <span className="text-[#8b949e] text-[12px] font-bold">{fmt(p.value)}</span>}
+                      {!tech && p.value != null && p.value > 0 && <span className="text-[#8b949e] text-[12px] font-bold">{fmt(p.value)}</span>}
                       <span className={clsx("text-[11px] font-extrabold px-2 py-0.5 rounded-full", badge.cls)}>{badge.label}</span>
                       <ChevronRight className="w-3.5 h-3.5 text-[#484f58]" />
                     </div>

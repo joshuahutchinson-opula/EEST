@@ -1,7 +1,13 @@
 export interface CurrencyCtx {
   currency: "USD" | "JMD";
   setCurrency: (c: "USD" | "JMD") => void;
-  fmt: (usdAmt: number, compact?: boolean) => string;
+  // Formats a stored USD amount in the selected currency; null/undefined (no value) gives "".
+  fmt: (usdAmt: number | null | undefined, compact?: boolean) => string;
+  // Same, with cents.
+  fmtCents: (usdAmt: number | null | undefined) => string;
+  // The live USD→JMD rate in use and when it was fetched (ISO).
+  rate: number;
+  rateUpdated: string | null;
 }
 
 // Tech role must not see sales info, contract/project dollar values, contact info, the
@@ -53,7 +59,8 @@ export interface Project {
   clientId?: string;
   // The client site record the project is at (F22); location holds the site name.
   siteId?: string;
-  value: number;
+  // USD, entered by hand on sales deals; null when no value has been entered (F32).
+  value: number | null;
   stage: Stage;
   risk: "low" | "medium" | "high";
   assignee: { name: string; initials: string; color: string };
@@ -253,7 +260,7 @@ export interface ClientDetail extends ClientSummary {
   siteRecords: ClientSite[];
   // wonValue and openPipeline are admin-only.
   summary: { wonValue?: number; openPipeline?: number; activeProjects: number; installedDevices: number; openSupportTasks: number };
-  projects: { id: string; name: string; value: number; stage: Stage; projectStage?: ProjectStage | null; pipelineType: PipelineType; location: string; siteId?: string; dueDate: string; assigneeName: string; isDemo?: boolean }[];
+  projects: { id: string; name: string; value: number | null; stage: Stage; projectStage?: ProjectStage | null; pipelineType: PipelineType; location: string; siteId?: string; dueDate: string; assigneeName: string; isDemo?: boolean }[];
   activity: ClientActivity[];
 }
 export interface ClientMergePreview { from: { id: string; name: string; code?: string }; projects: { id: string; name: string }[]; sites: { name: string; mergesInto?: string }[]; contacts: string[] }
@@ -315,8 +322,8 @@ export interface PublicApproval { signerName: string; approvedAt: string }
 export interface PublicProjectStatus {
   project: { name: string; client: string; location: string; projectStage: ProjectStage; dueDate: string; cameras: number; devices: number; progress: number; stageHistory: { stage: string; date: string }[]; summary?: string; team: { name: string; initials: string; color: string; roles: string[] }[] };
   changeOrders: { id: string; title: string; description: string; costImpact: number; status: ChangeOrder["status"]; createdAt: string; approval?: PublicApproval }[];
-  // The project's newest quote version, priced in JMD (read-only); null when it has no quote.
-  quote: { id: string; refNumber: string; revision: number; exchangeRate: number; sections: { section: string; name: string; totalJmd: number; rows: { description: string; quantity: number; unitPriceJmd: number; extendedJmd: number }[] }[]; subtotalJmd: number; gctJmd: number; totalJmd: number; approval?: PublicApproval } | null;
+  // The shared quote version in USD (read-only); null when none is shared.
+  quote: { id: string; refNumber: string; revision: number; sections: { section: string; name: string; total: number; rows: { description: string; quantity: number; unitPrice: number; extended: number }[] }[]; subtotal: number; gct: number; total: number; approval?: PublicApproval } | null;
   assets: { category: AssetCategory; quantity: number; location: string; purpose: string; cableSpec?: CableSpec; coveragePhotos?: string[]; manufacturer?: string; model?: string }[];
 }
 

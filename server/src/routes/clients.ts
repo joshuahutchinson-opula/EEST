@@ -182,7 +182,7 @@ router.get("/:id", async (req: Request, res: Response) => {
         openSupportTasks: supportTasks.rows[0].n,
       },
       projects: projects.rows.map((p) => ({
-        id: p.id, name: p.name, value: tech ? 0 : Number(p.value), stage: p.stage, projectStage: p.project_stage, pipelineType: p.pipeline_type,
+        id: p.id, name: p.name, value: tech || p.value == null ? null : Number(p.value), stage: p.stage, projectStage: p.project_stage, pipelineType: p.pipeline_type,
         location: p.location || "", siteId: p.site_id || undefined, dueDate: p.due_date ? new Date(p.due_date).toISOString().slice(0, 10) : "", assigneeName: p.assignee_name || "", createdAt: p.created_at, isDemo: p.is_demo === true || undefined,
       })),
       activity: activity.rows.map((a) => ({ id: a.id, kind: a.kind, title: a.title, details: a.details || "", user: a.user || "", at: a.at, projectId: a.project_id, projectName: a.project_name })),

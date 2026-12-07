@@ -66,12 +66,22 @@ export async function apiFetch<T>(path: string, options?: RequestInit): Promise<
 // hands back the raw bytes plus whatever filename the server suggested via Content-Disposition,
 // so the caller can trigger a same-tab download the same way the old client-side jsPDF/CSV
 // exports did (build a blob, click a throwaway anchor), without a page navigation.
+// Exports follow the USD | JMD switch (F32): when JMD is selected every export request carries the
+// rate in use and when it was fetched, and the server converts and prints them on the file.
+export function currencyQuery(): string {
+  if (localStorage.getItem("display_currency") !== "JMD") return "";
+  const rate = parseFloat(localStorage.getItem("fx_rate") || "") || DEFAULT_EXCHANGE_RATE;
+  const at = localStorage.getItem("fx_rate_updated") || "";
+  return `currency=JMD&fxRate=${rate}&fxAt=${encodeURIComponent(at)}`;
+}
+export const withCurrency = (path: string) => { const q = currencyQuery(); return q ? `${path}${path.includes("?") ? "&" : "?"}${q}` : path; };
+
 export async function apiFetchBlob(path: string, options?: RequestInit): Promise<{ blob: Blob; filename: string }> {
   const token = localStorage.getItem("auth_token");
   const headers: Record<string, string> = {};
   if (!(options?.body instanceof FormData)) headers["Content-Type"] = "application/json";
   if (token) headers["Authorization"] = `Bearer ${token}`;
-  const res = await fetch(`${API_BASE}${path}`, { ...options, headers });
+  const res = await fetch(`${API_BASE}${withDemoFlag(withCurrency(path), options)}`, { ...options, headers });
   if (res.status === 401 && !path.startsWith("/auth/")) {
     localStorage.removeItem("auth_token");
     localStorage.removeItem("app_logged_in");

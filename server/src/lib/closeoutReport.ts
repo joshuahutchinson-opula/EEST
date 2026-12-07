@@ -2,7 +2,8 @@ import { AlignmentType, Paragraph, TextRun } from "docx";
 import pool from "../db";
 import { loadProjectWorkbook } from "./workbookData";
 import { commissioningDeviceBlocks, equipmentSections } from "./docxDocuments";
-import { Block, buildReport, reportIntro, bodyText, dataTable, totalsTable, sectionHeading, fmtJMD, fmtUSD } from "./reportTemplate";
+import { Block, buildReport, reportIntro, bodyText, dataTable, totalsTable, sectionHeading } from "./reportTemplate";
+import { fmtMoney, rateNote, USD_EXPORT, type ExportCurrency } from "./money";
 
 // Internal close-out report for a finished (or commissioning) project: summary and stage
 // timeline, quoted vs final value, equipment, commissioning results with as-installed photos,
@@ -13,9 +14,8 @@ const STAGE_LABEL: Record<string, string> = {
   lead: "Lead", opportunity: "Opportunity", "assessment-scheduled": "Assessment Scheduled", "assessment-completed": "Assessment Completed", proposal: "Proposal", negotiation: "Negotiation", win: "Win", lose: "Lose",
 };
 const fmtDate = (d: unknown) => (d ? new Date(String(d)).toLocaleDateString() : "—");
-const both = (usd: number, rate: number) => `${fmtUSD(usd)}  (${fmtJMD(usd * rate)})`;
 
-export async function buildCloseoutReport(projectId: string): Promise<{ buffer: Buffer; filename: string } | null> {
+export async function buildCloseoutReport(projectId: string, cur: ExportCurrency = USD_EXPORT): Promise<{ buffer: Buffer; filename: string } | null> {
   const projectResult = await pool.query(`SELECT * FROM projects WHERE id = $1 AND deleted_at IS NULL`, [projectId]);
   const project = projectResult.rows[0];
   if (!project) return null;
@@ -50,7 +50,7 @@ export async function buildCloseoutReport(projectId: string): Promise<{ buffer: 
     ),
   ]);
 
-  const rate = wb?.quote?.exchangeRate ?? 0;
+  const money = (usd: number) => fmtMoney(usd, cur);
   const body: Block[] = reportIntro(`${project.name} — ${project.client}`, [
     { text: `Generated ${new Date().toLocaleDateString()}` },
     ...(project.location ? [{ text: project.location, size: 18, color: "666666" }] : []),
@@ -81,18 +81,18 @@ export async function buildCloseoutReport(projectId: string): Promise<{ buffer: 
     const cost = wb.totals.itemsCost + importCost;
     const margin = finalValue > 0 ? ((finalValue - cost) / finalValue) * 100 : 0;
     body.push(totalsTable([
-      { label: `Quoted (${wb.quote.refNumber} Rev ${wb.quote.revision}, excl. GCT)`, value: both(quoted, rate) },
-      { label: `Approved change orders (${approvedCOs.length})`, value: both(coTotal, rate) },
-      { label: "Final value (excl. GCT)", value: both(finalValue, rate), emphasis: true },
-      { label: "Cost (items + imports)", value: both(cost, rate) },
-      { label: "Gross margin", value: `${both(finalValue - cost, rate)}  ·  ${margin.toFixed(1)}%` },
+      { label: `Quoted (${wb.quote.refNumber} Rev ${wb.quote.revision}, excl. GCT)`, value: money(quoted) },
+      { label: `Approved change orders (${approvedCOs.length})`, value: money(coTotal) },
+      { label: "Final value (excl. GCT)", value: money(finalValue), emphasis: true },
+      { label: "Cost (items + imports)", value: money(cost) },
+      { label: "Gross margin", value: `${money(finalValue - cost)}  ·  ${margin.toFixed(1)}%` },
     ], 100));
-    body.push(new Paragraph({ alignment: AlignmentType.RIGHT, spacing: { before: 80 }, children: [new TextRun({ text: `JMD at the quote's rate of J$${rate.toFixed(2)} per US$1. Change orders are counted as price only (their cost isn't recorded).`, size: 16, color: "666666" })] }));
+    body.push(new Paragraph({ alignment: AlignmentType.RIGHT, spacing: { before: 80 }, children: [new TextRun({ text: `${rateNote(cur) ? `${rateNote(cur)}. ` : ""}Change orders are counted as price only (their cost isn't recorded).`, size: 16, color: "666666" })] }));
     if (changeOrders.rows.length) {
       body.push(sectionHeading("Change Orders"));
       body.push(dataTable(
         [{ header: "Title", width: 50 }, { header: "Status", width: 15 }, { header: "Date", width: 15 }, { header: "Price impact", width: 20, align: AlignmentType.RIGHT }],
-        changeOrders.rows.map((c) => [c.title, c.status, fmtDate(c.created_at), fmtUSD(Number(c.cost_impact || 0))])
+        changeOrders.rows.map((c) => [c.title, c.status, fmtDate(c.created_at), money(Number(c.cost_impact || 0))])
       ));
     }
   }
@@ -141,7 +141,7 @@ export async function buildCloseoutReport(projectId: string): Promise<{ buffer: 
   body.push(procurement.rows.length
     ? dataTable(
         [{ header: "Supplier", width: 35 }, { header: "Status", width: 15 }, { header: "Items", width: 10, align: AlignmentType.CENTER }, { header: "Date", width: 15 }, { header: "Total cost", width: 25, align: AlignmentType.RIGHT }],
-        procurement.rows.map((p) => [p.supplier_name || "—", p.status, String(p.items), fmtDate(p.created_at), fmtUSD(Number(p.total_cost || 0))])
+        procurement.rows.map((p) => [p.supplier_name || "—", p.status, String(p.items), fmtDate(p.created_at), money(Number(p.total_cost || 0))])
       )
     : bodyText("No procurement orders.", { italics: true, color: "666666" }));
 

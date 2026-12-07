@@ -123,7 +123,7 @@ export function ProjectDetail({ navigate }: { navigate: (p: Page) => void }) {
   const contract = isProjPipe ? contractValue(liveValue, approvedCOs) : null;
   const valueCard: { label: string; value: string; icon: typeof DollarSign; color: string; sub?: string }[] = tech ? [] : (isProjPipe
     ? (contract != null ? [{ label: "Contract value", value: fmt(contract, true), icon: DollarSign, color: "#3b82f6", sub: liveValue != null && Math.abs(liveValue - contract) >= 0.5 ? `Quote ${fmt(liveValue, true)}` : undefined }] : [])
-    : [{ label: "Value", value: fmt(p.value, true), icon: DollarSign, color: "#3b82f6" }]);
+    : (p.value == null ? [] : [{ label: "Value", value: fmt(p.value, true), icon: DollarSign, color: "#3b82f6" }]));
 
   return (
     <div className="px-3 md:px-5 py-4 md:py-6 max-w-[1600px] mx-auto w-full">

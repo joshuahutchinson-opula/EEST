@@ -34,7 +34,7 @@ export function DealModal({ project, column, onClose, navigate, onUpdate, onDele
     return () => { alive = false; };
   }, [project.id]);
   const [addedContacts, setAddedContacts] = useState<NonNullable<Project["contacts"]>>([]);
-  const [editValue, setEditValue] = useState(String(project.value));
+  const [editValue, setEditValue] = useState(project.value == null ? "" : String(project.value));
   const [editRisk, setEditRisk] = useState(project.risk);
   const [editDueDate, setEditDueDate] = useState(project.dueDate || "");
   // Only Support-stage projects get a support type by default.
@@ -53,7 +53,8 @@ export function DealModal({ project, column, onClose, navigate, onUpdate, onDele
     if (editClient !== project.client) { changes.client = editClient; if (pickedClient) changes.clientId = pickedClient.id; }
     if (addedContacts.length > 0) changes.contacts = [...(project.contacts || []), ...addedContacts];
     if (editLocation !== (project.location || "")) changes.location = editLocation;
-    const value = parseFloat(editValue) || project.value;
+    // Money is entered in USD (F32); an empty box means no value, never $0.
+    const value = editValue.trim() === "" ? null : (Number.isFinite(parseFloat(editValue)) ? parseFloat(editValue) : project.value);
     if (!isProjectPipeline && value !== project.value) changes.value = value;
     if (editRisk !== project.risk) changes.risk = editRisk;
     if (editDueDate !== (project.dueDate || "")) changes.dueDate = editDueDate;
@@ -111,7 +112,7 @@ export function DealModal({ project, column, onClose, navigate, onUpdate, onDele
               <ClientPicker value={editClient} onPick={(name, record) => { setEditClient(name); setPickedClient(record); setAddedContacts([]); }} placeholder="Client" className="w-full h-8 rounded-xl px-2 text-[14px] text-[#e6edf3]" style={G.input} />
               <div><input value={editLocation} onChange={(e) => setEditLocation(e.target.value)} placeholder="Location" className="w-full h-8 rounded-xl px-2 text-[14px] text-[#e6edf3]" style={G.input} />{pickedClient && pickedClient.sites.length > 0 && <div className="flex flex-wrap gap-1.5 mt-1.5">{pickedClient.sites.map((s) => <button key={s.id} type="button" onClick={() => setEditLocation(s.name)} className="h-6 px-2 rounded-lg text-[11px] font-bold text-[#c9d1d9] hover:text-white cursor-pointer" style={G.btn} title={s.address || "Use this client site"}>{s.name}</button>)}</div>}</div>
               {!tech && pickedClient && <div className="col-span-2"><ClientContactsOffer contacts={pickedClient.contacts} existing={[...(project.contacts || []), ...addedContacts]} onAdd={(c) => setAddedContacts((prev) => [...prev, { name: c.name, title: c.title || "", email: c.email || "", phone: c.phone || "" }])} />{addedContacts.length > 0 && <p className="text-emerald-400 text-[12px] font-bold mt-1">Adding {addedContacts.map((c) => c.name).join(", ")} on save</p>}</div>}
-              {!isProjectPipeline && <input type="number" value={editValue} onChange={(e) => setEditValue(e.target.value)} placeholder="Value" className="w-full h-8 rounded-xl px-2 text-[14px] text-[#e6edf3]" style={G.input} />}
+              {!isProjectPipeline && <input type="number" value={editValue} onChange={(e) => setEditValue(e.target.value)} placeholder="Value (USD)" className="w-full h-8 rounded-xl px-2 text-[14px] text-[#e6edf3]" style={G.input} />}
               <select value={editRisk} onChange={(e) => setEditRisk(e.target.value as "low"|"medium"|"high")} className="w-full h-8 rounded-xl px-2 text-[14px] cursor-pointer" style={{ ...G.input, background: "#0d1117", color: "#e6edf3" }}>{["low","medium","high"].map((r) => <option key={r} value={r} style={{ background: "#0d1117", color: "#e6edf3" }}>{r}</option>)}</select>
               <input type="date" value={editDueDate} onChange={(e) => setEditDueDate(e.target.value)} className="w-full h-8 rounded-xl px-2 text-[14px]" style={{ ...G.input, colorScheme: "dark", background: "#0d1117", color: "#e6edf3" }} />
               {isProjectPipeline && <select value={editSupportType} onChange={(e) => setEditSupportType(e.target.value as SupportType | "")} className="w-full h-8 rounded-xl px-2 text-[14px] cursor-pointer" style={{ ...G.input, background: "#0d1117", color: "#e6edf3" }}><option value="" style={{ background: "#0d1117", color: "#e6edf3" }}>No support type</option>{SUPPORT_TYPES.map(st => <option key={st.id} value={st.id} style={{ background: "#0d1117", color: "#e6edf3" }}>{st.label}</option>)}</select>}
@@ -134,7 +135,7 @@ export function DealModal({ project, column, onClose, navigate, onUpdate, onDele
             <div className="space-y-3">
               <div className="grid grid-cols-2 gap-2">
                 {[
-                  ...(isProjectPipeline ? [] : [{ label: "Value", value: fmt(project.value, true), color: "#3b82f6" }]),
+                  ...(isProjectPipeline || project.value == null ? [] : [{ label: "Value", value: fmt(project.value, true), color: "#3b82f6" }]),
                   { label: "Devices", value: assetCounts ? String(assetCounts.devices) : "—", color: "#06b6d4" },
                   { label: "Cameras", value: assetCounts ? String(assetCounts.cameras) : "—", color: "#8b5cf6" },
                   { label: "Due Date", value: fmtDay(project.dueDate, { year: true }), color: "#f59e0b" },

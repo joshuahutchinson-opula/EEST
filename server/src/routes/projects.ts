@@ -11,6 +11,7 @@ import { notifyAdmins, notifyTeamMembers } from "../lib/notify";
 import { isTeamName } from "../lib/team";
 import { applyAction, defaultLocationId } from "../lib/inventory";
 import { demoClause } from "../lib/demo";
+import { exportCurrency } from "../lib/money";
 
 const router = Router();
 
@@ -21,7 +22,8 @@ function mapRow(row: any) {
     client: row.client,
     clientId: row.client_id || undefined,
     siteId: row.site_id || undefined,
-    value: Number(row.value),
+    // No value is null, never 0 (F32).
+    value: row.value == null ? null : Number(row.value),
     stage: row.stage,
     risk: row.risk,
     assignee: {
@@ -62,7 +64,7 @@ async function clientNameFor(clientId: unknown): Promise<string | null> {
 // Tech must not see the Sales pipeline (leads/deals) at all, or any project's dollar value
 // or points-of-contact — regardless of what the frontend chooses to render.
 function redactForTech(project: ReturnType<typeof mapRow>) {
-  return { ...project, value: 0, contacts: [], approvedChangeOrderTotal: 0 };
+  return { ...project, value: null, contacts: [], approvedChangeOrderTotal: undefined };
 }
 
 // Prevents a Tech-role write from smuggling contacts or a dollar value into the database
@@ -127,7 +129,7 @@ router.post("/", async (req: Request, res: Response) => {
       `INSERT INTO projects (name, client, value, stage, risk, assignee_name, assignee_initials, assignee_color, due_date, cameras, devices, location, contacts, summary, notes, collaborators, lead_source, stage_history, pipeline_type, project_stage, support_type)
        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21) RETURNING *`,
       [
-        name, client, value || 0, stage || "assessment-scheduled", risk || "low",
+        name, client, value === undefined || value === null || value === "" ? null : Number(value), stage || "assessment-scheduled", risk || "low",
         owner.name, owner.initials || "", owner.color || "#3b82f6",
         dueDate || null, cameras || 0, devices || 0, location || "",
         JSON.stringify(contacts || []),
@@ -185,7 +187,7 @@ router.patch("/:id", async (req: Request, res: Response) => {
       ...body,
       ...(assignee && typeof assignee === "object" ? { assigneeName: assignee.name, assigneeInitials: assignee.initials, assigneeColor: assignee.color } : {}),
     }, [
-      { key: "name", column: "name" }, { key: "client", column: "client" }, { key: "value", column: "value" },
+      { key: "name", column: "name" }, { key: "client", column: "client" }, { key: "value", column: "value", clearable: true },
       { key: "stage", column: "stage" }, { key: "risk", column: "risk" },
       { key: "assigneeName", column: "assignee_name" }, { key: "assigneeInitials", column: "assignee_initials" }, { key: "assigneeColor", column: "assignee_color" },
       { key: "dueDate", column: "due_date", clearable: true },
@@ -310,7 +312,7 @@ router.delete("/:id/share-link", requireAdmin, async (req: Request, res: Respons
 // cost and margin.
 router.get("/:id/closeout-report", requireAdmin, async (req: Request, res: Response) => {
   try {
-    const report = await buildCloseoutReport(req.params.id);
+    const report = await buildCloseoutReport(req.params.id, await exportCurrency(req));
     if (!report) return res.status(404).json({ error: "Project not found" });
     res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.wordprocessingml.document");
     res.setHeader("Content-Disposition", `attachment; filename="${report.filename}"`);

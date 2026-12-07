@@ -83,7 +83,8 @@ export function NewProjectModal({ onClose, onAdd, pipelineType, prefill }: { onC
       clientId: pickedClient?.id,
       siteId: siteId ?? undefined,
       location: location.trim() || "TBD",
-      value: pipelineType === "sales" ? (Math.round(parseFloat(value.replace(/[^0-9.]/g, "")) * (value.includes("M") ? 1_000_000 : value.includes("K") ? 1000 : 1)) || 0) : 0,
+      // USD; left empty it's no value (null), never $0 (F32).
+      value: pipelineType === "sales" && value.trim() !== "" && Number.isFinite(parseFloat(value.replace(/[^0-9.]/g, ""))) ? Math.round(parseFloat(value.replace(/[^0-9.]/g, "")) * (/m/i.test(value) ? 1_000_000 : /k/i.test(value) ? 1000 : 1)) : null,
       cameras: 0,
       devices: 0,
       stage,
@@ -128,7 +129,7 @@ export function NewProjectModal({ onClose, onAdd, pipelineType, prefill }: { onC
             </div>
             <div className="grid grid-cols-2 gap-4">
               {pipelineType === "sales" && (
-                <div><label className={labelCls}>Estimated Value</label><input value={value} onChange={(e) => setValue(e.target.value)} placeholder="e.g. 95000" className={inputCls} style={G.input} /></div>
+                <div><label className={labelCls}>Estimated Value (USD)</label><input value={value} onChange={(e) => setValue(e.target.value)} placeholder="e.g. 95000" className={inputCls} style={G.input} /></div>
               )}
               {pipelineType === "sales" && (
                 <div>

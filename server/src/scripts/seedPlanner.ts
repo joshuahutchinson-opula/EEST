@@ -88,16 +88,16 @@ async function clientIdFor(client: PoolClient, name: string, seen: Map<string, s
   return id;
 }
 
-function dealValue(d: SeedDeal): { value: number; note: string | null } {
-  if (d.value === null || d.value === undefined) return { value: 0, note: null };
+function dealValue(d: SeedDeal): { value: number | null; note: string | null } {
+  if (d.value === null || d.value === undefined) return { value: null, note: null };
   const amount = d.value.toLocaleString("en-US");
   if (d.valueCurrency === "USD") return { value: d.value, note: null };
   if (d.valueCurrency === "JMD") return { value: Math.round((d.value / JMD_PER_USD) * 100) / 100, note: `(converted from J$${amount})` };
-  return { value: 0, note: `Value from Planner: ${amount}, currency not stated` };
+  return { value: null, note: `Value from Planner: ${amount}, currency not stated` };
 }
 
 async function insertProject(client: PoolClient, row: {
-  name: string; client: string; clientId: string | null; value: number; stage: string; owner: string | null; collaborators: string[];
+  name: string; client: string; clientId: string | null; value: number | null; stage: string; owner: string | null; collaborators: string[];
   dueDate: string | null; contacts: SeedContact[]; notes: string | null; stageHistoryStage: string; pipelineType: "sales" | "project";
   projectStage: string | null; supportType: string | null; plannerTaskId: string | null; createdAt: string;
 }): Promise<string> {
