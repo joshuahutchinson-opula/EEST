@@ -7,7 +7,7 @@ import { API } from "../../api";
 import { DocumentList } from "../../components/DocumentList";
 import { TaskList } from "../../components/TaskList";
 import { G, LEAD_SOURCE_STYLES, SUPPORT_TYPE_LABELS } from "../../lib/constants";
-import { isTechRole, useCurrency, useRole } from "../../lib/contexts";
+import { isTechRole, useCurrency, useRole, useWorkbookEnabled } from "../../lib/contexts";
 import { fmtDay, getDeduplicatedTeam, projectStageBadge } from "../../lib/utils";
 import { WorkbookSynthesisPreview } from "./WorkbookSynthesisPreview";
 import { ClientContactsOffer, ClientPicker } from "../../components/ClientPicker";
@@ -18,6 +18,7 @@ export function DealModal({ project, column, onClose, navigate, onUpdate, onDele
   const [activeTab, setActiveTab] = useState("info");
   const { fmt } = useCurrency();
   const tech = isTechRole(useRole());
+  const workbookEnabled = useWorkbookEnabled();
   const [editing, setEditing] = useState(false);
   const [editName, setEditName] = useState(project.name);
   const [editClient, setEditClient] = useState(project.client);
@@ -74,7 +75,7 @@ export function DealModal({ project, column, onClose, navigate, onUpdate, onDele
     { id: "documents", label: "Files", icon: Paperclip },
     ...(tech ? [] : [{ id: "contact", label: "Contact", icon: Phone }]),
     { id: "notes", label: "Notes", icon: StickyNote },
-    ...(tech ? [] : [{ id: "workbook", label: "Workbook", icon: FileText }]),
+    ...(tech || !workbookEnabled ? [] : [{ id: "workbook", label: "Workbook", icon: FileText }]),
   ];
 
   return (
@@ -172,7 +173,7 @@ export function DealModal({ project, column, onClose, navigate, onUpdate, onDele
             </div>
           )}
           {activeTab === "notes" && <div>{project.notes ? <p className="text-[#8b949e] text-[14px] whitespace-pre-wrap">{project.notes}</p> : <p className="text-[#8b949e] text-[14px]">No notes yet.</p>}</div>}
-          {activeTab === "workbook" && (
+          {activeTab === "workbook" && workbookEnabled && !tech && (
             <WorkbookSynthesisPreview projectId={project.id} onOpenWorkbook={() => { navigate("workbook"); onClose(); }} />
           )}
         </div>

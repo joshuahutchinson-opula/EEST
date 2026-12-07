@@ -82,7 +82,7 @@ export function downloadBlob(blob: Blob, filename: string) {
 
 export const API = {
   auth: {
-    me: () => apiFetch<{ email: string; name: string; displayName?: string; oid: string; role: "admin" | "tech"; allowedDomain: string }>("/auth/me"),
+    me: () => apiFetch<{ email: string; name: string; displayName?: string; oid: string; role: "admin" | "tech"; allowedDomain: string; workbookEnabled?: boolean }>("/auth/me"),
   },
   tutorials: {
     list: () => apiFetch<string[]>("/users/me/tutorials"),
@@ -110,6 +110,7 @@ export const API = {
     deleteLineItem: (itemId: string, version: number) => apiFetch<void>(`/quotes/line-items/${itemId}?version=${version}`, { method: "DELETE" }),
     revise: (id: string) => apiFetch<Quote>(`/quotes/${id}/revise`, { method: "POST" }),
     share: (id: string, shared: boolean) => apiFetch<{ success: boolean; sharedWithClient: boolean }>(`/quotes/${id}/share`, { method: "POST", body: JSON.stringify({ shared }) }),
+    overrides: (projectId: string) => apiFetch<SynthesisOverride[]>(`/quotes/project/${projectId}/overrides`),
     start: (projectId: string) => apiFetch<Quote>("/quotes/start", { method: "POST", body: JSON.stringify({ projectId }) }),
     reorderLineItems: (categoryId: string, itemIds: string[]) => apiFetch<void>(`/quotes/categories/${categoryId}/order`, { method: "PUT", body: JSON.stringify({ itemIds }) }),
   },

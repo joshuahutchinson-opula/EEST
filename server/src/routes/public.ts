@@ -5,6 +5,7 @@ import { loadProjectWorkbook } from "../lib/workbookData";
 import { buildSectionRows } from "../lib/workbookTotals";
 import { notifyClientApproval } from "../lib/alerts";
 import { notifyAdmins } from "../lib/notify";
+import { workbookEnabled } from "../lib/features";
 
 const MAX_SIGNATURE_LENGTH = 400_000; // characters of PNG data URL
 const money = (n: number) => Math.round(n * 100) / 100;
@@ -12,6 +13,8 @@ const money = (n: number) => Math.round(n * 100) / 100;
 // The quote version the client sees: the one shared with the client in the Workbook (none shared,
 // no quote section), read-only. Amounts are JMD at the rate stored on that version.
 async function clientQuote(projectId: string) {
+  // While the Workbook is hidden (F23) the share link shows no quote section.
+  if (!workbookEnabled()) return null;
   const quoteId = (await pool.query(`SELECT id FROM quotes WHERE project_id = $1 AND shared_with_client LIMIT 1`, [projectId])).rows[0]?.id;
   if (!quoteId) return null;
   const wb = await loadProjectWorkbook(projectId, quoteId);

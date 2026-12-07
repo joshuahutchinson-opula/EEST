@@ -38,6 +38,7 @@ import camsRouter from "./routes/cams";
 import integrationsRouter from "./routes/integrations";
 import dashboardRouter from "./routes/dashboard";
 import { startOverdueChecks } from "./lib/alerts";
+import { requireWorkbook } from "./lib/features";
 
 dotenv.config();
 
@@ -63,7 +64,7 @@ app.use("/api/audit", auditRouter);
 app.use("/api/tasks", tasksRouter);
 app.use("/api/documents", documentsRouter);
 app.use("/api/notifications", notificationsRouter);
-app.use("/api/workbook", workbookRouter);
+app.use("/api/workbook", requireWorkbook, workbookRouter);
 app.use("/api/inventory", inventoryRouter);
 app.use("/api/procurement", procurementRouter);
 app.use("/api/commissioning", commissioningRouter);

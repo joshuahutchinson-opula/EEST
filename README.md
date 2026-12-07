@@ -58,6 +58,7 @@ Server (`server/.env`; see `server/.env.example` for details):
 | `MAIL_SENDER` | no | Mailbox email alerts are sent from (task assigned, client approval, overdue tasks); off when unset |
 | `CAMS_API_URL`, `CAMS_USERNAME`, `CAMS_PASSWORD` | no | CAMS origin and a dedicated CAMS admin account for Send to CAMS; the button is hidden when unset |
 | `CAMS_INTEGRATION_KEY` | no | Shared secret for the CAMS mobile app API (see CAMS integration); off when unset |
+| `WORKBOOK_ENABLED` | no | `true` shows the Workbook (tab, links, Start quote, Share with client, quote on the client share link) and enables its API; hidden and `404` otherwise |
 | `SENTRY_DSN`, `SENTRY_ENVIRONMENT` | no | Server error monitoring; off when unset |
 | `NODE_ENV` | no | `production` enables SSL for the database connection |
 

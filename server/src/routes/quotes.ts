@@ -3,6 +3,8 @@ import pool from "../db";
 import { isTech, requireAdmin, techMayAccessProject } from "../lib/roles";
 import { getLiveExchangeRate } from "../lib/exchangeRate";
 import { getWorkingQuote, syncAssetLineItem } from "../lib/assetSync";
+import { requireWorkbook } from "../lib/features";
+import { synthesisOverridesHandler } from "./workbook";
 import { latestQuoteId, quoteIdForCategory, quoteIdForLineItem, reviseQuoteStandalone } from "../lib/quoteRevisions";
 
 function mapQuote(q: any, categories: any[]) {
@@ -128,6 +130,10 @@ router.get("/", async (req: Request, res: Response) => {
 });
 
 // GET /api/quotes/:id
+// GET /api/quotes/project/:projectId/overrides — the Synthesis overrides behind a project's contract
+// value. Same as the Workbook's own read, but stays available while the Workbook is hidden (F23).
+router.get("/project/:projectId/overrides", requireAdmin, synthesisOverridesHandler);
+
 router.get("/:id", async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
@@ -181,7 +187,7 @@ router.post("/", requireAdmin, async (req: Request, res: Response) => {
 // POST /api/quotes/start { projectId } — "Start quote" in the Workbook: the project's first quote
 // version, with every system's sections (same logic the asset sync uses). Works for Sales deals and
 // Projects alike; returns the existing newest version if the project already has one.
-router.post("/start", requireAdmin, async (req: Request, res: Response) => {
+router.post("/start", requireWorkbook, requireAdmin, async (req: Request, res: Response) => {
   const client = await pool.connect();
   try {
     const projectId = typeof req.body?.projectId === "string" ? req.body.projectId : "";
@@ -204,7 +210,7 @@ router.post("/start", requireAdmin, async (req: Request, res: Response) => {
 
 // POST /api/quotes/:id/share { shared } — the version the client share link shows. At most one per
 // project: sharing a version unshares the others.
-router.post("/:id/share", requireAdmin, async (req: Request, res: Response) => {
+router.post("/:id/share", requireWorkbook, requireAdmin, async (req: Request, res: Response) => {
   const client = await pool.connect();
   try {
     const shared = req.body?.shared === true;

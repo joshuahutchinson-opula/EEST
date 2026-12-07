@@ -7,7 +7,7 @@ import { API } from "../../api";
 import { EmptyState } from "../../components/EmptyState";
 import { Skeleton } from "../../components/Skeleton";
 import { G, PROJECT_COLUMNS } from "../../lib/constants";
-import { isTechRole, useAutoTutorial, useCurrency, useRole } from "../../lib/contexts";
+import { isTechRole, useAutoTutorial, useCurrency, useRole, useWorkbookEnabled } from "../../lib/contexts";
 import { computeSynthesisTotal, contractValue, latestQuoteFor } from "../../lib/utils";
 import { daysUntil } from "../dashboard/shared";
 import { DealModal } from "./DealModal";
@@ -17,21 +17,22 @@ import { ProjectBrowser } from "./ProjectBrowser";
 import { COLUMNS } from "./shared";
 import type { Page, PipelineType, Project, ProjectStage, Quote, Stage, TutorialStep } from "../../types";
 
-export const DASHBOARD_STEPS: TutorialStep[] = [
+export const dashboardSteps = (workbook: boolean): TutorialStep[] => [
   { target: "db-stats", title: "Pipeline Stats", description: "Track pipeline value, win rate, deals in negotiation, and average deal size at a glance — these switch to project-health stats (active projects, in installation, overdue, tickets resolved) when you're viewing the Project pipeline." },
   { target: "db-pipeline-toggle", title: "Sales vs. Project Pipeline", description: "Toggle between the Sales pipeline (Lead through Won) and the Project pipeline (Planning through Complete) — two different boards sharing this one screen." },
   { target: "db-kanban-column", title: "Kanban Columns", description: "Each column is a stage. Drag any card from one column to another to move it through the pipeline — the move saves automatically and logs to the project's audit trail." },
   { target: "db-kanban-card", title: "Card Details", description: "Every card shows the client, value, risk, assignee and due date. Click a card to open its Project Detail; the quick-actions menu has a quick view for editing the deal, delete, and (once a sales deal is Won) moving it into the Project pipeline." },
   { target: "db-view-toggle", title: "Board, Grid or List", description: "Switch between the Kanban board, a card grid with each project's asset summary, and a dense list. Search works in every view; Grid and List can also filter by stage." },
   { target: "db-new-project", title: "New Project", description: "Add a new lead or project directly from here." },
-  { target: "nav-clients", title: "More Sections", description: "Head to Clients, Workbook, Installation, or Device Library from the nav bar to dig into a specific project." },
+  { target: "nav-clients", title: "More Sections", description: `Head to Clients, ${workbook ? "Workbook, " : ""}Installation, or Device Library from the nav bar to dig into a specific project.` },
 ];
 
 export function Dashboard({ navigate }: { navigate: (p: Page) => void }) {
   const { fmt } = useCurrency();
   const role = useRole();
   const tech = isTechRole(role);
-  useAutoTutorial("pipeline", DASHBOARD_STEPS);
+  const workbookEnabled = useWorkbookEnabled();
+  useAutoTutorial("pipeline", dashboardSteps(workbookEnabled && !tech));
   const [projects, setProjects] = useState<Project[]>([]);
   const [quotes, setQuotes] = useState<Quote[]>([]);
   const [loading, setLoading] = useState(true);

@@ -6,7 +6,7 @@ import { API, getSessionEmail, setUnauthorizedHandler, ApiError, UnauthorizedErr
 import { AppTopbar } from "./components/AppTopbar";
 import { SpotlightTour } from "./components/SpotlightTour";
 import { DEFAULT_EXCHANGE_RATE, G } from "./lib/constants";
-import { APP_INTRO_STEPS, CurrencyContext, QuoteContext, RoleContext, SessionUserContext, TutorialContext, isTechRole, useTutorialState } from "./lib/contexts";
+import { appIntroSteps, CurrencyContext, QuoteContext, RoleContext, SessionUserContext, TutorialContext, WorkbookEnabledContext, isTechRole, useTutorialState } from "./lib/contexts";
 import { makeFmt, PENDING_PROJECT_KEY, projectIdFromLink } from "./lib/utils";
 import { LoginPage } from "./pages/auth/LoginPage";
 import { ClientsPage } from "./pages/clients/ClientsPage";
@@ -77,6 +77,7 @@ export function AuthenticatedApp() {
   const onboardingKey = useMemo(() => `onboarding_complete:${getSessionEmail() || "local"}`, []);
   const [showOnboarding, setShowOnboarding] = useState(() => !localStorage.getItem(onboardingKey));
   const [role, setRole] = useState<Role>("admin");
+  const [workbookEnabled, setWorkbookEnabled] = useState(false);
   const [sessionUser, setSessionUser] = useState<SessionUserInfo>({ name: "", email: "" });
   const tutorialState = useTutorialState();
 
@@ -94,8 +95,8 @@ export function AuthenticatedApp() {
     API.auth.me()
       .then((u) => {
         if (cancelled) return;
-        setRole(u.role); setSessionUser({ name: u.name, email: u.email, displayName: u.displayName }); setAuthChecking(false);
-        try { localStorage.setItem("session_identity", JSON.stringify({ role: u.role, name: u.name, email: u.email, displayName: u.displayName })); } catch { /* storage unavailable */ }
+        setRole(u.role); setWorkbookEnabled(u.workbookEnabled === true); setSessionUser({ name: u.name, email: u.email, displayName: u.displayName }); setAuthChecking(false);
+        try { localStorage.setItem("session_identity", JSON.stringify({ role: u.role, name: u.name, email: u.email, displayName: u.displayName, workbookEnabled: u.workbookEnabled === true })); } catch { /* storage unavailable */ }
       })
       .catch((err) => {
         if (cancelled) return;
@@ -104,7 +105,7 @@ export function AuthenticatedApp() {
         if (!(err instanceof UnauthorizedError) && !(err instanceof ApiError && err.status === 401)) {
           try {
             const id = JSON.parse(localStorage.getItem("session_identity") || "null");
-            if (id) { setRole(id.role); setSessionUser({ name: id.name, email: id.email, displayName: id.displayName }); setAuthChecking(false); return; }
+            if (id) { setRole(id.role); setWorkbookEnabled(id.workbookEnabled === true); setSessionUser({ name: id.name, email: id.email, displayName: id.displayName }); setAuthChecking(false); return; }
           } catch { /* fall through to sign-out */ }
         }
         localStorage.removeItem("auth_token");
@@ -118,8 +119,10 @@ export function AuthenticatedApp() {
 
   useEffect(() => { if (page !== "login") localStorage.setItem("app_page", page); }, [page]);
   useEffect(() => { API.fx.getRate(); const interval = setInterval(() => API.fx.getRate(), 24 * 60 * 60 * 1000); return () => clearInterval(interval); }, []);
-  useEffect(() => { if (page !== "login" && !authChecking) API.auth.me().then((u) => { setRole(u.role); setSessionUser({ name: u.name, email: u.email, displayName: u.displayName }); }).catch(() => {}); }, [page, authChecking]);
-  useEffect(() => { if (isTechRole(role) && page === "workbook") setPage("ops-dashboard"); }, [role, page]);
+  useEffect(() => { if (page !== "login" && !authChecking) API.auth.me().then((u) => { setRole(u.role); setWorkbookEnabled(u.workbookEnabled === true); setSessionUser({ name: u.name, email: u.email, displayName: u.displayName }); }).catch(() => {}); }, [page, authChecking]);
+  // A saved last page of "workbook" opens the Dashboard while the Workbook is off (or for Tech).
+  const canWorkbook = workbookEnabled && !isTechRole(role);
+  useEffect(() => { if (!authChecking && !canWorkbook && page === "workbook") setPage("ops-dashboard"); }, [canWorkbook, page, authChecking]);
 
   const currencyCtx: CurrencyCtx = useMemo(() => ({ currency, setCurrency, fmt: makeFmt(currency) }), [currency]);
 
@@ -163,6 +166,7 @@ export function AuthenticatedApp() {
 
   return (
     <RoleContext.Provider value={role}>
+    <WorkbookEnabledContext.Provider value={workbookEnabled}>
     <SessionUserContext.Provider value={sessionUser}>
     <CurrencyContext.Provider value={currencyCtx}>
       <QuoteContext.Provider value={quoteCtx}>
@@ -176,7 +180,7 @@ export function AuthenticatedApp() {
                 {page === "ops-dashboard" && (isTechRole(role) ? <TechDashboard navigate={setPage} /> : <OpsDashboard navigate={setPage} />)}
                 {page === "pipeline" && <Dashboard navigate={setPage} />}
                 {page === "project-detail" && <ProjectDetail navigate={setPage} />}
-                {page === "workbook" && !isTechRole(role) && <Workbook navigate={setPage} />}
+                {page === "workbook" && canWorkbook && <Workbook navigate={setPage} />}
                 {page === "clients" && <ClientsPage navigate={setPage} />}
                 {page === "install-tracker" && <InstallTracker navigate={setPage} />}
                 {page === "inventory" && <InventoryPage navigate={setPage} />}
@@ -196,7 +200,7 @@ export function AuthenticatedApp() {
                 {[
                   { icon: BarChart3, label: "Pipeline", desc: "Track sales deals and projects through every stage, and open any project for its assets, tasks and files", color: "#3b82f6" },
                   { icon: Layers, label: "Installation", desc: "Follow every active install device by device, with assignees, as-built details and photos", color: "#8b5cf6" },
-                  { icon: FileText, label: "Workbook", desc: "Price each quote version — Asset List, Cost & Margin, BOM and Synthesis", color: "#10b981" },
+                  ...(canWorkbook ? [{ icon: FileText, label: "Workbook", desc: "Price each quote version — Asset List, Cost & Margin, BOM and Synthesis", color: "#10b981" }] : []),
                 ].map(item => (
                   <div key={item.label} className="flex items-start gap-3 p-3 rounded-xl" style={{ background: "rgba(255,255,255,0.03)" }}>
                     <div className="w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0" style={{ background: `${item.color}20` }}><item.icon className="w-4 h-4" style={{ color: item.color }} /></div>
@@ -206,7 +210,7 @@ export function AuthenticatedApp() {
               </div>
               <div className="flex gap-2">
                 <button onClick={() => { setShowOnboarding(false); localStorage.setItem(onboardingKey, "true"); }} className="h-11 px-4 rounded-xl text-[#8b949e] hover:text-white text-[14px] font-bold cursor-pointer" style={G.btn}>Skip</button>
-                <button onClick={() => { setShowOnboarding(false); localStorage.setItem(onboardingKey, "true"); tutorialState.replay({ key: "app-intro", steps: APP_INTRO_STEPS }); }} className="flex-1 h-11 rounded-xl text-white text-[15px] font-extrabold cursor-pointer flex items-center justify-center gap-2" style={{ background: "#3b82f6", boxShadow: "0 4px 20px rgba(59,130,246,0.4)" }}><Sparkles className="w-4 h-4" /> Start Tour</button>
+                <button onClick={() => { setShowOnboarding(false); localStorage.setItem(onboardingKey, "true"); tutorialState.replay({ key: "app-intro", steps: appIntroSteps(canWorkbook) }); }} className="flex-1 h-11 rounded-xl text-white text-[15px] font-extrabold cursor-pointer flex items-center justify-center gap-2" style={{ background: "#3b82f6", boxShadow: "0 4px 20px rgba(59,130,246,0.4)" }}><Sparkles className="w-4 h-4" /> Start Tour</button>
               </div>
             </motion.div>
           </div>
@@ -216,6 +220,7 @@ export function AuthenticatedApp() {
       </QuoteContext.Provider>
     </CurrencyContext.Provider>
     </SessionUserContext.Provider>
+    </WorkbookEnabledContext.Provider>
     </RoleContext.Provider>
   );
 }

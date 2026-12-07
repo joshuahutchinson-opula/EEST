@@ -56,7 +56,7 @@ router.put("/settings", async (req: Request, res: Response) => {
   }
 });
 
-router.get("/:projectId/overrides", async (req: Request, res: Response) => {
+export async function synthesisOverridesHandler(req: Request, res: Response) {
   try {
     const quoteId = await resolveQuoteId(req);
     if (!quoteId) return res.json([]);
@@ -75,7 +75,9 @@ router.get("/:projectId/overrides", async (req: Request, res: Response) => {
     console.error("GET /workbook/:projectId/overrides error:", err);
     res.status(500).json({ error: "Failed to fetch overrides" });
   }
-});
+}
+
+router.get("/:projectId/overrides", synthesisOverridesHandler);
 
 router.put("/:projectId/overrides", async (req: Request, res: Response) => {
   try {

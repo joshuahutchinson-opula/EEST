@@ -76,7 +76,7 @@ export function ProjectDetail({ navigate }: { navigate: (p: Page) => void }) {
       API.install.zones().then(zones => setInstallZones(zones.filter(z => z.projectId === project.id))).catch(() => setInstallZones([]));
       if (project.pipelineType === "project") {
         API.quotes.list().then(qs => setProjectQuote(latestQuoteFor(qs, project.id) || null)).catch(() => setProjectQuote(null));
-        API.workbook.getOverrides(project.id).then(setSynthOverrides).catch(() => setSynthOverrides([]));
+        if (!tech) API.quotes.overrides(project.id).then(setSynthOverrides).catch(() => setSynthOverrides([]));
       }
     }
   }, [project]);

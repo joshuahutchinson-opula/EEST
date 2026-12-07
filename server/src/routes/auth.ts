@@ -13,6 +13,7 @@ import {
 } from "../lib/microsoftAuth";
 import { sessionIdentity } from "../lib/team";
 import { isDemoAuthConfigured, verifyDemoCredentials } from "../lib/demoAuth";
+import { workbookEnabled } from "../lib/features";
 
 const router = Router();
 
@@ -116,7 +117,7 @@ router.get("/me", async (req: Request, res: Response) => {
     const payload = await verifySessionToken(token);
     // Tokens issued before team names went into the session carry the display name as `name`.
     const { name, displayName } = sessionIdentity(payload.email, payload.displayName ?? payload.name);
-    res.json({ email: payload.email, name, displayName, oid: payload.oid, role: payload.role || "admin", allowedDomain: ALLOWED_EMAIL_DOMAIN });
+    res.json({ email: payload.email, name, displayName, oid: payload.oid, role: payload.role || "admin", allowedDomain: ALLOWED_EMAIL_DOMAIN, workbookEnabled: workbookEnabled() });
   } catch {
     res.status(401).json({ error: "Invalid or expired session" });
   }
