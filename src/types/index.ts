@@ -49,6 +49,8 @@ export interface Project {
   name: string;
   client: string;
   clientId?: string;
+  // The client site record the project is at (F22); location holds the site name.
+  siteId?: string;
   value: number;
   stage: Stage;
   risk: "low" | "medium" | "high";
@@ -236,11 +238,28 @@ export interface SynthesisOverride { id: string; projectId: string; sectionNumbe
 // As-built details recorded for an installed device.
 export interface AsBuilt { serialNumber: string | null; macAddress: string | null; ipAddress: string | null; firmware: string | null; warrantyExpiry: string | null }
 export interface ClientContact { name: string; title?: string; email?: string; phone?: string }
-export interface ClientSummary { id: string; name: string; contacts: ClientContact[]; sites: string[]; projectCount: number }
-export interface ClientDetail extends ClientSummary { projects: { id: string; name: string; value: number; stage: Stage; projectStage?: ProjectStage | null; pipelineType: PipelineType; location: string; dueDate: string; assigneeName: string }[] }
+export interface ClientSiteRef { id: string; name: string; address: string }
+// Contacts, mainContact and openDealValue are empty/absent for Tech (the server leaves them out).
+export interface ClientSummary {
+  id: string; name: string; code?: string; archived: boolean; contacts: ClientContact[]; mainContact?: ClientContact; sites: ClientSiteRef[];
+  projectCount: number; activeProjects: number; openDeals: number; openDealValue?: number; lastActivity: string | null;
+}
+export interface ClientInstalledDevice { id: string; name: string; type: string; serialNumber?: string; projectId: string; projectName: string }
+export interface ClientSite { id: string; clientId: string; name: string; address: string; notes: string; contacts: ClientContact[]; archived: boolean; projectIds: string[]; installed: ClientInstalledDevice[] }
+export interface ClientActivity { id: string; kind: "audit" | "task"; title: string; details: string; user: string; at: string; projectId: string; projectName: string }
+export interface ClientDetail extends ClientSummary {
+  siteRecords: ClientSite[];
+  // wonValue and openPipeline are admin-only.
+  summary: { wonValue?: number; openPipeline?: number; activeProjects: number; installedDevices: number; openSupportTasks: number };
+  projects: { id: string; name: string; value: number; stage: Stage; projectStage?: ProjectStage | null; pipelineType: PipelineType; location: string; siteId?: string; dueDate: string; assigneeName: string }[];
+  activity: ClientActivity[];
+}
+export interface ClientMergePreview { from: { id: string; name: string; code?: string }; projects: { id: string; name: string }[]; sites: { name: string; mergesInto?: string }[]; contacts: string[] }
+// Opens New Project on the Pipeline pre-filled (the Clients page's New deal / New project buttons).
+export interface NewProjectPrefill { pipelineType: PipelineType; clientId: string; clientName: string; siteId?: string }
 export interface SearchResults {
   projects: { id: string; name: string; client: string; pipelineType: PipelineType; stage: string }[];
-  clients: { id: string; name: string; projectCount: number }[];
+  clients: { id: string; name: string; code?: string; projectCount: number }[];
   devices: { id: string; name: string; sku?: string; category: string }[];
   serials: { id: string; deviceName: string; serialNumber?: string; macAddress?: string; projectId: string; projectName: string }[];
   // Inventory units matched by serial or MAC.

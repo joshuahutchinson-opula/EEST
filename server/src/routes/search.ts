@@ -18,14 +18,14 @@ router.get("/", async (req: Request, res: Response) => {
     const [projects, clients, devices, serials, units] = await Promise.all([
       pool.query(
         `SELECT p.id, p.name, p.client, p.pipeline_type, p.project_stage, p.stage FROM projects p
-         WHERE p.deleted_at IS NULL ${projectScope} AND (p.name ILIKE $1 OR p.client ILIKE $1 OR p.location ILIKE $1)
+         WHERE p.deleted_at IS NULL ${projectScope} AND (p.name ILIKE $1 OR p.client ILIKE $1 OR p.location ILIKE $1 OR EXISTS (SELECT 1 FROM clients c WHERE c.id = p.client_id AND c.code ILIKE $1))
          ORDER BY p.updated_at DESC LIMIT ${LIMIT}`,
         [like]
       ),
       pool.query(
-        `SELECT c.id, c.name, (SELECT COUNT(*) FROM projects p WHERE p.client_id = c.id AND p.deleted_at IS NULL ${projectScope})::int AS project_count
-         FROM clients c WHERE c.name ILIKE $1 ORDER BY lower(c.name) LIMIT ${LIMIT * 2}`,
-        [like]
+        `SELECT c.id, c.name, c.code, (SELECT COUNT(*) FROM projects p WHERE p.client_id = c.id AND p.deleted_at IS NULL ${projectScope})::int AS project_count
+         FROM clients c WHERE c.name ILIKE $1 OR c.code ILIKE $1 ORDER BY COALESCE(lower(c.code) = lower($2), FALSE) DESC, lower(c.name) LIMIT ${LIMIT * 2}`,
+        [like, q]
       ),
       pool.query(
         `SELECT id, manufacturer, model, sku, category FROM devices
@@ -49,7 +49,7 @@ router.get("/", async (req: Request, res: Response) => {
     ]);
     res.json({
       projects: projects.rows.map((p) => ({ id: p.id, name: p.name, client: p.client, pipelineType: p.pipeline_type, stage: p.pipeline_type === "project" ? p.project_stage : p.stage })),
-      clients: clients.rows.filter((c) => !tech || c.project_count > 0).slice(0, LIMIT).map((c) => ({ id: c.id, name: c.name, projectCount: c.project_count })),
+      clients: clients.rows.filter((c) => !tech || c.project_count > 0).slice(0, LIMIT).map((c) => ({ id: c.id, name: c.name, code: c.code || undefined, projectCount: c.project_count })),
       devices: devices.rows.map((d) => ({ id: d.id, name: `${d.manufacturer || ""} ${d.model}`.trim(), sku: d.sku || undefined, category: d.category })),
       units: units.rows.map((u) => ({ id: u.id, name: u.name, serialNumber: u.serial_number || undefined, macAddress: u.mac_address || undefined, status: u.status })),
       serials: serials.rows.map((s) => ({ id: s.id, deviceName: s.name, serialNumber: s.serial_number || undefined, macAddress: s.mac_address || undefined, projectId: s.project_id, projectName: s.project_name })),

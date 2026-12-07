@@ -10,7 +10,7 @@ router.param("projectId", requireProjectAccess());
 // only ever logs stage-transition fields (see the comment on POST below). This is a server-side
 // guardrail against a future caller writing e.g. "value" or "contacts" into the audit trail and
 // having it served back to Tech verbatim.
-const TECH_HIDDEN_AUDIT_FIELDS = new Set(["value", "contacts", "costImpact", "unitCost", "sellPrice", "costTotal", "sellTotal", "profit"]);
+export const TECH_HIDDEN_AUDIT_FIELDS = new Set(["value", "contacts", "costImpact", "unitCost", "sellPrice", "costTotal", "sellTotal", "profit"]);
 
 // GET /api/audit/:projectId
 router.get("/:projectId", async (req: Request, res: Response) => {

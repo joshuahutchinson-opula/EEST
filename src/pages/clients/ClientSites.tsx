@@ -1,0 +1,105 @@
+import { useState } from "react";
+import { toast } from "sonner";
+import { Archive, ArchiveRestore, ChevronDown, ChevronRight, Cpu, Loader2, MapPin, Pencil, Plus, Trash2 } from "lucide-react";
+import { clsx } from "clsx";
+import { API } from "../../api";
+import { ContactLinks } from "../../components/ContactLinks";
+import { G } from "../../lib/constants";
+import type { ClientContact, ClientDetail, ClientSite } from "../../types";
+import { apiErrorText, inputCls } from "./ClientModals";
+
+interface SiteDraft { name: string; address: string; notes: string; contacts: ClientContact[] }
+
+// A client's site records. Selecting one shows its address, contacts, projects and installed
+// equipment (and makes New deal / New project pre-fill it). Admins add, edit and archive sites.
+export function ClientSites({ detail, tech, selectedId, onSelect, onChanged, openProject }: {
+  detail: ClientDetail; tech: boolean; selectedId: string | null; onSelect: (id: string | null) => void; onChanged: () => void; openProject: (id: string) => void;
+}) {
+  const [editing, setEditing] = useState<{ id: string | null; draft: SiteDraft } | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [showArchived, setShowArchived] = useState(false);
+  const sites = detail.siteRecords.filter((s) => showArchived || !s.archived);
+  const archivedCount = detail.siteRecords.filter((s) => s.archived).length;
+
+  const save = async () => {
+    if (!editing || !editing.draft.name.trim()) return;
+    setSaving(true);
+    try {
+      const contacts = editing.draft.contacts.filter((c) => c.name.trim());
+      if (editing.id) await API.clients.updateSite(editing.id, { ...editing.draft, contacts });
+      else { const s = await API.clients.addSite(detail.id, { ...editing.draft, contacts }); onSelect(s.id); }
+      setEditing(null); onChanged(); toast.success("Site saved");
+    } catch (err) { toast.error(apiErrorText(err, "Failed to save site")); }
+    finally { setSaving(false); }
+  };
+  const setArchived = async (s: ClientSite, archived: boolean) => {
+    try { await API.clients.updateSite(s.id, { archived }); if (archived && selectedId === s.id) onSelect(null); onChanged(); toast.success(archived ? "Site archived" : "Site restored"); }
+    catch (err) { toast.error(apiErrorText(err, "Failed to update site")); }
+  };
+
+  const form = editing && (
+    <div className="rounded-xl p-3 space-y-2" style={G.subtle}>
+      <div className="grid grid-cols-2 gap-2">
+        <input value={editing.draft.name} onChange={(e) => setEditing({ ...editing, draft: { ...editing.draft, name: e.target.value } })} placeholder="Site name *" className={inputCls} style={G.input} />
+        <input value={editing.draft.address} onChange={(e) => setEditing({ ...editing, draft: { ...editing.draft, address: e.target.value } })} placeholder="Address" className={inputCls} style={G.input} />
+      </div>
+      <textarea value={editing.draft.notes} onChange={(e) => setEditing({ ...editing, draft: { ...editing.draft, notes: e.target.value } })} placeholder="Notes (access, parking, hours…)" rows={2} className="w-full rounded-xl px-3 py-2 text-[13px] text-white resize-none focus:outline-none" style={G.input} />
+      <p className="text-[#8b949e] text-[11px] font-extrabold uppercase tracking-widest">Site contacts</p>
+      {editing.draft.contacts.map((c, i) => (
+        <div key={i} className="grid grid-cols-[1fr_1fr_1fr_1fr_auto] gap-1.5">
+          {(["name", "title", "email", "phone"] as const).map((k) => <input key={k} value={c[k] || ""} placeholder={k[0].toUpperCase() + k.slice(1)} onChange={(e) => setEditing({ ...editing, draft: { ...editing.draft, contacts: editing.draft.contacts.map((x, j) => (j === i ? { ...x, [k]: e.target.value } : x)) } })} className="h-8 rounded-lg px-2 text-[12px] text-white min-w-0" style={G.input} />)}
+          <button onClick={() => setEditing({ ...editing, draft: { ...editing.draft, contacts: editing.draft.contacts.filter((_, j) => j !== i) } })} className="w-8 h-8 flex items-center justify-center cursor-pointer"><Trash2 className="w-3 h-3 text-rose-400" /></button>
+        </div>
+      ))}
+      <button onClick={() => setEditing({ ...editing, draft: { ...editing.draft, contacts: [...editing.draft.contacts, { name: "", title: "", email: "", phone: "" }] } })} className="text-blue-400 text-[12px] font-bold cursor-pointer flex items-center gap-1"><Plus className="w-3 h-3" /> Add contact</button>
+      <div className="flex gap-2 justify-end">
+        <button onClick={() => setEditing(null)} className="h-8 px-3 rounded-lg text-[#8b949e] text-[13px] font-bold cursor-pointer" style={G.btn}>Cancel</button>
+        <button onClick={save} disabled={saving || !editing.draft.name.trim()} className="h-8 px-3 rounded-lg text-white text-[13px] font-extrabold cursor-pointer flex items-center gap-1 disabled:opacity-50" style={{ background: "#3b82f6" }}>{saving && <Loader2 className="w-3 h-3 animate-spin" />}Save site</button>
+      </div>
+    </div>
+  );
+
+  return (
+    <div className="rounded-2xl p-4 md:p-5" style={G.card}>
+      <div className="flex items-center justify-between mb-3">
+        <p className="text-white text-[15px] font-extrabold flex items-center gap-1.5"><MapPin className="w-4 h-4 text-[#8b949e]" /> Sites ({sites.length})</p>
+        <div className="flex items-center gap-3">
+          {!tech && archivedCount > 0 && <label className="flex items-center gap-1.5 text-[#8b949e] text-[12px] cursor-pointer"><input type="checkbox" checked={showArchived} onChange={(e) => setShowArchived(e.target.checked)} /> Archived ({archivedCount})</label>}
+          {!tech && !editing && <button onClick={() => setEditing({ id: null, draft: { name: "", address: "", notes: "", contacts: [] } })} className="text-blue-400 text-[12px] font-bold cursor-pointer flex items-center gap-1"><Plus className="w-3 h-3" /> Add site</button>}
+        </div>
+      </div>
+      {editing && !editing.id && <div className="mb-3">{form}</div>}
+      {sites.length === 0 && !editing ? <p className="text-[#8b949e] text-[13px]">No sites</p> : (
+        <div className="space-y-1.5">
+          {sites.map((s) => {
+            const open = selectedId === s.id;
+            const projects = detail.projects.filter((p) => s.projectIds.includes(p.id));
+            return (
+              <div key={s.id} className="rounded-xl" style={open ? { background: "rgba(59,130,246,0.08)", border: "1px solid rgba(59,130,246,0.25)" } : G.subtle}>
+                <button onClick={() => onSelect(open ? null : s.id)} className="w-full flex items-center gap-2 px-3 py-2 text-left cursor-pointer">
+                  {open ? <ChevronDown className="w-3.5 h-3.5 text-[#8b949e]" /> : <ChevronRight className="w-3.5 h-3.5 text-[#8b949e]" />}
+                  <span className="min-w-0 flex-1"><span className={clsx("block text-[14px] font-bold truncate", s.archived ? "text-[#8b949e]" : "text-white")}>{s.name}{s.archived && " · archived"}</span>{s.address && <span className="block text-[#8b949e] text-[12px] truncate">{s.address}</span>}</span>
+                  <span className="text-[#8b949e] text-[12px] flex-shrink-0">{projects.length} project{projects.length === 1 ? "" : "s"} · {s.installed.length} installed</span>
+                </button>
+                {open && (editing?.id === s.id ? <div className="px-3 pb-3">{form}</div> : (
+                  <div className="px-3 pb-3 space-y-3">
+                    {!tech && <div className="flex gap-2">
+                      <button onClick={() => setEditing({ id: s.id, draft: { name: s.name, address: s.address, notes: s.notes, contacts: s.contacts } })} className="h-7 px-2.5 rounded-lg text-white text-[12px] font-bold cursor-pointer flex items-center gap-1" style={G.btn}><Pencil className="w-3 h-3" /> Edit</button>
+                      <button onClick={() => setArchived(s, !s.archived)} className="h-7 px-2.5 rounded-lg text-[#8b949e] text-[12px] font-bold cursor-pointer flex items-center gap-1" style={G.btn}>{s.archived ? <><ArchiveRestore className="w-3 h-3" /> Restore</> : <><Archive className="w-3 h-3" /> Archive</>}</button>
+                    </div>}
+                    {s.notes && <p className="text-[#c9d1d9] text-[13px] whitespace-pre-wrap">{s.notes}</p>}
+                    {!tech && s.contacts.length > 0 && <div><p className="text-[#8b949e] text-[11px] font-extrabold uppercase tracking-widest mb-1">Contacts</p>{s.contacts.map((c, i) => <div key={i} className="mb-1"><p className="text-white text-[13px] font-bold">{c.name}{c.title && <span className="text-[#8b949e] font-normal"> · {c.title}</span>}</p><ContactLinks email={c.email} phone={c.phone} /></div>)}</div>}
+                    <div><p className="text-[#8b949e] text-[11px] font-extrabold uppercase tracking-widest mb-1">Projects</p>{projects.length === 0 ? <p className="text-[#484f58] text-[13px]">None</p> : projects.map((p) => <button key={p.id} onClick={() => openProject(p.id)} className="block text-blue-300 hover:text-white text-[13px] font-bold cursor-pointer text-left">{p.name}</button>)}</div>
+                    <div><p className="text-[#8b949e] text-[11px] font-extrabold uppercase tracking-widest mb-1">Installed equipment ({s.installed.length})</p>{s.installed.length === 0 ? <p className="text-[#484f58] text-[13px]">None yet</p> : (
+                      <div className="max-h-56 overflow-y-auto space-y-0.5">{s.installed.map((d) => <div key={d.id} className="flex items-center gap-2 text-[12px]"><Cpu className="w-3 h-3 text-[#8b949e] flex-shrink-0" /><span className="text-white font-bold truncate">{d.name}</span>{d.serialNumber && <span className="text-[#8b949e] font-mono truncate">{d.serialNumber}</span>}<span className="text-[#484f58] truncate ml-auto">{d.projectName}</span></div>)}</div>
+                    )}</div>
+                  </div>
+                ))}
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}

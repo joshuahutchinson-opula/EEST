@@ -650,6 +650,49 @@ export async function initDB() {
         OR EXISTS (SELECT 1 FROM commissioning_checklists x WHERE COALESCE(x.photos, '[]'::jsonb) ? d.file_url))
     `);
 
+    // Clients (F22): a short code (e.g. KWL) and archiving.
+    await client.query(`ALTER TABLE clients ADD COLUMN IF NOT EXISTS code TEXT`);
+    await client.query(`ALTER TABLE clients ADD COLUMN IF NOT EXISTS archived BOOLEAN NOT NULL DEFAULT FALSE`);
+    await client.query(`CREATE UNIQUE INDEX IF NOT EXISTS clients_code_uniq ON clients (lower(trim(code))) WHERE trim(COALESCE(code, '')) <> ''`);
+    // Sites as records. The first time the table appears, each client's old clients.sites strings
+    // become site records, in one transaction (clients.sites is left as it was, but no longer read).
+    const hadSitesTable = (await client.query(`SELECT to_regclass('public.client_sites') AS oid`)).rows[0].oid !== null;
+    await client.query("BEGIN");
+    try {
+      await client.query(`
+        CREATE TABLE IF NOT EXISTS client_sites (
+          id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+          client_id UUID NOT NULL REFERENCES clients(id) ON DELETE CASCADE,
+          name TEXT NOT NULL,
+          address TEXT,
+          notes TEXT,
+          contacts JSONB NOT NULL DEFAULT '[]',
+          archived BOOLEAN NOT NULL DEFAULT FALSE,
+          created_at TIMESTAMPTZ DEFAULT NOW(),
+          updated_at TIMESTAMPTZ DEFAULT NOW()
+        )
+      `);
+      await client.query(`CREATE UNIQUE INDEX IF NOT EXISTS client_sites_name_uniq ON client_sites (client_id, lower(trim(name)))`);
+      if (!hadSitesTable) {
+        await client.query(`
+          INSERT INTO client_sites (client_id, name)
+          SELECT c.id, trim(s.value) FROM clients c, jsonb_array_elements_text(CASE WHEN jsonb_typeof(c.sites) = 'array' THEN c.sites ELSE '[]'::jsonb END) s
+          WHERE trim(s.value) <> ''
+          ON CONFLICT DO NOTHING
+        `);
+      }
+      await client.query("COMMIT");
+    } catch (err) {
+      await client.query("ROLLBACK");
+      throw err;
+    }
+    await client.query(`ALTER TABLE projects ADD COLUMN IF NOT EXISTS site_id UUID REFERENCES client_sites(id) ON DELETE SET NULL`);
+    // Projects without a site are linked to their client's site whose name matches the location.
+    await client.query(`
+      UPDATE projects p SET site_id = s.id FROM client_sites s
+      WHERE p.site_id IS NULL AND s.client_id = p.client_id AND lower(trim(s.name)) = lower(trim(p.location))
+    `);
+
     await backfillTeamNames(client);
     await backfillAssetDevices(client);
 

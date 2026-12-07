@@ -115,6 +115,13 @@ export function contractValue(quoteTotal: number | null, approvedChangeOrders: n
   return (quoteTotal ?? 0) + co;
 }
 
+// A client as shown everywhere: "Full name (CODE)", or just the name without a code.
+export const clientLabel = (c: { name: string; code?: string }) => (c.code ? `${c.name} (${c.code})` : c.name);
+// Whether a client matches a search by name or code.
+export const clientMatches = (c: { name: string; code?: string }, q: string) => { const t = q.trim().toLowerCase(); return !t || c.name.toLowerCase().includes(t) || (c.code || "").toLowerCase().includes(t); };
+// Where the Clients page leaves a New Project prefill for the Pipeline to pick up.
+export const NEW_PROJECT_PREFILL_KEY = "new_project_prefill";
+
 // Project links are /project/<id>: copied from the Pipeline quick view, and used by notifications.
 // Returns the id, or null when the path isn't a project link.
 export function projectIdFromLink(path: string | null | undefined): string | null {

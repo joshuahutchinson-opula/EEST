@@ -4,7 +4,7 @@ import pool from "../db";
 import { isTech, requireAdmin, sessionUserName } from "../lib/roles";
 import { TEAM_MEMBERS } from "../lib/teamMembers";
 import { buildCloseoutReport } from "../lib/closeoutReport";
-import { linkProjectClient } from "../lib/clients";
+import { linkProjectClient, linkProjectSite } from "../lib/clients";
 import { patchSets } from "../lib/patch";
 import { logProjectAudit } from "../lib/audit";
 import { notifyAdmins, notifyTeamMembers } from "../lib/notify";
@@ -19,6 +19,7 @@ function mapRow(row: any) {
     name: row.name,
     client: row.client,
     clientId: row.client_id || undefined,
+    siteId: row.site_id || undefined,
     value: Number(row.value),
     stage: row.stage,
     risk: row.risk,
@@ -134,6 +135,7 @@ router.post("/", async (req: Request, res: Response) => {
       ]
     );
     await linkProjectClient(result.rows[0].id);
+    await linkProjectSite(result.rows[0].id, req.body.siteId);
     const teamNames = (result.rows[0].collaborators || []).map((c: any) => c?.name);
     void notifyTeamMembers(teamNames, { type: "team-added", title: "Added to a project team", details: `${sessionUserName(req)} added you to ${result.rows[0].name}.`, projectId: result.rows[0].id }, { exceptEmail: (req as any).user?.email });
     let project = mapRow((await pool.query("SELECT * FROM projects WHERE id = $1", [result.rows[0].id])).rows[0]);
@@ -215,8 +217,9 @@ router.patch("/:id", async (req: Request, res: Response) => {
     if (before && row.stage === "win" && before.stage !== "win" && row.pipeline_type !== "project") {
       void notifyAdmins({ type: "sales-win", title: "Deal won", details: `${row.name} for ${row.client || "a client"} was moved to Win. Ready to move to the Projects pipeline.`, projectId: id });
     }
-    if (client !== undefined) {
-      await linkProjectClient(id);
+    if (client !== undefined) await linkProjectClient(id);
+    if (client !== undefined || body.location !== undefined || body.siteId !== undefined) {
+      await linkProjectSite(id, body.siteId);
       row = (await pool.query("SELECT * FROM projects WHERE id = $1", [id])).rows[0];
     }
     let project = mapRow(row);

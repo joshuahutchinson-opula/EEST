@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { API } from "../../api";
 import { motion } from "motion/react";
 import { ChevronDown, Plus, X } from "lucide-react";
 import { G, PROJECT_COLUMNS, TEAM, TEAM_ALPHABETICAL } from "../../lib/constants";
@@ -6,21 +7,36 @@ import { isTechRole, useRole, useSessionUser } from "../../lib/contexts";
 import { teamMemberFor } from "../../lib/utils";
 import { ClientContactsOffer, ClientPicker } from "../../components/ClientPicker";
 import { COLUMNS, SUPPORT_TYPES } from "./shared";
-import type { ClientSummary, LeadSource, PipelineType, Project, ProjectStage, Stage, SupportType } from "../../types";
+import type { ClientSiteRef, ClientSummary, LeadSource, NewProjectPrefill, PipelineType, Project, ProjectStage, Stage, SupportType } from "../../types";
 
-export function NewProjectModal({ onClose, onAdd, pipelineType }: { onClose: () => void; onAdd: (p: Project) => void; pipelineType: PipelineType }) {
+export function NewProjectModal({ onClose, onAdd, pipelineType, prefill }: { onClose: () => void; onAdd: (p: Project) => void; pipelineType: PipelineType; prefill?: NewProjectPrefill | null }) {
   const tech = isTechRole(useRole());
   const me = teamMemberFor(useSessionUser());
   const [name, setName] = useState("");
-  const [client, setClient] = useState("");
+  const [client, setClient] = useState(prefill?.clientName ?? "");
   const [pickedClient, setPickedClient] = useState<ClientSummary | null>(null);
-  // Picking a client record fills the location when the client has exactly one site.
+  const [location, setLocation] = useState("");
+  // The client site record picked (F22): sets both the project's site and its location.
+  const [siteId, setSiteId] = useState<string | null>(null);
+  const pickSite = (site: ClientSiteRef) => { setSiteId(site.id); setLocation(site.name); };
+  // Picking a client record picks its site when it has exactly one.
   const pickClient = (name: string, record: ClientSummary | null) => {
     setClient(name);
     setPickedClient(record);
-    if (record && record.sites.length === 1 && !location.trim()) setLocation(record.sites[0]);
+    if (siteId && !record?.sites.some((s) => s.id === siteId)) { setSiteId(null); setLocation(""); }
+    if (record && record.sites.length === 1 && !location.trim()) pickSite(record.sites[0]);
   };
-  const [location, setLocation] = useState("");
+  // Opened from a client page: load that client's record (for its sites and contacts) and site.
+  useEffect(() => {
+    if (!prefill) return;
+    API.clients.list().then((list) => {
+      const record = list.find((c) => c.id === prefill.clientId);
+      if (!record) return;
+      setPickedClient(record);
+      const site = record.sites.find((s) => s.id === prefill.siteId) ?? (record.sites.length === 1 ? record.sites[0] : undefined);
+      if (site) pickSite(site);
+    }).catch(() => {});
+  }, [prefill]);
   const [value, setValue] = useState("");
   const [stage, setStage] = useState<Stage>("lead");
   const [projectStage, setProjectStage] = useState<ProjectStage>("planning");
@@ -65,6 +81,7 @@ export function NewProjectModal({ onClose, onAdd, pipelineType }: { onClose: () 
       name: name.trim(),
       client: client.trim(),
       clientId: pickedClient?.id,
+      siteId: siteId ?? undefined,
       location: location.trim() || "TBD",
       value: pipelineType === "sales" ? (Math.round(parseFloat(value.replace(/[^0-9.]/g, "")) * (value.includes("M") ? 1_000_000 : value.includes("K") ? 1000 : 1)) || 0) : 0,
       cameras: 0,
@@ -107,7 +124,7 @@ export function NewProjectModal({ onClose, onAdd, pipelineType }: { onClose: () 
             <div className="grid grid-cols-2 gap-4"><div className="col-span-2"><label className={labelCls}>Project Name *</label><input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. HQ — CCTV Upgrade" className={inputCls} style={G.input} /></div></div>
             <div className="grid grid-cols-2 gap-4">
               <div><label className={labelCls}>Client *</label><ClientPicker value={client} onPick={pickClient} className={inputCls} style={G.input} /></div>
-              <div><label className={labelCls}>Location</label><input value={location} onChange={(e) => setLocation(e.target.value)} placeholder="Site address" className={inputCls} style={G.input} />{pickedClient && pickedClient.sites.length > 0 && <div className="flex flex-wrap gap-1.5 mt-1.5">{pickedClient.sites.map((s) => <button key={s} type="button" onClick={() => setLocation(s)} className="h-6 px-2 rounded-lg text-[11px] font-bold text-[#c9d1d9] hover:text-white cursor-pointer" style={G.btn} title="Use this client site">{s}</button>)}</div>}</div>
+              <div><label className={labelCls}>Location</label><input value={location} onChange={(e) => { setLocation(e.target.value); setSiteId(null); }} placeholder="Site or address" className={inputCls} style={G.input} />{pickedClient && pickedClient.sites.length > 0 && <div className="flex flex-wrap gap-1.5 mt-1.5">{pickedClient.sites.map((s) => <button key={s.id} type="button" onClick={() => pickSite(s)} className="h-6 px-2 rounded-lg text-[11px] font-bold cursor-pointer" style={siteId === s.id ? { background: "rgba(59,130,246,0.2)", border: "1px solid rgba(59,130,246,0.45)", color: "#fff" } : { ...G.btn, color: "#c9d1d9" }} title={s.address || "Use this client site"}>{s.name}</button>)}</div>}</div>
             </div>
             <div className="grid grid-cols-2 gap-4">
               {pipelineType === "sales" && (

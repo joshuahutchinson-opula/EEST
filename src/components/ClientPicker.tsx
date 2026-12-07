@@ -2,9 +2,10 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Building2, Plus } from "lucide-react";
 import { API } from "../api";
 import { G } from "../lib/constants";
+import { clientLabel, clientMatches } from "../lib/utils";
 import type { ClientContact, ClientSummary } from "../types";
 
-// Searchable client picker backed by /clients, with "+ New client" for a name that isn't on the
+// Searchable client picker backed by /clients (archived clients left out), matching name or code, with "+ New client" for a name that isn't on the
 // list yet (the server creates the record when the project is saved). A typed name that matches
 // no record still works, so old free-text projects keep their client.
 export function ClientPicker({ value, onPick, className, style, placeholder = "Search or add a client" }: {
@@ -27,8 +28,9 @@ export function ClientPicker({ value, onPick, className, style, placeholder = "S
   }, []);
 
   const q = query.trim().toLowerCase();
-  const matches = useMemo(() => (q ? clients.filter((c) => c.name.toLowerCase().includes(q)) : clients).slice(0, 50), [clients, q]);
-  const exact = clients.find((c) => c.name.trim().toLowerCase() === q);
+  const matches = useMemo(() => clients.filter((c) => clientMatches(c, q)).slice(0, 50), [clients, q]);
+  const exactOf = (text: string) => { const t = text.trim().toLowerCase(); return clients.find((c) => c.name.trim().toLowerCase() === t || (!!c.code && c.code.toLowerCase() === t)) || null; };
+  const exact = exactOf(query);
 
   const pick = (name: string, client: ClientSummary | null) => { setQuery(name); setOpen(false); onPick(name, client); };
 
@@ -36,7 +38,7 @@ export function ClientPicker({ value, onPick, className, style, placeholder = "S
     <div ref={box} className="relative">
       <input
         value={query}
-        onChange={(e) => { setQuery(e.target.value); setOpen(true); onPick(e.target.value, clients.find((c) => c.name.trim().toLowerCase() === e.target.value.trim().toLowerCase()) || null); }}
+        onChange={(e) => { setQuery(e.target.value); setOpen(true); const hit = exactOf(e.target.value); onPick(hit ? hit.name : e.target.value, hit); }}
         onFocus={() => setOpen(true)}
         placeholder={placeholder}
         className={className}
@@ -48,7 +50,7 @@ export function ClientPicker({ value, onPick, className, style, placeholder = "S
           {matches.map((c) => (
             <button key={c.id} type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => pick(c.name, c)} className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-left hover:bg-white/[0.06] cursor-pointer">
               <Building2 className="w-3 h-3 text-blue-400 flex-shrink-0" />
-              <span className="flex-1 min-w-0 text-white text-[13px] font-bold truncate">{c.name}</span>
+              <span className="flex-1 min-w-0 text-white text-[13px] font-bold truncate">{clientLabel(c)}</span>
               {c.sites.length > 0 && <span className="text-[#8b949e] text-[11px]">{c.sites.length} site{c.sites.length === 1 ? "" : "s"}</span>}
             </button>
           ))}

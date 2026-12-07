@@ -8,14 +8,14 @@ import { EmptyState } from "../../components/EmptyState";
 import { Skeleton } from "../../components/Skeleton";
 import { G, PROJECT_COLUMNS } from "../../lib/constants";
 import { isTechRole, useAutoTutorial, useCurrency, useRole, useWorkbookEnabled } from "../../lib/contexts";
-import { computeSynthesisTotal, contractValue, latestQuoteFor } from "../../lib/utils";
+import { computeSynthesisTotal, contractValue, latestQuoteFor, NEW_PROJECT_PREFILL_KEY } from "../../lib/utils";
 import { daysUntil } from "../dashboard/shared";
 import { DealModal } from "./DealModal";
 import { KanbanColumn } from "./KanbanColumn";
 import { NewProjectModal } from "./NewProjectModal";
 import { ProjectBrowser } from "./ProjectBrowser";
 import { COLUMNS } from "./shared";
-import type { Page, PipelineType, Project, ProjectStage, Quote, Stage, TutorialStep } from "../../types";
+import type { NewProjectPrefill, Page, PipelineType, Project, ProjectStage, Quote, Stage, TutorialStep } from "../../types";
 
 export const dashboardSteps = (workbook: boolean): TutorialStep[] => [
   { target: "db-stats", title: "Pipeline Stats", description: "Track pipeline value, win rate, deals in negotiation, and average deal size at a glance — these switch to project-health stats (active projects, in installation, overdue, tickets resolved) when you're viewing the Project pipeline." },
@@ -39,9 +39,14 @@ export function Dashboard({ navigate }: { navigate: (p: Page) => void }) {
   const [dragging, setDragging] = useState<string | null>(null);
   const [dragOverCol, setDragOverCol] = useState<string | null>(null);
   const [selectedDeal, setSelectedDeal] = useState<Project | null>(null);
-  const [showNewProject, setShowNewProject] = useState(false);
+  // The Clients page's New deal / New project buttons leave a prefill: open New Project with it.
+  const [prefill, setPrefill] = useState<NewProjectPrefill | null>(() => {
+    try { return JSON.parse(localStorage.getItem(NEW_PROJECT_PREFILL_KEY) || "null"); } catch { return null; }
+  });
+  useEffect(() => { localStorage.removeItem(NEW_PROJECT_PREFILL_KEY); }, []);
+  const [showNewProject, setShowNewProject] = useState(() => !!prefill);
   const [progressAnim, setProgressAnim] = useState<{ id: string; stage: string } | null>(null);
-  const [pipelineType, setPipelineType] = useState<PipelineType>(() => (localStorage.getItem("pipeline_type") as PipelineType) || "sales");
+  const [pipelineType, setPipelineType] = useState<PipelineType>(() => prefill?.pipelineType || (localStorage.getItem("pipeline_type") as PipelineType) || "sales");
   // Board (Kanban), or the Grid/List views that used to be the Projects page.
   const [viewMode, setViewMode] = useState<"board" | "grid" | "list">(() => { const v = localStorage.getItem("pipeline_view"); return v === "grid" || v === "list" ? v : "board"; });
   const [search, setSearch] = useState("");
@@ -213,7 +218,7 @@ export function Dashboard({ navigate }: { navigate: (p: Page) => void }) {
   return (
     <div>
       {selectedDeal && selectedColumn && <DealModal project={selectedDeal} column={selectedColumn} onClose={() => setSelectedDeal(null)} navigate={navigate} onUpdate={handleUpdate} onDelete={handleDelete} pipelineType={pipelineType} liveValue={projectValues.get(selectedDeal.id)} />}
-      {showNewProject && <NewProjectModal onClose={() => setShowNewProject(false)} onAdd={async (p) => { setProjects((prev) => [p, ...prev]); try { await API.projects.create(p); } catch { toast.error("Failed to create project"); fetchProjects(); } }} pipelineType={pipelineType} />}
+      {showNewProject && <NewProjectModal prefill={prefill} onClose={() => { setShowNewProject(false); setPrefill(null); }} onAdd={async (p) => { setProjects((prev) => [p, ...prev]); try { await API.projects.create(p); } catch { toast.error("Failed to create project"); fetchProjects(); } }} pipelineType={pipelineType} />}
       {progressAnim && (
         <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -20 }} className="fixed bottom-6 left-1/2 -translate-x-1/2 z-[250] px-5 py-3 rounded-2xl flex items-center gap-3" style={{ background: "rgba(16,185,129,0.95)", backdropFilter: "blur(20px)", boxShadow: "0 8px 32px rgba(16,185,129,0.4)" }}>
           <CheckCircle2 className="w-5 h-5 text-white" />

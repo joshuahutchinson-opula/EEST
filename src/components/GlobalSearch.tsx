@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Building2, Cpu, FolderKanban, Hash, Loader2, Package, Search, X } from "lucide-react";
 import { API } from "../api";
+import { clientLabel } from "../lib/utils";
 import type { Page, SearchResults } from "../types";
 
 export const SELECTION_CHANGED = "eest:selection-changed";
@@ -58,7 +59,7 @@ export function GlobalSearch({ navigate }: { navigate: (p: Page) => void }) {
             <button key={p.id} onClick={() => go("project-detail", "active_project_id", p.id)} className={row}><FolderKanban className="w-3.5 h-3.5 text-blue-400 flex-shrink-0" /><span className="min-w-0"><span className="block text-white text-[13px] font-bold truncate">{p.name}</span><span className="block text-[#8b949e] text-[11px] truncate">{p.client} · {p.pipelineType === "project" ? "Projects" : "Sales"}</span></span></button>
           ))}</>}
           {results.clients.length > 0 && <>{group("Clients")}{results.clients.map((c) => (
-            <button key={c.id} onClick={() => go("clients", "active_client_id", c.id)} className={row}><Building2 className="w-3.5 h-3.5 text-emerald-400 flex-shrink-0" /><span className="min-w-0"><span className="block text-white text-[13px] font-bold truncate">{c.name}</span><span className="block text-[#8b949e] text-[11px]">{c.projectCount} project{c.projectCount === 1 ? "" : "s"}</span></span></button>
+            <button key={c.id} onClick={() => go("clients", "active_client_id", c.id)} className={row}><Building2 className="w-3.5 h-3.5 text-emerald-400 flex-shrink-0" /><span className="min-w-0"><span className="block text-white text-[13px] font-bold truncate">{clientLabel(c)}</span><span className="block text-[#8b949e] text-[11px]">{c.projectCount} project{c.projectCount === 1 ? "" : "s"}</span></span></button>
           ))}</>}
           {results.serials.length > 0 && <>{group("Serial / MAC")}{results.serials.map((s) => (
             <button key={s.id} onClick={() => go("project-detail", "active_project_id", s.projectId)} className={row}><Hash className="w-3.5 h-3.5 text-violet-400 flex-shrink-0" /><span className="min-w-0"><span className="block text-white text-[13px] font-bold truncate">{s.serialNumber || s.macAddress}</span><span className="block text-[#8b949e] text-[11px] truncate">{s.deviceName} · {s.projectName}</span></span></button>

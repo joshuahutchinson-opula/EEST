@@ -4,6 +4,7 @@ import { Pencil, Plus, X } from "lucide-react";
 import { API } from "../../api";
 import { G, TEAM, TEAM_ALPHABETICAL } from "../../lib/constants";
 import { getDeduplicatedTeam } from "../../lib/utils";
+import { ContactLinks } from "../../components/ContactLinks";
 import type { Project } from "../../types";
 
 type Collaborator = NonNullable<Project["collaborators"]>[number];
@@ -101,7 +102,7 @@ export function ProjectTeamCard({ project, tech, onSaved }: { project: Project; 
           {!editingContacts ? (
             (project.contacts || []).length === 0 ? <p className="text-[#8b949e] text-[13px]">No contacts yet.</p> : (
               <div className="space-y-2.5">{(project.contacts || []).map((c, i) => (
-                <div key={i}><p className="text-white text-[14px] font-bold">{c.name}{c.title && <span className="text-[#8b949e] font-semibold"> · {c.title}</span>}</p><p className="text-[#8b949e] text-[12px]">{[c.email, c.phone].filter(Boolean).join(" · ") || "—"}</p></div>
+                <div key={i}><p className="text-white text-[14px] font-bold">{c.name}{c.title && <span className="text-[#8b949e] font-semibold"> · {c.title}</span>}</p><ContactLinks email={c.email} phone={c.phone} /></div>
               ))}</div>
             )
           ) : (
