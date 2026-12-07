@@ -66,7 +66,7 @@ async function wipe(client: PoolClient) {
   await client.query(`UPDATE inventory_transactions SET project_id = NULL, install_device_id = NULL WHERE project_id IS NOT NULL OR install_device_id IS NOT NULL`);
   // Tables that reference projects without ON DELETE CASCADE. Quotes take their categories, line
   // items and synthesis overrides with them; install zones take their devices.
-  for (const table of ["quotes", "commissioning_checklists", "install_zones", "project_assets", "change_orders", "procurement_orders", "canvas_layouts", "audit_logs"]) {
+  for (const table of ["quotes", "commissioning_checklists", "install_zones", "project_assets", "change_orders", "purchase_orders", "canvas_layouts", "audit_logs"]) {
     await client.query(`DELETE FROM ${table} WHERE project_id IS NOT NULL`);
   }
   // Cascades to tasks (and their calendar links), subcontractors and their documents, documents,

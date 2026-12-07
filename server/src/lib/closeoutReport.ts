@@ -1,4 +1,5 @@
 import { AlignmentType, Paragraph, TextRun } from "docx";
+import { PO_STAGE_LABELS, type PoStage } from "./procurementMath";
 import pool from "../db";
 import { loadProjectWorkbook } from "./workbookData";
 import { commissioningDeviceBlocks, equipmentSections } from "./docxDocuments";
@@ -43,8 +44,9 @@ export async function buildCloseoutReport(projectId: string, cur: ExportCurrency
     pool.query(`SELECT title, status, assignee, due_date FROM tasks WHERE project_id = $1 ORDER BY due_date NULLS LAST, created_at`, [projectId]),
     pool.query(`SELECT name, trade, email FROM subcontractors WHERE project_id = $1 ORDER BY name`, [projectId]),
     pool.query(
-      `SELECT po.supplier_name, po.status, po.total_cost, po.created_at, COUNT(pi.id)::int AS items
-       FROM procurement_orders po LEFT JOIN procurement_items pi ON pi.order_id = po.id
+      `SELECT po.supplier, po.po_number, po.stage, po.created_at, COUNT(pi.id)::int AS items,
+              COALESCE(SUM(pi.quantity * COALESCE(pi.unit_cost, 0)), 0) + COALESCE(po.shipping_cost, 0) + COALESCE(po.other_costs, 0) AS total_cost
+       FROM purchase_orders po LEFT JOIN purchase_order_items pi ON pi.order_id = po.id
        WHERE po.project_id = $1 GROUP BY po.id ORDER BY po.created_at`,
       [projectId]
     ),
@@ -140,8 +142,8 @@ export async function buildCloseoutReport(projectId: string, cur: ExportCurrency
   body.push(sectionHeading("Procurement Orders"));
   body.push(procurement.rows.length
     ? dataTable(
-        [{ header: "Supplier", width: 35 }, { header: "Status", width: 15 }, { header: "Items", width: 10, align: AlignmentType.CENTER }, { header: "Date", width: 15 }, { header: "Total cost", width: 25, align: AlignmentType.RIGHT }],
-        procurement.rows.map((p) => [p.supplier_name || "—", p.status, String(p.items), fmtDate(p.created_at), money(Number(p.total_cost || 0))])
+        [{ header: "Supplier", width: 35 }, { header: "Stage", width: 15 }, { header: "Items", width: 10, align: AlignmentType.CENTER }, { header: "Date", width: 15 }, { header: "Total cost", width: 25, align: AlignmentType.RIGHT }],
+        procurement.rows.map((p) => [[p.supplier, p.po_number && `PO ${p.po_number}`].filter(Boolean).join(" · ") || "—", PO_STAGE_LABELS[p.stage as PoStage] ?? p.stage, String(p.items), fmtDate(p.created_at), money(Number(p.total_cost || 0))])
       )
     : bodyText("No procurement orders.", { italics: true, color: "666666" }));
 

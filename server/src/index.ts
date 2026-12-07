@@ -39,6 +39,7 @@ import integrationsRouter from "./routes/integrations";
 import dashboardRouter from "./routes/dashboard";
 import forecastRouter from "./routes/forecast";
 import { startOverdueChecks } from "./lib/alerts";
+import { startLateOrderChecks } from "./lib/procurement";
 import { requireWorkbook } from "./lib/features";
 
 dotenv.config();
@@ -90,6 +91,7 @@ if (sentryEnabled) Sentry.setupExpressErrorHandler(app);
 initDB()
   .then(() => {
     startOverdueChecks();
+    startLateOrderChecks();
     app.listen(PORT, () => {
       console.log("Server running on port " + PORT);
     });

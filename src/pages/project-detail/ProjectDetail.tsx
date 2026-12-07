@@ -17,6 +17,7 @@ import { CamsSendModal } from "../install/CamsSendModal";
 import { INSTALL_EXPAND_PROJECT_KEY } from "../install/InstallTracker";
 import { GanttView } from "./GanttView";
 import { ProjectAssetsTab } from "./ProjectAssetsTab";
+import { ProcurementTab } from "../../components/Procurement";
 import { ProjectInventoryTab } from "./ProjectInventoryTab";
 import { ProjectTeamCard } from "./ProjectTeamCard";
 import { SubcontractorTab } from "./SubcontractorTab";
@@ -107,8 +108,8 @@ export function ProjectDetail({ navigate }: { navigate: (p: Page) => void }) {
   const badge = isProjPipe ? projectStageBadge(p.projectStage || "planning") : stageBadge(p.stage);
   const ls = p.leadSource ? leadSourceStyle(p.leadSource) : null;
   const team = getDeduplicatedTeam(p);
-  const tabs = ["overview","tasks","documents","assets","inventory","change-orders","audit-log","gantt","subcontractors","commissioning"];
-  const tabLabels: Record<string, string> = { overview: "Overview", tasks: "Tasks", documents: "Files", assets: "Assets", inventory: "Inventory", "change-orders": "Change Orders", "audit-log": "Audit Log", gantt: "Timeline", subcontractors: "Subcontractors", commissioning: "Commissioning" };
+  const tabs = ["overview","tasks","documents","assets","inventory","procurement","change-orders","audit-log","gantt","subcontractors","commissioning"];
+  const tabLabels: Record<string, string> = { overview: "Overview", tasks: "Tasks", documents: "Files", assets: "Assets", inventory: "Inventory", procurement: "Procurement", "change-orders": "Change Orders", "audit-log": "Audit Log", gantt: "Timeline", subcontractors: "Subcontractors", commissioning: "Commissioning" };
   const stageHistory = p.stageHistory || [{ stage: isProjPipe ? (p.projectStage || "planning") : p.stage, date: p.createdAt?.slice(0,10) || new Date().toISOString().slice(0,10) }];
   const PROJECT_STAGE_VALUES = new Set<string>(["support", "planning", "procurement", "installation", "commissioning", "complete"]);
   const currentPipelineHistory = stageHistory.filter((e) => typeof e.stage !== "string" || (isProjPipe ? PROJECT_STAGE_VALUES.has(e.stage) : !PROJECT_STAGE_VALUES.has(e.stage)));
@@ -248,6 +249,7 @@ export function ProjectDetail({ navigate }: { navigate: (p: Page) => void }) {
       )}
       {activeTab === "assets" && <ProjectAssetsTab projectId={p.id} projectName={p.name} clientName={p.client} />}
       {activeTab === "inventory" && <ProjectInventoryTab key={p.id} projectId={p.id} tech={tech} />}
+      {activeTab === "procurement" && <ProcurementTab key={p.id} projectId={p.id} />}
       {activeTab === "gantt" && <GanttView projectId={p.id} />}
       {activeTab === "subcontractors" && <SubcontractorTab projectId={p.id} />}
       {activeTab === "commissioning" && <CommissioningTab projectId={p.id} />}

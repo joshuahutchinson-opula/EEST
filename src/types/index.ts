@@ -95,6 +95,17 @@ export interface ForecastRow {
   contactName: string; contactPhone: string; contactEmail: string; leadSource: string; leadOwner: string; systemType: string;
   value: number | null; chance: number | null; closeMonth: number | null; closeYear: number | null; isDemo: boolean;
 }
+// Procurement (F27). Costs (unitCost, shippingCost, otherCosts, total) come back for admins only.
+export type PoStage = "ordered" | "shipped" | "arrived_jamaica" | "received" | "on_site";
+export interface PurchaseOrderItem { id?: string; description: string; quantity: number; unitCost?: number | null; deviceId?: string; deviceName?: string; receivedAt?: string; }
+export interface PurchaseOrderEvent { id: string; stage: PoStage; occurredAt: string; location?: string; note?: string; loggedBy?: string; }
+export interface PurchaseOrder {
+  id: string; projectId: string; projectName: string; client: string; supplier: string; poNumber: string; carrier: string; carrierUrl: string;
+  trackingNumber: string; trackingUrl: string | null; orderedDate: string | null; expectedArrival: string | null; stage: PoStage; late: boolean; notes: string;
+  receivedAt?: string; items: PurchaseOrderItem[]; events: PurchaseOrderEvent[]; isDemo?: boolean; createdAt: string; updatedAt: string;
+  shippingCost?: number | null; otherCosts?: number | null; total?: number;
+}
+export type PurchaseOrderInput = Partial<Pick<PurchaseOrder, "supplier" | "poNumber" | "carrier" | "carrierUrl" | "trackingNumber" | "orderedDate" | "expectedArrival" | "notes" | "shippingCost" | "otherCosts">> & { items?: PurchaseOrderItem[] };
 export type ForecastField = "leadName" | "contactName" | "contactPhone" | "contactEmail" | "leadSource" | "leadOwner" | "systemType" | "value" | "chance" | "closeMonth";
 
 export interface Task { id: string; projectId: string; title: string; description?: string; assignee?: string; subcontractorId?: string; status: TaskStatus; priority: TaskPriority; dueDate?: string; createdAt: string; updatedAt: string; }

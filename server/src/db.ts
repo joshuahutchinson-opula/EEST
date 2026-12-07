@@ -221,29 +221,6 @@ export async function initDB() {
         updated_at TIMESTAMPTZ DEFAULT NOW()
       );
 
-      CREATE TABLE IF NOT EXISTS procurement_orders (
-        id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-        project_id UUID REFERENCES projects(id),
-        supplier_name TEXT,
-        status TEXT DEFAULT 'pending',
-        total_cost NUMERIC DEFAULT 0,
-        generated_from TEXT,
-        created_at TIMESTAMPTZ DEFAULT NOW(),
-        updated_at TIMESTAMPTZ DEFAULT NOW()
-      );
-
-      CREATE TABLE IF NOT EXISTS procurement_items (
-        id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-        order_id UUID REFERENCES procurement_orders(id) ON DELETE CASCADE,
-        description TEXT,
-        quantity INTEGER DEFAULT 0,
-        unit_cost NUMERIC DEFAULT 0,
-        total_cost NUMERIC DEFAULT 0,
-        lead_time_days INTEGER,
-        tracking_number TEXT,
-        received BOOLEAN DEFAULT FALSE
-      );
-
       CREATE TABLE IF NOT EXISTS commissioning_checklists (
         id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
         project_id UUID REFERENCES projects(id),
@@ -734,6 +711,62 @@ export async function initDB() {
       }
     }
 
+    // Procurement tracking (F27). Stages, in order: ordered, shipped, arrived_jamaica, received, on_site.
+    // Costs (unit_cost, shipping_cost, other_costs) are admin only. received_at on an item means its
+    // stock has gone into inventory, so receiving twice never adds it twice.
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS purchase_orders (
+        id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+        project_id UUID NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+        supplier TEXT,
+        po_number TEXT,
+        carrier TEXT,
+        carrier_url TEXT,
+        tracking_number TEXT,
+        ordered_date DATE,
+        expected_arrival DATE,
+        stage TEXT NOT NULL DEFAULT 'ordered' CHECK (stage IN ('ordered', 'shipped', 'arrived_jamaica', 'received', 'on_site')),
+        notes TEXT,
+        shipping_cost NUMERIC,
+        other_costs NUMERIC,
+        received_at TIMESTAMPTZ,
+        late_notified_at TIMESTAMPTZ,
+        legacy_id UUID UNIQUE,
+        created_by TEXT,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+      CREATE INDEX IF NOT EXISTS purchase_orders_project_idx ON purchase_orders(project_id);
+      CREATE TABLE IF NOT EXISTS purchase_order_items (
+        id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+        order_id UUID NOT NULL REFERENCES purchase_orders(id) ON DELETE CASCADE,
+        description TEXT NOT NULL,
+        quantity INTEGER NOT NULL DEFAULT 1 CHECK (quantity > 0),
+        unit_cost NUMERIC,
+        device_id UUID REFERENCES devices(id) ON DELETE SET NULL,
+        sort_order INTEGER NOT NULL DEFAULT 0,
+        received_at TIMESTAMPTZ,
+        legacy_id UUID UNIQUE
+      );
+      CREATE INDEX IF NOT EXISTS purchase_order_items_order_idx ON purchase_order_items(order_id);
+      CREATE TABLE IF NOT EXISTS purchase_order_events (
+        id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+        order_id UUID NOT NULL REFERENCES purchase_orders(id) ON DELETE CASCADE,
+        stage TEXT NOT NULL,
+        occurred_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        location TEXT,
+        note TEXT,
+        logged_by TEXT,
+        logged_by_email TEXT,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp()
+      );
+      CREATE INDEX IF NOT EXISTS purchase_order_events_order_idx ON purchase_order_events(order_id);
+    `);
+    // The inventory log links stock received from an order to the order and its line.
+    await client.query(`ALTER TABLE inventory_transactions ADD COLUMN IF NOT EXISTS purchase_order_id UUID REFERENCES purchase_orders(id) ON DELETE SET NULL`);
+    await client.query(`ALTER TABLE inventory_transactions ADD COLUMN IF NOT EXISTS purchase_order_item_id UUID REFERENCES purchase_order_items(id) ON DELETE SET NULL`);
+    await moveLegacyProcurementTables(client);
+
     await backfillTeamNames(client);
     await backfillAssetDevices(client);
 
@@ -817,9 +850,7 @@ async function backfillTeamNames(client: import("pg").PoolClient) {
 }
 
 // If a `notifications` table exists without a recipient_email column, it predates the bell's table
-// (R8): rename it to notifications_legacy (or notifications_legacy_<timestamp> if that's taken).
-// Its constraints and indexes are renamed too, since names like notifications_pkey would otherwise
-// clash with the new table's. Nothing is dropped.
+// (R8): rename it to notifications_legacy. Nothing is dropped.
 async function moveLegacyNotificationsTable(client: import("pg").PoolClient) {
   const table = await client.query(`SELECT to_regclass('public.notifications') AS oid`);
   if (!table.rows[0].oid) return;
@@ -827,33 +858,82 @@ async function moveLegacyNotificationsTable(client: import("pg").PoolClient) {
     `SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'notifications' AND column_name = 'recipient_email'`
   );
   if (hasRecipient.rows.length) return;
-
-  const taken = (await client.query(`SELECT to_regclass('public.notifications_legacy') AS oid`)).rows[0].oid;
-  const newName = taken ? `notifications_legacy_${new Date().toISOString().replace(/\D/g, "").slice(0, 14)}` : "notifications_legacy";
-  const quote = (s: string) => `"${s.replace(/"/g, '""')}"`;
-  const renamed = (name: string) => (name.startsWith("notifications") ? newName + name.slice("notifications".length) : `${newName}_${name}`);
-
   await client.query("BEGIN");
   try {
-    await client.query(`ALTER TABLE public.notifications RENAME TO ${quote(newName)}`);
-    const constraints = await client.query(
-      `SELECT conname FROM pg_constraint WHERE conrelid = $1::regclass AND conname LIKE 'notifications%'`,
-      [`public.${newName}`]
-    );
-    for (const c of constraints.rows) {
-      await client.query(`ALTER TABLE public.${quote(newName)} RENAME CONSTRAINT ${quote(c.conname)} TO ${quote(renamed(c.conname))}`);
-    }
-    // Indexes left over that don't back a constraint (renaming a constraint renames its index).
-    const indexes = await client.query(
-      `SELECT indexname FROM pg_indexes WHERE schemaname = 'public' AND tablename = $1 AND indexname LIKE 'notifications%'`,
-      [newName]
-    );
-    for (const i of indexes.rows) {
-      if (i.indexname.startsWith(newName)) continue; // already renamed with its constraint
-      await client.query(`ALTER INDEX public.${quote(i.indexname)} RENAME TO ${quote(renamed(i.indexname))}`);
-    }
+    await renameToLegacy(client, "notifications");
     await client.query("COMMIT");
-    console.log(`Renamed the older notifications table to ${newName}`);
+  } catch (err) {
+    await client.query("ROLLBACK");
+    throw err;
+  }
+}
+
+// Renames <table> to <table>_legacy (or <table>_legacy_<timestamp> if that's taken), inside the
+// caller's transaction. Its constraints and indexes are renamed too, since names like <table>_pkey
+// would otherwise clash with a new table's. Nothing is dropped.
+async function renameToLegacy(client: import("pg").PoolClient, table: string): Promise<string> {
+  const taken = (await client.query(`SELECT to_regclass($1) AS oid`, [`public.${table}_legacy`])).rows[0].oid;
+  const newName = taken ? `${table}_legacy_${new Date().toISOString().replace(/\D/g, "").slice(0, 14)}` : `${table}_legacy`;
+  const quote = (s: string) => `"${s.replace(/"/g, '""')}"`;
+  const renamed = (name: string) => (name.startsWith(table) ? newName + name.slice(table.length) : `${newName}_${name}`);
+  await client.query(`ALTER TABLE public.${quote(table)} RENAME TO ${quote(newName)}`);
+  const constraints = await client.query(`SELECT conname FROM pg_constraint WHERE conrelid = $1::regclass AND conname LIKE $2`, [`public.${newName}`, `${table}%`]);
+  for (const c of constraints.rows) {
+    if (c.conname.startsWith(newName)) continue;
+    await client.query(`ALTER TABLE public.${quote(newName)} RENAME CONSTRAINT ${quote(c.conname)} TO ${quote(renamed(c.conname))}`);
+  }
+  // Indexes left over that don't back a constraint (renaming a constraint renames its index).
+  const indexes = await client.query(`SELECT indexname FROM pg_indexes WHERE schemaname = 'public' AND tablename = $1 AND indexname LIKE $2`, [newName, `${table}%`]);
+  for (const i of indexes.rows) {
+    if (i.indexname.startsWith(newName)) continue;
+    await client.query(`ALTER INDEX public.${quote(i.indexname)} RENAME TO ${quote(renamed(i.indexname))}`);
+  }
+  console.log(`Renamed the older ${table} table to ${newName}`);
+  return newName;
+}
+
+// Procurement (F27) replaced procurement_orders / procurement_items: their rows are copied into
+// purchase_orders / purchase_order_items (each remembers its legacy id), then the old tables are
+// renamed to *_legacy. Orders with no project stay behind in the legacy table.
+async function moveLegacyProcurementTables(client: import("pg").PoolClient) {
+  const old = (await client.query(`SELECT to_regclass('public.procurement_orders') AS o, to_regclass('public.procurement_items') AS i`)).rows[0];
+  if (!old.o && !old.i) return;
+  await client.query("BEGIN");
+  try {
+    if (old.o) {
+      const moved = await client.query(`
+        INSERT INTO purchase_orders (project_id, supplier, stage, notes, ordered_date, received_at, legacy_id, created_by, created_at, updated_at)
+        SELECT po.project_id, po.supplier_name,
+               CASE WHEN po.status IN ('received', 'delivered', 'complete', 'completed') THEN 'received'
+                    WHEN po.status IN ('shipped', 'in_transit') THEN 'shipped' ELSE 'ordered' END,
+               NULLIF(concat_ws(' · ', CASE WHEN po.generated_from IS NOT NULL THEN 'Generated from ' || po.generated_from END,
+                                       CASE WHEN po.status IS NOT NULL THEN 'Old status: ' || po.status END), ''),
+               po.created_at::date,
+               CASE WHEN po.status IN ('received', 'delivered', 'complete', 'completed') THEN COALESCE(po.updated_at, NOW()) END,
+               po.id, 'Moved from the old procurement table', COALESCE(po.created_at, NOW()), COALESCE(po.updated_at, NOW())
+        FROM procurement_orders po JOIN projects p ON p.id = po.project_id
+        ON CONFLICT (legacy_id) DO NOTHING RETURNING id, stage, created_at`);
+      for (const o of moved.rows) {
+        await client.query(`INSERT INTO purchase_order_events (order_id, stage, occurred_at, note, logged_by) VALUES ($1, 'ordered', $2, 'Moved from the old procurement table', 'EEST')`, [o.id, o.created_at]);
+      }
+      if (old.i) {
+        await client.query(`
+          INSERT INTO purchase_order_items (order_id, description, quantity, unit_cost, received_at, legacy_id)
+          SELECT npo.id, COALESCE(NULLIF(pi.description, ''), 'Item'), GREATEST(COALESCE(pi.quantity, 1), 1), pi.unit_cost,
+                 CASE WHEN pi.received THEN NOW() END, pi.id
+          FROM procurement_items pi JOIN purchase_orders npo ON npo.legacy_id = pi.order_id
+          ON CONFLICT (legacy_id) DO NOTHING`);
+        // The old tracking numbers were per item; an order keeps the first one.
+        await client.query(`
+          UPDATE purchase_orders npo SET tracking_number = t.tracking_number FROM (
+            SELECT DISTINCT ON (order_id) order_id, tracking_number FROM procurement_items WHERE COALESCE(tracking_number, '') <> '' ORDER BY order_id, id
+          ) t WHERE npo.legacy_id = t.order_id AND npo.tracking_number IS NULL`);
+      }
+      console.log(`Moved ${moved.rowCount} procurement orders into purchase_orders`);
+    }
+    if (old.i) await renameToLegacy(client, "procurement_items");
+    if (old.o) await renameToLegacy(client, "procurement_orders");
+    await client.query("COMMIT");
   } catch (err) {
     await client.query("ROLLBACK");
     throw err;

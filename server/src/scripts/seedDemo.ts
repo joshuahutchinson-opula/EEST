@@ -23,6 +23,7 @@ import { emailForTeamMember } from "../lib/team";
 import { syncAssetLineItem } from "../lib/assetSync";
 import { syncAssetDevices } from "../lib/installSync";
 import { applyAction, defaultLocationId, type ActionInput } from "../lib/inventory";
+import { receiveOrder } from "../lib/procurement";
 
 // ── Dates (Jamaica, UTC-5, no daylight saving) ─────────────────────────────────
 const TODAY = new Date(Date.now() - 5 * 60 * 60 * 1000).toISOString().slice(0, 10);
@@ -69,6 +70,8 @@ const DEMO_COUNTS: [string, string][] = [
   ["Inventory items", `SELECT COUNT(*) FROM inventory_items WHERE is_demo`],
   ["Inventory transactions", `SELECT COUNT(*) FROM inventory_transactions WHERE item_id IN (SELECT id FROM inventory_items WHERE is_demo)`],
   ["Inventory locations", `SELECT COUNT(*) FROM inventory_locations WHERE is_demo`],
+  ["Purchase orders", `SELECT COUNT(*) FROM purchase_orders WHERE project_id IN (${DEMO_PROJECTS})`],
+  ["Purchase order events", `SELECT COUNT(*) FROM purchase_order_events WHERE order_id IN (SELECT id FROM purchase_orders WHERE project_id IN (${DEMO_PROJECTS}))`],
 ];
 
 async function countDemo(client: PoolClient): Promise<[string, number][]> {
@@ -84,7 +87,7 @@ async function removeDemo(client: PoolClient): Promise<[string, number][]> {
   await client.query(`DELETE FROM inventory_items WHERE is_demo`); // takes its transactions
   // Tables that reference projects without ON DELETE CASCADE. Quotes take their categories, line
   // items and overrides; install zones take their devices.
-  for (const table of ["quotes", "commissioning_checklists", "install_zones", "project_assets", "change_orders", "procurement_orders", "canvas_layouts", "audit_logs"]) {
+  for (const table of ["quotes", "commissioning_checklists", "install_zones", "project_assets", "change_orders", "purchase_orders", "canvas_layouts", "audit_logs"]) {
     await client.query(`DELETE FROM ${table} WHERE project_id IN (${DEMO_PROJECTS})`);
   }
   await client.query(`DELETE FROM subcontractors WHERE is_demo`);
@@ -504,7 +507,60 @@ async function seed(c: PoolClient) {
   for (const [id, ago] of lastActivity) await c.query(`UPDATE projects SET updated_at = $2 WHERE id = $1`, [id, at(-ago, 12)]);
 
   const inventory = await seedInventory(c, { camA, camC, camD }, { cbmcVss, pdhVss, scpsEac, ormVss }, { cbmc: cbmcDevices, orm: ormDevices });
+  await seedProcurement(c, { hvrCctv, scpsEac, cbmcVss, pdhVss, bmlEac, ormVss }, { camC, reader });
   return { dealCount, taskCount, inventory };
+}
+
+// ── Procurement (F27) ───────
+// One order at every stage, and one late (ETA passed, still Ordered). Received and On site orders go
+// through receiveOrder, so their stock is in demo inventory reserved to the project. Demo orders
+// never notify anyone (lib/procurement.ts skips demo projects).
+async function seedProcurement(c: PoolClient, pr: Record<"hvrCctv" | "scpsEac" | "cbmcVss" | "pdhVss" | "bmlEac" | "ormVss", string>, dev: { camC: LibraryDevice | null; reader: LibraryDevice | null }) {
+  type Ev = [stage: string, ago: number, location: string | null, note: string | null, who: string];
+  const order = async (projectId: string, o: { supplier: string; po: string; carrier: string; tracking: string; orderedAgo: number; etaIn: number; shipping: number; other?: number; notes?: string; items: { description: string; qty: number; cost: number; device?: LibraryDevice | null }[]; events: Ev[] }) => {
+    const stage = o.events[o.events.length - 1][0];
+    const id = (await c.query(
+      `INSERT INTO purchase_orders (project_id, supplier, po_number, carrier, tracking_number, ordered_date, expected_arrival, stage, notes, shipping_cost, other_costs, created_by, created_at, updated_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, 'Denise', $12, $13) RETURNING id`,
+      [projectId, o.supplier, o.po, o.carrier, o.tracking, day(-o.orderedAgo), day(o.etaIn), stage, o.notes ?? null, o.shipping, o.other ?? null, at(-o.orderedAgo, 9), at(-o.events[o.events.length - 1][1], 15)]
+    )).rows[0].id as string;
+    for (const [n, it] of o.items.entries()) {
+      await c.query(`INSERT INTO purchase_order_items (order_id, description, quantity, unit_cost, device_id, sort_order) VALUES ($1, $2, $3, $4, $5, $6)`, [id, it.description, it.qty, it.cost, it.device?.id ?? null, n]);
+    }
+    for (const [s, ago, location, note, who] of o.events) {
+      await c.query(`INSERT INTO purchase_order_events (order_id, stage, occurred_at, location, note, logged_by, logged_by_email) VALUES ($1, $2, $3, $4, $5, $6, $7)`, [id, s, at(-ago, 11), location, note, who, emailForTeamMember(who)]);
+    }
+    if (stage === "received" || stage === "on_site") {
+      const receivedAgo = o.events.find((e) => e[0] === "received")?.[1] ?? o.events[o.events.length - 1][1];
+      await receiveOrder(c, id, actor("Akeem"));
+      await c.query(`UPDATE inventory_transactions SET created_at = $2 WHERE purchase_order_id = $1`, [id, at(-receivedAgo, 14)]);
+      await c.query(`UPDATE purchase_orders SET received_at = $2 WHERE id = $1`, [id, at(-receivedAgo, 14)]);
+    }
+  };
+  const ordered = (ago: number): Ev => ["ordered", ago, "Miami, FL", null, "Denise"];
+
+  // Ordered, on time
+  await order(pr.hvrCctv, { supplier: "ADI Global", po: "DEMO-PO-1101", carrier: "FedEx", tracking: "771234560011", orderedAgo: 2, etaIn: 12, shipping: 140,
+    items: [{ description: "4MP bullet camera", qty: 6, cost: 395 }, { description: "Cat6 UTP box, 1000 ft", qty: 2, cost: 165 }], events: [ordered(2)] });
+  // Late: ETA passed 5 days ago, still Ordered
+  await order(pr.scpsEac, { supplier: "Anixter", po: "DEMO-PO-1088", carrier: "UPS", tracking: "1Z999AA10123456784", orderedAgo: 24, etaIn: -5, shipping: 95, notes: "Supplier says the readers are back-ordered.",
+    items: [{ description: "Proximity card reader", qty: 4, cost: 210, device: dev.reader }, { description: "Door controller, 2-door", qty: 2, cost: 760 }], events: [ordered(24)] });
+  // Shipped
+  await order(pr.pdhVss, { supplier: "ScanSource", po: "DEMO-PO-1094", carrier: "DHL", tracking: "1234567890", orderedAgo: 9, etaIn: 4, shipping: 210, other: 380,
+    items: [{ description: "PTZ camera, 25x", qty: 2, cost: 1450 }, { description: "Pole mount bracket", qty: 4, cost: 65 }],
+    events: [ordered(9), ["shipped", 5, "Miami, FL", "Left the supplier's warehouse", "Denise"]] });
+  // Arrived in Jamaica
+  await order(pr.cbmcVss, { supplier: "ADI Global", po: "DEMO-PO-1079", carrier: "FedEx", tracking: "771234560022", orderedAgo: 16, etaIn: 1, shipping: 185, other: 520,
+    items: [{ description: "PoE switch, 24-port", qty: 2, cost: 690 }, { description: "RJ45 connectors, bag of 100", qty: 5, cost: 24 }],
+    events: [ordered(16), ["shipped", 11, "Miami, FL", null, "Denise"], ["arrived_jamaica", 2, "Norman Manley Airport, Kingston", "Waiting on customs clearance", "Denise"]] });
+  // Received (into demo inventory, reserved to the project)
+  await order(pr.bmlEac, { supplier: "Anixter", po: "DEMO-PO-1062", carrier: "UPS", tracking: "1Z999AA10123456791", orderedAgo: 30, etaIn: -8, shipping: 160, other: 410,
+    items: [{ description: "Dome camera", qty: 2, cost: 470, device: dev.camC }, { description: "Door contact, recessed", qty: 12, cost: 9 }],
+    events: [ordered(30), ["shipped", 24, "Miami, FL", null, "Denise"], ["arrived_jamaica", 15, "Kingston Wharves", null, "Denise"], ["received", 10, "E-Tech office", "All boxes checked", "Akeem"]] });
+  // On site
+  await order(pr.ormVss, { supplier: "ScanSource", po: "DEMO-PO-1031", carrier: "Other", tracking: "KGN-55120", orderedAgo: 100, etaIn: -88, shipping: 120,
+    items: [{ description: "Rack shelf, 1U", qty: 2, cost: 38 }],
+    events: [ordered(100), ["shipped", 96, "Miami, FL", null, "Denise"], ["arrived_jamaica", 91, "Kingston Wharves", null, "Denise"], ["received", 89, "E-Tech office", null, "Marvin"], ["on_site", 85, "Marina office", null, "Marvin"]] });
 }
 
 // ── Inventory ───────────────────────────────────────────────────────────────

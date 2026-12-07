@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { ProcurementBoard } from "../../components/Procurement";
 import { ArrowDown, ArrowUp, Boxes, ChevronDown, ChevronRight, Download, FileUp, LogIn, LogOut, MapPin, Package, PackageOpen, Plus, Search, Tags, X } from "lucide-react";
 import { clsx } from "clsx";
 import { API, fileHref } from "../../api";
@@ -91,7 +92,7 @@ export function InventoryPage({ navigate: _navigate }: { navigate: (p: Page) => 
   const [categoryFilter, setCategoryFilter] = useState("all");
   const [locationFilter, setLocationFilter] = useState("all");
   // My items is where Tech starts.
-  const [view, setView] = useState<"all" | "mine">(() => (tech ? "mine" : "all"));
+  const [view, setView] = useState<"all" | "mine" | "procurement">(() => (tech ? "mine" : "all"));
   const [groupByModel, setGroupByModel] = useState(() => localStorage.getItem(GROUP_STORAGE) !== "false");
   const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 }>(() => {
     try { const s = JSON.parse(localStorage.getItem(SORT_STORAGE) || "null"); if (s && COLUMNS.some((c) => c.key === s.key)) return { key: s.key, dir: s.dir === -1 ? -1 : 1 }; } catch { /* default */ }
@@ -264,6 +265,13 @@ export function InventoryPage({ navigate: _navigate }: { navigate: (p: Page) => 
     </button>
   );
 
+  // All items | My items | Procurement (F27: every order across projects).
+  const viewToggle = (
+    <div className="inline-flex h-8 rounded-xl overflow-hidden" style={G.btn}>
+      {(["all", "mine", "procurement"] as const).map((v) => <button key={v} onClick={() => setView(v)} className={clsx("px-3 text-[13px] font-bold cursor-pointer", view === v ? "text-white bg-white/[0.10]" : "text-[#8b949e]")}>{v === "all" ? "All items" : v === "mine" ? `My items (${mineCount})` : "Procurement"}</button>)}
+    </div>
+  );
+
   return (
     <div className="px-3 md:px-5 py-4 md:py-6 max-w-[1600px] mx-auto w-full pb-24">
       {adding && <ItemFormModal kind={adding} locations={locations} categories={categories} onClose={() => setAdding(null)} onSaved={(item, created) => { setAdding(null); fetchAll(); if (!created || created === 1) setOpenItemId(item.id); }} />}
@@ -286,6 +294,7 @@ export function InventoryPage({ navigate: _navigate }: { navigate: (p: Page) => 
         )}
       </div>
 
+      {view === "procurement" ? <><div className="mb-4">{viewToggle}</div><ProcurementBoard /></> : <>
       <div data-tour="inv-counts" className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2 md:gap-3 mb-4">
         {COUNTS.map((c) => countCard(c.status, counts[c.status], c.label, UNIT_STATUS_META[c.status].color, statusFilter === c.status, () => pickStatus(c.status)))}
         {countCard("low_stock", lowStockCount, "Low stock", "#fbbf24", attention === "low_stock", () => pickAttention("low_stock"))}
@@ -293,9 +302,7 @@ export function InventoryPage({ navigate: _navigate }: { navigate: (p: Page) => 
       </div>
 
       <div data-tour="inv-filters" className="mb-4 flex items-center gap-2 flex-wrap">
-        <div className="flex h-8 rounded-xl overflow-hidden" style={G.btn}>
-          {(["all", "mine"] as const).map((v) => <button key={v} onClick={() => setView(v)} className={clsx("px-3 text-[13px] font-bold cursor-pointer", view === v ? "text-white bg-white/[0.10]" : "text-[#8b949e]")}>{v === "all" ? "All items" : `My items (${mineCount})`}</button>)}
-        </div>
+        {viewToggle}
         <div className="relative flex-1 min-w-[180px] max-w-sm"><Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[#8b949e]" /><input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search name, serial, MAC, part #…" className="h-9 rounded-xl pl-9 w-full text-[14px] text-[#e6edf3] focus:outline-none" style={G.input} /></div>
         <select value={kindFilter} onChange={(e) => setKindFilter(e.target.value as InventoryKind | "all")} className="h-8 rounded-xl px-2 text-[13px] cursor-pointer" style={selectStyle}>
           <option value="all">All kinds</option><option value="unit">Tracked units</option><option value="bulk">Bulk stock</option>
@@ -353,7 +360,9 @@ export function InventoryPage({ navigate: _navigate }: { navigate: (p: Page) => 
         </div>
       )}
 
-      {selected.size > 0 && (
+      </>}
+
+      {selected.size > 0 && view !== "procurement" && (
         <div className="fixed bottom-4 inset-x-3 md:inset-x-auto md:left-1/2 md:-translate-x-1/2 z-[300] flex items-center gap-2 p-2 rounded-2xl" style={{ ...G.liquidGlass, background: "rgba(7,12,26,0.95)" }}>
           <span className="text-white text-[13px] font-bold px-2 whitespace-nowrap">{selected.size} selected</span>
           <button onClick={() => setBatch("check_out")} className="flex items-center gap-1.5 h-9 px-3 rounded-xl text-white text-[13px] font-extrabold cursor-pointer" style={{ background: "#3b82f6" }}><LogOut className="w-3.5 h-3.5" /> Check out ({selected.size})</button>
