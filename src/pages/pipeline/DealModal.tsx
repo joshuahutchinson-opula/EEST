@@ -14,7 +14,7 @@ import { ClientContactsOffer, ClientPicker } from "../../components/ClientPicker
 import { SUPPORT_TYPES } from "./shared";
 import type { ClientSummary, Column, Page, PipelineType, Project, ProjectColumn, SupportType } from "../../types";
 
-export function DealModal({ project, column, onClose, navigate, onUpdate, onDelete, pipelineType, liveValue }: { project: Project; column: Column | ProjectColumn; onClose: () => void; navigate: (p: Page) => void; onUpdate: (p: Project, changes: Partial<Project>) => void; onDelete: (id: string) => void; pipelineType: PipelineType; liveValue?: number | null }) {
+export function DealModal({ project, column, onClose, navigate, onUpdate, onDelete, pipelineType }: { project: Project; column: Column | ProjectColumn; onClose: () => void; navigate: (p: Page) => void; onUpdate: (p: Project, changes: Partial<Project>) => void; onDelete: (id: string) => void; pipelineType: PipelineType }) {
   const [activeTab, setActiveTab] = useState("info");
   const { fmt } = useCurrency();
   const tech = isTechRole(useRole());
@@ -134,9 +134,7 @@ export function DealModal({ project, column, onClose, navigate, onUpdate, onDele
             <div className="space-y-3">
               <div className="grid grid-cols-2 gap-2">
                 {[
-                  ...(isProjectPipeline
-                    ? (liveValue != null ? [{ label: "Contract value", value: fmt(liveValue, true), color: "#3b82f6" }] : [])
-                    : [{ label: "Value", value: fmt(project.value, true), color: "#3b82f6" }]),
+                  ...(isProjectPipeline ? [] : [{ label: "Value", value: fmt(project.value, true), color: "#3b82f6" }]),
                   { label: "Devices", value: assetCounts ? String(assetCounts.devices) : "—", color: "#06b6d4" },
                   { label: "Cameras", value: assetCounts ? String(assetCounts.cameras) : "—", color: "#8b5cf6" },
                   { label: "Due Date", value: fmtDay(project.dueDate, { year: true }), color: "#f59e0b" },
