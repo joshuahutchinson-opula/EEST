@@ -6,12 +6,13 @@ import { clsx } from "clsx";
 import { API } from "../../api";
 import { DocumentList } from "../../components/DocumentList";
 import { TaskList } from "../../components/TaskList";
-import { G, LEAD_SOURCE_STYLES, SUPPORT_TYPE_LABELS } from "../../lib/constants";
+import { G, leadSourceStyle, SUPPORT_TYPE_LABELS } from "../../lib/constants";
 import { isTechRole, useCurrency, useRole, useWorkbookEnabled } from "../../lib/contexts";
 import { fmtDay, getDeduplicatedTeam, projectStageBadge } from "../../lib/utils";
 import { WorkbookSynthesisPreview } from "./WorkbookSynthesisPreview";
 import { ClientContactsOffer, ClientPicker } from "../../components/ClientPicker";
 import { SUPPORT_TYPES } from "./shared";
+import { MONTHS } from "../../../server/src/lib/forecastMath";
 import type { ClientSummary, Column, Page, PipelineType, Project, ProjectColumn, SupportType } from "../../types";
 
 export function DealModal({ project, column, onClose, navigate, onUpdate, onDelete, pipelineType }: { project: Project; column: Column | ProjectColumn; onClose: () => void; navigate: (p: Page) => void; onUpdate: (p: Project, changes: Partial<Project>) => void; onDelete: (id: string) => void; pipelineType: PipelineType }) {
@@ -36,11 +37,15 @@ export function DealModal({ project, column, onClose, navigate, onUpdate, onDele
   const [addedContacts, setAddedContacts] = useState<NonNullable<Project["contacts"]>>([]);
   const [editValue, setEditValue] = useState(project.value == null ? "" : String(project.value));
   const [editRisk, setEditRisk] = useState(project.risk);
+  const [editSystemType, setEditSystemType] = useState(project.systemType || "");
+  const [editChance, setEditChance] = useState(project.chanceOfSale == null ? "" : String(Math.round(project.chanceOfSale * 100)));
+  const [editCloseMonth, setEditCloseMonth] = useState(project.forecastCloseMonth ? String(project.forecastCloseMonth) : "");
+  const [editCloseYear, setEditCloseYear] = useState(project.forecastCloseYear ? String(project.forecastCloseYear) : String(new Date().getFullYear()));
   const [editDueDate, setEditDueDate] = useState(project.dueDate || "");
   // Only Support-stage projects get a support type by default.
   const [editSupportType, setEditSupportType] = useState<SupportType | "">(project.supportType || (project.projectStage === "support" ? "contract-support" : ""));
   const [saving, setSaving] = useState(false);
-  const ls = project.leadSource ? LEAD_SOURCE_STYLES[project.leadSource] : null;
+  const ls = project.leadSource ? leadSourceStyle(project.leadSource) : null;
   const team = getDeduplicatedTeam(project);
   const isProjectPipeline = pipelineType === "project" || project.pipelineType === "project";
   const psBadge = isProjectPipeline ? projectStageBadge(project.projectStage || "planning") : null;
@@ -57,6 +62,15 @@ export function DealModal({ project, column, onClose, navigate, onUpdate, onDele
     const value = editValue.trim() === "" ? null : (Number.isFinite(parseFloat(editValue)) ? parseFloat(editValue) : project.value);
     if (!isProjectPipeline && value !== project.value) changes.value = value;
     if (editRisk !== project.risk) changes.risk = editRisk;
+    if (!isProjectPipeline) {
+      if (editSystemType.trim() !== (project.systemType || "")) changes.systemType = editSystemType.trim();
+      const chance = editChance.trim() === "" ? null : Math.max(0, Math.min(100, parseFloat(editChance) || 0)) / 100;
+      if (chance !== (project.chanceOfSale ?? null)) changes.chanceOfSale = chance;
+      const month = editCloseMonth ? Number(editCloseMonth) : null;
+      const year = month ? Number(editCloseYear) || new Date().getFullYear() : null;
+      if (month !== (project.forecastCloseMonth ?? null)) changes.forecastCloseMonth = month;
+      if (year !== (project.forecastCloseYear ?? null)) changes.forecastCloseYear = year;
+    }
     if (editDueDate !== (project.dueDate || "")) changes.dueDate = editDueDate;
     if (isProjectPipeline && editSupportType !== (project.supportType || "")) changes.supportType = (editSupportType || null) as SupportType | undefined;
     const updated: Project = { ...project, ...changes, supportType: "supportType" in changes ? editSupportType || undefined : project.supportType, updatedAt: new Date().toISOString() };
@@ -113,6 +127,12 @@ export function DealModal({ project, column, onClose, navigate, onUpdate, onDele
               <div><input value={editLocation} onChange={(e) => setEditLocation(e.target.value)} placeholder="Location" className="w-full h-8 rounded-xl px-2 text-[14px] text-[#e6edf3]" style={G.input} />{pickedClient && pickedClient.sites.length > 0 && <div className="flex flex-wrap gap-1.5 mt-1.5">{pickedClient.sites.map((s) => <button key={s.id} type="button" onClick={() => setEditLocation(s.name)} className="h-6 px-2 rounded-lg text-[11px] font-bold text-[#c9d1d9] hover:text-white cursor-pointer" style={G.btn} title={s.address || "Use this client site"}>{s.name}</button>)}</div>}</div>
               {!tech && pickedClient && <div className="col-span-2"><ClientContactsOffer contacts={pickedClient.contacts} existing={[...(project.contacts || []), ...addedContacts]} onAdd={(c) => setAddedContacts((prev) => [...prev, { name: c.name, title: c.title || "", email: c.email || "", phone: c.phone || "" }])} />{addedContacts.length > 0 && <p className="text-emerald-400 text-[12px] font-bold mt-1">Adding {addedContacts.map((c) => c.name).join(", ")} on save</p>}</div>}
               {!isProjectPipeline && <input type="number" value={editValue} onChange={(e) => setEditValue(e.target.value)} placeholder="Value (USD)" className="w-full h-8 rounded-xl px-2 text-[14px] text-[#e6edf3]" style={G.input} />}
+              {!isProjectPipeline && !tech && <>
+                <input value={editSystemType} onChange={(e) => setEditSystemType(e.target.value)} placeholder="System type" className="w-full h-8 rounded-xl px-2 text-[14px] text-[#e6edf3]" style={G.input} />
+                <input type="number" min={0} max={100} value={editChance} onChange={(e) => setEditChance(e.target.value)} placeholder="Chance of sale (%)" className="w-full h-8 rounded-xl px-2 text-[14px] text-[#e6edf3]" style={G.input} />
+                <select value={editCloseMonth} onChange={(e) => setEditCloseMonth(e.target.value)} title="Forecast close" className="w-full h-8 rounded-xl px-2 text-[14px] cursor-pointer" style={{ ...G.input, background: "#0d1117", color: "#e6edf3" }}><option value="" style={{ background: "#0d1117" }}>Forecast close…</option>{MONTHS.map((m, i) => <option key={m} value={i + 1} style={{ background: "#0d1117" }}>{m}</option>)}</select>
+                <input type="number" value={editCloseYear} onChange={(e) => setEditCloseYear(e.target.value)} placeholder="Close year" disabled={!editCloseMonth} className="w-full h-8 rounded-xl px-2 text-[14px] text-[#e6edf3] disabled:opacity-40" style={G.input} />
+              </>}
               <select value={editRisk} onChange={(e) => setEditRisk(e.target.value as "low"|"medium"|"high")} className="w-full h-8 rounded-xl px-2 text-[14px] cursor-pointer" style={{ ...G.input, background: "#0d1117", color: "#e6edf3" }}>{["low","medium","high"].map((r) => <option key={r} value={r} style={{ background: "#0d1117", color: "#e6edf3" }}>{r}</option>)}</select>
               <input type="date" value={editDueDate} onChange={(e) => setEditDueDate(e.target.value)} className="w-full h-8 rounded-xl px-2 text-[14px]" style={{ ...G.input, colorScheme: "dark", background: "#0d1117", color: "#e6edf3" }} />
               {isProjectPipeline && <select value={editSupportType} onChange={(e) => setEditSupportType(e.target.value as SupportType | "")} className="w-full h-8 rounded-xl px-2 text-[14px] cursor-pointer" style={{ ...G.input, background: "#0d1117", color: "#e6edf3" }}><option value="" style={{ background: "#0d1117", color: "#e6edf3" }}>No support type</option>{SUPPORT_TYPES.map(st => <option key={st.id} value={st.id} style={{ background: "#0d1117", color: "#e6edf3" }}>{st.label}</option>)}</select>}
@@ -136,6 +156,11 @@ export function DealModal({ project, column, onClose, navigate, onUpdate, onDele
               <div className="grid grid-cols-2 gap-2">
                 {[
                   ...(isProjectPipeline || project.value == null ? [] : [{ label: "Value", value: fmt(project.value, true), color: "#3b82f6" }]),
+                  ...(isProjectPipeline || tech ? [] : [
+                    ...(project.systemType ? [{ label: "System type", value: project.systemType, color: "#e6edf3" }] : []),
+                    ...(project.chanceOfSale != null ? [{ label: "Chance of sale", value: `${Math.round(project.chanceOfSale * 100)}%`, color: "#10b981" }] : []),
+                    ...(project.forecastCloseMonth ? [{ label: "Forecast close", value: `${MONTHS[project.forecastCloseMonth - 1].slice(0, 3)} ${project.forecastCloseYear ?? ""}`.trim(), color: "#a78bfa" }] : []),
+                  ]),
                   { label: "Devices", value: assetCounts ? String(assetCounts.devices) : "—", color: "#06b6d4" },
                   { label: "Cameras", value: assetCounts ? String(assetCounts.cameras) : "—", color: "#8b5cf6" },
                   { label: "Due Date", value: fmtDay(project.dueDate, { year: true }), color: "#f59e0b" },

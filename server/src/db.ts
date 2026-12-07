@@ -705,6 +705,19 @@ export async function initDB() {
       await client.query(`ALTER TABLE ${table} ADD COLUMN IF NOT EXISTS is_demo BOOLEAN NOT NULL DEFAULT FALSE`);
     }
 
+    // Sales forecast (F30): the Lead Data sheet's own fields on each sales deal. Admin only.
+    await client.query(`ALTER TABLE projects ADD COLUMN IF NOT EXISTS system_type TEXT`);
+    await client.query(`ALTER TABLE projects ADD COLUMN IF NOT EXISTS chance_of_sale NUMERIC`);
+    await client.query(`ALTER TABLE projects ADD COLUMN IF NOT EXISTS forecast_close_month INT`);
+    await client.query(`ALTER TABLE projects ADD COLUMN IF NOT EXISTS forecast_close_year INT`);
+    for (const [name, check] of [
+      ["projects_chance_of_sale_range", "chance_of_sale IS NULL OR (chance_of_sale >= 0 AND chance_of_sale <= 1)"],
+      ["projects_forecast_close_month_range", "forecast_close_month IS NULL OR (forecast_close_month BETWEEN 1 AND 12)"],
+    ]) {
+      const exists = (await client.query(`SELECT 1 FROM pg_constraint WHERE conname = $1`, [name])).rows.length > 0;
+      if (!exists) await client.query(`ALTER TABLE projects ADD CONSTRAINT ${name} CHECK (${check})`);
+    }
+
     // No value is not $0 (F32): a deal's value is NULL until someone enters one. The first time this
     // runs (the column still has its old DEFAULT 0), existing sales deals at 0 become NULL; after
     // that the default is gone, so a 0 typed in later is kept.

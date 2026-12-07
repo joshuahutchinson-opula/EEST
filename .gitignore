@@ -22,3 +22,6 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Sales forecast workbook (F30) - never commit
+E-Tech_Sales_Forecast-*.xlsx

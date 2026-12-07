@@ -37,6 +37,7 @@ import searchRouter from "./routes/search";
 import camsRouter from "./routes/cams";
 import integrationsRouter from "./routes/integrations";
 import dashboardRouter from "./routes/dashboard";
+import forecastRouter from "./routes/forecast";
 import { startOverdueChecks } from "./lib/alerts";
 import { requireWorkbook } from "./lib/features";
 
@@ -78,6 +79,7 @@ app.use("/api/search", searchRouter);
 app.use("/api/cams", camsRouter);
 app.use("/api/integrations/cams", integrationsRouter);
 app.use("/api/dashboard", dashboardRouter);
+app.use("/api/forecast", forecastRouter);
 
 app.get("/api/health", (_req, res) => {
   res.json({ status: "ok", timestamp: new Date().toISOString() });

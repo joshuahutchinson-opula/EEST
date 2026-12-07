@@ -40,6 +40,11 @@ function mapRow(row: any) {
     notes: row.notes || undefined,
     collaborators: row.collaborators || [],
     leadSource: row.lead_source || undefined,
+    // Sales forecast fields (F30), admin only.
+    systemType: row.system_type || undefined,
+    chanceOfSale: row.chance_of_sale == null ? null : Number(row.chance_of_sale),
+    forecastCloseMonth: row.forecast_close_month ?? null,
+    forecastCloseYear: row.forecast_close_year ?? null,
     stageHistory: row.stage_history || [],
     pipelineType: row.pipeline_type || "sales",
     projectStage: row.project_stage || null,
@@ -64,15 +69,26 @@ async function clientNameFor(clientId: unknown): Promise<string | null> {
 // Tech must not see the Sales pipeline (leads/deals) at all, or any project's dollar value
 // or points-of-contact — regardless of what the frontend chooses to render.
 function redactForTech(project: ReturnType<typeof mapRow>) {
-  return { ...project, value: null, contacts: [], approvedChangeOrderTotal: undefined };
+  return { ...project, value: null, contacts: [], approvedChangeOrderTotal: undefined, leadSource: undefined, systemType: undefined, chanceOfSale: null, forecastCloseMonth: null, forecastCloseYear: null };
 }
 
 // Prevents a Tech-role write from smuggling contacts or a dollar value into the database
 // even though the UI never exposes those fields to them.
 function stripTechWriteFields<T extends { contacts?: any; value?: any }>(body: T, tech: boolean): T {
   if (!tech) return body;
-  const { contacts, value, ...rest } = body;
+  const { contacts, value, leadSource, systemType, chanceOfSale, forecastCloseMonth, forecastCloseYear, ...rest } = body as any;
   return rest as T;
+}
+
+// Forecast fields (F30): chance of sale 0–1, close month 1–12, close year. Returns an error message
+// for a bad value, or null.
+export function forecastFieldError(body: Record<string, any>): string | null {
+  const num = (v: any) => (v === null || v === "" ? null : Number(v));
+  if (body.chanceOfSale !== undefined) { const c = num(body.chanceOfSale); if (c !== null && !(c >= 0 && c <= 1)) return "Chance of sale must be between 0% and 100%"; }
+  if (body.forecastCloseMonth !== undefined) { const m = num(body.forecastCloseMonth); if (m !== null && !(Number.isInteger(m) && m >= 1 && m <= 12)) return "Forecast close must be a month (1–12)"; }
+  if (body.forecastCloseYear !== undefined) { const y = num(body.forecastCloseYear); if (y !== null && !(Number.isInteger(y) && y >= 2000 && y <= 2100)) return "Forecast close year is not valid"; }
+  if (body.value !== undefined && body.value !== null && body.value !== "" && !Number.isFinite(Number(body.value))) return "Value must be a number";
+  return null;
 }
 
 // GET /api/projects
@@ -140,6 +156,14 @@ router.post("/", async (req: Request, res: Response) => {
     );
     await linkProjectClient(result.rows[0].id);
     await linkProjectSite(result.rows[0].id, req.body.siteId);
+    // Forecast fields (F30), admin only.
+    if (!tech && !forecastFieldError(req.body)) {
+      const v = (x: any) => (x === undefined || x === "" ? null : x);
+      await pool.query(
+        `UPDATE projects SET system_type = $2, chance_of_sale = $3, forecast_close_month = $4, forecast_close_year = $5 WHERE id = $1`,
+        [result.rows[0].id, v(req.body.systemType), v(req.body.chanceOfSale), v(req.body.forecastCloseMonth), v(req.body.forecastCloseYear)]
+      );
+    }
     const teamNames = (result.rows[0].collaborators || []).map((c: any) => c?.name);
     void notifyTeamMembers(teamNames, { type: "team-added", title: "Added to a project team", details: `${sessionUserName(req)} added you to ${result.rows[0].name}.`, projectId: result.rows[0].id }, { exceptEmail: (req as any).user?.email });
     let project = mapRow((await pool.query("SELECT * FROM projects WHERE id = $1", [result.rows[0].id])).rows[0]);
@@ -163,6 +187,8 @@ router.patch("/:id", async (req: Request, res: Response) => {
       if (current.rows[0].pipeline_type !== "project") return res.status(403).json({ error: "Forbidden for this role" });
     }
     const body: Record<string, any> = { ...stripTechWriteFields(req.body, tech) };
+    const fieldError = forecastFieldError(body);
+    if (fieldError) return res.status(400).json({ error: fieldError });
     // Tech can't move a project into the Sales pipeline, or change its owner (they can edit the team).
     if (tech) { delete body.pipelineType; delete body.assignee; }
     const pickedName = await clientNameFor(body.clientId);
@@ -199,6 +225,10 @@ router.patch("/:id", async (req: Request, res: Response) => {
       { key: "leadSource", column: "lead_source" }, { key: "stageHistory", column: "stage_history", toParam: json },
       { key: "pipelineType", column: "pipeline_type" }, { key: "projectStage", column: "project_stage" },
       { key: "supportType", column: "support_type", clearable: true },
+      { key: "systemType", column: "system_type", clearable: true },
+      { key: "chanceOfSale", column: "chance_of_sale", clearable: true },
+      { key: "forecastCloseMonth", column: "forecast_close_month", clearable: true },
+      { key: "forecastCloseYear", column: "forecast_close_year", clearable: true },
     ], 2);
     const result = await pool.query(
       `UPDATE projects SET ${[...sets, "updated_at = NOW()"].join(", ")} WHERE id=$1 AND deleted_at IS NULL RETURNING *`,

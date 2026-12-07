@@ -1,5 +1,5 @@
 import { DEFAULT_EXCHANGE_RATE } from "../lib/constants";
-import type { AsBuilt, AuditLogEntry, CatalogDevice, ChangeOrder, CommissioningItem, DocumentItem, InstallDevice, InstallStatus, InstallZone, InventoryActionInput, InventoryBatchAction, InventoryCategory, InventoryImportCheck, ProjectInventory, InventoryItem, InventoryItemDetail, InventoryLocation, InventoryTransaction, NotificationItem, Project, ProjectAsset, PublicProjectStatus, PublicSubcontractor, Quote, QuoteLineItem, Subcontractor, SynthesisOverride, Task, WorkbookAuditEntry, WorkbookSettings, AuditTarget, CalendarEvent, TeamMemberInfo, ClientContact, ClientDetail, ClientMergePreview, ClientSite, ClientSummary, SearchResults, CamsPlan, CamsSendResult, OpsDashboardData } from "../types";
+import type { AsBuilt, AuditLogEntry, CatalogDevice, ChangeOrder, CommissioningItem, DocumentItem, InstallDevice, InstallStatus, InstallZone, InventoryActionInput, InventoryBatchAction, InventoryCategory, InventoryImportCheck, ProjectInventory, InventoryItem, InventoryItemDetail, InventoryLocation, InventoryTransaction, NotificationItem, Project, ProjectAsset, PublicProjectStatus, PublicSubcontractor, Quote, QuoteLineItem, Subcontractor, SynthesisOverride, Task, WorkbookAuditEntry, WorkbookSettings, AuditTarget, CalendarEvent, TeamMemberInfo, ClientContact, ClientDetail, ClientMergePreview, ClientSite, ClientSummary, SearchResults, CamsPlan, CamsSendResult, OpsDashboardData, ForecastField, ForecastRow } from "../types";
 
 export const API_BASE = import.meta.env.VITE_API_URL || "/api";
 
@@ -202,6 +202,12 @@ export const API = {
         return rate;
       } catch { return parseFloat(localStorage.getItem("fx_rate") || String(DEFAULT_EXCHANGE_RATE)); }
     },
+  },
+  forecast: {
+    get: (year: number) => apiFetch<{ year: number; years: number[]; rows: ForecastRow[]; hints: Record<string, string> }>(`/forecast?year=${year}`),
+    update: (id: string, field: ForecastField, value: string | number | null, year: number) => apiFetch<ForecastRow>(`/forecast/${id}`, { method: "PATCH", body: JSON.stringify({ field, value, year }) }),
+    add: (leadName: string) => apiFetch<ForecastRow>("/forecast", { method: "POST", body: JSON.stringify({ leadName }) }),
+    exportXlsx: (year: number) => apiFetchBlob(`/forecast/export?year=${year}`),
   },
   audit: {
     list: (projectId: string) => apiFetch<AuditLogEntry[]>(`/audit/${projectId}`),

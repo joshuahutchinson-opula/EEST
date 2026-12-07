@@ -10,7 +10,8 @@
     "build": "tsc && shx mkdir -p dist/assets && shx cp -r src/assets/. dist/assets/",
     "start": "node dist/index.js",
     "seed:planner": "tsx src/scripts/seedPlanner.ts",
-    "seed:demo": "tsx src/scripts/seedDemo.ts"
+    "seed:demo": "tsx src/scripts/seedDemo.ts",
+    "import:forecast": "tsx src/scripts/importForecast.ts"
   },
   "dependencies": {
     "@sentry/node": "^11.9.0",
@@ -20,6 +21,7 @@
     "docx": "^9.7.1",
     "dotenv": "^16.4.5",
     "exceljs": "^4.4.0",
+    "jszip": "^3.10.1",
     "express": "^4.21.0",
     "jose": "^6.2.10",
     "multer": "^2.2.0",

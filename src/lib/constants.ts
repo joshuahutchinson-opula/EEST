@@ -57,5 +57,8 @@ export const LEAD_SOURCE_STYLES: Record<LeadSource, { bg: string; text: string }
   "Recurring Client": { bg: "rgba(236,72,153,0.15)", text: "#f472b6" },
   "Outbound": { bg: "rgba(239,68,68,0.15)", text: "#f87171" },
 };
+// A lead source's chip colours; free-text sources (e.g. a person, from the sales forecast) are grey.
+export const leadSourceStyle = (source: string | undefined) =>
+  source ? (LEAD_SOURCE_STYLES as Record<string, { bg: string; text: string }>)[source] ?? { bg: "rgba(139,148,158,0.15)", text: "#8b949e" } : null;
 
 export const ASSET_CATEGORY_LABELS: Record<AssetCategory, string> = { camera: "Camera", "access-control": "Access Control", "network-hardware": "Network Hardware", "cable-wire": "Cable / Wire", intercom: "Intercom", software: "Software", other: "Other" };

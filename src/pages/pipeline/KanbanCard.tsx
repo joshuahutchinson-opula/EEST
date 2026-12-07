@@ -4,7 +4,7 @@ import { motion } from "motion/react";
 import { Building2, Calendar, Camera, Eye, Fingerprint, MoreHorizontal, StickyNote, Trash2 } from "lucide-react";
 import { clsx } from "clsx";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
-import { LEAD_SOURCE_STYLES, SUPPORT_TYPE_LABELS } from "../../lib/constants";
+import { leadSourceStyle, SUPPORT_TYPE_LABELS } from "../../lib/constants";
 import { isTechRole, useCurrency, useRole } from "../../lib/contexts";
 import { fmtDay, projectStageBadge } from "../../lib/utils";
 import { daysUntil } from "../dashboard/shared";
@@ -17,7 +17,7 @@ export function KanbanCard({ project, column, dragging, onDragStart, onDragEnd, 
   const isDragging = dragging === project.id;
   const [menuOpen, setMenuOpen] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
-  const ls = project.leadSource ? LEAD_SOURCE_STYLES[project.leadSource] : null;
+  const ls = project.leadSource ? leadSourceStyle(project.leadSource) : null;
   const isProjectPipeline = project.pipelineType === "project";
   const isOverdue = project.dueDate ? daysUntil(project.dueDate) < 0 && !["win","lose","complete"].includes(project.stage) && project.projectStage !== "complete" : false;
   const isDueSoon = project.dueDate && !isOverdue ? daysUntil(project.dueDate) < 7 && !["win","lose","complete"].includes(project.stage) && project.projectStage !== "complete" : false;

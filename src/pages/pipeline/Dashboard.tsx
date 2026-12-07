@@ -11,6 +11,7 @@ import { isTechRole, useAutoTutorial, useCurrency, useRole, useWorkbookEnabled }
 import { NEW_PROJECT_PREFILL_KEY } from "../../lib/utils";
 import { daysUntil } from "../dashboard/shared";
 import { DealModal } from "./DealModal";
+import { ForecastTab } from "./ForecastTab";
 import { KanbanColumn } from "./KanbanColumn";
 import { NewProjectModal } from "./NewProjectModal";
 import { ProjectBrowser } from "./ProjectBrowser";
@@ -59,6 +60,10 @@ export function Dashboard({ navigate }: { navigate: (p: Page) => void }) {
   useEffect(() => { localStorage.setItem("pipeline_type", pipelineType); setStageFilter("all"); }, [pipelineType]);
   useEffect(() => { localStorage.setItem("pipeline_view", viewMode); }, [viewMode]);
   useEffect(() => { if (tech) setPipelineType("project"); }, [tech]);
+  // F30: the Forecast sub-tab (admins only; the server refuses everyone else too).
+  const [forecastOpen, setForecastOpen] = useState(() => localStorage.getItem("pipeline_forecast") === "1");
+  const showForecast = forecastOpen && role === "admin";
+  useEffect(() => { localStorage.setItem("pipeline_forecast", forecastOpen ? "1" : "0"); }, [forecastOpen]);
 
   const fetchProjects = useCallback(async () => { setLoading(true); try { const data = await API.projects.list(); setProjects(data); } catch { setProjects([]); } finally { setLoading(false); } }, []);
   useEffect(() => { fetchProjects(); }, [fetchProjects]);
@@ -216,21 +221,22 @@ export function Dashboard({ navigate }: { navigate: (p: Page) => void }) {
         <div className="flex items-center justify-between mb-4 md:mb-5">
           <div>
             <div className="flex items-center gap-3 mb-1">
-              <h1 className="text-white font-extrabold text-2xl md:text-3xl tracking-tight">{pipelineType === "sales" ? "Sales Pipeline" : "Project Pipeline"}</h1>
+              <h1 className="text-white font-extrabold text-2xl md:text-3xl tracking-tight">{showForecast ? "Sales Forecast" : pipelineType === "sales" ? "Sales Pipeline" : "Project Pipeline"}</h1>
               {!tech && (
                 <div data-tour="db-pipeline-toggle" className="flex items-center h-7 rounded-xl overflow-hidden" style={{ background: "rgba(255,255,255,0.05)", border: "1px solid rgba(255,255,255,0.10)" }}>
-                  <button onClick={() => setPipelineType("sales")} className={clsx("h-full px-3 text-[12px] font-extrabold cursor-pointer", pipelineType === "sales" ? "text-white" : "text-[#484f58]")} style={pipelineType === "sales" ? { background: "#3b82f6" } : undefined}>Sales</button>
-                  <button onClick={() => setPipelineType("project")} className={clsx("h-full px-3 text-[12px] font-extrabold cursor-pointer", pipelineType === "project" ? "text-white" : "text-[#484f58]")} style={pipelineType === "project" ? { background: "#8b5cf6" } : undefined}>Projects</button>
+                  <button onClick={() => { setPipelineType("sales"); setForecastOpen(false); }} className={clsx("h-full px-3 text-[12px] font-extrabold cursor-pointer", !showForecast && pipelineType === "sales" ? "text-white" : "text-[#484f58]")} style={!showForecast && pipelineType === "sales" ? { background: "#3b82f6" } : undefined}>Sales</button>
+                  <button onClick={() => { setPipelineType("project"); setForecastOpen(false); }} className={clsx("h-full px-3 text-[12px] font-extrabold cursor-pointer", !showForecast && pipelineType === "project" ? "text-white" : "text-[#484f58]")} style={!showForecast && pipelineType === "project" ? { background: "#8b5cf6" } : undefined}>Projects</button>
+                  {role === "admin" && <button onClick={() => setForecastOpen(true)} className={clsx("h-full px-3 text-[12px] font-extrabold cursor-pointer", showForecast ? "text-white" : "text-[#484f58]")} style={showForecast ? { background: "#0069B8" } : undefined}>Forecast</button>}
                 </div>
               )}
             </div>
-            <p className="text-[#8b949e] text-[13px] md:text-[15px] mt-0.5">{pipelineProjects.length} projects</p>
+            <p className="text-[#8b949e] text-[13px] md:text-[15px] mt-0.5">{showForecast ? "The Lead Data sheet, kept in step with the Sales pipeline" : `${pipelineProjects.length} projects`}</p>
           </div>
-          <div className="flex items-center gap-2">
+          {!showForecast && <div className="flex items-center gap-2">
           <button data-tour="db-new-project" onClick={() => setShowNewProject(true)} className="flex items-center gap-1.5 h-8 px-3 md:px-4 rounded-xl text-white text-[13px] md:text-[14px] font-extrabold cursor-pointer min-h-[44px]" style={{ background: "#3b82f6", boxShadow: "0 4px 16px rgba(59,130,246,0.35)" }}><Plus className="w-3.5 h-3.5" /> New Project</button>
-          </div>
+          </div>}
         </div>
-        {pipelineType === "sales" ? (
+        {showForecast ? null : pipelineType === "sales" ? (
           <div data-tour="db-stats" className="grid grid-cols-2 md:grid-cols-4 gap-2 md:gap-3">
             {[{ label: "Active Pipeline", value: pipeline, icon: TrendingUp },{ label: "Win Rate", value: winRate, icon: Star, isPct: true },{ label: "In Negotiation", value: negoValue, icon: BarChart3 },{ label: "Avg Deal Size", value: avgDeal, icon: DollarSign }].map((stat, i) => (
               <div key={stat.label} className="rounded-2xl p-3 md:p-4" style={G.card}>
@@ -250,6 +256,7 @@ export function Dashboard({ navigate }: { navigate: (p: Page) => void }) {
           </div>
         )}
       </div>
+      {showForecast ? <ForecastTab /> : <>
       <div className="px-3 md:px-5 pt-4 flex items-center gap-2 flex-wrap">
         <div data-tour="db-view-toggle" className="flex items-center rounded-xl p-0.5 gap-0.5" style={G.btn}>
           {([["board", Kanban, "Board"], ["grid", Grid3x3, "Grid"], ["list", List, "List"]] as const).map(([m, Icon, label]) => (
@@ -302,6 +309,7 @@ export function Dashboard({ navigate }: { navigate: (p: Page) => void }) {
           </div>
         </div>
       )}
+      </>}
     </div>
   );
 }

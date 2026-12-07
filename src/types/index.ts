@@ -74,7 +74,13 @@ export interface Project {
   summary?: string;
   notes?: string;
   collaborators?: { name: string; initials: string; color: string; role: string }[];
-  leadSource?: LeadSource;
+  // One of the usual sources, or free text (the sales forecast records people as lead sources).
+  leadSource?: LeadSource | (string & {});
+  // Sales forecast (F30), admin only: system type, chance of sale (0–1) and forecast close month/year.
+  systemType?: string;
+  chanceOfSale?: number | null;
+  forecastCloseMonth?: number | null;
+  forecastCloseYear?: number | null;
   stageHistory?: { stage: Stage | ProjectStage; date: string }[];
   createdAt?: string;
   updatedAt?: string;
@@ -82,6 +88,14 @@ export interface Project {
   projectStage?: ProjectStage | string;
   supportType?: SupportType;
 }
+
+// GET /api/forecast — one row of the Lead Data sheet (a sales deal). Admin only.
+export interface ForecastRow {
+  id: string; name: string; stage: Stage; leadName: string; clientId: string | null;
+  contactName: string; contactPhone: string; contactEmail: string; leadSource: string; leadOwner: string; systemType: string;
+  value: number | null; chance: number | null; closeMonth: number | null; closeYear: number | null; isDemo: boolean;
+}
+export type ForecastField = "leadName" | "contactName" | "contactPhone" | "contactEmail" | "leadSource" | "leadOwner" | "systemType" | "value" | "chance" | "closeMonth";
 
 export interface Task { id: string; projectId: string; title: string; description?: string; assignee?: string; subcontractorId?: string; status: TaskStatus; priority: TaskPriority; dueDate?: string; createdAt: string; updatedAt: string; }
 

@@ -9,7 +9,7 @@ import { EmptyState } from "../../components/EmptyState";
 import { Skeleton } from "../../components/Skeleton";
 import { DemoChip } from "../../components/DemoChip";
 import { TaskList } from "../../components/TaskList";
-import { G, LEAD_SOURCE_STYLES, SUPPORT_TYPE_LABELS, TEAM } from "../../lib/constants";
+import { G, leadSourceStyle, SUPPORT_TYPE_LABELS, TEAM } from "../../lib/constants";
 import { isTechRole, useAutoTutorial, useCurrency, useRole } from "../../lib/contexts";
 import { computeSynthesisTotal, contractValue, fmtDateFull, fmtDay, getDeduplicatedTeam, projectStageBadge, stageBadge, latestQuoteFor } from "../../lib/utils";
 import { CommissioningTab } from "./CommissioningTab";
@@ -105,7 +105,7 @@ export function ProjectDetail({ navigate }: { navigate: (p: Page) => void }) {
   const p = project!;
   const isProjPipe = p.pipelineType === "project";
   const badge = isProjPipe ? projectStageBadge(p.projectStage || "planning") : stageBadge(p.stage);
-  const ls = p.leadSource ? LEAD_SOURCE_STYLES[p.leadSource] : null;
+  const ls = p.leadSource ? leadSourceStyle(p.leadSource) : null;
   const team = getDeduplicatedTeam(p);
   const tabs = ["overview","tasks","documents","assets","inventory","change-orders","audit-log","gantt","subcontractors","commissioning"];
   const tabLabels: Record<string, string> = { overview: "Overview", tasks: "Tasks", documents: "Files", assets: "Assets", inventory: "Inventory", "change-orders": "Change Orders", "audit-log": "Audit Log", gantt: "Timeline", subcontractors: "Subcontractors", commissioning: "Commissioning" };
