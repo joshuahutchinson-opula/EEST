@@ -2,6 +2,7 @@ import { Router, Request, Response } from "express";
 import pool from "../db";
 import { requireProjectAccess, sessionUserName } from "../lib/roles";
 import { CAMS_IMPORT_TYPES, CamsError, CamsImportType, cams, camsRow, camsTypeFor, isCamsConfigured } from "../lib/cams";
+import { isDemoProject } from "../lib/demo";
 
 // "Send to CAMS" on the Installation page: pushes a project's completed install devices into
 // CAMS. Open to admins and techs (no pricing is involved); the per-project routes follow the
@@ -103,6 +104,7 @@ router.post("/projects/:projectId/send", async (req: Request, res: Response) => 
   const resendAll = req.body?.resendAll === true;
 
   try {
+    if (await isDemoProject(projectId)) return res.status(400).json({ error: "This is a demo project. Demo data is never sent to CAMS." });
     const devices = await projectDevices(projectId);
     // Only completed devices, and by default only those not sent before: CAMS import always
     // inserts new rows, so sending a device twice would duplicate it.

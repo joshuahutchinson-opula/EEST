@@ -9,7 +9,8 @@
     "dev": "tsx watch src/index.ts",
     "build": "tsc && shx mkdir -p dist/assets && shx cp -r src/assets/. dist/assets/",
     "start": "node dist/index.js",
-    "seed:planner": "tsx src/scripts/seedPlanner.ts"
+    "seed:planner": "tsx src/scripts/seedPlanner.ts",
+    "seed:demo": "tsx src/scripts/seedDemo.ts"
   },
   "dependencies": {
     "@sentry/node": "^11.9.0",

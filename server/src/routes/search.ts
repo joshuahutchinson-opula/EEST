@@ -1,6 +1,7 @@
 import { Router, Request, Response } from "express";
 import pool from "../db";
 import { isTech } from "../lib/roles";
+import { demoClause } from "../lib/demo";
 
 // GET /api/search?q= — top-bar search across projects, clients, catalog devices and as-built
 // serial/MAC numbers, and inventory units by serial/MAC. Tech results leave out Sales projects (and clients they only have Sales
@@ -13,7 +14,7 @@ router.get("/", async (req: Request, res: Response) => {
   if (q.length < 2) return res.json({ projects: [], clients: [], devices: [], serials: [], units: [] });
   const like = `%${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
   const tech = isTech(req);
-  const projectScope = tech ? "AND p.pipeline_type = 'project'" : "";
+  const projectScope = (tech ? "AND p.pipeline_type = 'project'" : "") + demoClause(req, "p.is_demo");
   try {
     const [projects, clients, devices, serials, units] = await Promise.all([
       pool.query(
@@ -24,7 +25,7 @@ router.get("/", async (req: Request, res: Response) => {
       ),
       pool.query(
         `SELECT c.id, c.name, c.code, (SELECT COUNT(*) FROM projects p WHERE p.client_id = c.id AND p.deleted_at IS NULL ${projectScope})::int AS project_count
-         FROM clients c WHERE c.name ILIKE $1 OR c.code ILIKE $1 ORDER BY COALESCE(lower(c.code) = lower($2), FALSE) DESC, lower(c.name) LIMIT ${LIMIT * 2}`,
+         FROM clients c WHERE (c.name ILIKE $1 OR c.code ILIKE $1)${demoClause(req, "c.is_demo")} ORDER BY COALESCE(lower(c.code) = lower($2), FALSE) DESC, lower(c.name) LIMIT ${LIMIT * 2}`,
         [like, q]
       ),
       pool.query(
@@ -42,7 +43,7 @@ router.get("/", async (req: Request, res: Response) => {
       ),
       pool.query(
         `SELECT id, name, serial_number, mac_address, status FROM inventory_items
-         WHERE kind = 'unit' AND (serial_number ILIKE $1 OR mac_address ILIKE $1)
+         WHERE kind = 'unit' AND (serial_number ILIKE $1 OR mac_address ILIKE $1)${demoClause(req, "is_demo")}
          ORDER BY serial_number LIMIT ${LIMIT}`,
         [like]
       ),

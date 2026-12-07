@@ -233,6 +233,7 @@ export function mapItem(row: any, tech: boolean) {
     projectId: row.project_id || undefined,
     projectName: row.project_name || undefined,
     installDeviceId: row.install_device_id || undefined,
+    isDemo: row.is_demo === true || undefined,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { motion } from "motion/react";
-import { ChevronDown, LogOut } from "lucide-react";
+import { ChevronDown, FlaskConical, LogOut } from "lucide-react";
+import { setShowDemoData, showDemoData } from "../api";
 import { isTechRole, useRole, useSessionUser } from "../lib/contexts";
 import { teamMemberFor } from "../lib/utils";
 
@@ -25,6 +26,11 @@ export function UserMenu() {
               <div><p className="text-white text-[14px] font-bold">{session.displayName || session.name || me.name}</p><p className="text-[#484f58] text-[12px]">{isTechRole(role) ? "Technician" : "Administrator"}</p></div>
             </div>
             <div className="py-1">
+              {/* Per browser; the page reloads so every list is fetched again with or without demo rows. */}
+              <button role="switch" aria-checked={showDemoData()} onClick={() => { setShowDemoData(!showDemoData()); window.location.reload(); }} className="w-full flex items-center gap-2.5 px-4 py-2.5 text-[#8b949e] hover:text-white hover:bg-white/[0.05] transition-colors text-left cursor-pointer min-h-[44px] text-[14px] font-bold">
+                <FlaskConical className="w-3.5 h-3.5 text-[#8b949e]" /> <span className="flex-1">Show demo data</span>
+                <span className="w-8 h-[18px] rounded-full relative transition-colors" style={{ background: showDemoData() ? "#3b82f6" : "rgba(255,255,255,0.15)" }}><span className="absolute top-[2px] w-[14px] h-[14px] rounded-full bg-white transition-all" style={{ left: showDemoData() ? 16 : 2 }} /></span>
+              </button>
               <button onClick={() => { setOpen(false); localStorage.removeItem("auth_token"); localStorage.removeItem("app_logged_in"); localStorage.removeItem("app_page"); window.location.href = "/"; }} className="w-full flex items-center gap-2.5 px-4 py-2.5 text-[#8b949e] hover:text-white hover:bg-white/[0.05] transition-colors text-left cursor-pointer min-h-[44px] text-[14px] font-bold"><LogOut className="w-3.5 h-3.5 text-rose-400" /> Sign Out</button>
             </div>
           </motion.div>

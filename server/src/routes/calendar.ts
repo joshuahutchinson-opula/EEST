@@ -4,6 +4,7 @@ import { graph, GraphError, isGraphConfigured } from "../lib/graph";
 import pool from "../db";
 import { emailForTeamMember, teamDirectory } from "../lib/team";
 import { CALENDAR_TIME_ZONE } from "../lib/calendarSync";
+import { demoClause } from "../lib/demo";
 
 // The admin Calendar tab. Outlook is the source of truth: events are read live from each
 // employee's calendar through Microsoft Graph and every create/edit/delete is written straight
@@ -65,7 +66,7 @@ router.get("/tasks", async (req: Request, res: Response) => {
     const result = await pool.query(
       `SELECT t.id, t.title, t.description, t.assignee, t.status, to_char(t.due_date::date, 'YYYY-MM-DD') AS due, to_char(t.due_date::date + 1, 'YYYY-MM-DD') AS next_day, p.name AS project_name
        FROM tasks t JOIN projects p ON p.id = t.project_id
-       WHERE p.deleted_at IS NULL AND t.assignee IS NOT NULL AND t.due_date >= $1::date AND t.due_date < $2::date
+       WHERE p.deleted_at IS NULL${demoClause(req, "p.is_demo")} AND t.assignee IS NOT NULL AND t.due_date >= $1::date AND t.due_date < $2::date
          AND NOT EXISTS (SELECT 1 FROM task_calendar_events e WHERE e.task_id = t.id)`,
       [start, end]
     );

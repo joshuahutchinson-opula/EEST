@@ -10,6 +10,7 @@ import { logProjectAudit } from "../lib/audit";
 import { notifyAdmins, notifyTeamMembers } from "../lib/notify";
 import { isTeamName } from "../lib/team";
 import { applyAction, defaultLocationId } from "../lib/inventory";
+import { demoClause } from "../lib/demo";
 
 const router = Router();
 
@@ -41,6 +42,7 @@ function mapRow(row: any) {
     pipelineType: row.pipeline_type || "sales",
     projectStage: row.project_stage || null,
     supportType: row.support_type || undefined,
+    isDemo: row.is_demo === true || undefined,
     // USD total of approved change orders (contract value = newest quote total + this).
     approvedChangeOrderTotal: row.approved_co_total != null ? Number(row.approved_co_total) : undefined,
     createdAt: row.created_at,
@@ -76,7 +78,7 @@ router.get("/", async (req: Request, res: Response) => {
   try {
     const tech = isTech(req);
     const result = await pool.query(
-      `SELECT p.*, ${APPROVED_CO_TOTAL} FROM projects p WHERE p.deleted_at IS NULL ORDER BY p.created_at DESC`
+      `SELECT p.*, ${APPROVED_CO_TOTAL} FROM projects p WHERE p.deleted_at IS NULL${demoClause(req, "p.is_demo")} ORDER BY p.created_at DESC`
     );
     let projects = result.rows.map(mapRow);
     if (tech) projects = projects.filter((p) => p.pipelineType === "project").map(redactForTech);

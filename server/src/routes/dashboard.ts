@@ -1,5 +1,6 @@
 import { Router, Request, Response } from "express";
 import pool from "../db";
+import { demoClause } from "../lib/demo";
 
 // GET /api/dashboard/ops — everything the Ops Dashboard's Now, Pulse and Next panels need, plus
 // the Pipeline's "Support tasks closed (30 days)", in one request (it used to be one request per
@@ -13,11 +14,12 @@ export const LOOKAHEAD_DAYS = 14;
 
 // "Today" is the calendar day in Jamaica.
 const TODAY = `(NOW() AT TIME ZONE 'America/Jamaica')::date`;
-const ACTIVE_PROJECTS = `SELECT id FROM projects WHERE pipeline_type = 'project' AND deleted_at IS NULL`;
 
 const daysSince = (d: unknown) => (d ? (Date.now() - new Date(String(d)).getTime()) / 86_400_000 : 0);
 
-router.get("/ops", async (_req: Request, res: Response) => {
+router.get("/ops", async (req: Request, res: Response) => {
+  const demo = demoClause(req, "is_demo");
+  const ACTIVE_PROJECTS = `SELECT id FROM projects WHERE pipeline_type = 'project' AND deleted_at IS NULL${demo}`;
   try {
     const [projects, overdue, commissioning, next, supportClosed] = await Promise.all([
       // Each project's last activity: the latest of its own update, task changes, install device
@@ -31,7 +33,7 @@ router.get("/ops", async (_req: Request, res: Response) => {
                   (SELECT MAX(co.updated_at) FROM change_orders co WHERE co.project_id = p.id),
                   (SELECT MAX(doc.created_at) FROM documents doc WHERE doc.project_id = p.id)
                 ) AS last_activity
-         FROM projects p WHERE p.pipeline_type = 'project' AND p.deleted_at IS NULL`
+         FROM projects p WHERE p.pipeline_type = 'project' AND p.deleted_at IS NULL${demo}`
       ),
       pool.query(
         `SELECT COUNT(*)::int AS tasks, COUNT(*) FILTER (WHERE subcontractor_id IS NOT NULL)::int AS sub_tasks
@@ -44,7 +46,7 @@ router.get("/ops", async (_req: Request, res: Response) => {
       ),
       pool.query(
         `SELECT name AS label, 'Project due' AS sublabel, to_char(due_date, 'YYYY-MM-DD') AS date FROM projects
-         WHERE pipeline_type = 'project' AND deleted_at IS NULL AND due_date BETWEEN ${TODAY} AND ${TODAY} + $1::int
+         WHERE pipeline_type = 'project' AND deleted_at IS NULL${demo} AND due_date BETWEEN ${TODAY} AND ${TODAY} + $1::int
          UNION ALL
          SELECT title, 'Task due', to_char(due_date::date, 'YYYY-MM-DD') FROM tasks
          WHERE project_id IN (${ACTIVE_PROJECTS}) AND status <> 'complete' AND due_date::date BETWEEN ${TODAY} AND ${TODAY} + $1::int
@@ -53,7 +55,7 @@ router.get("/ops", async (_req: Request, res: Response) => {
       ),
       pool.query(
         `SELECT COUNT(*)::int AS n FROM tasks t JOIN projects p ON p.id = t.project_id
-         WHERE p.pipeline_type = 'project' AND p.deleted_at IS NULL AND p.project_stage = 'support'
+         WHERE p.pipeline_type = 'project' AND p.deleted_at IS NULL${demo} AND p.project_stage = 'support'
            AND t.status = 'complete' AND t.completed_at >= NOW() - INTERVAL '30 days'`
       ),
     ]);

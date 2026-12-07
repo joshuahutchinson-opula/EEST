@@ -5,6 +5,7 @@ import multer from "multer";
 import path from "path";
 import fs from "fs";
 import pool from "../db";
+import { demoClause } from "../lib/demo";
 import crypto from "crypto";
 import { isTech, requireAdmin, requireProjectAccess, sessionUserName } from "../lib/roles";
 import { emailForTeamMember, teamDirectory } from "../lib/team";
@@ -30,9 +31,9 @@ function sendError(res: Response, err: unknown, fallback: string, where: string)
 // ── Locations ───────────────────────────────────────────────────────────────
 
 // GET /api/inventory/locations
-router.get("/locations", async (_req: Request, res: Response) => {
+router.get("/locations", async (req: Request, res: Response) => {
   try {
-    const result = await pool.query(`SELECT id, name, archived, is_default AS "isDefault" FROM inventory_locations ORDER BY archived, is_default DESC, name`);
+    const result = await pool.query(`SELECT id, name, archived, is_default AS "isDefault", is_demo AS "isDemo" FROM inventory_locations WHERE TRUE${demoClause(req, "is_demo")} ORDER BY archived, is_default DESC, name`);
     res.json(result.rows);
   } catch (err) {
     sendError(res, err, "Failed to fetch locations", "GET /inventory/locations");
@@ -191,7 +192,7 @@ async function myBulkOutstanding(email: string | null): Promise<Map<string, numb
 // GET /api/inventory/items — myCheckedOut on bulk items is the signed-in person's outstanding count.
 router.get("/items", async (req: Request, res: Response) => {
   try {
-    const [result, mine] = await Promise.all([pool.query(`${ITEM_SELECT} ORDER BY ii.kind DESC, ii.name`), myBulkOutstanding((req as any).user?.email || null)]);
+    const [result, mine] = await Promise.all([pool.query(`${ITEM_SELECT} WHERE TRUE${demoClause(req, "ii.is_demo")} ORDER BY ii.kind DESC, ii.name`), myBulkOutstanding((req as any).user?.email || null)]);
     const tech = isTech(req);
     res.json(result.rows.map((r) => ({ ...mapItem(r, tech), ...(mine.has(r.id) ? { myCheckedOut: mine.get(r.id) } : {}) })));
   } catch (err) {
@@ -358,9 +359,9 @@ router.post("/items/:id/actions", async (req: Request, res: Response) => {
 });
 
 // GET /api/inventory/transactions — the most recent activity across all items.
-router.get("/transactions", async (_req: Request, res: Response) => {
+router.get("/transactions", async (req: Request, res: Response) => {
   try {
-    const result = await pool.query(`${TRANSACTION_SELECT} ORDER BY it.created_at DESC LIMIT 500`);
+    const result = await pool.query(`${TRANSACTION_SELECT} WHERE TRUE${demoClause(req, "ii.is_demo")} ORDER BY it.created_at DESC LIMIT 500`);
     res.json(result.rows.map(mapTransaction));
   } catch (err) {
     sendError(res, err, "Failed to fetch transactions", "GET /inventory/transactions");

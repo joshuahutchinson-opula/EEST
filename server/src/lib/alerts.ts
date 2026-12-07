@@ -73,7 +73,7 @@ export async function sendOverdueAlerts(): Promise<number> {
   try {
     const overdue = await pool.query(
       `SELECT t.id, t.title, t.assignee, t.due_date, t.priority, t.project_id, p.name AS project_name FROM tasks t JOIN projects p ON p.id = t.project_id
-       WHERE p.deleted_at IS NULL AND t.status <> 'complete' AND t.due_date IS NOT NULL AND t.due_date < CURRENT_DATE AND t.overdue_notified_at IS NULL`
+       WHERE p.deleted_at IS NULL AND NOT p.is_demo AND t.status <> 'complete' AND t.due_date IS NOT NULL AND t.due_date < CURRENT_DATE AND t.overdue_notified_at IS NULL`
     );
     for (const t of overdue.rows) {
       await notifyTeamMembers([t.assignee], { type: "task-overdue", title: "Task overdue", details: `"${t.title}" on ${t.project_name} was due ${dateText(t.due_date)}.`, projectId: t.project_id });

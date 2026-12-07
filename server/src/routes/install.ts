@@ -8,6 +8,7 @@ import { applyAction, defaultLocationId, InventoryError, ITEM_SELECT, mapItem } 
 import { logProjectAudit } from "../lib/audit";
 import { isTeamName } from "../lib/team";
 import { notifyTeamMembers } from "../lib/notify";
+import { demoClause } from "../lib/demo";
 
 const router = Router();
 
@@ -31,7 +32,7 @@ router.get("/zones", async (req: Request, res: Response) => {
     // Zones of deleted projects are left out for every role; Tech also sees only Projects-pipeline zones.
     const zonesResult = await pool.query(
       `SELECT * FROM install_zones
-       WHERE project_id IS NULL OR project_id IN (SELECT id FROM projects WHERE deleted_at IS NULL AND ($1 = FALSE OR pipeline_type = 'project'))
+       WHERE project_id IS NULL OR project_id IN (SELECT id FROM projects WHERE deleted_at IS NULL${demoClause(req, "is_demo")} AND ($1 = FALSE OR pipeline_type = 'project'))
        ORDER BY sort_order`,
       [isTech(req)]
     );

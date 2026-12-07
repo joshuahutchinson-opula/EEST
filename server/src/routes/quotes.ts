@@ -1,5 +1,6 @@
 import { Router, Request, Response } from "express";
 import pool from "../db";
+import { demoClause } from "../lib/demo";
 import { isTech, requireAdmin, techMayAccessProject } from "../lib/roles";
 import { getLiveExchangeRate } from "../lib/exchangeRate";
 import { getWorkingQuote, syncAssetLineItem } from "../lib/assetSync";
@@ -112,9 +113,9 @@ router.get("/", async (req: Request, res: Response) => {
     const quotesResult = tech
       ? await pool.query(
           `SELECT q.* FROM quotes q JOIN projects p ON p.id = q.project_id
-           WHERE p.pipeline_type = 'project' AND p.deleted_at IS NULL ORDER BY q.created_at DESC`
+           WHERE p.pipeline_type = 'project' AND p.deleted_at IS NULL${demoClause(req, "p.is_demo")} ORDER BY q.created_at DESC`
         )
-      : await pool.query("SELECT * FROM quotes ORDER BY created_at DESC");
+      : await pool.query(`SELECT * FROM quotes q WHERE TRUE${demoClause(req, "COALESCE((SELECT p.is_demo FROM projects p WHERE p.id = q.project_id), FALSE)")} ORDER BY q.created_at DESC`);
     const categoriesByQuote = await loadCategoriesFor(quotesResult.rows.map((q) => ({ id: q.id, exchangeRate: Number(q.exchange_rate) })));
     const quotes = [];
     for (const q of quotesResult.rows) {

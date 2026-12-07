@@ -699,6 +699,12 @@ export async function initDB() {
       WHERE p.site_id IS NULL AND s.client_id = p.client_id AND lower(trim(s.name)) = lower(trim(p.location))
     `);
 
+    // Demo data (F24, scripts/seedDemo.ts): demo rows are flagged here; every other demo row hangs off
+    // one of these (project, item, zone...), so `npm run seed:demo -- --remove` can find them all.
+    for (const table of ["clients", "client_sites", "projects", "inventory_items", "inventory_locations", "subcontractors"]) {
+      await client.query(`ALTER TABLE ${table} ADD COLUMN IF NOT EXISTS is_demo BOOLEAN NOT NULL DEFAULT FALSE`);
+    }
+
     await backfillTeamNames(client);
     await backfillAssetDevices(client);
 

@@ -5,6 +5,7 @@ import { API, fileHref } from "../../api";
 import { EmptyState } from "../../components/EmptyState";
 import { Skeleton } from "../../components/Skeleton";
 import { SELECTION_CHANGED } from "../../components/GlobalSearch";
+import { DemoChip } from "../../components/DemoChip";
 import { G } from "../../lib/constants";
 import { isTechRole, useAutoTutorial, useRole, useSessionUser } from "../../lib/contexts";
 import { downloadCSV, localDay } from "../../lib/utils";
@@ -215,7 +216,7 @@ export function InventoryPage({ navigate: _navigate }: { navigate: (p: Page) => 
     <tr key={i.id} data-tour="inv-row" onClick={() => setOpenItemId(i.id)} className={clsx("cursor-pointer hover:bg-white/[0.03]", selected.has(i.id) && "bg-blue-500/[0.06]")} style={{ borderBottom: "1px solid rgba(255,255,255,0.04)" }}>
       <td className="pl-3 py-2 w-[36px]">{checkbox([i.id], `Select ${itemTitle(i)}`)}</td>
       <td className={clsx("py-2 w-[56px]", indent ? "pl-8 pr-3" : "px-3")}>{thumb(i)}</td>
-      <td className="px-3 py-2 min-w-0"><p className="text-white text-[13px] font-bold truncate max-w-[320px]">{itemTitle(i)}</p><p className="text-[#8b949e] text-[11px] truncate max-w-[320px]">{subtitle(i)}</p></td>
+      <td className="px-3 py-2 min-w-0"><p className="text-white text-[13px] font-bold truncate max-w-[320px]">{itemTitle(i)} <DemoChip show={!!i.isDemo} /></p><p className="text-[#8b949e] text-[11px] truncate max-w-[320px]">{subtitle(i)}</p></td>
       <td className="px-3 py-2">{qtyCell(i)}</td>
       <td className="px-3 py-2">{statusBadge(i)}</td>
       <td className="px-3 py-2 text-[#c9d1d9] text-[12px]">{whereLabel(i)}</td>
@@ -227,7 +228,7 @@ export function InventoryPage({ navigate: _navigate }: { navigate: (p: Page) => 
       <div className="pt-3">{checkbox([i.id], `Select ${itemTitle(i)}`)}</div>
       {thumb(i, "w-12 h-12")}
       <div className="min-w-0 flex-1">
-        <p className="text-white text-[14px] font-bold truncate">{itemTitle(i)}</p>
+        <p className="text-white text-[14px] font-bold truncate">{itemTitle(i)} <DemoChip show={!!i.isDemo} /></p>
         <p className="text-[#8b949e] text-[12px] truncate">{subtitle(i)}</p>
         <div className="flex items-center gap-2 mt-1 flex-wrap">{statusBadge(i)}{qtyCell(i)}</div>
         <p className="text-[#8b949e] text-[12px] mt-1 truncate">{whereLabel(i)}{i.status === "checked_out" && i.holderName ? ` · with ${i.holderName}` : ""}</p>
@@ -243,7 +244,7 @@ export function InventoryPage({ navigate: _navigate }: { navigate: (p: Page) => 
         <span className="flex items-center gap-2">{checkbox(ids, `Select all ${modelTitle(first)}`)}{open ? <ChevronDown className="w-4 h-4 text-[#8b949e]" /> : <ChevronRight className="w-4 h-4 text-[#8b949e]" />}</span>
         {thumb(first, asCard ? "w-12 h-12" : "w-10 h-10")}
         <div className="min-w-0 flex-1">
-          <p className="text-white text-[14px] font-extrabold truncate">{modelTitle(first)} <span className="text-[#8b949e] font-bold">× {units.length}</span></p>
+          <p className="text-white text-[14px] font-extrabold truncate">{modelTitle(first)} <span className="text-[#8b949e] font-bold">× {units.length}</span> <DemoChip show={units.some((u) => u.isDemo)} /></p>
           <p className="text-[#8b949e] text-[12px] truncate">{statusSummary(units)}</p>
         </div>
       </>

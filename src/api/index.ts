@@ -35,12 +35,23 @@ export let onUnauthorized: (() => void) | null = null;
 
 export function setUnauthorizedHandler(fn: (() => void) | null) { onUnauthorized = fn; }
 
+// "Show demo data" (user menu), stored per browser and on by default. When it's off every read
+// carries demo=0 and the server leaves demo rows out.
+const SHOW_DEMO_KEY = "show_demo_data";
+export const showDemoData = () => localStorage.getItem(SHOW_DEMO_KEY) !== "0";
+export function setShowDemoData(show: boolean) {
+  if (show) localStorage.removeItem(SHOW_DEMO_KEY);
+  else localStorage.setItem(SHOW_DEMO_KEY, "0");
+}
+const withDemoFlag = (path: string, options?: RequestInit) =>
+  showDemoData() || (options?.method && options.method !== "GET") ? path : `${path}${path.includes("?") ? "&" : "?"}demo=0`;
+
 export async function apiFetch<T>(path: string, options?: RequestInit): Promise<T> {
   const token = localStorage.getItem("auth_token");
   const headers: Record<string, string> = {};
   if (!(options?.body instanceof FormData)) headers["Content-Type"] = "application/json";
   if (token) headers["Authorization"] = `Bearer ${token}`;
-  const res = await fetch(`${API_BASE}${path}`, { ...options, headers });
+  const res = await fetch(`${API_BASE}${withDemoFlag(path, options)}`, { ...options, headers });
   if (res.status === 401 && !path.startsWith("/auth/")) {
     localStorage.removeItem("auth_token");
     localStorage.removeItem("app_logged_in");

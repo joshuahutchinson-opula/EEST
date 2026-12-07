@@ -7,6 +7,7 @@ import { buildSectionRows } from "../lib/workbookTotals";
 import { DEFAULT_EXCHANGE_RATE } from "../lib/exchangeRate";
 import { latestQuoteId } from "../lib/quoteRevisions";
 import { buildQuickbooksCsv } from "../lib/quickbooksCsv";
+import { isDemoProject } from "../lib/demo";
 
 // Which quote version a request is about: ?quoteId= (or body.quoteId), defaulting to the
 // project's newest version. Returns null if the quote doesn't belong to the project.
@@ -202,6 +203,7 @@ router.get("/:projectId/export-workbook-xlsx", async (req: Request, res: Respons
 // invoice-import CSV (see lib/quickbooksCsv.ts).
 router.get("/:projectId/export-quickbooks", async (req: Request, res: Response) => {
   try {
+    if (await isDemoProject(req.params.projectId)) return res.status(400).json({ error: "This is a demo project. Demo data is never exported to QuickBooks." });
     const quoteId = await resolveQuoteId(req);
     if (!quoteId) return res.status(404).json({ error: "This project has no quote" });
     const built = await buildQuickbooksCsv(req.params.projectId, quoteId);

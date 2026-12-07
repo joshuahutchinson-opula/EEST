@@ -6,6 +6,7 @@ import { API } from "../../api";
 import { ContactLinks } from "../../components/ContactLinks";
 import { EmptyState } from "../../components/EmptyState";
 import { SELECTION_CHANGED } from "../../components/GlobalSearch";
+import { DemoChip } from "../../components/DemoChip";
 import { Skeleton } from "../../components/Skeleton";
 import { G } from "../../lib/constants";
 import { isTechRole, useCurrency, useRole } from "../../lib/contexts";
@@ -130,6 +131,7 @@ export function ClientsPage({ navigate }: { navigate: (p: Page) => void }) {
               <button key={c.id} onClick={() => setSelectedId(c.id)} className={clsx("w-full px-4 py-2.5 text-left cursor-pointer hover:bg-white/[0.04]", selectedId === c.id && "bg-white/[0.06]")} style={{ borderBottom: "1px solid rgba(255,255,255,0.04)" }}>
                 <div className="flex items-center justify-between gap-2">
                   <span className={clsx("text-[14px] font-bold truncate", c.archived ? "text-[#8b949e]" : "text-white")}>{clientLabel(c)}{c.archived && <span className="font-normal"> · archived</span>}</span>
+                  <DemoChip show={!!c.isDemo} />
                   {!tech && (c.openDealValue ?? 0) > 0 && <span className="text-emerald-400 text-[12px] font-bold flex-shrink-0">{fmt(c.openDealValue ?? 0, true)} open</span>}
                 </div>
                 <div className="flex items-center gap-1.5 text-[#8b949e] text-[12px] min-w-0">
@@ -155,7 +157,7 @@ export function ClientsPage({ navigate }: { navigate: (p: Page) => void }) {
                   <input value={draft.code} onChange={(e) => setDraft({ ...draft, code: e.target.value.toUpperCase() })} placeholder="Code" className="h-10 rounded-lg px-3 text-[16px] font-extrabold text-white" style={G.input} />
                 </div>
               ) : (
-                <h2 className="text-white text-[1.5rem] font-extrabold flex items-center gap-2 flex-wrap">{clientLabel(detail)}{detail.archived && <span className="text-[11px] font-extrabold px-2 py-0.5 rounded-full bg-white/[0.08] text-[#8b949e]">ARCHIVED</span>}</h2>
+                <h2 className="text-white text-[1.5rem] font-extrabold flex items-center gap-2 flex-wrap">{clientLabel(detail)}<DemoChip show={!!detail.isDemo} />{detail.archived && <span className="text-[11px] font-extrabold px-2 py-0.5 rounded-full bg-white/[0.08] text-[#8b949e]">ARCHIVED</span>}</h2>
               )}
               <div className="flex items-center gap-2 flex-wrap">
                 {draft ? (<>
@@ -211,7 +213,7 @@ export function ClientsPage({ navigate }: { navigate: (p: Page) => void }) {
                 return (
                   <button key={p.id} onClick={() => openProject(p.id)} className="w-full flex items-center justify-between gap-3 px-5 py-3 text-left cursor-pointer hover:bg-white/[0.04]" style={{ borderBottom: "1px solid rgba(255,255,255,0.04)" }}>
                     <div className="min-w-0">
-                      <p className="text-white text-[14px] font-bold truncate">{p.name}</p>
+                      <p className="text-white text-[14px] font-bold truncate flex items-center gap-2">{p.name}<DemoChip show={!!p.isDemo} /></p>
                       <p className="text-[#8b949e] text-[12px] truncate">{p.pipelineType === "project" ? "Projects" : "Sales"}{site ? ` · ${site.name}` : p.location ? ` · ${p.location}` : ""}{p.assigneeName ? ` · ${p.assigneeName}` : ""}</p>
                     </div>
                     <div className="flex items-center gap-2 flex-shrink-0">

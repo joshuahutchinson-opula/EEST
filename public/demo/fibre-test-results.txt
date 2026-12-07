@@ -1,0 +1,9 @@
+DEMO DOCUMENT - sample data for showcasing EEST. Not a real document.
+
+Kingston Fibre Splicing Co.
+OTDR test results: Coral Bay Medical Centre, Server Room to Corridors
+
+Core 1: 0.42 dB  PASS
+Core 2: 0.39 dB  PASS
+Core 3: 0.47 dB  PASS
+Core 4: 0.41 dB  PASS

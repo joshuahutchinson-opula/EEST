@@ -3,6 +3,7 @@ import pool from "../db";
 import { isTech, requireAdmin, sessionUserName } from "../lib/roles";
 import { loadProjectWorkbook } from "../lib/workbookData";
 import { TECH_HIDDEN_AUDIT_FIELDS } from "./audit";
+import { demoClause } from "../lib/demo";
 
 // Client records: name and short code, contacts, sites, with the client's projects, summary numbers
 // and recent activity. Tech sees only clients they have a project with (Projects pipeline), never
@@ -53,6 +54,7 @@ const mapClient = (row: any, tech: boolean, sites: any[] = []) => {
     name: row.name,
     code: row.code || undefined,
     archived: row.archived === true,
+    isDemo: row.is_demo === true || undefined,
     contacts,
     mainContact: contacts[0],
     sites: sites.filter((s) => !s.archived).map((s) => ({ id: s.id, name: s.name, address: s.address || "" })),
@@ -95,7 +97,7 @@ router.get("/", async (req: Request, res: Response) => {
     const tech = isTech(req);
     const withArchived = req.query.archived === "1" && !tech;
     const result = await pool.query(
-      `SELECT c.*, ${summarySql(tech)} FROM clients c ${withArchived ? "" : "WHERE NOT c.archived"} ORDER BY lower(c.name)`
+      `SELECT c.*, ${summarySql(tech)} FROM clients c WHERE ${withArchived ? "TRUE" : "NOT c.archived"}${demoClause(req, "c.is_demo")} ORDER BY lower(c.name)`
     );
     // Tech only sees clients they have a project with.
     const rows = result.rows.filter((r) => !tech || Number(r.project_count) > 0);
@@ -124,7 +126,7 @@ router.get("/:id", async (req: Request, res: Response) => {
     const client = (await pool.query(`SELECT c.*, ${summarySql(tech)} FROM clients c WHERE c.id::text = $1`, [req.params.id])).rows[0];
     if (!client) return res.status(404).json({ error: "Client not found" });
     const projects = await pool.query(
-      `SELECT p.id, p.name, p.value, p.stage, p.project_stage, p.pipeline_type, p.location, p.site_id, p.due_date, p.assignee_name, p.created_at,
+      `SELECT p.id, p.name, p.value, p.stage, p.project_stage, p.pipeline_type, p.location, p.site_id, p.due_date, p.assignee_name, p.created_at, p.is_demo,
               (SELECT COALESCE(SUM(co.cost_impact), 0) FROM change_orders co WHERE co.project_id = p.id AND co.status = 'approved') AS approved_co_total
        FROM projects p WHERE p.client_id = $1 AND ${LIVE} ${scope}
        ORDER BY p.created_at DESC`,
@@ -181,7 +183,7 @@ router.get("/:id", async (req: Request, res: Response) => {
       },
       projects: projects.rows.map((p) => ({
         id: p.id, name: p.name, value: tech ? 0 : Number(p.value), stage: p.stage, projectStage: p.project_stage, pipelineType: p.pipeline_type,
-        location: p.location || "", siteId: p.site_id || undefined, dueDate: p.due_date ? new Date(p.due_date).toISOString().slice(0, 10) : "", assigneeName: p.assignee_name || "", createdAt: p.created_at,
+        location: p.location || "", siteId: p.site_id || undefined, dueDate: p.due_date ? new Date(p.due_date).toISOString().slice(0, 10) : "", assigneeName: p.assignee_name || "", createdAt: p.created_at, isDemo: p.is_demo === true || undefined,
       })),
       activity: activity.rows.map((a) => ({ id: a.id, kind: a.kind, title: a.title, details: a.details || "", user: a.user || "", at: a.at, projectId: a.project_id, projectName: a.project_name })),
     });
@@ -365,6 +367,8 @@ router.post("/:id/merge", requireAdmin, async (req: Request, res: Response) => {
     const plan = await mergePlan(db, req.params.id, fromId, true);
     if (!plan) { await db.query("ROLLBACK"); return res.status(404).json({ error: "Client not found" }); }
     const { keep, from } = plan;
+    // Demo data stays apart from real records, so removing it never touches them.
+    if (keep.is_demo !== from.is_demo) { await db.query("ROLLBACK"); return res.status(400).json({ error: "A demo client can only be merged with another demo client" }); }
     for (const s of plan.sites) {
       if (s.into) {
         await db.query(`UPDATE projects SET site_id = $2 WHERE site_id = $1`, [s.id, s.into.id]);
