@@ -12,7 +12,11 @@ const router = Router();
 router.use(requireAdmin);
 
 const TZ_HEADER = { Prefer: `outlook.timezone="${CALENDAR_TIME_ZONE}"` };
-const isMember = (email: string) => teamDirectory().some((m) => m.email === email.toLowerCase());
+// People left off the Calendar tab. They stay on the team everywhere else (assignees, owners,
+// notifications, inventory).
+const HIDDEN_FROM_CALENDAR = new Set(["roger", "donovan", "michael", "rochelle"]);
+const calendarMembers = () => teamDirectory().filter((m) => !HIDDEN_FROM_CALENDAR.has(m.name.trim().split(/\s+/)[0].toLowerCase()));
+const isMember = (email: string) => calendarMembers().some((m) => m.email === email.toLowerCase());
 
 function sendGraphError(res: Response, err: unknown, fallback: string) {
   if (err instanceof GraphError) return res.status(err.status === 503 ? 503 : err.status === 404 ? 404 : 502).json({ error: err.message });
@@ -80,7 +84,7 @@ router.get("/tasks", async (req: Request, res: Response) => {
 });
 
 router.get("/employees", (_req: Request, res: Response) => {
-  res.json({ configured: isGraphConfigured(), employees: teamDirectory() });
+  res.json({ configured: isGraphConfigured(), employees: calendarMembers() });
 });
 
 // GET /api/calendar/events?start=YYYY-MM-DDTHH:mm&end=...&emails=a,b
@@ -88,7 +92,7 @@ router.get("/events", async (req: Request, res: Response) => {
   const { start, end } = req.query;
   if (!validRange(start) || !validRange(end)) return res.status(400).json({ error: "start and end are required (YYYY-MM-DDTHH:mm)" });
   const requested = String(req.query.emails || "").split(",").map((e) => e.trim().toLowerCase()).filter(Boolean);
-  const emails = requested.length ? requested.filter(isMember) : teamDirectory().map((m) => m.email);
+  const emails = requested.length ? requested.filter(isMember) : calendarMembers().map((m) => m.email);
   try {
     const results = await Promise.all(emails.map(async (email) => {
       try {
