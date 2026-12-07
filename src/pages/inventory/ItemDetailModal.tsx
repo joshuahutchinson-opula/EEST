@@ -191,7 +191,8 @@ export function ItemDetailModal({ itemId, locations, categories, onClose, onChan
                       {!unit && tx.quantity !== 0 && <span className="text-[#8b949e]"> {tx.quantity > 0 ? "+" : ""}{tx.quantity}{tx.quantityAfter !== undefined ? ` → ${tx.quantityAfter}` : ""}</span>}
                       {extras && <span className="text-[#c9d1d9]"> {extras}</span>}
                     </p>
-                    <p className="text-[#8b949e] text-[11px]">{when(tx.createdAt)} · {tx.userName}{tx.purpose ? ` · ${tx.purpose}` : ""}</p>
+                    <p className="text-[#8b949e] text-[11px]">{when(tx.createdAt)} · {tx.userName}{tx.holderName && tx.holderName !== tx.userName ? ` (${tx.action === "check_in" ? "returned by" : "to"} ${tx.holderName})` : ""}{tx.purpose ? ` · ${tx.purpose}` : ""}</p>
+                    {tx.batchItems && tx.batchItems.length > 0 && <p className="text-[#8b949e] text-[12px]">Same batch: {tx.batchItems.map((b) => (b.serialNumber ? `${b.name} (${b.serialNumber})` : `${b.name} ×${b.quantity}`)).join(", ")}</p>}
                     {tx.notes && <p className="text-[#8b949e] text-[12px] italic">{tx.notes}</p>}
                   </li>
                 );

@@ -289,10 +289,20 @@ export interface InventoryItem {
   categoryId?: string; category?: string; partNumber?: string; sizeSpec?: string; compatibleWith?: string; supplier?: string; photos: string[]; notes?: string; lowStockLevel?: number;
   serialNumber?: string; macAddress?: string; purchaseDate?: string; warrantyExpiry?: string; purchaseCost?: number;
   locationId?: string; locationName?: string; storageSpot?: string; holderName?: string; holderEmail?: string; projectId?: string; projectName?: string; installDeviceId?: string;
+  // Bulk only: how many the signed-in person has checked out and not checked back in (My items).
+  myCheckedOut?: number;
   createdAt: string; updatedAt: string;
 }
-export interface InventoryTransaction { id: string; itemId: string; itemName?: string; userName: string; action: InventoryAction | string; quantity: number; quantityAfter?: number; statusAfter?: UnitStatus; purpose?: string; notes?: string; projectId?: string; projectName?: string; locationName?: string; destination?: string; createdAt: string; }
+export interface InventoryTransaction { id: string; itemId: string; itemName?: string; userName: string; action: InventoryAction | string; quantity: number; quantityAfter?: number; statusAfter?: UnitStatus; purpose?: string; notes?: string; projectId?: string; projectName?: string; locationName?: string; destination?: string; holderName?: string; batchId?: string;
+  // The other items in the same batch check-out / check-in (item detail only).
+  batchItems?: { id: string; name: string; serialNumber?: string; quantity: number }[]; createdAt: string; }
 export interface InventoryItemDetail extends InventoryItem { transactions: InventoryTransaction[] }
+export type InventoryBatchAction = "check_out" | "check_in" | "reserve";
+export interface ProjectInventory {
+  units: (InventoryItem & { latest?: InventoryTransaction })[];
+  bulk: { id: string; name: string; quantityOnHand: number; reserved: number; checkedOut: number; installed: number; latest?: InventoryTransaction }[];
+}
+export interface InventoryImportCheck { index: number; kind: InventoryKind; name: string; errors: string[] }
 export interface InventoryActionInput { action: InventoryAction; quantity?: number; purpose?: string; projectId?: string; locationId?: string; destination?: string; notes?: string }
 
 export interface Subcontractor { id: string; projectId: string; name: string; trade?: string; email?: string; shareToken?: string | null; createdAt: string; documents: { id: string; filename: string; fileUrl: string; uploadedBy?: string; createdAt: string; }[]; }

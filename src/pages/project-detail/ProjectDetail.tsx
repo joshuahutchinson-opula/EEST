@@ -16,6 +16,7 @@ import { CamsSendModal } from "../install/CamsSendModal";
 import { INSTALL_EXPAND_PROJECT_KEY } from "../install/InstallTracker";
 import { GanttView } from "./GanttView";
 import { ProjectAssetsTab } from "./ProjectAssetsTab";
+import { ProjectInventoryTab } from "./ProjectInventoryTab";
 import { ProjectTeamCard } from "./ProjectTeamCard";
 import { SubcontractorTab } from "./SubcontractorTab";
 import type { AuditLogEntry, ChangeOrder, InstallZone, Page, Project, ProjectAsset, Quote, SynthesisOverride, TutorialStep } from "../../types";
@@ -23,7 +24,7 @@ import { SELECTION_CHANGED } from "../../components/GlobalSearch";
 
 export const PD_OVERVIEW_STEPS: TutorialStep[] = [
   { target: "pd-stats", title: "Key Stats", description: "Value, live camera and device counts (pulled straight from the Assets tab), due date, and install progress." },
-  { target: "pd-tabs", title: "Everything About This Project", description: "Overview, Tasks, Files, Assets, Change Orders, Audit Log, Timeline, Subcontractors, and Commissioning all live behind these tabs." },
+  { target: "pd-tabs", title: "Everything About This Project", description: "Overview, Tasks, Files, Assets, Inventory, Change Orders, Audit Log, Timeline, Subcontractors, and Commissioning all live behind these tabs." },
   { target: "pd-scope", title: "Project Scope", description: "A written summary of what this project covers." },
   { target: "pd-team", title: "Team", description: "Everyone assigned to this project and their role." },
   { target: "pd-timeline", title: "Stage Timeline", description: "The full history of stage changes this project has gone through, with dates." },
@@ -105,8 +106,8 @@ export function ProjectDetail({ navigate }: { navigate: (p: Page) => void }) {
   const badge = isProjPipe ? projectStageBadge(p.projectStage || "planning") : stageBadge(p.stage);
   const ls = p.leadSource ? LEAD_SOURCE_STYLES[p.leadSource] : null;
   const team = getDeduplicatedTeam(p);
-  const tabs = ["overview","tasks","documents","assets","change-orders","audit-log","gantt","subcontractors","commissioning"];
-  const tabLabels: Record<string, string> = { overview: "Overview", tasks: "Tasks", documents: "Files", assets: "Assets", "change-orders": "Change Orders", "audit-log": "Audit Log", gantt: "Timeline", subcontractors: "Subcontractors", commissioning: "Commissioning" };
+  const tabs = ["overview","tasks","documents","assets","inventory","change-orders","audit-log","gantt","subcontractors","commissioning"];
+  const tabLabels: Record<string, string> = { overview: "Overview", tasks: "Tasks", documents: "Files", assets: "Assets", inventory: "Inventory", "change-orders": "Change Orders", "audit-log": "Audit Log", gantt: "Timeline", subcontractors: "Subcontractors", commissioning: "Commissioning" };
   const stageHistory = p.stageHistory || [{ stage: isProjPipe ? (p.projectStage || "planning") : p.stage, date: p.createdAt?.slice(0,10) || new Date().toISOString().slice(0,10) }];
   const PROJECT_STAGE_VALUES = new Set<string>(["support", "planning", "procurement", "installation", "commissioning", "complete"]);
   const currentPipelineHistory = stageHistory.filter((e) => typeof e.stage !== "string" || (isProjPipe ? PROJECT_STAGE_VALUES.has(e.stage) : !PROJECT_STAGE_VALUES.has(e.stage)));
@@ -245,6 +246,7 @@ export function ProjectDetail({ navigate }: { navigate: (p: Page) => void }) {
         </div>
       )}
       {activeTab === "assets" && <ProjectAssetsTab projectId={p.id} projectName={p.name} clientName={p.client} />}
+      {activeTab === "inventory" && <ProjectInventoryTab key={p.id} projectId={p.id} tech={tech} />}
       {activeTab === "gantt" && <GanttView projectId={p.id} />}
       {activeTab === "subcontractors" && <SubcontractorTab projectId={p.id} />}
       {activeTab === "commissioning" && <CommissioningTab projectId={p.id} />}

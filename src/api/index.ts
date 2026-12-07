@@ -1,5 +1,5 @@
 import { DEFAULT_EXCHANGE_RATE } from "../lib/constants";
-import type { AsBuilt, AuditLogEntry, CatalogDevice, ChangeOrder, CommissioningItem, DocumentItem, InstallDevice, InstallStatus, InstallZone, InventoryActionInput, InventoryCategory, InventoryItem, InventoryItemDetail, InventoryLocation, InventoryTransaction, NotificationItem, Project, ProjectAsset, PublicProjectStatus, PublicSubcontractor, Quote, QuoteLineItem, Subcontractor, SynthesisOverride, Task, WorkbookAuditEntry, WorkbookSettings, AuditTarget, CalendarEvent, TeamMemberInfo, ClientContact, ClientDetail, ClientMergePreview, ClientSite, ClientSummary, SearchResults, CamsPlan, CamsSendResult, OpsDashboardData } from "../types";
+import type { AsBuilt, AuditLogEntry, CatalogDevice, ChangeOrder, CommissioningItem, DocumentItem, InstallDevice, InstallStatus, InstallZone, InventoryActionInput, InventoryBatchAction, InventoryCategory, InventoryImportCheck, ProjectInventory, InventoryItem, InventoryItemDetail, InventoryLocation, InventoryTransaction, NotificationItem, Project, ProjectAsset, PublicProjectStatus, PublicSubcontractor, Quote, QuoteLineItem, Subcontractor, SynthesisOverride, Task, WorkbookAuditEntry, WorkbookSettings, AuditTarget, CalendarEvent, TeamMemberInfo, ClientContact, ClientDetail, ClientMergePreview, ClientSite, ClientSummary, SearchResults, CamsPlan, CamsSendResult, OpsDashboardData } from "../types";
 
 export const API_BASE = import.meta.env.VITE_API_URL || "/api";
 
@@ -234,6 +234,10 @@ export const API = {
     createItem: (data: Partial<InventoryItem> & { quantity?: number }) => apiFetch<InventoryItem>("/inventory/items", { method: "POST", body: JSON.stringify(data) }),
     updateItem: (id: string, data: Partial<InventoryItem>) => apiFetch<InventoryItem>(`/inventory/items/${id}`, { method: "PATCH", body: JSON.stringify(data) }),
     deleteItem: (id: string) => apiFetch<void>(`/inventory/items/${id}`, { method: "DELETE" }),
+    createUnits: (data: Partial<InventoryItem> & { units: { serialNumber: string; macAddress?: string }[] }) => apiFetch<{ created: number; ids: string[] }>("/inventory/items/batch", { method: "POST", body: JSON.stringify(data) }),
+    batchAction: (data: { action: InventoryBatchAction; items: { id: string; quantity?: number }[]; holder?: string; projectId?: string; purpose?: string; notes?: string }) => apiFetch<{ success: boolean; batchId: string; count: number }>("/inventory/batch-action", { method: "POST", body: JSON.stringify(data) }),
+    importRows: (rows: Record<string, string>[], commit: boolean) => apiFetch<{ rows: InventoryImportCheck[]; imported?: number }>("/inventory/import", { method: "POST", body: JSON.stringify({ rows, commit }) }),
+    forProject: (projectId: string) => apiFetch<ProjectInventory>(`/inventory/projects/${projectId}`),
     act: (id: string, data: InventoryActionInput) => apiFetch<InventoryItem>(`/inventory/items/${id}/actions`, { method: "POST", body: JSON.stringify(data) }),
     transactions: () => apiFetch<InventoryTransaction[]>("/inventory/transactions"),
     uploadPhoto: (file: File) => { const fd = new FormData(); fd.append("file", file); return apiFetch<{ url: string }>("/inventory/photos", { method: "POST", body: fd }); },

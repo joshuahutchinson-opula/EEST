@@ -15,7 +15,7 @@ const inputCls = "mt-1 w-full h-9 rounded-lg px-3 text-[13px] text-white";
 const labelCls = "block text-[#8b949e] text-[11px] font-bold";
 
 // Add or edit (admin only) a tracked unit or a bulk item.
-export function ItemFormModal({ kind, item, locations, categories, onClose, onSaved }: { kind: InventoryKind; item?: InventoryItem; locations: InventoryLocation[]; categories: InventoryCategory[]; onClose: () => void; onSaved: (item: InventoryItem) => void }) {
+export function ItemFormModal({ kind, item, locations, categories, onClose, onSaved }: { kind: InventoryKind; item?: InventoryItem; locations: InventoryLocation[]; categories: InventoryCategory[]; onClose: () => void; onSaved: (item: InventoryItem, created?: number) => void }) {
   const [draft, setDraft] = useState<Draft>(() => Object.fromEntries(FIELD_KEYS.map((k) => [k, item?.[k] !== undefined && item?.[k] !== null ? String(item[k]) : ""])));
   const [photos, setPhotos] = useState<string[]>(item?.photos ?? []);
   const [quantity, setQuantity] = useState("0");
@@ -24,6 +24,15 @@ export function ItemFormModal({ kind, item, locations, categories, onClose, onSa
   const [uploading, setUploading] = useState(false);
   const [saving, setSaving] = useState(false);
   const unit = kind === "unit";
+  // Adding tracked units: one serial per line (a barcode scanner's Enter just starts the next line),
+  // with an optional MAC after a comma. One unit is created per line.
+  const addingUnits = unit && !item;
+  const [serialsText, setSerialsText] = useState("");
+  const [duplicates, setDuplicates] = useState<string[]>([]);
+  const serialLines = serialsText.split(/\r?\n/).map((l) => l.trim()).filter(Boolean).map((l) => {
+    const [serial, ...rest] = l.split(",");
+    return { serialNumber: serial.trim(), macAddress: rest.join(",").trim() || undefined };
+  }).filter((l) => l.serialNumber);
 
   useEffect(() => { if (unit) API.devices.list().then(setDevices).catch(() => {}); }, [unit]);
   const set = (k: string, v: string) => setDraft((d) => ({ ...d, [k]: v }));
@@ -54,6 +63,20 @@ export function ItemFormModal({ kind, item, locations, categories, onClose, onSa
     const body: Record<string, unknown> = { ...draft, photos };
     if (!unit) { for (const k of ["deviceId", "serialNumber", "macAddress", "warrantyExpiry", "purchaseDate", "purchaseCost"]) delete body[k]; }
     else delete body.lowStockLevel;
+    if (addingUnits) {
+      if (serialLines.length === 0) { toast.error("Enter at least one serial number"); setSaving(false); return; }
+      delete body.serialNumber; delete body.macAddress;
+      try {
+        const { created, ids } = await API.inventory.createUnits({ ...body, units: serialLines } as never);
+        toast.success(created === 1 ? "Unit added" : `${created} units added`);
+        onSaved({ id: ids[0] } as InventoryItem, created);
+      } catch (err) {
+        const b = err instanceof ApiError ? (err.body as { error?: string; duplicates?: string[] } | null) : null;
+        setDuplicates(b?.duplicates ?? []);
+        toast.error(b?.error || "Failed to add units");
+      } finally { setSaving(false); }
+      return;
+    }
     try {
       const saved = item ? await API.inventory.updateItem(item.id, body) : await API.inventory.createItem({ ...body, kind, quantity: unit ? 1 : Number(quantity) || 0 } as never);
       toast.success(item ? "Item updated" : unit ? "Unit added" : "Bulk item added");
@@ -111,8 +134,8 @@ export function ItemFormModal({ kind, item, locations, categories, onClose, onSa
               {activeCategories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
             </select>
           </label>
-          {unit && field("serialNumber", "Serial number")}
-          {unit ? field("macAddress", "MAC address", { placeholder: "AA:BB:CC:DD:EE:FF" }) : field("partNumber", "Part number")}
+          {unit && !addingUnits && field("serialNumber", "Serial number")}
+          {unit ? (!addingUnits && field("macAddress", "MAC address", { placeholder: "AA:BB:CC:DD:EE:FF" })) : field("partNumber", "Part number")}
           {unit ? field("purchaseDate", "Purchase date", { type: "date" }) : field("sizeSpec", "Size / spec", { placeholder: "e.g. 1.5 in, 10 m" })}
           {unit ? field("warrantyExpiry", "Warranty expiry", { type: "date" }) : field("compatibleWith", "Compatible with")}
           {field("supplier", "Supplier")}
@@ -130,6 +153,14 @@ export function ItemFormModal({ kind, item, locations, categories, onClose, onSa
           </label>
           {field("storageSpot", "Storage spot", { placeholder: "e.g. Shelf B2" })}
         </div>
+
+        {addingUnits && (
+          <label className={labelCls}>Serial numbers — one per line{serialLines.length > 0 ? ` (${serialLines.length} unit${serialLines.length === 1 ? "" : "s"})` : ""}
+            <textarea value={serialsText} onChange={(e) => { setSerialsText(e.target.value); setDuplicates([]); }} rows={6} placeholder={"Scan or type, one per line\nSN12345\nSN12346, AA:BB:CC:DD:EE:FF"} className="mt-1 w-full rounded-lg px-3 py-2 text-[13px] text-white font-mono" style={G.input} />
+            <span className="block mt-1 font-normal text-[11px]">Every unit gets the same model, supplier, dates, cost and location. Add a MAC after a comma.</span>
+            {duplicates.length > 0 && <span className="block mt-1 text-rose-400 text-[12px] font-bold">Duplicate serials: {duplicates.join(", ")}</span>}
+          </label>
+        )}
 
         <label className={labelCls}>Notes
           <textarea value={draft.notes} onChange={(e) => set("notes", e.target.value)} rows={3} className="mt-1 w-full rounded-lg px-3 py-2 text-[13px] text-white" style={G.input} />

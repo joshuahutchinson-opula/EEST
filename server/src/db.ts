@@ -589,6 +589,12 @@ export async function initDB() {
       await client.query(`ALTER TABLE inventory_transactions ADD COLUMN IF NOT EXISTS ${col}`);
     }
     await client.query(`CREATE INDEX IF NOT EXISTS inventory_transactions_item_idx ON inventory_transactions (item_id, created_at)`);
+    // F21: batch check-out/check-in share a batch id; check-outs and check-ins record who holds (or
+    // returned) the stock, which can differ from who logged it. Older rows: the user is the holder.
+    for (const col of ["batch_id UUID", "holder_name TEXT", "holder_email TEXT"]) {
+      await client.query(`ALTER TABLE inventory_transactions ADD COLUMN IF NOT EXISTS ${col}`);
+    }
+    await client.query(`CREATE INDEX IF NOT EXISTS inventory_transactions_batch_idx ON inventory_transactions (batch_id) WHERE batch_id IS NOT NULL`);
 
     // Rows imported from Microsoft Planner (scripts/seedPlanner.ts) keep their Planner id so a re-run
     // skips them.

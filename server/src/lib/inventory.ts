@@ -33,7 +33,8 @@ const UNIT_TRANSITIONS: Partial<Record<InventoryAction, { from: UnitStatus[]; to
   retire: { from: ["in_storage", "defective", "under_repair", "to_be_returned", "returned_to_supplier"], to: "retired" },
 };
 // Bulk actions and the sign of their effect on quantity_on_hand ("adjust" sets an absolute count).
-const BULK_EFFECT: Partial<Record<InventoryAction, 1 | -1 | 0>> = { received: 1, check_out: -1, check_in: 1, install: -1, adjust: 0 };
+// Reserving bulk stock for a project takes it off the shelf; checking it in puts it back.
+const BULK_EFFECT: Partial<Record<InventoryAction, 1 | -1 | 0>> = { received: 1, check_out: -1, check_in: 1, install: -1, reserve: -1, adjust: 0 };
 
 export interface ActionInput {
   action: InventoryAction;
@@ -44,6 +45,10 @@ export interface ActionInput {
   destination?: string | null;
   notes?: string | null;
   installDeviceId?: string | null;
+  // Check out: who takes it (default: whoever logs it). Check in: who returned it.
+  holder?: Actor | null;
+  // Shared by every item in one batch check-out / check-in (F21).
+  batchId?: string | null;
 }
 
 export interface Actor { name: string; email: string | null }
@@ -115,9 +120,11 @@ export async function applyAction(client: PoolClient, itemId: string, input: Act
     quantity = 1;
     quantityAfter = 1;
 
-    // Holder: whoever checked it out. Project: the one it's reserved for / installed at.
+    // Holder: whoever it was checked out to. Project: the one it's reserved for / installed at, or
+    // checked out for (a reserved unit checked out keeps its project).
     const holding = statusAfter === "checked_out";
-    const atProject = statusAfter === "reserved" || statusAfter === "installed";
+    const takenBy = input.holder ?? actor;
+    const atProject = statusAfter === "reserved" || statusAfter === "installed" || (holding && !!(projectId || (item.status === "reserved" && item.project_id)));
     if (statusAfter === "in_storage" && !locationId) locationId = item.location_id || (await defaultLocationId(client));
     await client.query(
       `UPDATE inventory_items SET status = $2,
@@ -129,7 +136,7 @@ export async function applyAction(client: PoolClient, itemId: string, input: Act
        WHERE id = $1`,
       [
         item.id, statusAfter,
-        holding ? actor.name : null, holding ? actor.email : null,
+        holding ? takenBy.name : null, holding ? takenBy.email : null,
         atProject ? projectId || item.project_id : null,
         statusAfter === "installed" ? input.installDeviceId || null : null,
         locationId,
@@ -137,6 +144,7 @@ export async function applyAction(client: PoolClient, itemId: string, input: Act
     );
   } else {
     const effect = BULK_EFFECT[action];
+    if (action === "reserve" && !projectId) throw new InventoryError("Pick the project to reserve it for");
     if (effect === undefined) throw new InventoryError(`${action.replace(/_/g, " ")} applies to tracked units only`);
     const n = input.quantity;
     if (n === undefined || (effect !== 0 && n <= 0)) throw new InventoryError("Enter a quantity");
@@ -157,11 +165,24 @@ export async function applyAction(client: PoolClient, itemId: string, input: Act
 
   // clock_timestamp(), not NOW(): two actions in one transaction (removed from site, then checked
   // in) must keep their order in the timeline.
+  const holder = action === "check_out" || action === "check_in" ? input.holder ?? actor : null;
+  // Bulk stock checked back in without a project counts against the project its holder last took it
+  // out for, so a project's inventory panel stops showing it as out.
+  let txProjectId = projectId;
+  if (!txProjectId && item.kind === "bulk" && action === "check_in" && holder?.email) {
+    txProjectId = (await client.query(
+      `SELECT project_id FROM inventory_transactions WHERE item_id = $1 AND action IN ('check_out', 'reserve') AND project_id IS NOT NULL
+         AND lower(COALESCE(holder_email, user_email)) = lower($2) ORDER BY created_at DESC LIMIT 1`,
+      [item.id, holder.email]
+    )).rows[0]?.project_id ?? null;
+  }
   const log = await client.query(
-    `INSERT INTO inventory_transactions (item_id, user_name, user_email, action, quantity, purpose, notes, project_id, location_id, destination, install_device_id, status_after, quantity_after, created_at)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, clock_timestamp()) RETURNING id`,
-    [item.id, actor.name, actor.email, action, quantity, input.purpose || null, input.notes || null, projectId || (action === "remove_from_site" ? item.project_id : null),
-     locationId, input.destination || null, input.installDeviceId || null, statusAfter, quantityAfter]
+    `INSERT INTO inventory_transactions (item_id, user_name, user_email, action, quantity, purpose, notes, project_id, location_id, destination, install_device_id, status_after, quantity_after,
+       holder_name, holder_email, batch_id, created_at)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, clock_timestamp()) RETURNING id`,
+    [item.id, actor.name, actor.email, action, quantity, input.purpose || null, input.notes || null,
+     txProjectId || (action === "remove_from_site" || (action === "check_out" && item.kind === "unit" && item.status === "reserved") ? item.project_id : null),
+     locationId, input.destination || null, input.installDeviceId || null, statusAfter, quantityAfter, holder?.name ?? null, holder?.email ?? null, input.batchId || null]
   );
   return log.rows[0].id;
 }
@@ -235,6 +256,8 @@ export function mapTransaction(row: any) {
     projectName: row.project_name || undefined,
     locationName: row.location_name || undefined,
     destination: row.destination || undefined,
+    holderName: row.holder_name || undefined,
+    batchId: row.batch_id || undefined,
     createdAt: row.created_at,
   };
 }

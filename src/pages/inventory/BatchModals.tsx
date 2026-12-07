@@ -1,0 +1,199 @@
+import { useEffect, useMemo, useState } from "react";
+import { motion } from "motion/react";
+import { toast } from "sonner";
+import { AlertTriangle, CheckCircle2, FileDown, Loader2, Upload, X } from "lucide-react";
+import { API, ApiError } from "../../api";
+import { G, TEAM_ALPHABETICAL } from "../../lib/constants";
+import { isTechRole, useRole, useSessionUser } from "../../lib/contexts";
+import { downloadCSV } from "../../lib/utils";
+import type { InventoryBatchAction, InventoryImportCheck, InventoryItem, Project } from "../../types";
+import { itemTitle } from "./shared";
+
+const errMsg = (err: unknown, fallback: string) => (err instanceof ApiError ? (err.body as { error?: string } | null)?.error : null) || fallback;
+const inputCls = "mt-1 w-full h-9 rounded-lg px-3 text-[13px] text-white";
+const labelCls = "block text-[#8b949e] text-[11px] font-bold";
+
+function Shell({ title, onClose, children, width = 560 }: { title: string; onClose: () => void; children: React.ReactNode; width?: number }) {
+  return (
+    <div className="fixed inset-0 z-[400] flex items-center justify-center p-4" onClick={onClose}>
+      <div className="absolute inset-0" style={{ background: "rgba(0,0,0,0.65)", backdropFilter: "blur(8px)" }} />
+      <motion.div initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }} onClick={(e) => e.stopPropagation()} className="relative z-10 w-full max-h-[90vh] overflow-y-auto rounded-2xl p-5 space-y-4" style={{ ...G.liquidGlass, maxWidth: width, background: "rgba(7,12,26,0.94)" }}>
+        <div className="flex items-center justify-between">
+          <h3 className="text-white text-[17px] font-extrabold">{title}</h3>
+          <button onClick={onClose} className="w-8 h-8 rounded-xl flex items-center justify-center hover:bg-white/[0.08] cursor-pointer"><X className="w-4 h-4 text-[#8b949e]" /></button>
+        </div>
+        {children}
+      </motion.div>
+    </div>
+  );
+}
+
+// Batch check out / check in (and, for admins, reserve for a project). Check-out asks who takes the
+// items (Tech: only themselves), an optional project and a purpose; check-in asks who returned them.
+// Bulk items ask for a quantity each.
+export function BatchActionModal({ action, items, fixedProjectId, onClose, onDone }: { action: InventoryBatchAction; items: InventoryItem[]; fixedProjectId?: string; onClose: () => void; onDone: () => void }) {
+  const tech = isTechRole(useRole());
+  const me = useSessionUser();
+  const team = TEAM_ALPHABETICAL.map((t) => t.name);
+  const [holder, setHolder] = useState(team.includes(me.name) ? me.name : "");
+  const [projectId, setProjectId] = useState(fixedProjectId ?? "");
+  const [purpose, setPurpose] = useState("");
+  const [projects, setProjects] = useState<Project[]>([]);
+  const [qty, setQty] = useState<Record<string, string>>(() => Object.fromEntries(items.filter((i) => i.kind === "bulk").map((i) => [i.id, String(action === "check_in" && i.myCheckedOut ? i.myCheckedOut : 1)])));
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { if (action !== "check_in" && !fixedProjectId) API.projects.list().then((ps) => setProjects(ps.filter((p) => p.pipelineType === "project"))).catch(() => {}); }, [action, fixedProjectId]);
+
+  const label = action === "check_out" ? "Check out" : action === "check_in" ? "Check in" : "Reserve";
+  const needsProject = action === "reserve";
+  const submit = async () => {
+    if (needsProject && !projectId) { toast.error("Pick the project"); return; }
+    if (action !== "reserve" && !holder) { toast.error("Pick the person"); return; }
+    setBusy(true);
+    try {
+      await API.inventory.batchAction({
+        action,
+        holder: action === "reserve" ? undefined : holder,
+        projectId: projectId || undefined,
+        purpose: purpose.trim() || undefined,
+        items: items.map((i) => (i.kind === "bulk" ? { id: i.id, quantity: Number(qty[i.id]) || 0 } : { id: i.id })),
+      });
+      toast.success(`${label}: ${items.length} item${items.length === 1 ? "" : "s"}`);
+      onDone();
+    } catch (err) { toast.error(errMsg(err, `Failed to ${label.toLowerCase()}`)); setBusy(false); }
+  };
+
+  return (
+    <Shell title={`${label} ${items.length} item${items.length === 1 ? "" : "s"}`} onClose={onClose}>
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        {action !== "reserve" && (
+          <label className={labelCls}>{action === "check_out" ? "Checked out to" : "Returned by"}
+            <select value={holder} onChange={(e) => setHolder(e.target.value)} disabled={tech} className={`${inputCls} cursor-pointer disabled:opacity-70`} style={{ ...G.input, background: "#0d1117" }}>
+              {!holder && <option value="">Pick a team member</option>}
+              {(tech ? team.filter((n) => n === me.name) : team).map((n) => <option key={n} value={n}>{n}</option>)}
+            </select>
+          </label>
+        )}
+        {action !== "check_in" && !fixedProjectId && (
+          <label className={labelCls}>Project{needsProject ? "" : " (optional)"}
+            <select value={projectId} onChange={(e) => setProjectId(e.target.value)} className={`${inputCls} cursor-pointer`} style={{ ...G.input, background: "#0d1117" }}>
+              <option value="">{needsProject ? "Pick a project" : "None"}</option>
+              {projects.map((p) => <option key={p.id} value={p.id}>{p.name} — {p.client}</option>)}
+            </select>
+          </label>
+        )}
+        <label className={`${labelCls} sm:col-span-2`}>Purpose
+          <input value={purpose} onChange={(e) => setPurpose(e.target.value)} placeholder={action === "check_in" ? "Optional" : "e.g. Install day 1"} className={inputCls} style={G.input} />
+        </label>
+      </div>
+      <div className="rounded-xl max-h-64 overflow-y-auto" style={G.subtle}>
+        {items.map((i) => (
+          <div key={i.id} className="flex items-center justify-between gap-3 px-3 py-2" style={{ borderBottom: "1px solid rgba(255,255,255,0.04)" }}>
+            <div className="min-w-0"><p className="text-white text-[13px] font-bold truncate">{itemTitle(i)}</p><p className="text-[#8b949e] text-[11px] font-mono truncate">{i.kind === "unit" ? i.serialNumber || "No serial" : `${i.quantityOnHand} on hand${i.myCheckedOut ? ` · ${i.myCheckedOut} with you` : ""}`}</p></div>
+            {i.kind === "bulk" && <input type="number" min={1} value={qty[i.id] ?? ""} onChange={(e) => setQty({ ...qty, [i.id]: e.target.value })} className="w-20 h-8 rounded-lg px-2 text-[13px] text-white text-right" style={G.input} aria-label={`Quantity of ${itemTitle(i)}`} />}
+          </div>
+        ))}
+      </div>
+      <p className="text-[#8b949e] text-[12px]">All or nothing: if any item can't be {label.toLowerCase()}ed, nothing changes.</p>
+      <div className="flex gap-2">
+        <button onClick={onClose} className="flex-1 h-10 rounded-xl text-[#8b949e] text-[14px] font-bold cursor-pointer" style={G.btn}>Cancel</button>
+        <button onClick={submit} disabled={busy} className="flex-1 h-10 rounded-xl text-white text-[14px] font-extrabold cursor-pointer disabled:opacity-50 flex items-center justify-center gap-1.5" style={{ background: "#3b82f6" }}>{busy && <Loader2 className="w-3.5 h-3.5 animate-spin" />}{label}</button>
+      </div>
+    </Shell>
+  );
+}
+
+// The CSV export's columns (InventoryPage); the template and the import use the same ones.
+export const INVENTORY_CSV_COLUMNS = ["Kind", "Name", "Manufacturer", "Model", "Category", "Part number", "Size/spec", "Serial", "MAC", "Quantity", "Low-stock level", "Status", "Location", "Storage spot", "Project", "Holder", "Supplier", "Purchase date", "Warranty expiry", "Purchase cost"];
+
+// A small CSV parser: quoted fields, doubled quotes, commas and newlines inside quotes.
+export function parseCsv(text: string): string[][] {
+  const rows: string[][] = [];
+  let row: string[] = [], field = "", quoted = false;
+  const src = text.replace(/^﻿/, "");
+  for (let i = 0; i < src.length; i++) {
+    const c = src[i];
+    if (quoted) {
+      if (c === '"' && src[i + 1] === '"') { field += '"'; i++; }
+      else if (c === '"') quoted = false;
+      else field += c;
+    } else if (c === '"') quoted = true;
+    else if (c === ",") { row.push(field); field = ""; }
+    else if (c === "\n" || c === "\r") {
+      if (c === "\r" && src[i + 1] === "\n") i++;
+      row.push(field); field = "";
+      if (row.some((v) => v.trim())) rows.push(row);
+      row = [];
+    } else field += c;
+  }
+  row.push(field);
+  if (row.some((v) => v.trim())) rows.push(row);
+  return rows;
+}
+
+// CSV import (admin): download the template, upload a file, see every row with its errors, then
+// import the rows without errors. Nothing is saved until "Import n rows".
+export function ImportModal({ onClose, onImported }: { onClose: () => void; onImported: () => void }) {
+  const [rows, setRows] = useState<Record<string, string>[]>([]);
+  const [checks, setChecks] = useState<InventoryImportCheck[] | null>(null);
+  const [fileName, setFileName] = useState("");
+  const [busy, setBusy] = useState(false);
+  const okCount = useMemo(() => (checks ?? []).filter((c) => c.errors.length === 0).length, [checks]);
+
+  const onFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    setFileName(file.name); setChecks(null);
+    const [header, ...body] = parseCsv(await file.text());
+    if (!header || body.length === 0) { toast.error("The file has no rows"); setRows([]); return; }
+    const cols = header.map((h) => h.trim());
+    const unknown = cols.filter((c) => c && !INVENTORY_CSV_COLUMNS.includes(c));
+    if (unknown.length) toast.warning(`Ignoring unknown columns: ${unknown.join(", ")}`);
+    const parsed = body.map((r) => Object.fromEntries(cols.map((c, i) => [c, (r[i] ?? "").trim()])));
+    setRows(parsed);
+    setBusy(true);
+    try { setChecks((await API.inventory.importRows(parsed, false)).rows); }
+    catch (err) { toast.error(errMsg(err, "Failed to check the file")); }
+    finally { setBusy(false); }
+  };
+  const doImport = async () => {
+    setBusy(true);
+    try {
+      const r = await API.inventory.importRows(rows, true);
+      toast.success(`Imported ${r.imported} row${r.imported === 1 ? "" : "s"}`);
+      onImported();
+    } catch (err) { toast.error(errMsg(err, "Import failed")); setBusy(false); }
+  };
+
+  return (
+    <Shell title="Import inventory from CSV" onClose={onClose} width={720}>
+      <p className="text-[#8b949e] text-[13px]">Use the template (the same columns as Export CSV). Each row becomes a tracked unit or a bulk item, logged as received. Status, Project and Holder are ignored: everything arrives in storage.</p>
+      <div className="flex items-center gap-2 flex-wrap">
+        <button onClick={() => downloadCSV("inventory-import-template.csv", [INVENTORY_CSV_COLUMNS])} className="flex items-center gap-1.5 h-9 px-3 rounded-xl text-[#c9d1d9] hover:text-white text-[13px] font-bold cursor-pointer" style={G.btn}><FileDown className="w-3.5 h-3.5" /> Download template</button>
+        <label className="flex items-center gap-1.5 h-9 px-3 rounded-xl text-white text-[13px] font-bold cursor-pointer" style={{ background: "#3b82f6" }}><Upload className="w-3.5 h-3.5" /> {fileName ? "Choose another file" : "Upload CSV"}<input type="file" accept=".csv,text/csv" className="hidden" onChange={onFile} /></label>
+        {fileName && <span className="text-[#8b949e] text-[12px] truncate">{fileName}</span>}
+        {busy && <Loader2 className="w-4 h-4 text-blue-400 animate-spin" />}
+      </div>
+      {checks && (
+        <>
+          <p className="text-[13px]"><span className="text-emerald-400 font-bold">{okCount} ready</span>{checks.length - okCount > 0 && <span className="text-rose-400 font-bold"> · {checks.length - okCount} with errors (skipped)</span>}</p>
+          <div className="rounded-xl max-h-[45vh] overflow-y-auto" style={G.subtle}>
+            {checks.map((c) => (
+              <div key={c.index} className="flex items-start gap-2 px-3 py-2" style={{ borderBottom: "1px solid rgba(255,255,255,0.04)" }}>
+                {c.errors.length ? <AlertTriangle className="w-3.5 h-3.5 text-rose-400 flex-shrink-0 mt-0.5" /> : <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 flex-shrink-0 mt-0.5" />}
+                <div className="min-w-0 flex-1">
+                  <p className="text-white text-[13px] font-bold truncate"><span className="text-[#8b949e] font-normal">Row {c.index + 2} · </span>{c.name || "(no name)"} <span className="text-[#8b949e] font-normal">· {c.kind === "unit" ? "Tracked unit" : "Bulk"}{rows[c.index]?.Serial ? ` · ${rows[c.index].Serial}` : rows[c.index]?.Quantity ? ` · qty ${rows[c.index].Quantity}` : ""}</span></p>
+                  {c.errors.map((e, i) => <p key={i} className="text-rose-400 text-[12px]">{e}</p>)}
+                </div>
+              </div>
+            ))}
+          </div>
+        </>
+      )}
+      <div className="flex gap-2">
+        <button onClick={onClose} className="flex-1 h-10 rounded-xl text-[#8b949e] text-[14px] font-bold cursor-pointer" style={G.btn}>Cancel</button>
+        <button onClick={doImport} disabled={busy || okCount === 0} className="flex-1 h-10 rounded-xl text-white text-[14px] font-extrabold cursor-pointer disabled:opacity-40" style={{ background: "#10b981" }}>Import {okCount} row{okCount === 1 ? "" : "s"}</button>
+      </div>
+    </Shell>
+  );
+}
