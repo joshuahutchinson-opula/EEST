@@ -239,6 +239,8 @@ async function insertTask(c: PoolClient, projectId: string, t: TaskRow, opts: { 
   );
 }
 
+const DEMO_CHANCE: Record<string, number> = { lead: 0.1, opportunity: 0.25, "assessment-scheduled": 0.4, "assessment-completed": 0.5, proposal: 0.6, negotiation: 0.75, win: 1, lose: 0 };
+
 async function seedDeals(c: PoolClient, cl: Awaited<ReturnType<typeof seedClients>>) {
   const deals: (Omit<ProjectInput, "pipeline" | "history" | "lastActivity"> & { lastAgo: number; checklist: [string, string][] })[] = [
     { name: "Fuel Dock Camera Extension", client: cl.orm, site: cl.orm.sites[0], stage: "lead", value: 8500, owner: "Michael", team: ["Marvin"], leadSource: "Inbound", dueIn: 5, lastAgo: 2,
@@ -275,7 +277,13 @@ async function seedDeals(c: PoolClient, cl: Awaited<ReturnType<typeof seedClient
         [id, title, status, at(-history[0][1], 9), at(-d.lastAgo, 13), status === "complete" ? at(-d.lastAgo, 13) : null]
       );
     }
-    await c.query(`UPDATE projects SET updated_at = $2 WHERE id = $1`, [id, at(-d.lastAgo, 13)]);
+    // Forecast fields (F30): system type from the deal, chance from its stage, close month from its due date.
+    const close = new Date(at(d.dueIn + 20, 12));
+    const system = /camera|surveillance|cctv|video/i.test(d.name) ? "CCTV" : /access|door|badge|card/i.test(d.name) ? "Access Control" : /intercom/i.test(d.name) ? "Intercom" : "Structured Cabling";
+    await c.query(
+      `UPDATE projects SET updated_at = $2, system_type = $3, chance_of_sale = $4, forecast_close_month = $5, forecast_close_year = $6 WHERE id = $1`,
+      [id, at(-d.lastAgo, 13), system, DEMO_CHANCE[d.stage] ?? 0.25, close.getMonth() + 1, close.getFullYear()]
+    );
   }
   return deals.length;
 }
@@ -384,6 +392,8 @@ async function seed(c: PoolClient) {
   // Support
   const hvrSupport = await P({ name: "HVR: Support Contract", client: cl.hvr, site: cl.hvr.sites[0], projectStage: "support", supportType: "contract-support", value: 6000, owner: "Joshua", team: ["Venessa", "Akeem"], dueIn: 180,
     history: [["support", 200]], summary: "Annual support: quarterly maintenance and 4-hour response.", lastActivity: 2 });
+  const cbmcSupport = await P({ name: "CBMC: Support", client: cl.cbmc, site: cl.cbmc.sites[0], projectStage: "support", supportType: "contract-support", value: 4800, owner: "Roger", team: ["Akeem", "Venessa"], dueIn: 240,
+    history: [["support", 120]], summary: "Service requests from CAMS for the hospital's cameras and doors.", lastActivity: 1 });
 
   // Install devices by stage. Planning and procurement stay pending (as created).
   const techs = ["Marvin", "Akeem", "Shavene", "Venessa", "Donovan"];
@@ -509,6 +519,27 @@ async function seed(c: PoolClient) {
       await insertTask(c, projectId, t, { createdAgo, updatedAgo, subId: t[6] ? subs[t[6]] : null });
       taskCount++;
     }
+  }
+
+  // CAMS service requests (F26) on CBMC's Support item, as CAMS would send them. Negative request
+  // ids can't clash with real CAMS ids, and demo tasks never call CAMS.
+  const camsTasks: [id: number, sr: string, subject: string, body: string, requester: string, assignee: string | null, priority: string, status: string, sync: string | null, createdAgo: number, doneAgo?: number][] = [
+    [-101, "SR-D101", "Camera offline in Emergency waiting area", "Camera EMR-03 shows no video since this morning.", "Ricardo Lewis", "Akeem", "high", "in-progress", null, 2],
+    [-102, "SR-D102", "Badge reader at Pharmacy rejects valid cards", "Two pharmacists couldn't badge in on the night shift.", "Ricardo Lewis", "Venessa", "high", "todo", null, 1],
+    [-103, "SR-D103", "Export footage for incident report", "Car park, Tuesday 14:00 to 15:00.", "Security Desk", null, "medium", "todo", null, 0],
+    [-104, "SR-D104", "Recorder disk warning on NVR-2", "Disk 3 health warning on the server room recorder.", "Ricardo Lewis", "Akeem", "medium", "complete", "done", 9, 7],
+    [-105, "SR-D105", "Door held-open alarm at Records", "Alarm sounds every few minutes at the Records door.", "Records Office", "Venessa", "low", "complete", "closed_in_cams", 14, 12],
+  ];
+  for (const [id, sr, subject, body, requester, assignee, priority, status, sync, createdAgo, doneAgo] of camsTasks) {
+    const done = status === "complete";
+    await c.query(
+      `INSERT INTO tasks (project_id, title, description, assignee, status, priority, created_at, updated_at, completed_at, outlook_sync,
+         cams_request_id, cams_sr_code, cams_requester, cams_status, cams_sync_status, cams_sync_attempts, cams_sync_at, cams_close_by)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, FALSE, $10, $11, $12, $13, $14, $15, $9, $16)`,
+      [cbmcSupport, `${sr}: ${subject}`, body, assignee, status, priority, at(-createdAgo, 9), done ? at(-doneAgo!, 15) : at(-createdAgo, 10), done ? at(-doneAgo!, 15) : null,
+       id, sr, requester, done ? "Resolved" : status === "in-progress" ? "In Progress" : "Open", sync, sync === "done" ? 1 : 0, sync === "done" ? assignee : null]
+    );
+    taskCount++;
   }
 
   // Recent installation activity for Recent activity and Pulse.

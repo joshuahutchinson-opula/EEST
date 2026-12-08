@@ -9,6 +9,7 @@ import { SELECTION_CHANGED } from "../../components/GlobalSearch";
 import { DemoChip } from "../../components/DemoChip";
 import { Skeleton } from "../../components/Skeleton";
 import { ContractorCompaniesPanel, PortalAccessCard } from "./PortalAccess";
+import { CamsRequestsPanel } from "./CamsRequests";
 import { G } from "../../lib/constants";
 import { isTechRole, useCurrency, useRole } from "../../lib/contexts";
 import { clientLabel, clientMatches, fmtDateFull, NEW_PROJECT_PREFILL_KEY, projectStageBadge, stageBadge } from "../../lib/utils";
@@ -40,7 +41,8 @@ export function ClientsPage({ navigate }: { navigate: (p: Page) => void }) {
   const [showAdd, setShowAdd] = useState(false);
   const [showMerge, setShowMerge] = useState(false);
   // Clients, or the contractor companies (admins, F25).
-  const [view, setView] = useState<"clients" | "contractors">(() => (localStorage.getItem("clients_view") === "contractors" ? "contractors" : "clients"));
+  // CAMS requests (F26): unmatched service requests and the CAMS import (admins).
+  const [view, setView] = useState<"clients" | "contractors" | "cams">(() => { const v = localStorage.getItem("clients_view"); return v === "contractors" || v === "cams" ? v : "clients"; });
   useEffect(() => { localStorage.setItem("clients_view", view); }, [view]);
 
   useEffect(() => { localStorage.setItem(SORT_KEY, sort); }, [sort]);
@@ -109,10 +111,11 @@ export function ClientsPage({ navigate }: { navigate: (p: Page) => void }) {
 
   const viewToggle = !tech && (
     <div className="flex h-8 rounded-xl overflow-hidden w-fit" style={G.btn}>
-      {(["clients", "contractors"] as const).map((v) => <button key={v} onClick={() => setView(v)} className={clsx("px-3 text-[13px] font-bold cursor-pointer", view === v ? "text-white bg-white/[0.10]" : "text-[#8b949e]")}>{v === "clients" ? "Clients" : "Contractors"}</button>)}
+      {(["clients", "contractors", "cams"] as const).map((v) => <button key={v} onClick={() => setView(v)} className={clsx("px-3 text-[13px] font-bold cursor-pointer", view === v ? "text-white bg-white/[0.10]" : "text-[#8b949e]")}>{v === "clients" ? "Clients" : v === "contractors" ? "Contractors" : "CAMS requests"}</button>)}
     </div>
   );
   if (!tech && view === "contractors") return <div><div className="px-3 md:px-5 pt-4">{viewToggle}</div><ContractorCompaniesPanel /></div>;
+  if (!tech && view === "cams") return <div><div className="px-3 md:px-5 pt-4">{viewToggle}</div><CamsRequestsPanel /></div>;
 
   return (
     <div className="px-3 md:px-5 py-4 md:py-6 grid grid-cols-1 lg:grid-cols-[380px_1fr] gap-4">

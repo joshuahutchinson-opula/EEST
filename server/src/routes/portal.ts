@@ -1,5 +1,6 @@
 import { Router, Request, Response, NextFunction } from "express";
 import pool from "../db";
+import { taskStatusChanged } from "../lib/camsRequests";
 import { documentUpload } from "./documents";
 import { notifyClientApproval } from "../lib/alerts";
 import { notifyAdmins } from "../lib/notify";
@@ -139,7 +140,7 @@ router.get("/client/projects/:id", onlyRole("client"), async (req: Request, res:
            COALESCE((SELECT json_agg(json_build_object('stage', e.stage, 'occurredAt', e.occurred_at) ORDER BY e.occurred_at, e.created_at) FROM purchase_order_events e WHERE e.order_id = po.id), '[]') AS events
          FROM purchase_orders po WHERE po.project_id = $1 ORDER BY po.created_at`, [p.id]),
       p.project_stage === "support"
-        ? pool.query(`SELECT id, title, status, due_date, created_at, completed_at FROM tasks WHERE project_id = $1 ORDER BY (status = 'complete'), created_at DESC`, [p.id])
+        ? pool.query(`SELECT id, title, status, due_date, created_at, completed_at, cams_requester FROM tasks WHERE project_id = $1 ORDER BY (status = 'complete'), created_at DESC`, [p.id])
         : Promise.resolve({ rows: [] as any[] }),
       teamCard(p.client_id, p.assignee_name),
     ]);
@@ -154,7 +155,7 @@ router.get("/client/projects/:id", onlyRole("client"), async (req: Request, res:
         id: o.id, stage: o.stage, stageLabel: PO_STAGE_LABELS[o.stage as PoStage], expectedArrival: day(o.expected_arrival),
         late: isLate({ stage: o.stage, expectedArrival: day(o.expected_arrival) }, todayISO()), items: o.items, events: o.events,
       })),
-      supportTasks: tasks.rows.map((t) => ({ id: t.id, title: t.title, status: t.status, dueDate: t.due_date, createdAt: t.created_at, completedAt: t.completed_at })),
+      supportTasks: tasks.rows.map((t) => ({ id: t.id, title: t.title, status: t.status, dueDate: t.due_date, createdAt: t.created_at, completedAt: t.completed_at, requestedBy: t.cams_requester || null })),
       team,
     });
   } catch (err) {
@@ -323,6 +324,7 @@ router.patch("/contractor/tasks/:taskId", onlyRole("contractor"), async (req: Re
     if (!t) return res.status(404).json({ error: "Task not found" });
     await pool.query(`UPDATE tasks SET status = $2, completed_at = CASE WHEN $2 = 'complete' THEN COALESCE(completed_at, NOW()) ELSE NULL END, updated_at = NOW() WHERE id = $1`, [t.id, status]);
     await audit(t.project_id, "Task updated", `"${t.title}" set to ${status.replace("-", " ")} by ${u.name} (contractor)`, u);
+    await taskStatusChanged(t.id, status, `${u.name} (contractor)`, typeof req.body?.notes === "string" ? req.body.notes : null);
     res.json({ success: true });
   } catch (err) {
     sendError(res, err, "Failed to update the task", "PATCH /portal/contractor/tasks/:taskId");

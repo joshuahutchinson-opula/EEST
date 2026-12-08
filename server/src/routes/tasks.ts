@@ -5,6 +5,7 @@ import { notifyTaskAssigned } from "../lib/alerts";
 import { notifyTeamMembers } from "../lib/notify";
 import { removeTaskFromCalendar, syncTaskToCalendar } from "../lib/calendarSync";
 import { patchSets } from "../lib/patch";
+import { mapCamsFields, taskStatusChanged } from "../lib/camsRequests";
 
 const router = Router();
 router.param("projectId", requireProjectAccess());
@@ -21,6 +22,7 @@ const mapRow = (row: any) => ({
   dueDate: row.due_date ? new Date(row.due_date).toISOString().slice(0, 10) : null,
   createdAt: row.created_at,
   updatedAt: row.updated_at,
+  ...mapCamsFields(row),
 });
 
 // In-app notification for a task's (new) assignee, unless they assigned it to themselves.
@@ -70,7 +72,7 @@ router.post("/:projectId", async (req: Request, res: Response) => {
 router.patch("/:projectId/:id", async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
-    const before = (await pool.query("SELECT assignee FROM tasks WHERE id = $1 AND project_id = $2", [id, req.params.projectId])).rows[0];
+    const before = (await pool.query("SELECT assignee, status FROM tasks WHERE id = $1 AND project_id = $2", [id, req.params.projectId])).rows[0];
     // Present fields are set ("" or null clears the clearable ones); absent fields are left alone.
     const { sets, values, paramFor } = patchSets(req.body ?? {}, [
       { key: "title", column: "title" },
@@ -92,6 +94,11 @@ router.patch("/:projectId/:id", async (req: Request, res: Response) => {
       [id, req.params.projectId, ...values]
     );
     if (result.rows.length === 0) return res.status(404).json({ error: "Task not found" });
+    // A CAMS service request task closes (or stops closing) its CAMS request; completionNotes go with it.
+    if (result.rows[0].cams_request_id && result.rows[0].status !== before?.status) {
+      await taskStatusChanged(id, result.rows[0].status, sessionUserName(req), typeof req.body?.completionNotes === "string" ? req.body.completionNotes : null);
+      Object.assign(result.rows[0], (await pool.query("SELECT * FROM tasks WHERE id = $1", [id])).rows[0]);
+    }
     res.json(mapRow(result.rows[0]));
     void syncTaskToCalendar(id);
     if (result.rows[0].assignee && result.rows[0].assignee !== before?.assignee) { void notifyTaskAssigned(id, sessionUserName(req)); void notifyAssignee(req, result.rows[0]); }

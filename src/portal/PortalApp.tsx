@@ -137,7 +137,7 @@ interface ClientProject {
   documents: { id: string; filename: string; fileUrl: string; createdAt: string }[];
   changeOrders: { id: string; title: string; description: string; status: string; createdAt: string; decidedAt: string | null; signerName?: string; note?: string }[];
   procurement: { id: string; stageLabel: string; stage: string; expectedArrival: string | null; late: boolean; items: { description: string; quantity: number }[]; events: { stage: string; occurredAt: string }[] }[];
-  supportTasks: { id: string; title: string; status: string; dueDate: string | null; createdAt: string; completedAt: string | null }[];
+  supportTasks: { id: string; title: string; status: string; dueDate: string | null; createdAt: string; completedAt: string | null; requestedBy: string | null }[];
   team: TeamContact[];
 }
 const PO_LABEL: Record<string, string> = { ordered: "Ordered", shipped: "Shipped", arrived_jamaica: "Arrived in Jamaica", received: "Received", on_site: "On site" };
@@ -209,7 +209,7 @@ function ClientProjectView({ id, onBack }: { id: string; onBack: () => void }) {
         <Card>
           <H2 icon={Wrench}>Support requests</H2>
           {p.supportTasks.length === 0 ? <Empty>No support requests.</Empty> : (
-            <ul className="divide-y divide-slate-100">{p.supportTasks.map((t) => <li key={t.id} className="py-2.5 flex items-center justify-between gap-3"><div><p className="font-bold text-[14px]">{t.title}</p><p className="text-[12px] text-slate-500">Opened {fmtWhen(t.createdAt)}{t.completedAt && ` · closed ${fmtWhen(t.completedAt)}`}</p></div><span className={`text-[12px] font-bold px-2.5 h-6 rounded-full flex items-center ${t.status === "complete" ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-700"}`}>{TASK_LABEL[t.status] ?? t.status}</span></li>)}</ul>
+            <ul className="divide-y divide-slate-100">{p.supportTasks.map((t) => <li key={t.id} className="py-2.5 flex items-center justify-between gap-3"><div><p className="font-bold text-[14px]">{t.title}</p><p className="text-[12px] text-slate-500">Opened {fmtWhen(t.createdAt)}{t.requestedBy && ` by ${t.requestedBy}`}{t.completedAt && ` · closed ${fmtWhen(t.completedAt)}`}</p></div><span className={`text-[12px] font-bold px-2.5 h-6 rounded-full flex items-center ${t.status === "complete" ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-700"}`}>{TASK_LABEL[t.status] ?? t.status}</span></li>)}</ul>
           )}
         </Card>
       )}

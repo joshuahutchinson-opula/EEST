@@ -192,3 +192,25 @@ curl -X POST https://<eest-api-host>/api/integrations/cams/devices/9ede82b8-…/
 
 Response `201`: the updated device with the new link in `photos`. `400` if there's no file or it
 isn't an image; `404` as for `PATCH`.
+
+### Service requests (CAMS ↔ support tasks)
+
+CAMS posts every service request to `POST /api/integrations/cams/service-requests` when it's
+created, updated or transferred. Only `X-Integration-Key` is checked (no `X-User-Email`). The body
+is the CAMS `service_requests` row (`id`, `sr_id`, `client_id`, `client`, `site`, `category`,
+`subject`, `body`, `priority`, `status`, `created_by`, `assigned_to`) plus `url`, the CAMS link.
+CAMS sends it when `EEST_URL` (or `EEST_API_URL`) and `EEST_INTEGRATION_KEY` (or
+`CAMS_INTEGRATION_KEY`) are set on the CAMS server.
+
+- EEST keeps one task per request (`tasks.cams_request_id`) on the client's Support item: its
+  latest Support-stage project, or a new `<Client> – Support`. The client is the one whose
+  `cams_client_id` matches the request's `client_id`.
+- Requests from an unlinked CAMS client wait under Clients → CAMS requests, where an admin links
+  the CAMS client to a client. The same page has **Import open CAMS requests**, which pulls every
+  open request once (`GET /api/service-requests` on CAMS).
+- A request that's Resolved or Retracted in CAMS completes its task. Other CAMS status changes
+  leave the task's status alone.
+- Completing the task in EEST closes the request in CAMS: `PUT /api/service-requests/:id` with
+  `{ status: "Resolved", append_note: "Closed in Operations Center by <name>: <notes>" }`, as the
+  `CAMS_USERNAME` account. Failures are retried every 5 minutes, and the task shows the sync state.
+  Demo tasks never call CAMS.

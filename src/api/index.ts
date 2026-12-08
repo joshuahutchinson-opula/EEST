@@ -1,5 +1,5 @@
 import { DEFAULT_EXCHANGE_RATE } from "../lib/constants";
-import type { AsBuilt, AuditLogEntry, CatalogDevice, ChangeOrder, CommissioningItem, DocumentItem, InstallDevice, InstallStatus, InstallZone, InventoryActionInput, InventoryBatchAction, InventoryCategory, InventoryImportCheck, ProjectInventory, InventoryItem, InventoryItemDetail, InventoryLocation, InventoryTransaction, NotificationItem, Project, ProjectAsset, Quote, QuoteLineItem, Subcontractor, SynthesisOverride, Task, WorkbookAuditEntry, WorkbookSettings, AuditTarget, CalendarEvent, TeamMemberInfo, ClientContact, ClientDetail, ClientMergePreview, ClientSite, ClientSummary, SearchResults, CamsPlan, CamsSendResult, OpsDashboardData, ForecastField, ForecastRow, PoStage, PurchaseOrder, PurchaseOrderInput, ContractorCompany, PortalAccess, PortalUser } from "../types";
+import type { AsBuilt, AuditLogEntry, CatalogDevice, ChangeOrder, CommissioningItem, DocumentItem, InstallDevice, InstallStatus, InstallZone, InventoryActionInput, InventoryBatchAction, InventoryCategory, InventoryImportCheck, ProjectInventory, InventoryItem, InventoryItemDetail, InventoryLocation, InventoryTransaction, NotificationItem, Project, ProjectAsset, Quote, QuoteLineItem, Subcontractor, SynthesisOverride, Task, WorkbookAuditEntry, WorkbookSettings, AuditTarget, CalendarEvent, TeamMemberInfo, ClientContact, ClientDetail, ClientMergePreview, ClientSite, ClientSummary, SearchResults, CamsPlan, CamsSendResult, CamsUnmatchedRequest, OpsDashboardData, ForecastField, ForecastRow, PoStage, PurchaseOrder, PurchaseOrderInput, ContractorCompany, PortalAccess, PortalUser } from "../types";
 
 export const API_BASE = import.meta.env.VITE_API_URL || "/api";
 
@@ -162,6 +162,11 @@ export const API = {
     zones: (clientId: number) => apiFetch<string[]>(`/cams/zones?clientId=${clientId}`),
     plan: (projectId: string, clientId?: number) => apiFetch<CamsPlan>(`/cams/projects/${projectId}/plan${clientId ? `?clientId=${clientId}` : ""}`),
     send: (projectId: string, body: { clientId: number; zoneByZoneId: Record<string, string>; zoneByDeviceId: Record<string, string>; resendAll: boolean }) => apiFetch<CamsSendResult>(`/cams/projects/${projectId}/send`, { method: "POST", body: JSON.stringify(body) }),
+    // Service requests (F26, admins).
+    unmatched: () => apiFetch<CamsUnmatchedRequest[]>("/cams/service-requests/unmatched"),
+    assignClient: (camsClientId: number, clientId: string) => apiFetch<{ filed: number }>("/cams/service-requests/assign", { method: "POST", body: JSON.stringify({ camsClientId, clientId }) }),
+    importOpen: () => apiFetch<{ total: number; created: number; updated: number; unmatched: number }>("/cams/service-requests/import", { method: "POST" }),
+    retryClose: (taskId: string) => apiFetch<{ syncStatus: string | null; syncError: string | null }>(`/cams/service-requests/retry/${taskId}`, { method: "POST" }),
   },
   projectAssets: {
     list: (projectId: string) => apiFetch<ProjectAsset[]>(`/projects/${projectId}/assets`),

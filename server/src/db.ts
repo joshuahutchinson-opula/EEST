@@ -823,6 +823,44 @@ export async function initDB() {
     await client.query(`ALTER TABLE documents ADD COLUMN IF NOT EXISTS contractor_company_id UUID REFERENCES contractor_companies(id) ON DELETE SET NULL`);
     await client.query(`ALTER TABLE change_orders ADD COLUMN IF NOT EXISTS client_decision_note TEXT`);
 
+    // CAMS service requests (F26). A client's CAMS client id routes its requests to its Support
+    // item; it's filled once from the per-project CAMS picks where that's unambiguous (one CAMS
+    // client for the client, and no other client using it). Each request is one task.
+    const hadCamsClientId = (await client.query(`SELECT 1 FROM information_schema.columns WHERE table_name = 'clients' AND column_name = 'cams_client_id'`)).rows.length > 0;
+    await client.query(`ALTER TABLE clients ADD COLUMN IF NOT EXISTS cams_client_id INTEGER`);
+    await client.query(`CREATE UNIQUE INDEX IF NOT EXISTS clients_cams_client_id_key ON clients (cams_client_id) WHERE cams_client_id IS NOT NULL`);
+    if (!hadCamsClientId) {
+      await client.query(`
+        WITH picks AS (
+          SELECT p.client_id, MIN(cpc.cams_client_id) AS cams_client_id
+          FROM cams_project_clients cpc JOIN projects p ON p.id = cpc.project_id
+          WHERE p.client_id IS NOT NULL
+          GROUP BY p.client_id HAVING COUNT(DISTINCT cpc.cams_client_id) = 1
+        ), unique_picks AS (
+          SELECT * FROM picks WHERE cams_client_id IN (SELECT cams_client_id FROM picks GROUP BY cams_client_id HAVING COUNT(*) = 1)
+        )
+        UPDATE clients c SET cams_client_id = u.cams_client_id FROM unique_picks u WHERE c.id = u.client_id
+      `);
+    }
+    for (const col of [
+      "cams_request_id INTEGER", "cams_sr_code TEXT", "cams_url TEXT", "cams_requester TEXT", "cams_status TEXT",
+      // Closing the CAMS request when the task is completed here: pending, failed, done, or
+      // closed_in_cams (CAMS closed it first, nothing to send).
+      "cams_sync_status TEXT", "cams_sync_error TEXT", "cams_sync_attempts INT NOT NULL DEFAULT 0", "cams_sync_at TIMESTAMPTZ",
+      "cams_close_by TEXT", "cams_close_notes TEXT",
+    ]) await client.query(`ALTER TABLE tasks ADD COLUMN IF NOT EXISTS ${col}`);
+    await client.query(`CREATE UNIQUE INDEX IF NOT EXISTS tasks_cams_request_id_key ON tasks (cams_request_id) WHERE cams_request_id IS NOT NULL`);
+    // Requests whose CAMS client isn't linked to an EEST client yet, until an admin assigns it.
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS cams_unmatched_requests (
+        cams_request_id INTEGER PRIMARY KEY,
+        cams_client_id INTEGER,
+        cams_client_name TEXT,
+        payload JSONB NOT NULL,
+        received_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      )
+    `);
+
     await backfillTeamNames(client);
     await backfillAssetDevices(client);
 

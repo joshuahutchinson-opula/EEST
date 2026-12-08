@@ -112,7 +112,11 @@ export interface PortalUser { id: string; email: string; name: string; role: "cl
 export interface PortalAccess { id: string; name: string; emailDomains: string[]; users: PortalUser[] }
 export type ForecastField = "leadName" | "contactName" | "contactPhone" | "contactEmail" | "leadSource" | "leadOwner" | "systemType" | "value" | "chance" | "closeMonth";
 
-export interface Task { id: string; projectId: string; title: string; description?: string; assignee?: string; subcontractorId?: string; status: TaskStatus; priority: TaskPriority; dueDate?: string; createdAt: string; updatedAt: string; }
+// A task made from a CAMS service request (F26). syncStatus: closing the request in CAMS after the
+// task is completed here (pending, failed, done), or closed_in_cams when CAMS closed it first.
+export interface TaskCams { requestId: number; srCode: string | null; url: string | null; requester: string | null; camsStatus: string | null; syncStatus: "pending" | "failed" | "done" | "closed_in_cams" | null; syncError: string | null; syncAttempts: number; syncAt: string | null; }
+export interface Task { id: string; projectId: string; title: string; description?: string; assignee?: string; subcontractorId?: string; status: TaskStatus; priority: TaskPriority; dueDate?: string; createdAt: string; updatedAt: string; cams?: TaskCams; completionNotes?: string; }
+export interface CamsUnmatchedRequest { requestId: number; camsClientId: number | null; camsClientName: string; srCode: string | null; subject: string; status: string | null; receivedAt: string; }
 
 export interface DocumentItem { id: string; projectId: string; filename: string; fileUrl: string; fileType?: string; fileSize?: number; uploadedBy?: string; createdAt: string; sharedWithClient?: boolean; contractorCompanyName?: string; }
 

@@ -1,14 +1,33 @@
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { AnimatePresence, motion } from "motion/react";
-import { CheckCircle2, Plus, Trash2, Users } from "lucide-react";
+import { CheckCircle2, ExternalLink, LifeBuoy, Plus, Trash2, Users } from "lucide-react";
 import { clsx } from "clsx";
 import { API } from "../api";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { Skeleton } from "./Skeleton";
 import { G, TEAM, TEAM_ALPHABETICAL } from "../lib/constants";
 import { fmtDay } from "../lib/utils";
+import { isTechRole, useRole } from "../lib/contexts";
 import type { Subcontractor, Task, TaskPriority, TaskStatus } from "../types";
+
+// A CAMS service request task (F26): the SR, who raised it, and whether closing it in CAMS went through.
+function CamsBadge({ task, admin, onRetry }: { task: Task; admin: boolean; onRetry: () => void }) {
+  const c = task.cams!;
+  const sync = c.syncStatus === "pending" ? { text: "Closing in CAMS…", color: "#fbbf24" }
+    : c.syncStatus === "failed" ? { text: `CAMS close failed (${c.syncAttempts} ${c.syncAttempts === 1 ? "try" : "tries"}), retrying`, color: "#f87171" }
+    : c.syncStatus === "done" ? { text: "Closed in CAMS", color: "#34d399" }
+    : c.syncStatus === "closed_in_cams" ? { text: `${c.camsStatus || "Closed"} in CAMS`, color: "#34d399" } : null;
+  return (
+    <span className="flex items-center gap-2 flex-wrap text-[12px]" onClick={(e) => e.stopPropagation()}>
+      <span className="font-bold px-1.5 py-0.5 rounded flex items-center gap-1" style={{ background: "rgba(6,182,212,0.15)", color: "#22d3ee" }}><LifeBuoy className="w-2.5 h-2.5" /> CAMS {c.srCode || `#${c.requestId}`}</span>
+      {c.requester && <span className="text-[#8b949e]">from {c.requester}</span>}
+      {c.url && <a href={c.url} target="_blank" rel="noreferrer" className="text-[#58a6ff] hover:underline flex items-center gap-0.5">Open in CAMS <ExternalLink className="w-2.5 h-2.5" /></a>}
+      {sync && <span className="font-bold" style={{ color: sync.color }} title={c.syncError || undefined}>{sync.text}</span>}
+      {admin && c.syncStatus === "failed" && <button onClick={onRetry} className="text-[#58a6ff] hover:underline cursor-pointer">Retry now</button>}
+    </span>
+  );
+}
 
 export function TaskList({ projectId }: { projectId: string }) {
   const [tasks, setTasks] = useState<Task[]>([]);
@@ -24,6 +43,10 @@ export function TaskList({ projectId }: { projectId: string }) {
   const [statusFilter, setStatusFilter] = useState<TaskStatus | "all">("all");
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
   const [editingTask, setEditingTask] = useState<Task | null>(null);
+  // Completing a CAMS task asks for closing notes, which go to CAMS with the request's close.
+  const [closing, setClosing] = useState<Task | null>(null);
+  const [closingNotes, setClosingNotes] = useState("");
+  const admin = !isTechRole(useRole());
 
   const fetchTasks = useCallback(async () => { setLoading(true); try { const data = await API.tasks.list(projectId); setTasks(data); } catch { setTasks([]); } finally { setLoading(false); } }, [projectId]);
   useEffect(() => { fetchTasks(); }, [fetchTasks]);
@@ -46,7 +69,14 @@ export function TaskList({ projectId }: { projectId: string }) {
     } catch { toast.error("Failed to create task"); }
   };
 
-  const handleStatusChange = async (taskId: string, status: TaskStatus) => { setTasks(prev => prev.map(t => t.id === taskId ? { ...t, status } : t)); try { await API.tasks.update(projectId, taskId, { status }); } catch { toast.error("Failed to update task status"); fetchTasks(); } };
+  const handleStatusChange = async (taskId: string, status: TaskStatus, completionNotes?: string) => {
+    const task = tasks.find(t => t.id === taskId);
+    if (status === "complete" && task?.cams && completionNotes === undefined) { setClosing(task); setClosingNotes(""); return; }
+    setTasks(prev => prev.map(t => t.id === taskId ? { ...t, status } : t));
+    try { const saved = await API.tasks.update(projectId, taskId, { status, ...(completionNotes !== undefined ? { completionNotes } : {}) }); setTasks(prev => prev.map(t => t.id === taskId ? saved : t)); }
+    catch { toast.error("Failed to update task status"); fetchTasks(); }
+  };
+  const retryCams = async (taskId: string) => { try { await API.cams.retryClose(taskId); } catch { toast.error("CAMS didn't accept it"); } fetchTasks(); };
 
   const handleDelete = async (taskId: string) => { setTasks(prev => prev.filter(t => t.id !== taskId)); try { await API.tasks.delete(projectId, taskId); toast.success("Task deleted"); } catch { toast.error("Failed to delete task"); fetchTasks(); } setConfirmDelete(null); };
 
@@ -64,6 +94,19 @@ export function TaskList({ projectId }: { projectId: string }) {
 
   return (
     <div className="space-y-3">
+      {closing && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4" style={{ background: "rgba(0,0,0,0.6)" }} onClick={() => setClosing(null)}>
+          <div className="w-full max-w-md rounded-2xl p-4 space-y-3" style={{ ...G.card, background: "#161b22" }} onClick={(e) => e.stopPropagation()}>
+            <p className="text-white font-bold text-[15px]">Complete and close {closing.cams?.srCode || "the request"} in CAMS</p>
+            <p className="text-[#8b949e] text-[12px]">CAMS marks the request Resolved with your name and these notes, and emails the client as usual.</p>
+            <textarea autoFocus value={closingNotes} onChange={(e) => setClosingNotes(e.target.value)} placeholder="What was done (optional)" rows={3} className="w-full rounded-lg px-2.5 py-2 text-[13px] text-[#e6edf3] resize-none focus:outline-none" style={G.input} />
+            <div className="flex justify-end gap-2">
+              <button onClick={() => setClosing(null)} className="h-8 px-3 rounded-lg text-[12px] font-bold cursor-pointer text-[#e6edf3]" style={G.btn}>Cancel</button>
+              <button onClick={() => { const t = closing; setClosing(null); handleStatusChange(t.id, "complete", closingNotes); }} className="h-8 px-3 rounded-lg text-[12px] font-extrabold text-white cursor-pointer" style={{ background: "#10b981" }}>Complete</button>
+            </div>
+          </div>
+        </div>
+      )}
       {confirmDelete && <ConfirmDialog open={true} title="Delete Task" message="Are you sure you want to delete this task?" onConfirm={() => handleDelete(confirmDelete)} onCancel={() => setConfirmDelete(null)} />}
       <div className="flex items-center justify-between gap-2 flex-wrap">
         <div className="flex items-center gap-1">
@@ -138,6 +181,7 @@ export function TaskList({ projectId }: { projectId: string }) {
                       <span className="text-[12px] font-extrabold" style={{ color: priorityColors[task.priority] }}>{task.priority}</span>
                       {task.dueDate && <span className="text-[#8b949e] text-[12px]">{fmtDay(task.dueDate)}</span>}
                     </div>
+                    {task.cams && <div className="mt-1"><CamsBadge task={task} admin={admin} onRetry={() => retryCams(task.id)} /></div>}
                   </div>
                   <button onClick={(e) => { e.stopPropagation(); setConfirmDelete(task.id); }} className="opacity-0 group-hover:opacity-100 w-6 h-6 rounded-lg hover:bg-rose-500/10 flex items-center justify-center cursor-pointer"><Trash2 className="w-3 h-3 text-rose-400" /></button>
                 </motion.div>

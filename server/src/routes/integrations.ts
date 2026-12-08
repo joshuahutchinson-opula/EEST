@@ -1,5 +1,5 @@
 import { Router, Request, Response, NextFunction } from "express";
-import crypto from "crypto";
+import { checkIntegrationKey } from "../lib/integrationKey";
 import fs from "fs";
 import pool from "../db";
 import { teamDirectory, TeamMember } from "../lib/team";
@@ -14,17 +14,12 @@ import { documentUpload } from "./documents";
 // pipeline only. The contract is documented in the README ("CAMS integration").
 const router = Router();
 
-const sha256 = (s: string) => crypto.createHash("sha256").update(s).digest();
 const auditName = (m: TeamMember) => `${m.name} (via CAMS mobile)`;
 const memberOf = (req: Request) => (req as any).integrationMember as TeamMember;
 const AS_BUILT_LABEL: Record<string, string> = { serialNumber: "serial", macAddress: "MAC", ipAddress: "IP", firmware: "firmware", warrantyExpiry: "warranty expiry" };
 
 router.use((req: Request, res: Response, next: NextFunction) => {
-  const key = process.env.CAMS_INTEGRATION_KEY;
-  if (!key) return res.status(503).json({ error: "The CAMS integration isn't configured" });
-  // Hashing both sides first makes the comparison constant-time whatever the lengths.
-  const given = req.header("x-integration-key") || "";
-  if (!crypto.timingSafeEqual(sha256(given), sha256(key))) return res.status(401).json({ error: "Invalid integration key" });
+  if (!checkIntegrationKey(req, res)) return;
   const email = (req.header("x-user-email") || "").trim().toLowerCase();
   const member = email ? teamDirectory().find((m) => m.email === email) : undefined;
   if (!member) return res.status(403).json({ error: "X-User-Email isn't an EEST team member" });

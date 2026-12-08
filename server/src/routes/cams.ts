@@ -1,6 +1,7 @@
 import { Router, Request, Response } from "express";
 import pool from "../db";
-import { requireProjectAccess, sessionUserName } from "../lib/roles";
+import { requireAdmin, requireProjectAccess, sessionUserName } from "../lib/roles";
+import { assignCamsClient, closeInCams, importOpenCamsRequests } from "../lib/camsRequests";
 import { CAMS_IMPORT_TYPES, CamsError, CamsImportType, cams, camsRow, camsTypeFor, isCamsConfigured } from "../lib/cams";
 import { isDemoProject } from "../lib/demo";
 
@@ -173,6 +174,48 @@ router.post("/projects/:projectId/send", async (req: Request, res: Response) => 
     );
     res.json({ imported, total, errors, createdZones: newZones });
   } catch (err) { sendError(res, err, "send to CAMS"); }
+});
+
+// --- Service requests (F26), admin only --------------------------------------------------------
+
+// GET /api/cams/service-requests/unmatched — requests whose CAMS client isn't linked to a client.
+router.get("/service-requests/unmatched", requireAdmin, async (_req: Request, res: Response) => {
+  try {
+    const rows = (await pool.query(`SELECT cams_request_id, cams_client_id, cams_client_name, payload, received_at FROM cams_unmatched_requests ORDER BY received_at DESC`)).rows;
+    res.json(rows.map((r) => ({
+      requestId: r.cams_request_id, camsClientId: r.cams_client_id, camsClientName: r.cams_client_name || "",
+      srCode: r.payload?.sr_id || null, subject: r.payload?.subject || "", status: r.payload?.status || null, receivedAt: r.received_at,
+    })));
+  } catch (err) { sendError(res, err, "load unmatched CAMS requests"); }
+});
+
+// POST /api/cams/service-requests/assign { camsClientId, clientId } — links the CAMS client to an
+// EEST client (its future requests go there too) and files its waiting requests.
+router.post("/service-requests/assign", requireAdmin, async (req: Request, res: Response) => {
+  const camsClientId = clientIdParam(req.body?.camsClientId);
+  const clientId = typeof req.body?.clientId === "string" ? req.body.clientId : "";
+  if (!camsClientId || !clientId) return res.status(400).json({ error: "camsClientId and clientId are required" });
+  try {
+    const client = (await pool.query(`SELECT id, name FROM clients WHERE id::text = $1 AND NOT is_demo`, [clientId])).rows[0];
+    if (!client) return res.status(404).json({ error: "Client not found" });
+    const filed = await assignCamsClient(camsClientId, client.id);
+    res.json({ filed });
+  } catch (err) { sendError(res, err, "assign the CAMS client"); }
+});
+
+// POST /api/cams/service-requests/import — "Import open CAMS requests": pulls every open request once.
+router.post("/service-requests/import", requireAdmin, async (_req: Request, res: Response) => {
+  try { res.json(await importOpenCamsRequests()); } catch (err) { sendError(res, err, "import CAMS requests"); }
+});
+
+// POST /api/cams/service-requests/retry/:taskId — try closing a task's CAMS request again now.
+router.post("/service-requests/retry/:taskId", requireAdmin, async (req: Request, res: Response) => {
+  try {
+    await closeInCams(req.params.taskId);
+    const row = (await pool.query(`SELECT cams_sync_status, cams_sync_error FROM tasks WHERE id::text = $1`, [req.params.taskId])).rows[0];
+    if (!row) return res.status(404).json({ error: "Task not found" });
+    res.json({ syncStatus: row.cams_sync_status, syncError: row.cams_sync_error });
+  } catch (err) { sendError(res, err, "retry the CAMS close"); }
 });
 
 export default router;

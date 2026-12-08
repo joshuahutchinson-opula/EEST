@@ -36,7 +36,7 @@ async function login(): Promise<string> {
   return body.token;
 }
 
-export async function cams<T>(method: "GET" | "POST", path: string, body?: unknown): Promise<T> {
+export async function cams<T>(method: "GET" | "POST" | "PUT", path: string, body?: unknown): Promise<T> {
   if (!isCamsConfigured()) throw new CamsError("CAMS isn't configured", 503);
   const send = async (token: string) => fetch(`${config().url}${path}`, {
     method,
