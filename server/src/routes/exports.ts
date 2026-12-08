@@ -1,3 +1,4 @@
+import { contentDisposition } from "../lib/contentDisposition";
 import { Router, Request, Response } from "express";
 import { ExportError, exportsFor, runExport } from "../lib/exports";
 import { isSharePointConfigured, saveGeneratedFile } from "../lib/storage";
@@ -25,7 +26,7 @@ router.get("/:key", async (req: Request, res: Response) => {
   try {
     const out = await runExport(req, req.params.key);
     res.setHeader("Content-Type", out.contentType);
-    res.setHeader("Content-Disposition", `attachment; filename="${out.filename.replace(/"/g, "")}"; filename*=UTF-8''${encodeURIComponent(out.filename)}`);
+    res.setHeader("Content-Disposition", contentDisposition(out.filename));
     res.send(out.buffer);
   } catch (err) { sendError(res, err, `GET /exports/${req.params.key}`); }
 });

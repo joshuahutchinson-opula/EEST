@@ -1,3 +1,4 @@
+import { contentDisposition } from "../lib/contentDisposition";
 import { Router, Request, Response } from "express";
 import pool from "../db";
 import { isTech, requireAdmin, requireProjectAccess, sessionUserName } from "../lib/roles";
@@ -327,7 +328,7 @@ router.get("/:id/closeout-report", requireAdmin, async (req: Request, res: Respo
     const report = await buildCloseoutReport(req.params.id);
     if (!report) return res.status(404).json({ error: "Project not found" });
     res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.wordprocessingml.document");
-    res.setHeader("Content-Disposition", `attachment; filename="${report.filename}"`);
+    res.setHeader("Content-Disposition", contentDisposition(report.filename));
     res.send(report.buffer);
   } catch (err) {
     console.error("GET /projects/:id/closeout-report error:", err);

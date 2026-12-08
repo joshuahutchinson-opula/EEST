@@ -82,8 +82,11 @@ export async function apiFetchBlob(path: string, options?: RequestInit): Promise
   }
   if (!res.ok) throw new Error(`API error: ${res.status}`);
   const disposition = res.headers.get("Content-Disposition") || "";
-  const match = disposition.match(/filename="?([^"]+)"?/);
-  return { blob: await res.blob(), filename: match ? match[1] : "download" };
+  // filename* carries the real (UTF-8) name; the quoted filename is its ASCII fallback.
+  const utf8 = disposition.match(/filename\*=UTF-8''([^;]+)/i);
+  const match = disposition.match(/filename="?([^";]+)"?/);
+  const filename = utf8 ? decodeURIComponent(utf8[1]) : match ? match[1] : "download";
+  return { blob: await res.blob(), filename };
 }
 
 export function downloadBlob(blob: Blob, filename: string) {

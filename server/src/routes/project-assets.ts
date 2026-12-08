@@ -1,3 +1,4 @@
+import { contentDisposition } from "../lib/contentDisposition";
 import { Router, Request, Response } from "express";
 import type { PoolClient } from "pg";
 import pool from "../db";
@@ -51,7 +52,7 @@ router.get("/:projectId/assets/equipment-summary", async (req: Request, res: Res
     });
     const filename = `${(projectResult.rows[0].name as string).replace(/\s+/g, "-")}-equipment-summary.docx`;
     res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.wordprocessingml.document");
-    res.setHeader("Content-Disposition", `attachment; filename="${filename}"`);
+    res.setHeader("Content-Disposition", contentDisposition(filename));
     res.send(buffer);
   } catch (err) {
     console.error("GET /projects/:projectId/assets/equipment-summary error:", err);

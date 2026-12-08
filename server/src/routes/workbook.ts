@@ -1,3 +1,4 @@
+import { contentDisposition } from "../lib/contentDisposition";
 import { Router, Request, Response } from "express";
 import pool from "../db";
 import { requireAdmin, sessionUserName } from "../lib/roles";
@@ -190,7 +191,7 @@ router.get("/:projectId/export-workbook-xlsx", async (req: Request, res: Respons
     const rev = wb.quote ? `-rev${wb.quote.revision}` : "";
     const filename = `${(wb.project.name as string).replace(/\s+/g, "-")}${rev}-full-workbook.xlsx`;
     res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
-    res.setHeader("Content-Disposition", `attachment; filename="${filename}"`);
+    res.setHeader("Content-Disposition", contentDisposition(filename));
     res.send(buffer);
   } catch (err) {
     console.error("GET /workbook/:projectId/export-workbook-xlsx error:", err);
@@ -208,7 +209,7 @@ router.get("/:projectId/export-quickbooks", async (req: Request, res: Response) 
     const built = await buildQuickbooksCsv(req.params.projectId, quoteId);
     if (!built) return res.status(404).json({ error: "Project not found" });
     res.setHeader("Content-Type", "text/csv; charset=utf-8");
-    res.setHeader("Content-Disposition", `attachment; filename="${built.filename}"`);
+    res.setHeader("Content-Disposition", contentDisposition(built.filename));
     res.send(built.csv);
   } catch (err) {
     console.error("GET /workbook/:projectId/export-quickbooks error:", err);

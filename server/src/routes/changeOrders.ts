@@ -1,3 +1,4 @@
+import { contentDisposition } from "../lib/contentDisposition";
 import { Router, Request, Response } from "express";
 import pool from "../db";
 import { isTech, requireAdmin, requireProjectAccess, sessionUserName } from "../lib/roles";
@@ -125,7 +126,7 @@ router.get("/:projectId/:id/docx", requireAdmin, async (req: Request, res: Respo
     });
     const filename = `${(row.title as string).replace(/\s+/g, "-")}-change-order.docx`;
     res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.wordprocessingml.document");
-    res.setHeader("Content-Disposition", `attachment; filename="${filename}"`);
+    res.setHeader("Content-Disposition", contentDisposition(filename));
     res.send(buffer);
   } catch (err) {
     console.error("GET /change-orders/:projectId/:id/docx error:", err);
