@@ -89,11 +89,15 @@ export function InventoryPage({ navigate: _navigate }: { navigate: (p: Page) => 
   const [search, setSearch] = useState("");
   const [kindFilter, setKindFilter] = useState<InventoryKind | "all">("all");
   const [statusFilter, setStatusFilter] = useState<UnitStatus | "all">("all");
-  const [attention, setAttention] = useState<Attention | null>(null);
+  // A dashboard click can open a filtered view once (F31).
+  const [attention, setAttention] = useState<Attention | null>(() => { const a = localStorage.getItem("inventory_attention_once"); localStorage.removeItem("inventory_attention_once"); return a === "low_stock" ? "low_stock" : null; });
   const [categoryFilter, setCategoryFilter] = useState("all");
   const [locationFilter, setLocationFilter] = useState("all");
   // My items is where Tech starts.
-  const [view, setView] = useState<"all" | "mine" | "procurement">(() => (tech ? "mine" : "all"));
+  const [view, setView] = useState<"all" | "mine" | "procurement">(() => {
+    const once = localStorage.getItem("inventory_view_once"); localStorage.removeItem("inventory_view_once");
+    return once === "procurement" ? "procurement" : once === "all" ? "all" : tech ? "mine" : "all";
+  });
   const [groupByModel, setGroupByModel] = useState(() => localStorage.getItem(GROUP_STORAGE) !== "false");
   const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 }>(() => {
     try { const s = JSON.parse(localStorage.getItem(SORT_STORAGE) || "null"); if (s && COLUMNS.some((c) => c.key === s.key)) return { key: s.key, dir: s.dir === -1 ? -1 : 1 }; } catch { /* default */ }

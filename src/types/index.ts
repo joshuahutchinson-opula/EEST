@@ -369,3 +369,28 @@ export interface TutorialCtxValue {
 
 // An export (F29) the signed-in person can run.
 export interface ExportInfo { key: string; label: string; description: string; format: "xlsx" | "pdf"; scope: "project" | "company"; range: boolean; adminOnly: boolean }
+
+// The dashboards' charts (F31). Amounts in USD. sales is null for technicians.
+export interface ForecastTotals { totalProjected: number; weighted: number; conservative: number; conservativeProfit: number; totalWon: number; wonProfit: number }
+export interface DashTask { id: string; title: string; assignee: string; due: string | null; projectId: string; project?: string; client?: string; age?: number }
+export interface DashOrder { id: string; poNumber: string; stage: PoStage; expected: string | null; projectId: string; project: string; items: string }
+export interface DashboardCharts {
+  sales: null | {
+    year: number; summary: ForecastTotals; monthly: number[]; cumulative: number[];
+    byOwner: { name: string; weighted: number }[]; bySystem: { name: string; weighted: number }[];
+    funnel: { stage: Stage; count: number; value: number; withoutValue: number }[];
+    lateStage: { id: string; client: string; name: string; stage: Stage; owner: string; value: number | null; chance: number | null; closeMonth: number | null; closeYear: number | null; daysInStage: number }[];
+  };
+  projects: {
+    byStage: { stage: ProjectStage; count: number }[];
+    progress: { id: string; name: string; stage: ProjectStage; devices: number; installed: number; commissioned: number }[];
+    overdue: DashTask[]; dueThisWeek: DashTask[];
+    procurement: { byStage: { stage: PoStage; count: number }[]; late: DashOrder[]; arriving: DashOrder[] };
+    reserved: { id: string; name: string; units: number }[]; lowStock: { id: string; name: string; qty: number; low: number }[];
+  };
+  support: {
+    openCount: number; open: DashTask[]; byClient: { name: string; count: number; clientId: string | null }[]; byAge: { band: string; count: number }[];
+    overdue: DashTask[]; weekly: { week: string; opened: number; closed: number }[]; medianDaysToClose: number | null; closedThisMonth: number;
+    byTech: { name: string; count: number }[]; camsProblems: { id: string; title: string; srCode: string | null; status: string; error: string | null; attempts: number; projectId: string }[]; unmatchedCams: number;
+  };
+}

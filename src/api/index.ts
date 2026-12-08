@@ -1,5 +1,5 @@
 import { DEFAULT_EXCHANGE_RATE } from "../lib/constants";
-import type { AsBuilt, AuditLogEntry, CatalogDevice, ChangeOrder, CommissioningItem, DocumentItem, InstallDevice, InstallStatus, InstallZone, InventoryActionInput, InventoryBatchAction, InventoryCategory, InventoryImportCheck, ProjectInventory, InventoryItem, InventoryItemDetail, InventoryLocation, InventoryTransaction, NotificationItem, Project, ProjectAsset, Quote, QuoteLineItem, Subcontractor, SynthesisOverride, Task, WorkbookAuditEntry, WorkbookSettings, AuditTarget, CalendarEvent, TeamMemberInfo, ClientContact, ClientDetail, ClientMergePreview, ClientSite, ClientSummary, SearchResults, CamsPlan, CamsSendResult, CamsUnmatchedRequest, ExportInfo, OpsDashboardData, ForecastField, ForecastRow, PoStage, PurchaseOrder, PurchaseOrderInput, ContractorCompany, PortalAccess, PortalUser } from "../types";
+import type { AsBuilt, AuditLogEntry, CatalogDevice, ChangeOrder, CommissioningItem, DocumentItem, InstallDevice, InstallStatus, InstallZone, InventoryActionInput, InventoryBatchAction, InventoryCategory, InventoryImportCheck, ProjectInventory, InventoryItem, InventoryItemDetail, InventoryLocation, InventoryTransaction, NotificationItem, Project, ProjectAsset, Quote, QuoteLineItem, Subcontractor, SynthesisOverride, Task, WorkbookAuditEntry, WorkbookSettings, AuditTarget, CalendarEvent, TeamMemberInfo, ClientContact, ClientDetail, ClientMergePreview, ClientSite, ClientSummary, SearchResults, CamsPlan, CamsSendResult, CamsUnmatchedRequest, ExportInfo, DashboardCharts, OpsDashboardData, ForecastField, ForecastRow, PoStage, PurchaseOrder, PurchaseOrderInput, ContractorCompany, PortalAccess, PortalUser } from "../types";
 
 export const API_BASE = import.meta.env.VITE_API_URL || "/api";
 
@@ -256,6 +256,7 @@ export const API = {
     setShared: (projectId: string, id: string, sharedWithClient: boolean) => apiFetch<{ id: string; sharedWithClient: boolean }>(`/documents/${projectId}/${id}`, { method: "PATCH", body: JSON.stringify({ sharedWithClient }) }),
   },
   dashboard: {
+    charts: () => apiFetch<DashboardCharts>("/dashboard/charts"),
     ops: () => apiFetch<OpsDashboardData>("/dashboard/ops"),
   },
   notifications: {

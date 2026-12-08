@@ -9,6 +9,7 @@ import { fmtDay, localDay } from "../../lib/utils";
 import { daysUntil } from "./shared";
 import type { Page, Subcontractor, Task, TaskStatus } from "../../types";
 import { ExportMenu } from "../../components/ExportMenu";
+import { type DashTab, DashTabs, ProjectsTab, SupportTab, useDashboardCharts } from "./DashboardTabs";
 
 export const TASK_STATUS_LABELS: Record<TaskStatus, string> = { "todo": "To Do", "in-progress": "In Progress", "review": "Review", "complete": "Complete" };
 
@@ -22,6 +23,9 @@ export const TECH_TREND_DAYS = 7;
 // assigned to, plus a small personal workload picture.
 export function TechDashboard({ navigate }: { navigate: (p: Page) => void }) {
   const { name: myName, email: myEmail } = useSessionUser();
+  const charts = useDashboardCharts();
+  const [chartTab, setChartTab] = useState<DashTab>(() => (localStorage.getItem("tech_dashboard_tab") === "support" ? "support" : "projects"));
+  useEffect(() => { localStorage.setItem("tech_dashboard_tab", chartTab); }, [chartTab]);
   const [loading, setLoading] = useState(true);
   const [myTasks, setMyTasks] = useState<(Task & { projectName: string })[]>([]);
   const [mySubTasks, setMySubTasks] = useState<(Task & { projectName: string })[]>([]);
@@ -149,6 +153,10 @@ export function TechDashboard({ navigate }: { navigate: (p: Page) => void }) {
           </div>
         </div>
       </div>
+
+      {/* The Projects and Support charts (F31), no money. */}
+      <div className="flex items-center justify-between gap-3 flex-wrap pt-2"><h2 className="text-white font-extrabold text-xl tracking-tight">Projects and support</h2><DashTabs tabs={["projects", "support"]} value={chartTab} onChange={setChartTab} /></div>
+      {chartTab === "projects" ? <ProjectsTab data={charts.data} navigate={navigate} /> : <SupportTab data={charts.data} navigate={navigate} />}
     </div>
   );
 }

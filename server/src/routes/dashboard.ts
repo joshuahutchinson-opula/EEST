@@ -1,5 +1,6 @@
 import { Router, Request, Response } from "express";
 import pool from "../db";
+import { dashboardCharts } from "../lib/dashboardCharts";
 import { demoClause } from "../lib/demo";
 
 // GET /api/dashboard/ops — everything the Ops Dashboard's Now, Pulse and Next panels need, plus
@@ -97,6 +98,12 @@ router.get("/ops", async (req: Request, res: Response) => {
     console.error("GET /dashboard/ops error:", err);
     res.status(500).json({ error: "Failed to load the dashboard" });
   }
+});
+
+// GET /api/dashboard/charts — the dashboard's Sales (admins only), Projects and Support charts (F31).
+router.get("/charts", async (req: Request, res: Response) => {
+  try { res.json(await dashboardCharts(req)); }
+  catch (err) { console.error("GET /dashboard/charts error:", err); res.status(500).json({ error: "Failed to load the dashboard" }); }
 });
 
 export default router;

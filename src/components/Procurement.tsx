@@ -240,9 +240,11 @@ export function ProcurementTab({ projectId }: { projectId: string }) {
 // Inventory → Procurement: every order across projects.
 export function ProcurementBoard() {
   const [orders, setOrders] = useState<PurchaseOrder[] | null>(null);
-  const [stage, setStage] = useState("");
+  // A dashboard click can open the board filtered once (F31): { stage } or { late: true }.
+  const [handoff] = useState<{ stage?: string; late?: boolean }>(() => { try { return JSON.parse(localStorage.getItem("procurement_filter_once") || "{}"); } catch { return {}; } finally { localStorage.removeItem("procurement_filter_once"); } });
+  const [stage, setStage] = useState(handoff.stage ?? "");
   const [project, setProject] = useState("");
-  const [lateOnly, setLateOnly] = useState(false);
+  const [lateOnly, setLateOnly] = useState(!!handoff.late);
   useEffect(() => { API.procurement.list().then(setOrders).catch(() => { setOrders([]); toast.error("Failed to load orders"); }); }, []);
   const all = orders ?? [];
   const projects = [...new Map(all.map((o) => [o.projectId, o.projectName])).entries()].sort((a, b) => a[1].localeCompare(b[1]));
