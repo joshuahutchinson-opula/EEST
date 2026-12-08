@@ -1,6 +1,7 @@
 import { Router, Request, Response } from "express";
 import pool from "../db";
-import { isTech, requireAdmin, sessionUserName } from "../lib/roles";
+import { isTech, requireAdmin, requireProjectAccess, sessionUserName } from "../lib/roles";
+import { isSharePointConfigured, projectFolderUrl } from "../lib/storage";
 import { TEAM_MEMBERS } from "../lib/teamMembers";
 import { buildCloseoutReport } from "../lib/closeoutReport";
 import { linkProjectClient, linkProjectSite } from "../lib/clients";
@@ -302,6 +303,21 @@ router.delete("/:id", requireAdmin, async (req: Request, res: Response) => {
   } catch (err) {
     console.error("DELETE /projects/:id error:", err);
     res.status(500).json({ error: "Failed to delete project" });
+  }
+});
+
+// GET /api/projects/sharepoint/status — whether files go to SharePoint (shows "Open in SharePoint").
+router.get("/sharepoint/status", (_req: Request, res: Response) => res.json({ configured: isSharePointConfigured() }));
+
+// GET /api/projects/:id/sharepoint — the project's SharePoint folder (F28), created on first use.
+// { url: null } when SharePoint isn't configured. Staff only (external accounts never reach /api/projects).
+router.get("/:id/sharepoint", requireProjectAccess((req) => req.params.id), async (req: Request, res: Response) => {
+  if (!isSharePointConfigured()) return res.json({ url: null });
+  try {
+    res.json({ url: await projectFolderUrl(req.params.id) });
+  } catch (err) {
+    console.error("GET /projects/:id/sharepoint error:", err instanceof Error ? err.message : err);
+    res.status(502).json({ error: "Couldn't reach SharePoint" });
   }
 });
 

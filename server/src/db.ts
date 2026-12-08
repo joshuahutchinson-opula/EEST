@@ -861,6 +861,18 @@ export async function initDB() {
       )
     `);
 
+    // SharePoint storage (F28): which stored "/uploads/<rel>" files live in the document library.
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS stored_files (
+        rel TEXT PRIMARY KEY,
+        drive_id TEXT NOT NULL,
+        item_id TEXT NOT NULL,
+        web_url TEXT,
+        size BIGINT,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      )
+    `);
+
     await backfillTeamNames(client);
     await backfillAssetDevices(client);
 

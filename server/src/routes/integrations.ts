@@ -2,6 +2,7 @@ import { Router, Request, Response, NextFunction } from "express";
 import { checkIntegrationKey } from "../lib/integrationKey";
 import fs from "fs";
 import pool from "../db";
+import { storeUpload } from "../lib/storage";
 import { teamDirectory, TeamMember } from "../lib/team";
 import { mapAsBuilt, parseAsBuilt } from "../lib/asBuilt";
 import { INSTALL_STATUSES, SET_INSTALL_STATUS } from "../lib/installStatus";
@@ -153,6 +154,7 @@ router.post("/devices/:id/photos", documentUpload.single("file"), async (req: Re
     const device = await jobDevice(member, req.params.id);
     if (!device) { discard(); return res.status(404).json({ error: "Device not found in your jobs" }); }
     const fileUrl = `/uploads/documents/${req.file.filename}`;
+    await storeUpload(fileUrl, { projectId: device.project_id, folder: "Photos" }, req.file.originalname);
     await pool.query(
       `INSERT INTO documents (project_id, filename, file_url, file_type, file_size, uploaded_by, kind) VALUES ($1, $2, $3, $4, $5, $6, 'photo')`,
       [device.project_id, req.file.originalname, fileUrl, req.file.mimetype, req.file.size, auditName(member)]

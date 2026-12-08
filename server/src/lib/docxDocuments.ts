@@ -7,6 +7,7 @@ import {
   dataTable,
   totalsTable,
   photoRow,
+  preloadPhotos,
   sectionHeading,
   brandRuleParagraph,
   BRAND_COLORS,
@@ -50,6 +51,7 @@ export async function buildCommissioningReportDocx(data: CommissioningReportDocx
     spacing: { after: 240 },
     children: [new TextRun({ text: `${data.summary.total} devices — ${data.summary.passed} passed, ${data.summary.failed} failed, ${data.summary.pending} pending`, size: 20, bold: true, color: BRAND_COLORS.navy })],
   }));
+  await preloadPhotos(data.devices.flatMap((d) => (d.installedPhotos || []).slice(0, 4)));
   for (const device of data.devices) body.push(...commissioningDeviceBlocks(device));
 
   return buildReport({

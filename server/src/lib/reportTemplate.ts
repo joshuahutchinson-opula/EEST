@@ -13,7 +13,8 @@ import {
   TABLE_HEADER_TEXT_COLOR,
   ZEBRA_ROW_SHADING,
 } from "./branding";
-import { resolveUploadPath } from "./uploads";
+import { resolveUploadPath, toStoredFileUrl } from "./uploads";
+import { readStoredFile } from "./storage";
 
 // The one report template every generated Word document is built on: E-Tech cover page, the
 // running branded header and footer from page 2, margins and base styles, plus the shared
@@ -123,13 +124,26 @@ function imageTypeFromUrl(url: string): DocxImageType {
   return "jpg"; // covers jpg/jpeg and is the safest default for camera photos
 }
 
+// Photos fetched ahead from SharePoint (F28): documents are built synchronously, so a report
+// calls preloadPhotos with the photos it will show first. Volume files are read directly.
+const preloaded = new Map<string, Buffer>();
+export async function preloadPhotos(fileUrls: string[]): Promise<void> {
+  if (preloaded.size > 300) preloaded.clear();
+  for (const url of new Set(fileUrls.map(toStoredFileUrl))) {
+    if (preloaded.has(url) || resolveUploadPath(url) && fs.existsSync(resolveUploadPath(url)!)) continue;
+    const data = await readStoredFile(url);
+    if (data) preloaded.set(url, data);
+  }
+}
+
 // Reads an uploaded photo into an ImageRun, skipping it (rather than failing the document) if
 // the file is missing.
 export function tryLoadImageRun(fileUrl: string, width: number, height: number): ImageRun | null {
   try {
-    const filePath = resolveUploadPath(fileUrl);
-    if (!filePath) return null;
-    return new ImageRun({ type: imageTypeFromUrl(fileUrl), data: fs.readFileSync(filePath), transformation: { width, height } });
+    const cached = preloaded.get(toStoredFileUrl(fileUrl));
+    const filePath = cached ? null : resolveUploadPath(fileUrl);
+    if (!cached && !filePath) return null;
+    return new ImageRun({ type: imageTypeFromUrl(fileUrl), data: cached ?? fs.readFileSync(filePath!), transformation: { width, height } });
   } catch {
     return null;
   }

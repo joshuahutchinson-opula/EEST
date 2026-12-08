@@ -1,6 +1,7 @@
 import { Router, Request, Response } from "express";
 import path from "path";
-import { resolveUploadPath, verifyFileSignature } from "../lib/uploads";
+import { verifyFileSignature } from "../lib/uploads";
+import { sendStoredFile } from "../lib/storage";
 
 const router = Router();
 
@@ -10,7 +11,7 @@ const INLINE_EXTENSIONS = new Set([".jpg", ".jpeg", ".png", ".gif", ".webp", ".b
 
 // GET /api/files/<relative path>?exp=&sig= — no session needed; the signature is the credential
 // (see lib/uploads.ts signFileUrl).
-router.get("/*", (req: Request, res: Response) => {
+router.get("/*", async (req: Request, res: Response) => {
   let rel: string;
   try {
     rel = decodeURIComponent(req.path.replace(/^\//, ""));
@@ -20,16 +21,18 @@ router.get("/*", (req: Request, res: Response) => {
   const { exp, sig } = req.query as { exp?: string; sig?: string };
   if (!verifyFileSignature(rel, exp, sig)) return res.status(403).json({ error: "Link expired or invalid" });
 
-  const filePath = resolveUploadPath(`/uploads/${rel}`);
-  if (!filePath) return res.status(404).json({ error: "File not found" });
-
-  const inline = INLINE_EXTENSIONS.has(path.extname(filePath).toLowerCase());
+  const inline = INLINE_EXTENSIONS.has(path.extname(rel).toLowerCase());
   res.setHeader("X-Content-Type-Options", "nosniff");
   res.setHeader("Cache-Control", "private, max-age=600");
-  if (!inline) res.attachment(path.basename(filePath));
-  res.sendFile(filePath, (err) => {
-    if (err && !res.headersSent) res.status(404).json({ error: "File not found" });
-  });
+  res.type(path.extname(rel) || "bin");
+  if (!inline) res.attachment(path.basename(rel));
+  // From SharePoint when the file was moved there (F28), else from the volume.
+  try {
+    if (!(await sendStoredFile(`/uploads/${rel}`, res)) && !res.headersSent) res.status(404).json({ error: "File not found" });
+  } catch (err) {
+    console.error("GET /files error:", err instanceof Error ? err.message : err);
+    if (!res.headersSent) res.status(502).json({ error: "Couldn't load the file" });
+  }
 });
 
 export default router;

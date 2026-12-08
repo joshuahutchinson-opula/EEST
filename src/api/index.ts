@@ -112,6 +112,8 @@ export const API = {
   projects: {
     list: () => apiFetch<Project[]>("/projects"),
     get: (id: string) => apiFetch<Project>(`/projects/${id}`),
+    sharePointStatus: () => apiFetch<{ configured: boolean }>("/projects/sharepoint/status"),
+    sharePointFolder: (id: string) => apiFetch<{ url: string | null }>(`/projects/${id}/sharepoint`),
     create: (data: Partial<Project>) => apiFetch<Project>("/projects", { method: "POST", body: JSON.stringify(data) }),
     update: (id: string, data: Partial<Project>) => apiFetch<Project>(`/projects/${id}`, { method: "PATCH", body: JSON.stringify(data) }),
     delete: (id: string) => apiFetch<void>(`/projects/${id}`, { method: "DELETE" }),

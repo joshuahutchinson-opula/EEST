@@ -268,7 +268,7 @@ async function seedDeals(c: PoolClient, cl: Awaited<ReturnType<typeof seedClient
     { name: "Dock Door Sensors", client: cl.bmlDup, site: cl.bmlDup.sites[0], stage: "lead", value: 6400, owner: "Denise", team: [], leadSource: "Inbound", dueIn: 42, lastAgo: 1,
       notes: "Came in under a misspelled client name.", checklist: [["Confirm door count", "todo"], ["Merge duplicate client record", "todo"]] },
   ];
-  for (const d of deals) {
+  for (const [i, d] of deals.entries()) {
     const history = salesHistory(d.stage, d.lastAgo);
     const id = await insertProject(c, { ...d, name: d.client.code ? `${d.client.code}: ${d.name}` : d.name, pipeline: "sales", history, lastActivity: d.lastAgo });
     for (const [title, status] of d.checklist) {
@@ -281,8 +281,10 @@ async function seedDeals(c: PoolClient, cl: Awaited<ReturnType<typeof seedClient
     const close = new Date(at(d.dueIn + 20, 12));
     const system = /camera|surveillance|cctv|video/i.test(d.name) ? "CCTV" : /access|door|badge|card/i.test(d.name) ? "Access Control" : /intercom/i.test(d.name) ? "Intercom" : "Structured Cabling";
     await c.query(
-      `UPDATE projects SET updated_at = $2, system_type = $3, chance_of_sale = $4, forecast_close_month = $5, forecast_close_year = $6 WHERE id = $1`,
-      [id, at(-d.lastAgo, 13), system, DEMO_CHANCE[d.stage] ?? 0.25, close.getMonth() + 1, close.getFullYear()]
+      // Every fifth deal has no value yet, as on the real forecast.
+      `UPDATE projects SET updated_at = $2, system_type = $3, chance_of_sale = $4, forecast_close_month = $5, forecast_close_year = $6,
+         value = CASE WHEN $7 THEN NULL ELSE value END WHERE id = $1`,
+      [id, at(-d.lastAgo, 13), system, DEMO_CHANCE[d.stage] ?? 0.25, close.getMonth() + 1, close.getFullYear(), i % 5 === 4]
     );
   }
   return deals.length;

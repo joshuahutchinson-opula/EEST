@@ -3,7 +3,7 @@ import { PO_STAGE_LABELS, type PoStage } from "./procurementMath";
 import pool from "../db";
 import { loadProjectWorkbook } from "./workbookData";
 import { commissioningDeviceBlocks, equipmentSections } from "./docxDocuments";
-import { Block, buildReport, reportIntro, bodyText, dataTable, totalsTable, sectionHeading } from "./reportTemplate";
+import { Block, buildReport, preloadPhotos, reportIntro, bodyText, dataTable, totalsTable, sectionHeading } from "./reportTemplate";
 import { fmtMoney, rateNote, USD_EXPORT, type ExportCurrency } from "./money";
 
 // Internal close-out report for a finished (or commissioning) project: summary and stage
@@ -125,6 +125,7 @@ export async function buildCloseoutReport(projectId: string, cur: ExportCurrency
     const passed = commissioning.rows.filter((r) => r.status === "pass").length;
     const failed = commissioning.rows.filter((r) => r.status === "fail").length;
     body.push(bodyText(`${commissioning.rows.length} devices — ${passed} passed, ${failed} failed, ${commissioning.rows.length - passed - failed} pending`, { spaceAfter: 120 }));
+    await preloadPhotos(commissioning.rows.flatMap((d: any) => (d.installedPhotos || []).slice(0, 4)));
     for (const device of commissioning.rows) body.push(...commissioningDeviceBlocks(device));
   } else {
     body.push(bodyText("No commissioning checklist recorded.", { italics: true, color: "666666" }));

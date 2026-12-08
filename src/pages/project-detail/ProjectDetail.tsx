@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { motion } from "motion/react";
-import { Activity, AlertTriangle, Building2, Calendar, Camera, CheckCircle2, CheckSquare, ChevronRight, Clock, CloudUpload, Copy, DollarSign, FileDown, Fingerprint, History, MapPin, Package, Plus, FileText } from "lucide-react";
+import { Activity, AlertTriangle, Building2, Calendar, Camera, CheckCircle2, CheckSquare, ChevronRight, Clock, CloudUpload, Copy, DollarSign, FileDown, Fingerprint, FolderOpen, History, MapPin, Package, Plus, FileText } from "lucide-react";
 import { clsx } from "clsx";
 import { API, downloadBlob } from "../../api";
 import { DocumentList } from "../../components/DocumentList";
@@ -54,6 +54,14 @@ export function ProjectDetail({ navigate }: { navigate: (p: Page) => void }) {
   const [camsConfigured, setCamsConfigured] = useState(false);
   const [showCamsSend, setShowCamsSend] = useState(false);
   useEffect(() => { API.cams.status().then((s) => setCamsConfigured(s.configured)).catch(() => {}); }, []);
+  // "Open in SharePoint" (F28): shown when files go to SharePoint.
+  const [sharePoint, setSharePoint] = useState(false);
+  useEffect(() => { API.projects.sharePointStatus().then((s) => setSharePoint(s.configured)).catch(() => {}); }, []);
+  const openSharePoint = async (projectId: string) => {
+    const tab = window.open("", "_blank");
+    try { const { url } = await API.projects.sharePointFolder(projectId); if (url && tab) tab.location.href = url; else tab?.close(); }
+    catch { tab?.close(); toast.error("Couldn't open the SharePoint folder"); }
+  };
 
   useEffect(() => { localStorage.setItem("pd_tab", activeTab); }, [activeTab]);
 
@@ -135,6 +143,7 @@ export function ProjectDetail({ navigate }: { navigate: (p: Page) => void }) {
           {[{ label: "Assets", icon: Package, action: () => setActiveTab("assets") },{ label: "Installation", icon: CheckSquare, action: () => { localStorage.setItem(INSTALL_EXPAND_PROJECT_KEY, p.id); navigate("install-tracker"); } }].map(({ label, icon: Icon, action }) => (
             <button key={label} onClick={action} className="flex items-center gap-1.5 h-9 px-3 md:px-4 rounded-xl text-white text-[13px] md:text-[14px] font-bold hover:bg-white/[0.10] cursor-pointer min-h-[44px]" style={G.btn}><Icon className="w-3.5 h-3.5" /> {label}</button>
           ))}
+          {sharePoint && <button onClick={() => openSharePoint(p.id)} className="flex items-center gap-1.5 h-9 px-3 rounded-xl text-white text-[13px] font-bold cursor-pointer" style={G.btn} title="The project's folder in SharePoint"><FolderOpen className="w-3.5 h-3.5" /> Open in SharePoint</button>}
           {camsConfigured && isProjPipe && (p.projectStage === "installation" || p.projectStage === "commissioning" || p.projectStage === "complete") && <button onClick={() => setShowCamsSend(true)} className="flex items-center gap-1.5 h-9 px-3 rounded-xl text-white text-[13px] font-bold cursor-pointer" style={G.btn} title="Send this project's completed devices to CAMS"><CloudUpload className="w-3.5 h-3.5" /> Send to CAMS</button>}
           {!tech && isProjPipe && (p.projectStage === "commissioning" || p.projectStage === "complete") && <button onClick={async () => { try { const { blob, filename } = await API.projects.closeoutReport(p.id); downloadBlob(blob, filename); toast.success("Close-out report generated"); } catch { toast.error("Failed to generate close-out report"); } }} className="flex items-center gap-1.5 h-9 px-3 rounded-xl text-white text-[13px] font-bold cursor-pointer" style={G.btn} title="Internal close-out report (Word)"><FileText className="w-3.5 h-3.5" /> Close-out report</button>}
         </div>

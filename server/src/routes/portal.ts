@@ -1,5 +1,6 @@
 import { Router, Request, Response, NextFunction } from "express";
 import pool from "../db";
+import { storeUpload } from "../lib/storage";
 import { taskStatusChanged } from "../lib/camsRequests";
 import { documentUpload } from "./documents";
 import { notifyClientApproval } from "../lib/alerts";
@@ -300,6 +301,7 @@ router.post("/contractor/devices/:deviceId/photo", onlyRole("contractor"), docum
     if (!d) return;
     const u = who(req);
     const fileUrl = `/uploads/documents/${req.file.filename}`;
+    await storeUpload(fileUrl, { projectId: d.project_id, folder: "Photos" }, req.file.originalname);
     await pool.query(
       `INSERT INTO documents (project_id, filename, file_url, file_type, file_size, uploaded_by, kind, contractor_company_id) VALUES ($1, $2, $3, $4, $5, $6, 'photo', $7)`,
       [d.project_id, req.file.originalname, fileUrl, req.file.mimetype, req.file.size, u.name, u.companyId]
@@ -339,6 +341,7 @@ router.post("/contractor/projects/:id/documents", onlyRole("contractor"), docume
     if (!p) return;
     const u = who(req);
     const fileUrl = `/uploads/documents/${req.file.filename}`;
+    await storeUpload(fileUrl, { projectId: p.id, folder: "Documents" }, req.file.originalname);
     const row = (await pool.query(
       `INSERT INTO documents (project_id, filename, file_url, file_type, file_size, uploaded_by, kind, contractor_company_id) VALUES ($1, $2, $3, $4, $5, $6, 'file', $7) RETURNING *`,
       [p.id, req.file.originalname, fileUrl, req.file.mimetype, req.file.size, `${u.name} (contractor)`, u.companyId]

@@ -56,3 +56,20 @@ export async function graph<T = any>(method: string, path: string, body?: unknow
   }
   return (text ? JSON.parse(text) : undefined) as T;
 }
+
+// A raw Graph request (binary uploads and downloads). Returns the Response; throws on errors.
+export async function graphFetch(method: string, pathOrUrl: string, body?: BodyInit, headers: Record<string, string> = {}, auth = true): Promise<Response> {
+  if (!isGraphConfigured()) throw new GraphError(503, "Microsoft Graph isn't configured.");
+  const res = await fetch(pathOrUrl.startsWith("http") ? pathOrUrl : `${GRAPH}${pathOrUrl}`, {
+    method,
+    headers: { ...(auth ? { Authorization: `Bearer ${await appToken()}` } : {}), ...headers },
+    body,
+  });
+  if (!res.ok) {
+    const text = await res.text().catch(() => "");
+    let message = text;
+    try { message = JSON.parse(text)?.error?.message || text; } catch {}
+    throw new GraphError(res.status, `Graph ${method} failed (${res.status}): ${message}`);
+  }
+  return res;
+}

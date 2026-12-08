@@ -57,7 +57,11 @@ Server (`server/.env`; see `server/.env.example` for details):
 | `TEAM_EMAILS` | no | `Name=email` list for the Calendar tab and task events (defaults to firstname@domain) |
 | `MAIL_SENDER` | no | Mailbox email alerts are sent from (task assigned, client approval, overdue tasks); off when unset |
 | `CAMS_API_URL`, `CAMS_USERNAME`, `CAMS_PASSWORD` | no | CAMS origin and a dedicated CAMS admin account for Send to CAMS; the button is hidden when unset |
-| `CAMS_INTEGRATION_KEY` | no | Shared secret for the CAMS mobile app API (see CAMS integration); off when unset |
+| `CAMS_INTEGRATION_KEY` | no | Shared secret for the CAMS mobile app API and CAMS service requests (see CAMS integration); off when unset |
+| `CAMS_APP_URL` | no | CAMS link on support tasks when CAMS doesn't send one (defaults to `CAMS_API_URL`) |
+| `PORTAL_URL` | for the portal | Client and contractor portal origin, e.g. `https://portal.e-techsystemsja.com` (links in invites; allowed by CORS) |
+| `TEAM_PHONES` | no | `Name=phone` list shown on the portal's team card |
+| `SHAREPOINT_SITE_ID`, `SHAREPOINT_DRIVE_ID` | no | Store files in this SharePoint document library (see SharePoint file storage); the volume when unset |
 | `WORKBOOK_ENABLED` | no | `true` shows the Workbook (tab, links, Start quote, Share with client, quote on the client share link) and enables its API; hidden and `404` otherwise |
 | `SENTRY_DSN`, `SENTRY_ENVIRONMENT` | no | Server error monitoring; off when unset |
 | `NODE_ENV` | no | `production` enables SSL for the database connection |
@@ -68,7 +72,33 @@ Frontend (build time):
 |---|---|
 | `VITE_API_URL` | API base URL in production (e.g. `https://<api-host>/api`); defaults to `/api` |
 | `VITE_PROXY_TARGET` | Dev-server proxy target (default `http://localhost:3001`) |
+| `VITE_PORTAL_URL` | Portal origin; on that host the app shows only the client and contractor portal |
 | `VITE_SENTRY_DSN`, `VITE_SENTRY_ENVIRONMENT` | Frontend error monitoring; off when unset |
+
+## SharePoint file storage
+
+When `SHAREPOINT_SITE_ID` and `SHAREPOINT_DRIVE_ID` are set (with the Graph app settings
+`MS_TENANT_ID`, `MS_CLIENT_ID`, `MS_CLIENT_SECRET`), new uploads go to that document library
+instead of the volume: photos, documents, contractor paperwork, inventory photos and saved reports
+and exports. Projects use `Operations Center/Clients/<code – client>/<project>/` with `Photos`,
+`Documents`, `Procurement`, `Reports` and `Close-out` subfolders. Company-wide files go to
+`Operations Center/Reports` and `Operations Center/Inventory`. `stored_files` maps each stored
+`/uploads/...` URL to its drive item, and files are still served only through the app's signed
+`/api/files` links, so the app's role rules decide who sees what. If SharePoint refuses an upload,
+the file stays on the volume. Project Detail shows **Open in SharePoint** to staff.
+
+**Graph permission.** The app registration needs one application permission, with admin consent:
+
+- `Sites.Selected`, then grant the app `write` on the one site
+  (`POST /sites/{site-id}/permissions` with `{"roles":["write"],"grantedToIdentities":[{"application":{"id":"<MS_CLIENT_ID>","displayName":"Operations Center"}}]}`), or
+- `Files.ReadWrite.All` (every site in the tenant; simpler, broader).
+
+Find the ids with Graph Explorer: `GET /sites/{hostname}:/sites/{site-name}` gives the site id,
+and `GET /sites/{site-id}/drives` lists its document libraries (`id` is the drive id).
+
+**Existing files.** `npm run sharepoint:migrate` (in `server/`) copies the files already on the
+volume into their folders and points the database at them. `-- --dry-run` lists what it would do.
+It's safe to re-run and leaves the volume files in place.
 
 ## CAMS integration
 

@@ -11,7 +11,8 @@
     "start": "node dist/index.js",
     "seed:planner": "tsx src/scripts/seedPlanner.ts",
     "seed:demo": "tsx src/scripts/seedDemo.ts",
-    "import:forecast": "tsx src/scripts/importForecast.ts"
+    "import:forecast": "tsx src/scripts/importForecast.ts",
+    "sharepoint:migrate": "tsx src/scripts/sharepointMigrate.ts"
   },
   "dependencies": {
     "@sentry/node": "^11.9.0",

@@ -1,9 +1,9 @@
 import { Router, Request, Response } from "express";
 import multer from "multer";
 import path from "path";
-import fs from "fs";
 import pool from "../db";
-import { DOCUMENTS_DIR, resolveUploadPath, signFileUrl } from "../lib/uploads";
+import { deleteStoredFile, storeUpload } from "../lib/storage";
+import { DOCUMENTS_DIR, signFileUrl } from "../lib/uploads";
 import { requireAdmin, requireProjectAccess, sessionUserName } from "../lib/roles";
 
 const router = Router();
@@ -49,6 +49,7 @@ router.post("/:projectId", documentUpload.single("file"), async (req: Request, r
     const fileUrl = `/uploads/documents/${req.file.filename}`;
     // kind "photo": an as-installed, coverage or commissioning photo, kept out of the Files tab.
     const kind = req.body?.kind === "photo" ? "photo" : "file";
+    await storeUpload(fileUrl, { projectId, folder: kind === "photo" ? "Photos" : "Documents" }, req.file.originalname);
     const result = await pool.query(
       `INSERT INTO documents (project_id, filename, file_url, file_type, file_size, uploaded_by, kind)
        VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING *`,
@@ -89,8 +90,7 @@ router.delete("/:projectId/:id", async (req: Request, res: Response) => {
     const { id } = req.params;
     const result = await pool.query("SELECT file_url FROM documents WHERE id = $1 AND project_id = $2", [id, req.params.projectId]);
     if (result.rows.length === 0) return res.status(404).json({ error: "Document not found" });
-    const filePath = resolveUploadPath(result.rows[0].file_url);
-    if (filePath && fs.existsSync(filePath)) fs.unlinkSync(filePath);
+    await deleteStoredFile(result.rows[0].file_url);
     await pool.query("DELETE FROM documents WHERE id = $1", [id]);
     res.json({ success: true });
   } catch (err) {

@@ -5,6 +5,7 @@ import multer from "multer";
 import path from "path";
 import fs from "fs";
 import pool from "../db";
+import { storeUpload } from "../lib/storage";
 import { demoClause } from "../lib/demo";
 import crypto from "crypto";
 import { isTech, requireAdmin, requireProjectAccess, sessionUserName } from "../lib/roles";
@@ -133,9 +134,11 @@ const photoUpload = multer({
 });
 
 // POST /api/inventory/photos — stores an image and returns its URL to put in an item's photos.
-router.post("/photos", requireAdmin, photoUpload.single("file"), (req: Request, res: Response) => {
+router.post("/photos", requireAdmin, photoUpload.single("file"), async (req: Request, res: Response) => {
   if (!req.file) return res.status(400).json({ error: "Upload an image" });
-  res.status(201).json({ url: signFileUrl(`/uploads/inventory/${req.file.filename}`) });
+  const url = `/uploads/inventory/${req.file.filename}`;
+  await storeUpload(url, { companyFolder: "Inventory" }, req.file.originalname);
+  res.status(201).json({ url: signFileUrl(url) });
 });
 
 // ── Items ───────────────────────────────────────────────────────────────────
