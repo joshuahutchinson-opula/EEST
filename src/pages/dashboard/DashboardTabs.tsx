@@ -1,21 +1,21 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { Bar, CartesianGrid, ComposedChart, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { AlertTriangle, CheckSquare, LifeBuoy, Truck } from "lucide-react";
+import { Bar, BarChart, CartesianGrid, Cell, ComposedChart, LabelList, Line, Pie, PieChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { AlertTriangle, CheckSquare, LifeBuoy, PackageMinus, Truck } from "lucide-react";
 import { clsx } from "clsx";
 import { API } from "../../api";
-import { CHART, ChartCard, StatTile, axisProps, tooltipProps } from "../../components/charts";
+import { ANIMATION_MS, Avatar, BentoGrid, CHART, ChancePill, KpiStrip, KpiTile, LegendDot, ListRow, Widget, axisProps, pct, tooltipProps, usd, usdFull } from "../../components/charts";
 import { G, PROJECT_COLUMNS } from "../../lib/constants";
-import { useCurrency } from "../../lib/contexts";
 import { FORECAST_FILTER_KEY, PIPELINE_FILTER_KEY } from "../../lib/utils";
 import { COLUMNS } from "../pipeline/shared";
 import { CalendarSection } from "./CalendarSection";
-import type { DashAttention, DashboardCharts, DashSupportTask, Page } from "../../types";
+import type { DashAttention, DashboardCharts, DashLoad, Page } from "../../types";
 
-// The dashboards (F33): each tab answers "how are we doing and what needs me". One row of tiles,
-// then at most three blocks. Lists show five rows and a View all; every figure opens its list.
+// The dashboards (F36): dense bento grids. A strip of six KPI tiles, then fixed-height widgets on a
+// 12-column grid. Every title and figure opens its list; lists show a fixed number of rows.
 
 export type DashTab = "sales" | "projects" | "support";
 type Nav = (p: Page) => void;
+type Data = DashboardCharts | null;
 
 const SALES_COLOR = Object.fromEntries(COLUMNS.map((c) => [c.id, c.color]));
 const SALES_LABEL = Object.fromEntries(COLUMNS.map((c) => [c.id, c.label]));
@@ -25,14 +25,31 @@ const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "
 // Categorical slots 1–4 (validated for colour-blind separation on the dark surface) and a neutral Other.
 const SYSTEM_COLORS = ["#338ced", "#e76624", "#00a888", "#d28e05"];
 const OTHER_COLOR = "#6e7681";
-const LIST_ROWS = 5;
-const fmtDay = (d: string | null) => (d ? new Date(`${d}T12:00:00`).toLocaleDateString(undefined, { day: "numeric", month: "short" }) : "");
+const AGE_COLORS = ["#10b981", "#eab308", "#f97316", "#f43f5e"];
+const PO_STEPS: [string, string][] = [["ordered", "Ordered"], ["shipped", "Shipped"], ["arrived_jamaica", "In Jamaica"], ["received", "Received"], ["on_site", "On site"]];
+const STALE_DAYS = 30;
+
+const todayIso = () => new Date().toLocaleDateString("en-CA");
+const daysFromToday = (d: string) => Math.round((Date.parse(`${d}T12:00:00`) - Date.parse(`${todayIso()}T12:00:00`)) / 864e5);
+const shortDay = (d: string | null) => (d ? new Date(`${d}T12:00:00`).toLocaleDateString("en-GB", { day: "numeric", month: "short" }) : "");
+const monthOf = (d: string) => MONTHS[Number(d.slice(5, 7)) - 1];
+const count = (n: number | null | undefined) => (n == null ? "" : n.toLocaleString());
 
 export function useDashboardCharts() {
-  const [data, setData] = useState<DashboardCharts | null>(null);
+  const [data, setData] = useState<Data>(null);
   const [failed, setFailed] = useState(false);
-  useEffect(() => { let alive = true; API.dashboard.charts().then((d) => alive && setData(d)).catch(() => alive && setFailed(true)); return () => { alive = false; }; }, []);
-  return { data, failed };
+  const [animate, setAnimate] = useState(true);
+  useEffect(() => {
+    let alive = true;
+    // Refreshes in the background every minute; the old figures stay up until the new ones arrive.
+    const load = () => API.dashboard.charts().then((d) => { if (alive) { setData(d); setFailed(false); } }).catch(() => { if (alive) setFailed(true); });
+    load();
+    const timer = setInterval(load, 60_000);
+    return () => { alive = false; clearInterval(timer); };
+  }, []);
+  // Charts animate once, on the first load.
+  useEffect(() => { if (data && animate) { const t = setTimeout(() => setAnimate(false), ANIMATION_MS + 150); return () => clearTimeout(t); } }, [data, animate]);
+  return { data, failed: failed && !data, animate };
 }
 
 // ---- Where things open ----------------------------------------------------------------------
@@ -52,234 +69,495 @@ const openForecast = (navigate: Nav, year: number, systemType?: string) => {
 };
 const openProcurement = (navigate: Nav, filter: { late?: boolean } = {}) => { localStorage.setItem("inventory_view_once", "procurement"); localStorage.setItem("procurement_filter_once", JSON.stringify(filter)); navigate("inventory"); };
 
-// ---- Small pieces ---------------------------------------------------------------------------
+// Fills the widget body; charts size to it.
+const Fill = ({ children }: { children: ReactNode }) => <div className="absolute inset-0">{children}</div>;
+const Rows = ({ children }: { children: ReactNode }) => <ul className="flex flex-col gap-0.5">{children}</ul>;
 
-function ViewAll({ count, open, onClick }: { count: number; open?: boolean; onClick: () => void }) {
-  return <button onClick={onClick} className="mt-2 text-[#58a6ff] text-[13px] font-bold hover:underline cursor-pointer">{open ? "Show fewer" : `View all (${count})`}</button>;
+// Horizontal stacked bars: open, with the overdue part in a stronger colour.
+function LoadBars({ rows, me, onRow, base = "#338ced", strong = "#f43f5e", strongLabel = "overdue" }: { rows: DashLoad[]; me?: string; onRow?: (name: string) => void; base?: string; strong?: string; strongLabel?: string }) {
+  const max = Math.max(1, ...rows.map((r) => r.open));
+  return (
+    <Rows>
+      {rows.map((r) => (
+        <ListRow key={r.name} highlight={!!me && r.name === me} onClick={onRow ? () => onRow(r.name) : undefined} className="h-[26px]">
+          <span className="w-20 sm:w-24 truncate text-[12px] text-[#e6edf3] flex-shrink-0" title={r.name}>{r.name}</span>
+          <span className="flex-1 h-2.5 rounded-full overflow-hidden flex" style={{ background: "rgba(255,255,255,0.05)" }} title={`${r.open} open · ${r.overdue} ${strongLabel}`}>
+            <span className="h-full rounded-l-full" style={{ width: `${(r.overdue / max) * 100}%`, background: strong }} />
+            <span className={clsx("h-full", r.overdue ? "" : "rounded-l-full", "rounded-r-full")} style={{ width: `${((r.open - r.overdue) / max) * 100}%`, background: base }} />
+          </span>
+          <span className="w-14 text-right text-[12px] tabular-nums text-[#e6edf3] flex-shrink-0">{r.open}{r.overdue > 0 && <span className="text-rose-300"> · {r.overdue}</span>}</span>
+        </ListRow>
+      ))}
+    </Rows>
+  );
 }
-
-function Row({ onClick, children }: { onClick: () => void; children: ReactNode }) {
-  return <li><button onClick={onClick} className="w-full text-left flex items-center gap-2.5 py-2 px-1 hover:bg-white/[0.03] rounded-lg cursor-pointer min-w-0">{children}</button></li>;
-}
-
-const Empty = ({ text }: { text: string }) => <p className="text-[#8b949e] text-[13px] py-3 text-center">{text}</p>;
 
 // ---- Sales ----------------------------------------------------------------------------------
 
-export function SalesTab({ data, navigate }: { data: DashboardCharts | null; navigate: Nav }) {
-  const { fmt } = useCurrency();
+export function SalesTab({ data, navigate, animate }: { data: Data; navigate: Nav; animate: boolean }) {
   const s = data?.sales;
   const loading = !data;
-  const money = (n: number) => fmt(n, true);
   const year = s?.year ?? new Date().getFullYear();
   const forecast = () => openForecast(navigate, year);
-  const months = (s?.monthly ?? []).map((m, i) => ({ month: MONTHS[i], weighted: m, cumulative: s!.cumulative[i] }));
+  const sales = () => openPipeline(navigate, "sales");
+  const k = s?.kpis;
+  const anim = { isAnimationActive: animate, animationDuration: ANIMATION_MS };
+
+  const months = (s?.monthly ?? []).map((w, i) => ({ m: MONTHS[i], weighted: w, won: s!.wonByMonth[i], cumulative: s!.cumulative[i] }));
+  const yearWeighted = (s?.monthly ?? []).reduce((t, x) => t + x, 0);
+  const funnelMax = s?.funnel.length ?? 1;
+  const pn = s?.stages ?? [];
+  const pnDays = 60;
+  const pnMaxValue = Math.max(1, ...pn.flatMap((x) => x.deals.map((d) => d.value ?? 0)));
   const systemsTotal = (s?.systems ?? []).reduce((t, x) => t + x.weighted, 0);
-  const systems = (s?.systems ?? []).map((x, i) => ({ ...x, color: x.other ? OTHER_COLOR : SYSTEM_COLORS[i], label: x.other ? "Other" : x.name || "Not set", pct: systemsTotal ? x.weighted / systemsTotal : 0 }));
+  const systems = (s?.systems ?? []).map((x, i) => ({ ...x, color: x.other ? OTHER_COLOR : SYSTEM_COLORS[i], label: x.other ? "Other" : x.name || "Not set", share: systemsTotal ? x.weighted / systemsTotal : 0 }));
   const pickSystem = (x: typeof systems[number]) => openForecast(navigate, year, x.other || !x.name ? undefined : x.name);
+  const owners = (s?.owners ?? []).slice(0, 6);
+  const ownerMax = Math.max(1, ...owners.map((o) => o.weighted));
+  const wonLost = (s?.wonLost ?? []).map((m) => ({ ...m, m: monthOf(m.month) }));
+  const won12 = wonLost.reduce((t, m) => t + m.wonCount, 0);
+
   return (
     <div className="space-y-3">
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 md:gap-3">
-        <StatTile label="Weighted Forecast" value={money(s?.summary.weighted ?? 0)} hint={s ? `of ${money(s.summary.totalProjected)} projected` : undefined} loading={loading} onClick={forecast} />
-        <StatTile label="Conservative" value={money(s?.summary.conservative ?? 0)} hint={s ? `${money(s.summary.conservativeProfit)} profit` : undefined} loading={loading} onClick={forecast} />
-        <StatTile label="Won" value={money(s?.summary.totalWon ?? 0)} hint={s ? `${money(s.summary.wonProfit)} est. profit` : undefined} loading={loading} onClick={forecast} />
-      </div>
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
-        <ChartCard title="Forecast by month" loading={loading} empty={!months.some((m) => m.weighted > 0)} emptyText="No deals with a close month this year." onTitle={forecast}>
-          <ResponsiveContainer width="100%" height={240}>
-            <ComposedChart data={months} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
-              <CartesianGrid vertical={false} stroke={CHART.grid} />
-              <XAxis dataKey="month" {...axisProps} interval="preserveStartEnd" />
-              <YAxis {...axisProps} width={52} tickFormatter={(n) => money(Number(n))} />
-              <Tooltip {...tooltipProps} formatter={(v, n) => [fmt(Number(v)), n === "weighted" ? "Weighted" : "Cumulative"]} />
-              <Legend formatter={(v) => <span style={{ color: CHART.axis, fontSize: 12 }}>{v === "weighted" ? "Weighted" : "Cumulative"}</span>} />
-              <Bar dataKey="weighted" fill={CHART.series1} radius={[4, 4, 0, 0]} maxBarSize={18} cursor="pointer" onClick={forecast} />
-              <Line dataKey="cumulative" stroke={CHART.series2} strokeWidth={2} dot={{ r: 3, fill: CHART.series2, strokeWidth: 0 }} />
-            </ComposedChart>
-          </ResponsiveContainer>
-        </ChartCard>
+      <KpiStrip>
+        <KpiTile label="Total projected" value={usd(k?.projected.value)} valueTitle={usdFull(k?.projected.value)} sub={`${year} forecast`} kpi={k?.projected} deltaFormat={usd} loading={loading} onClick={forecast} />
+        <KpiTile label="Weighted" value={usd(k?.weighted.value)} valueTitle={usdFull(k?.weighted.value)} sub={s && s.summary.totalProjected ? `${pct(s.summary.weighted / s.summary.totalProjected)} of projected` : undefined} kpi={k?.weighted} deltaFormat={usd} loading={loading} onClick={forecast} />
+        <KpiTile label="Conservative" value={usd(k?.conservative.value)} valueTitle={usdFull(k?.conservative.value)} sub={s ? `${usd(s.summary.conservativeProfit)} profit` : undefined} kpi={k?.conservative} deltaFormat={usd} loading={loading} onClick={forecast} />
+        <KpiTile label="Won this year" value={usd(k?.won.value)} valueTitle={usdFull(k?.won.value)} sub={s ? `${usd(s.summary.wonProfit)} est. profit` : undefined} kpi={k?.won} deltaFormat={usd} loading={loading} onClick={forecast} />
+        <KpiTile label="Open deals" value={count(k?.openDeals.value)} sub={s ? `${usd(s.openValue)} entered` : undefined} kpi={k?.openDeals} loading={loading} onClick={sales} />
+        <KpiTile label="Win rate" value={pct(k?.winRate.value)} sub="Last 12 months" kpi={k?.winRate} deltaFormat={(n) => `${Math.round(n * 100)} pts`} loading={loading} onClick={sales} />
+      </KpiStrip>
 
-        <ChartCard title="Proposal & Negotiation" loading={loading}>
-          <div className="grid grid-cols-2 gap-2">
-            {(s?.stages ?? []).map((x) => (
-              <div key={x.stage} role="button" tabIndex={0} onClick={() => openSalesStage(navigate, x.stage)} onKeyDown={(e) => { if (e.key === "Enter") openSalesStage(navigate, x.stage); }}
-                className="rounded-xl p-3 min-w-0 cursor-pointer hover:bg-white/[0.05] space-y-1" style={G.subtle}>
-                <p className="text-[12px] font-extrabold uppercase tracking-wide flex items-center gap-1.5 text-[#8b949e]"><span className="w-2 h-2 rounded-full flex-shrink-0" style={{ background: SALES_COLOR[x.stage] }} />{SALES_LABEL[x.stage]}</p>
-                {x.count === 0 ? <p className="text-[#8b949e] text-[13px]">No deals</p> : <>
-                  <p className="text-white text-[15px] font-black leading-snug">{x.count} deal{x.count === 1 ? "" : "s"} · {money(x.value)}{x.withoutValue > 0 && <span className="text-[#8b949e] text-[12px] font-bold"> · {x.withoutValue} without value</span>}</p>
-                  <p className="text-[#e6edf3] text-[13px]">{money(x.weighted)} weighted</p>
-                  <p className="text-[#8b949e] text-[12px]">{x.avgDays} days in stage, avg.</p>
-                  {x.stale.length > 0 && (
-                    <button onClick={(e) => { e.stopPropagation(); openSalesStage(navigate, x.stage, x.stale, `${x.stale.length} stale in ${SALES_LABEL[x.stage]}`); }}
-                      className="h-6 px-2 rounded-full text-[12px] font-bold text-amber-300 cursor-pointer hover:brightness-125" style={{ background: "rgba(245,158,11,0.16)" }} title="In this stage over 30 days">{x.stale.length} stale</button>
-                  )}
-                  {x.biggest && <p className="text-[#8b949e] text-[12px] truncate" title={`Biggest: ${x.biggest.client}`}>Biggest: <span className="text-[#e6edf3]">{x.biggest.client}</span> · {money(x.biggest.value)}</p>}
-                </>}
+      <BentoGrid>
+        <Widget span={8} size="medium" title="Forecast by month" onTitle={forecast} figure={usd(yearWeighted)} figureTitle={`${usdFull(yearWeighted)} weighted in ${year}`} loading={loading}
+          empty={!months.some((m) => m.weighted || m.won)} emptyText={`No deals closing in ${year}`}
+          legend={<><LegendDot color={CHART.series1} label="Weighted" /><LegendDot color={CHART.won} label="Won" /><LegendDot color={CHART.series2} label="Cumulative" line /></>}>
+          <Fill>
+            <ResponsiveContainer width="100%" height="100%">
+              <ComposedChart data={months} margin={{ top: 6, right: 4, bottom: 0, left: 0 }} barGap={2}>
+                <CartesianGrid vertical={false} stroke={CHART.grid} />
+                <XAxis dataKey="m" {...axisProps} interval="preserveStartEnd" />
+                <YAxis {...axisProps} width={44} tickFormatter={(n) => usd(Number(n))} />
+                <Tooltip {...tooltipProps} formatter={(v, n) => [usdFull(Number(v)), n === "weighted" ? "Weighted" : n === "won" ? "Won" : "Cumulative"]} />
+                {year === new Date().getFullYear() && <ReferenceLine x={MONTHS[new Date().getMonth()]} stroke="#8b949e" strokeDasharray="3 3" label={{ value: "Today", position: "insideTopRight", fill: "#8b949e", fontSize: 10 }} />}
+                <Bar dataKey="weighted" fill={CHART.series1} barSize={12} radius={[4, 4, 4, 4]} cursor="pointer" onClick={forecast} {...anim} />
+                <Bar dataKey="won" fill={CHART.won} barSize={6} radius={[3, 3, 3, 3]} {...anim} />
+                <Line dataKey="cumulative" stroke={CHART.series2} strokeWidth={2} dot={false} {...anim} />
+              </ComposedChart>
+            </ResponsiveContainer>
+          </Fill>
+        </Widget>
+
+        <Widget span={4} size="medium" title="Pipeline funnel" onTitle={sales} figure={s ? `${count(k?.openDeals.value)} open` : undefined} loading={loading}>
+          <div className="flex flex-col items-center h-full justify-between">
+            {(s?.funnel ?? []).map((f, i) => (
+              <div key={f.stage} className="w-full flex flex-col items-center">
+                <button onClick={() => openSalesStage(navigate, f.stage)} title={`${SALES_LABEL[f.stage]}: ${f.count} deals · ${usdFull(f.value) || "no value"}`}
+                  className="h-[22px] rounded-md flex items-center justify-between gap-1 px-2 cursor-pointer hover:brightness-125 min-w-0"
+                  style={{ width: `${100 - (i * 50) / Math.max(1, funnelMax - 1)}%`, background: `${SALES_COLOR[f.stage]}33`, boxShadow: `inset 3px 0 0 ${SALES_COLOR[f.stage]}` }}>
+                  <span className="text-[11px] font-bold text-[#e6edf3] truncate">{SALES_LABEL[f.stage]}</span>
+                  <span className="text-[11px] tabular-nums text-white whitespace-nowrap">{f.count}<span className="text-[#8b949e]">{f.value ? ` · ${usd(f.value)}` : ""}</span></span>
+                </button>
+                {i < funnelMax - 1 && <span className="text-[10px] leading-[12px] text-[#8b949e] tabular-nums" title="Reached the next stage, deals from the last 12 months">{f.conversion == null ? "" : `↓ ${pct(f.conversion)}`}</span>}
               </div>
             ))}
           </div>
-        </ChartCard>
+        </Widget>
 
-        <ChartCard title="Forecast by system type" loading={loading} empty={!systems.length} emptyText="No weighted forecast yet." onTitle={forecast}>
-          <div className="flex h-5 gap-[2px] rounded-md overflow-hidden" role="img" aria-label="Weighted forecast by system type">
-            {systems.map((x) => (
-              <button key={x.label} onClick={() => pickSystem(x)} title={`${x.label}: ${fmt(x.weighted)} (${Math.round(x.pct * 100)}%)`}
-                className="h-full cursor-pointer hover:brightness-125 first:rounded-l-md last:rounded-r-md" style={{ width: `${x.pct * 100}%`, background: x.color, minWidth: 4 }} />
-            ))}
+        <Widget span={6} size="medium" title="Proposal & Negotiation" onTitle={() => openSalesStage(navigate, "proposal")} figure={usd(pn.reduce((t, x) => t + x.value, 0))} figureTitle={usdFull(pn.reduce((t, x) => t + x.value, 0))} loading={loading}>
+          <div className="h-full flex flex-col gap-2">
+            <div className="grid grid-cols-2 gap-2">
+              {pn.map((x) => (
+                <div key={x.stage} role="button" tabIndex={0} onClick={() => openSalesStage(navigate, x.stage)} onKeyDown={(e) => { if (e.key === "Enter") openSalesStage(navigate, x.stage); }}
+                  className="rounded-lg p-2 min-w-0 cursor-pointer hover:bg-white/[0.05]" style={G.subtle}>
+                  <p className="flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wide text-[#8b949e] min-w-0">
+                    <span className="w-2 h-2 rounded-full flex-shrink-0" style={{ background: SALES_COLOR[x.stage] }} /><span className="truncate">{SALES_LABEL[x.stage]}</span>
+                    <span className="flex-1" />
+                    {x.stale.length > 0 && (
+                      <button onClick={(e) => { e.stopPropagation(); openSalesStage(navigate, x.stage, x.stale, `${x.stale.length} stale in ${SALES_LABEL[x.stage]}`); }}
+                        className="h-[18px] px-1.5 rounded-full text-[10px] font-bold normal-case tracking-normal text-amber-300 cursor-pointer hover:brightness-125 whitespace-nowrap" style={{ background: "rgba(245,158,11,0.16)" }} title={`In this stage over ${STALE_DAYS} days`}>{x.stale.length} stale</button>
+                    )}
+                  </p>
+                  <p className="text-white text-[15px] font-black tabular-nums leading-tight mt-1 truncate" title={usdFull(x.value)}>
+                    {x.count} · {usd(x.value) || "$0"}{x.withoutValue > 0 && <span className="text-[#8b949e] text-[11px] font-bold"> · {x.withoutValue} without value</span>}
+                  </p>
+                  <p className="text-[#8b949e] text-[11px] tabular-nums truncate"><span className="text-[#e6edf3]">{usd(x.weighted)}</span> weighted · {x.avgDays ?? 0}d avg</p>
+                  {/* Aging: one dot per deal by days in the stage, sized by value. */}
+                  <div className="relative h-5 mt-1.5" aria-label="Days in stage">
+                    <span className="absolute left-0 right-0 top-1/2 h-px" style={{ background: "rgba(255,255,255,0.1)" }} />
+                    <span className="absolute top-1/2 h-2 w-px -translate-y-1/2" style={{ left: `${(STALE_DAYS / pnDays) * 100}%`, background: "rgba(245,158,11,0.5)" }} />
+                    {x.deals.map((d) => {
+                      const size = d.value == null ? 6 : 6 + 8 * Math.sqrt(d.value / pnMaxValue);
+                      return <span key={d.id} title={`${d.client} · ${d.name}\n${usdFull(d.value) || "No value"} · ${d.days} days`}
+                        className="absolute top-1/2 rounded-full ring-1 ring-[#0d1117]" style={{ width: size, height: size, left: `calc(${(Math.min(d.days, pnDays) / pnDays) * 100}% - ${size / 2}px)`, transform: "translateY(-50%)", background: SALES_COLOR[x.stage], opacity: 0.85 }} />;
+                    })}
+                  </div>
+                  <div className="flex justify-between text-[9px] text-[#6e7681] tabular-nums -mt-0.5"><span>0d</span><span>30d</span><span>60d+</span></div>
+                </div>
+              ))}
+            </div>
+            <Rows>
+              {(s?.topDeals ?? []).map((d) => (
+                <ListRow key={d.id} onClick={() => openSalesStage(navigate, d.stage, [d.id], d.client)} className="h-[24px]">
+                  <span className="w-2 h-2 rounded-full flex-shrink-0" style={{ background: SALES_COLOR[d.stage] }} />
+                  <span className="flex-1 min-w-0 truncate text-[12px]"><span className="text-white font-bold">{d.client}</span> <span className="text-[#8b949e]">· {d.name}</span></span>
+                  <span className="text-[12px] tabular-nums text-white" title={usdFull(d.value)}>{usd(d.value)}</span>
+                  <ChancePill chance={d.chance} />
+                  <span className="w-8 text-right text-[11px] tabular-nums text-[#8b949e]">{d.days}d</span>
+                </ListRow>
+              ))}
+            </Rows>
           </div>
-          <ul className="mt-3 space-y-0.5">
-            {systems.map((x) => (
-              <Row key={x.label} onClick={() => pickSystem(x)}>
-                <span className="w-2.5 h-2.5 rounded-sm flex-shrink-0" style={{ background: x.color }} />
-                <span className="text-[#e6edf3] text-[13px] font-bold truncate flex-1 min-w-0">{x.label}</span>
-                <span className="text-[#e6edf3] text-[13px] whitespace-nowrap">{money(x.weighted)}</span>
-                <span className="text-[#8b949e] text-[12px] w-10 text-right whitespace-nowrap">{Math.round(x.pct * 100)}%</span>
-              </Row>
+        </Widget>
+
+        <Widget span={3} size="medium" title="By system type" onTitle={forecast} loading={loading} empty={!systems.length} emptyText="No weighted forecast">
+          <div className="h-full flex flex-col">
+            <div className="relative h-[104px] flex-shrink-0">
+              <ResponsiveContainer width="100%" height="100%">
+                <PieChart>
+                  <Pie data={systems} dataKey="weighted" nameKey="label" innerRadius={36} outerRadius={50} paddingAngle={2} stroke="none" {...anim}
+                    onClick={(_, i) => pickSystem(systems[i])} cursor="pointer">
+                    {systems.map((x) => <Cell key={x.label} fill={x.color} />)}
+                  </Pie>
+                  <Tooltip {...tooltipProps} formatter={(v, n) => [`${usdFull(Number(v))} (${pct(systemsTotal ? Number(v) / systemsTotal : 0)})`, String(n)]} />
+                </PieChart>
+              </ResponsiveContainer>
+              <span className="absolute inset-0 flex items-center justify-center pointer-events-none text-white text-[13px] font-black tabular-nums" title={usdFull(systemsTotal)}>{usd(systemsTotal)}</span>
+            </div>
+            <Rows>
+              {systems.map((x) => (
+                <ListRow key={x.label} onClick={() => pickSystem(x)} className="h-[20px]">
+                  <span className="w-2 h-2 rounded-sm flex-shrink-0" style={{ background: x.color }} />
+                  <span className="flex-1 min-w-0 truncate text-[12px] text-[#e6edf3]" title={x.label}>{x.label}</span>
+                  <span className="text-[12px] tabular-nums text-white" title={usdFull(x.weighted)}>{usd(x.weighted)}</span>
+                  <span className="w-8 text-right text-[11px] tabular-nums text-[#8b949e]">{pct(x.share)}</span>
+                </ListRow>
+              ))}
+            </Rows>
+          </div>
+        </Widget>
+
+        <Widget span={3} size="medium" title="By lead owner" onTitle={forecast} loading={loading} empty={!owners.length} emptyText="No weighted forecast"
+          legend={<><LegendDot color={CHART.series1} label="Weighted" /><LegendDot color={CHART.won} label="Won" line /></>}>
+          <Rows>
+            {owners.map((o) => (
+              <ListRow key={o.name} onClick={forecast} className="h-[30px]">
+                <Avatar name={o.name} />
+                <span className="flex-1 min-w-0 flex flex-col gap-1">
+                  <span className="flex justify-between text-[11px] min-w-0"><span className="truncate text-[#e6edf3]">{o.name || "No owner"}</span><span className="tabular-nums text-white" title={`${usdFull(o.weighted)} weighted · ${usdFull(o.won)} won`}>{usd(o.weighted)}</span></span>
+                  <span className="relative h-2 rounded-full" style={{ background: "rgba(255,255,255,0.05)" }}>
+                    <span className="absolute inset-y-0 left-0 rounded-full" style={{ width: `${(o.weighted / ownerMax) * 100}%`, background: CHART.series1 }} />
+                    {o.won > 0 && <span className="absolute -top-0.5 -bottom-0.5 w-[3px] rounded-full" style={{ left: `calc(${(o.won / ownerMax) * 100}% - 1.5px)`, background: CHART.won }} />}
+                  </span>
+                </span>
+              </ListRow>
             ))}
-          </ul>
-        </ChartCard>
-      </div>
+          </Rows>
+        </Widget>
+
+        <Widget span={6} size="small" title="Closing in 60 days" onTitle={sales} figure={s?.closing.value ? usd(s.closing.value) : undefined} figureTitle={usdFull(s?.closing.value)} loading={loading}
+          viewAll={s && s.closing.count > s.closing.rows.length ? { count: s.closing.count, onClick: forecast } : undefined}
+          empty={!s?.closing.rows.length} emptyText="No deals closing in the next 60 days">
+          <Rows>
+            {(s?.closing.rows ?? []).map((d) => (
+              <ListRow key={d.id} onClick={() => openSalesStage(navigate, "all", [d.id], d.client)} className="h-[30px]">
+                <span className="w-8 text-[11px] font-bold uppercase text-[#8b949e] flex-shrink-0">{MONTHS[d.month - 1]}</span>
+                <span className="flex-1 min-w-0 truncate text-[12px]"><span className="text-white font-bold">{d.client}</span> <span className="text-[#8b949e]">· {d.name}</span></span>
+                <span className="text-[12px] tabular-nums text-white" title={usdFull(d.value)}>{usd(d.value)}</span>
+                <ChancePill chance={d.chance} />
+                <Avatar name={d.owner} initials={d.initials} color={d.color} />
+              </ListRow>
+            ))}
+          </Rows>
+        </Widget>
+
+        <Widget span={6} size="small" title="Won vs lost" onTitle={sales} figure={s ? `${won12} won` : undefined} figureTitle="Last 12 months" loading={loading}
+          empty={!wonLost.some((m) => m.wonCount || m.lostCount)} emptyText="No deals closed in the last 12 months"
+          legend={<><LegendDot color={CHART.won} label="Won" /><LegendDot color={CHART.lost} label="Lost" /></>}>
+          <Fill>
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart data={wonLost} margin={{ top: 4, right: 4, bottom: 0, left: 0 }} barGap={2}>
+                <CartesianGrid vertical={false} stroke={CHART.grid} />
+                <XAxis dataKey="m" {...axisProps} interval="preserveStartEnd" />
+                <YAxis {...axisProps} width={24} allowDecimals={false} />
+                <Tooltip {...tooltipProps} formatter={(v, n, item) => { const p = item.payload as typeof wonLost[number]; return n === "wonCount" ? [`${v} · ${usdFull(p.wonValue)}`, "Won"] : [`${v} · ${usdFull(p.lostValue)}`, "Lost"]; }} />
+                <Bar dataKey="wonCount" fill={CHART.won} barSize={8} radius={[3, 3, 3, 3]} {...anim} />
+                <Bar dataKey="lostCount" fill={CHART.lost} barSize={8} radius={[3, 3, 3, 3]} {...anim} />
+              </BarChart>
+            </ResponsiveContainer>
+          </Fill>
+        </Widget>
+      </BentoGrid>
     </div>
   );
 }
 
 // ---- Projects -------------------------------------------------------------------------------
 
-function attentionWhen(a: DashAttention) {
-  if (a.kind === "arriving") return a.days === 0 ? "Today" : `In ${-a.days}d`;
-  return `${a.days}d ${a.kind === "task" ? "overdue" : "late"}`;
+function attentionChip(a: DashAttention): [string, "red" | "amber"] {
+  if (a.kind === "low-stock") return ["Low stock", "amber"];
+  if (a.kind === "arriving") return [a.days === 0 ? "Today" : `in ${-a.days}d`, "amber"];
+  return [`${a.days}d late`, "red"];
+}
+const chipClass = (tone: "red" | "amber" | "green") => clsx("text-[11px] font-bold tabular-nums whitespace-nowrap px-1.5 rounded-full",
+  tone === "red" ? "text-rose-300 bg-rose-500/15" : tone === "amber" ? "text-amber-300 bg-amber-500/15" : "text-emerald-300 bg-emerald-500/15");
+
+function DueChip({ due }: { due: string | null }) {
+  if (!due) return <span className="w-14 flex-shrink-0" />;
+  const d = daysFromToday(due);
+  const [text, tone] = d < 0 ? [`${-d}d over`, "red" as const] : d <= 14 ? [d === 0 ? "Today" : `in ${d}d`, "amber" as const] : [shortDay(due), "green" as const];
+  return <span className={clsx(chipClass(tone), "w-14 text-center flex-shrink-0")} title={`Due ${shortDay(due)}`}>{text}</span>;
 }
 
-export function ProjectsTab({ data, navigate, calendar }: { data: DashboardCharts | null; navigate: Nav; calendar?: boolean }) {
+export function ProjectsTab({ data, navigate, animate, calendar, me }: { data: Data; navigate: Nav; animate: boolean; calendar?: boolean; me?: string }) {
   const p = data?.projects;
   const loading = !data;
-  const [showAll, setShowAll] = useState<null | "all" | "task">(null);
-  const attention = (p?.attention ?? []).filter((a) => showAll !== "task" || a.kind === "task");
-  const shown = showAll ? attention : attention.slice(0, LIST_ROWS);
+  const k = p?.kpis;
+  const [allAttention, setAllAttention] = useState(false);
   const pipeline = () => openPipeline(navigate, "project");
+  const anim = { isAnimationActive: animate, animationDuration: ANIMATION_MS };
+  const pctDelta = (n: number) => `${Math.round(n * 100)} pts`;
+  const ribbonTotal = (p?.byStage ?? []).reduce((t, x) => t + x.count, 0);
+  const velocity = (p?.velocity ?? []).map((w) => ({ ...w, label: shortDay(w.week) }));
+  const avg = velocity.length ? velocity.reduce((t, w) => t + w.installs, 0) / velocity.length : 0;
+  const attention = p?.attention ?? [];
   return (
     <div className="space-y-3">
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-2 md:gap-3">
-        <StatTile label="Active projects" value={String(p?.activeCount ?? 0)} loading={loading} onClick={pipeline} />
-        <StatTile label="Devices installed" value={p?.installedPct == null ? "—" : `${Math.round(p.installedPct * 100)}%`} loading={loading} />
-        <StatTile label="Overdue tasks" value={String(p?.overdueCount ?? 0)} loading={loading} onClick={p?.overdueCount ? () => setShowAll(showAll === "task" ? null : "task") : undefined} />
-        <StatTile label="Late orders" value={String(p?.lateOrders ?? 0)} loading={loading} onClick={() => openProcurement(navigate, { late: true })} />
-      </div>
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
-        <ChartCard title="Active projects" loading={loading} empty={!p?.active.length} emptyText="No active projects." onTitle={pipeline}>
-          <ul>
+      <KpiStrip>
+        <KpiTile label="Active projects" value={count(k?.active.value)} kpi={k?.active} period="week" loading={loading} onClick={pipeline} />
+        <KpiTile label="Installed" value={pct(k?.installed.value)} sub={p ? `${p.installedDevices}/${p.devices} devices` : undefined} kpi={k?.installed} deltaFormat={pctDelta} period="week" loading={loading} onClick={() => navigate("install-tracker")} />
+        <KpiTile label="Commissioned" value={pct(k?.commissioned.value)} sub={p ? `${p.commissionedDevices}/${p.devices} devices` : undefined} kpi={k?.commissioned} deltaFormat={pctDelta} period="week" loading={loading} onClick={pipeline} />
+        <KpiTile label="Overdue tasks" value={count(k?.overdue.value)} kpi={k?.overdue} lowerIsBetter period="week" loading={loading} onClick={() => setAllAttention(true)} />
+        <KpiTile label="Late orders" value={count(k?.late.value)} kpi={k?.late} lowerIsBetter period="week" loading={loading} onClick={() => openProcurement(navigate, { late: true })} />
+        <KpiTile label="Arriving in 7 days" value={count(k?.arriving.value)} kpi={k?.arriving} period="week" loading={loading} onClick={() => openProcurement(navigate)} />
+      </KpiStrip>
+
+      {/* Stage ribbon: active projects by stage. */}
+      <section className="h-[56px] rounded-xl px-[14px] flex items-center gap-3 min-w-0" style={G.card}>
+        <button onClick={pipeline} className="text-[#8b949e] text-[12px] font-extrabold uppercase tracking-wide hover:text-white cursor-pointer whitespace-nowrap hidden sm:block">By stage</button>
+        {loading ? <span className="flex-1 h-7 rounded-md animate-pulse" style={{ background: "rgba(255,255,255,0.04)" }} />
+          : ribbonTotal === 0 ? <span className="flex-1 text-center text-[#8b949e] text-[13px]">No active projects</span>
+          : <div className="flex-1 flex h-7 gap-[2px] min-w-0">
+              {p!.byStage.filter((x) => x.count > 0).map((x) => (
+                <button key={x.stage} onClick={pipeline} title={`${PROJECT_LABEL[x.stage]}: ${x.count}`} style={{ flexGrow: x.count, flexBasis: 0, background: `${PROJECT_COLOR[x.stage]}38`, boxShadow: `inset 0 -2px 0 ${PROJECT_COLOR[x.stage]}` }}
+                  className="h-full min-w-[28px] rounded-md px-2 flex items-center justify-center gap-1.5 cursor-pointer hover:brightness-125 overflow-hidden">
+                  <span className="text-white text-[13px] font-black tabular-nums">{x.count}</span>
+                  <span className="text-[#e6edf3] text-[11px] font-bold truncate hidden md:inline">{PROJECT_LABEL[x.stage]}</span>
+                </button>
+              ))}
+            </div>}
+        {!loading && <span className="text-white text-[13px] font-bold tabular-nums whitespace-nowrap">{ribbonTotal}</span>}
+      </section>
+
+      <BentoGrid>
+        <Widget span={7} size="medium" title="Active projects" onTitle={pipeline} viewAll={p && p.activeCount > p.active.length ? { count: p.activeCount, onClick: pipeline } : undefined}
+          figure={p && p.activeCount <= p.active.length ? `${p.activeCount}` : undefined} loading={loading} empty={!p?.active.length} emptyText="No active projects"
+          legend={<><LegendDot color={PROJECT_COLOR.installation} label="Installed" /><LegendDot color={PROJECT_COLOR.commissioning} label="Commissioned" /></>}>
+          <Rows>
             {(p?.active ?? []).map((x) => {
-              const pct = x.devices ? (x.installed + x.commissioned) / (2 * x.devices) : null;
+              const done = x.devices ? (x.installed + x.commissioned) / (2 * x.devices) : null;
               return (
-                <Row key={x.id} onClick={() => openProject(navigate, x.id)}>
+                <ListRow key={x.id} onClick={() => openProject(navigate, x.id)} className="h-[34px]">
                   <span className="w-2 h-2 rounded-full flex-shrink-0" style={{ background: PROJECT_COLOR[x.stage] }} title={PROJECT_LABEL[x.stage]} />
-                  <span className="min-w-0 flex-1 truncate text-[13px]"><span className="text-white font-bold">{x.name}</span> <span className="text-[#8b949e]">· {x.client}</span></span>
-                  {pct == null ? <span className="text-[#8b949e] text-[12px] whitespace-nowrap">No devices</span> : <>
-                    <span className="w-14 sm:w-24 h-1.5 rounded-full overflow-hidden relative flex-shrink-0" style={{ background: "rgba(255,255,255,0.08)" }} title={`${x.installed}/${x.devices} installed · ${x.commissioned} commissioned`}>
+                  <span className="flex-1 min-w-0 truncate text-[12px]"><span className="text-white font-bold">{x.name}</span> <span className="text-[#8b949e] hidden sm:inline">· {x.client}</span></span>
+                  {done == null ? <span className="text-[#6e7681] text-[11px] w-[5.5rem] sm:w-[8.5rem] text-right flex-shrink-0">No devices</span> : <>
+                    <span className="w-12 sm:w-24 h-2 rounded-full relative flex-shrink-0 overflow-hidden" style={{ background: "rgba(255,255,255,0.06)" }} title={`${x.installed}/${x.devices} installed · ${x.commissioned} commissioned`}>
                       <span className="absolute inset-y-0 left-0 rounded-full" style={{ width: `${(x.installed / x.devices) * 100}%`, background: PROJECT_COLOR.installation }} />
                       <span className="absolute inset-y-0 left-0 rounded-full" style={{ width: `${(x.commissioned / x.devices) * 100}%`, background: PROJECT_COLOR.commissioning }} />
                     </span>
-                    <span className="text-[#e6edf3] text-[12px] font-bold w-9 text-right">{Math.round(pct * 100)}%</span>
+                    <span className="w-9 text-right text-[12px] font-bold tabular-nums text-[#e6edf3] flex-shrink-0">{Math.round(done * 100)}%</span>
                   </>}
-                </Row>
+                  <DueChip due={x.due} />
+                </ListRow>
               );
             })}
-          </ul>
-          {(p?.activeCount ?? 0) > 0 && <ViewAll count={p!.activeCount} onClick={pipeline} />}
-        </ChartCard>
+          </Rows>
+        </Widget>
 
-        <ChartCard title={showAll === "task" ? "Overdue tasks" : "Needs attention"} loading={loading}>
-          {attention.length === 0 ? <Empty text="Nothing overdue or late." /> : (
-            <ul>
-              {shown.map((a) => (
-                <Row key={`${a.kind}-${a.id}`} onClick={() => openProject(navigate, a.projectId, a.kind === "task" ? "tasks" : "procurement")}>
-                  {a.kind === "task" ? <CheckSquare className="w-4 h-4 text-rose-400 flex-shrink-0" /> : <Truck className={clsx("w-4 h-4 flex-shrink-0", a.kind === "late-order" ? "text-rose-400" : "text-sky-400")} />}
-                  <span className="min-w-0 flex-1 truncate text-[13px]"><span className="text-white font-bold">{a.label}</span> <span className="text-[#8b949e]">· {a.project}</span></span>
-                  <span className={clsx("text-[12px] font-bold whitespace-nowrap", a.kind === "arriving" ? "text-[#8b949e]" : "text-rose-400")}>{attentionWhen(a)}</span>
-                </Row>
-              ))}
-            </ul>
-          )}
-          {attention.length > LIST_ROWS && <ViewAll count={attention.length} open={!!showAll} onClick={() => setShowAll(showAll ? null : "all")} />}
-          {showAll === "task" && attention.length <= LIST_ROWS && <ViewAll count={0} open onClick={() => setShowAll(null)} />}
-        </ChartCard>
-      </div>
+        <Widget span={5} size={allAttention ? "auto" : "medium"} title="Needs attention" loading={loading} empty={!attention.length} emptyText="Nothing overdue, late or low"
+          viewAll={p && p.attentionCount > 6 ? { count: p.attentionCount, open: allAttention, onClick: () => setAllAttention(!allAttention) } : undefined}
+          figure={p && p.attentionCount <= 6 && p.attentionCount > 0 ? `${p.attentionCount}` : undefined} className={allAttention ? "min-h-[280px]" : undefined}>
+          <AttentionList rows={allAttention ? attention : attention.slice(0, 6)} navigate={navigate} me={me} />
+        </Widget>
+
+        <Widget span={4} size="small" title="Procurement" onTitle={() => openProcurement(navigate)} figure={p ? `${p.procurement.stages.reduce((t, x) => t + x.count, 0)} orders` : undefined} loading={loading}>
+          <div className="h-full flex flex-col justify-between">
+            <div className="relative flex justify-between pt-1">
+              <span className="absolute left-4 right-4 top-[21px] h-[2px]" style={{ background: "rgba(255,255,255,0.08)" }} />
+              {PO_STEPS.map(([stage, label]) => {
+                const n = p?.procurement.stages.find((x) => x.stage === stage)?.count ?? 0;
+                return (
+                  <button key={stage} onClick={() => openProcurement(navigate)} className="relative flex flex-col items-center gap-1 cursor-pointer group w-12 min-w-0">
+                    <span className={clsx("w-9 h-9 rounded-full flex items-center justify-center text-[13px] font-black tabular-nums group-hover:brightness-125", n ? "text-white" : "text-[#6e7681]")}
+                      style={{ background: n ? "#1f3a5f" : "#161b22", border: `2px solid ${n ? CHART.series1 : "rgba(255,255,255,0.1)"}` }}>{n}</span>
+                    <span className="text-[10px] text-[#8b949e] text-center leading-tight">{label}</span>
+                  </button>
+                );
+              })}
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <button onClick={() => openProcurement(navigate, { late: true })} className="rounded-lg px-2.5 py-2 text-left cursor-pointer hover:bg-white/[0.05]" style={G.subtle}>
+                <span className="block text-[10px] font-extrabold uppercase tracking-wide text-[#8b949e]">Late</span>
+                <span className={clsx("block text-[18px] font-black tabular-nums leading-tight", p?.procurement.late ? "text-rose-400" : "text-[#6e7681]")}>{p?.procurement.late ?? 0}</span>
+              </button>
+              <div className="rounded-lg px-2.5 py-2" style={G.subtle}>
+                <span className="block text-[10px] font-extrabold uppercase tracking-wide text-[#8b949e]">Next arrival</span>
+                <span className="block text-[18px] font-black tabular-nums leading-tight text-white">{p?.procurement.nextArrival ? shortDay(p.procurement.nextArrival) : <span className="text-[#6e7681]">None</span>}</span>
+              </div>
+            </div>
+          </div>
+        </Widget>
+
+        <Widget span={4} size="small" title="Install velocity" onTitle={() => navigate("install-tracker")} figure={`${avg.toFixed(1)}/wk`} figureTitle="Average devices installed per week, last 12 weeks" loading={loading}
+          empty={!velocity.some((w) => w.installs)} emptyText="No installs in the last 12 weeks">
+          <Fill>
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart data={velocity} margin={{ top: 4, right: 4, bottom: 0, left: 0 }}>
+                <CartesianGrid vertical={false} stroke={CHART.grid} />
+                <XAxis dataKey="label" {...axisProps} interval="preserveStartEnd" />
+                <YAxis {...axisProps} width={24} allowDecimals={false} />
+                <Tooltip {...tooltipProps} labelFormatter={(l) => `Week of ${l}`} formatter={(v) => [v, "Devices installed"]} />
+                <ReferenceLine y={avg} stroke={CHART.series2} strokeDasharray="4 3" />
+                <Bar dataKey="installs" fill={PROJECT_COLOR.installation} barSize={10} radius={[3, 3, 3, 3]} {...anim} />
+              </BarChart>
+            </ResponsiveContainer>
+          </Fill>
+        </Widget>
+
+        <Widget span={4} size="small" title="Team workload" figure={p ? `${p.workload.reduce((t, x) => t + x.open, 0)} open` : undefined} loading={loading} empty={!p?.workload.length} emptyText="No open tasks"
+          legend={<><LegendDot color={CHART.series1} label="Open" /><LegendDot color={CHART.lost} label="Overdue" /></>}>
+          <LoadBars rows={p?.workload ?? []} me={me} />
+        </Widget>
+      </BentoGrid>
       {calendar && <CalendarSection />}
     </div>
   );
 }
 
+function AttentionList({ rows, navigate, me }: { rows: DashAttention[]; navigate: Nav; me?: string }) {
+  return (
+    <Rows>
+      {rows.map((a) => {
+        const [text, tone] = attentionChip(a);
+        const Icon = a.kind === "task" ? CheckSquare : a.kind === "low-stock" ? PackageMinus : Truck;
+        return (
+          <ListRow key={`${a.kind}-${a.id}-${a.projectId}`} highlight={!!me && a.assignee === me} onClick={() => openProject(navigate, a.projectId, a.kind === "task" ? "tasks" : a.kind === "low-stock" ? "inventory" : "procurement")} className="h-[34px]">
+            <Icon className={clsx("w-3.5 h-3.5 flex-shrink-0", tone === "red" ? "text-rose-400" : "text-amber-300")} />
+            <span className="flex-1 min-w-0 truncate text-[12px]" title={`${a.label} · ${a.project}`}><span className="text-white font-bold">{a.label}</span> <span className="text-[#8b949e]">· {a.project}</span></span>
+            {me && a.assignee === me && <span className="text-[10px] font-bold text-[#58a6ff]">You</span>}
+            <span className={chipClass(tone)}>{text}</span>
+          </ListRow>
+        );
+      })}
+    </Rows>
+  );
+}
+
 // ---- Support --------------------------------------------------------------------------------
 
-export function SupportTab({ data, navigate }: { data: DashboardCharts | null; navigate: Nav }) {
+export function SupportTab({ data, navigate, animate, me }: { data: Data; navigate: Nav; animate: boolean; me?: string }) {
   const s = data?.support;
   const loading = !data;
-  const [filter, setFilter] = useState<null | "all" | "overdue">(null);
+  const k = s?.kpis;
   const [camsOpen, setCamsOpen] = useState(false);
-  const list = (s?.attention ?? []).filter((t) => filter !== "overdue" || t.overdue);
-  const shown = filter ? list : list.slice(0, LIST_ROWS);
-  const weekly = (s?.weekly ?? []).map((w) => ({ ...w, label: fmtDay(w.week) }));
+  const anim = { isAnimationActive: animate, animationDuration: ANIMATION_MS };
+  const weekly = (s?.weekly ?? []).map((w) => ({ ...w, label: shortDay(w.week) }));
+  const ages = (s?.ages ?? []).map((a, i) => ({ ...a, color: AGE_COLORS[i], share: s?.openCount ? a.count / s.openCount : 0 }));
   const cams = s?.camsProblems ?? [];
-  const median = s?.medianDaysToClose;
-  const toggle = (f: "all" | "overdue") => setFilter(filter === f ? null : f);
+  const support = () => openPipeline(navigate, "project");
+  const openTask = (projectId: string) => openProject(navigate, projectId, "tasks");
+  const days = (n: number | null | undefined) => (n == null ? "" : n < 1 ? "<1" : n.toFixed(1));
   return (
     <div className="space-y-3">
       {cams.length > 0 && (
         <div className="rounded-xl text-[13px]" style={{ background: "rgba(245,158,11,0.12)", border: "1px solid rgba(245,158,11,0.3)" }}>
-          <button onClick={() => (cams.length === 1 ? openProject(navigate, cams[0].projectId, "tasks") : setCamsOpen(!camsOpen))} className="w-full text-left px-3 py-2 flex items-center gap-2 text-amber-300 font-bold cursor-pointer hover:underline">
-            <AlertTriangle className="w-4 h-4 flex-shrink-0" />{cams.length} support task{cams.length === 1 ? "" : "s"} didn't close in CAMS
+          <button onClick={() => (cams.length === 1 ? openTask(cams[0].projectId) : setCamsOpen(!camsOpen))} className="w-full text-left px-3 h-9 flex items-center gap-2 text-amber-300 font-bold cursor-pointer hover:underline">
+            <AlertTriangle className="w-4 h-4 flex-shrink-0" /><span className="truncate">{cams.length} support task{cams.length === 1 ? "" : "s"} didn't sync with CAMS</span>
           </button>
           {camsOpen && <ul className="px-2 pb-2">{cams.map((t) => (
-            <Row key={t.id} onClick={() => openProject(navigate, t.projectId, "tasks")}>
-              <LifeBuoy className="w-3.5 h-3.5 text-amber-300 flex-shrink-0" /><span className="min-w-0 flex-1 truncate"><span className="text-white font-bold">{t.title}</span> <span className="text-[#8b949e]">· {t.project}</span></span>
-            </Row>
+            <ListRow key={t.id} onClick={() => openTask(t.projectId)} className="h-[28px]">
+              <LifeBuoy className="w-3.5 h-3.5 text-amber-300 flex-shrink-0" /><span className="min-w-0 flex-1 truncate text-[12px]"><span className="text-white font-bold">{t.title}</span> <span className="text-[#8b949e]">· {t.project}</span></span>
+            </ListRow>
           ))}</ul>}
         </div>
       )}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-2 md:gap-3">
-        <StatTile label="Open" value={String(s?.openCount ?? 0)} loading={loading} onClick={s?.openCount ? () => toggle("all") : undefined} />
-        <StatTile label="Overdue" value={String(s?.overdueCount ?? 0)} loading={loading} onClick={s?.overdueCount ? () => toggle("overdue") : undefined} />
-        <StatTile label="Closed this month" value={String(s?.closedThisMonth ?? 0)} loading={loading} />
-        <StatTile label="Median days to close" value={median == null ? "—" : median < 1 ? "<1" : median.toFixed(1)} hint="This month" loading={loading} />
-      </div>
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
-        <ChartCard title="Opened vs closed (12 weeks)" loading={loading} empty={weekly.every((w) => !w.opened && !w.closed)} emptyText="No support tasks in the last 12 weeks.">
-          <ResponsiveContainer width="100%" height={240}>
-            <LineChart data={weekly} margin={{ top: 8, right: 12, bottom: 0, left: 0 }}>
-              <CartesianGrid vertical={false} stroke={CHART.grid} />
-              <XAxis dataKey="label" {...axisProps} interval="preserveStartEnd" />
-              <YAxis {...axisProps} width={32} allowDecimals={false} />
-              <Tooltip {...tooltipProps} labelFormatter={(l) => `Week of ${l}`} />
-              <Legend formatter={(v) => <span style={{ color: CHART.axis, fontSize: 12 }}>{v === "opened" ? "Opened" : "Closed"}</span>} />
-              <Line dataKey="opened" name="opened" stroke={CHART.series1} strokeWidth={2} dot={{ r: 4, fill: CHART.series1, strokeWidth: 0 }} />
-              <Line dataKey="closed" name="closed" stroke={CHART.series2} strokeWidth={2} strokeDasharray="5 3" dot={{ r: 4, fill: CHART.series2, strokeWidth: 0 }} />
-            </LineChart>
-          </ResponsiveContainer>
-        </ChartCard>
+      <KpiStrip>
+        <KpiTile label="Open" value={count(k?.open.value)} kpi={k?.open} lowerIsBetter period="week" loading={loading} onClick={support} />
+        <KpiTile label="Overdue" value={count(k?.overdue.value)} kpi={k?.overdue} lowerIsBetter period="week" loading={loading} onClick={support} />
+        <KpiTile label="Closed this month" value={count(k?.closed.value)} kpi={k?.closed} loading={loading} onClick={support} />
+        <KpiTile label="Median days to close" value={days(k?.median.value)} sub="This month" kpi={k?.median} deltaFormat={(n) => n.toFixed(1)} lowerIsBetter loading={loading} />
+        <KpiTile label="Oldest open" value={k?.oldest.value == null ? "" : `${k.oldest.value}d`} kpi={k?.oldest} deltaFormat={(n) => `${n}d`} lowerIsBetter period="week" loading={loading} onClick={s?.attention[0] ? () => openTask(s.attention[0].projectId) : undefined} />
+        <KpiTile label="CAMS sync issues" value={count(k?.cams.value)} muted={!k?.cams.value} loading={loading} onClick={cams.length ? () => setCamsOpen(true) : undefined} />
+      </KpiStrip>
 
-        <ChartCard title={filter === "overdue" ? "Overdue" : "Needs attention"} loading={loading}>
-          {list.length === 0 ? <Empty text="No open support tasks." /> : (
-            <ul>{shown.map((t: DashSupportTask) => (
-              <Row key={t.id} onClick={() => openProject(navigate, t.projectId, "tasks")}>
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-[13px]"><span className="text-white font-bold">{t.client}</span> <span className="text-[#8b949e]">· {t.title}</span></span>
-                  <span className="block truncate text-[#8b949e] text-[12px]">{t.assignee || "Unassigned"}</span>
-                </span>
-                <span className={clsx("text-[12px] font-bold whitespace-nowrap", t.overdue ? "text-rose-400" : "text-[#8b949e]")}>{t.overdue ? `Overdue · ${t.age}d` : `${t.age}d old`}</span>
-              </Row>
-            ))}</ul>
-          )}
-          {(list.length > LIST_ROWS || filter) && <ViewAll count={list.length} open={!!filter} onClick={() => setFilter(filter ? null : "all")} />}
-        </ChartCard>
-      </div>
+      <BentoGrid>
+        <Widget span={8} size="medium" title="Opened vs closed" onTitle={support} figure={s ? `${weekly.reduce((t, w) => t + w.closed, 0)} closed` : undefined} figureTitle="Last 12 weeks" loading={loading}
+          empty={weekly.every((w) => !w.opened && !w.closed && !w.backlog)} emptyText="No support tasks in the last 12 weeks"
+          legend={<><LegendDot color={CHART.series1} label="Opened" /><LegendDot color={CHART.won} label="Closed" /><LegendDot color={CHART.series2} label="Backlog (right)" line /></>}>
+          <Fill>
+            <ResponsiveContainer width="100%" height="100%">
+              <ComposedChart data={weekly} margin={{ top: 4, right: 0, bottom: 0, left: 0 }} barGap={2}>
+                <CartesianGrid vertical={false} stroke={CHART.grid} />
+                <XAxis dataKey="label" {...axisProps} interval="preserveStartEnd" />
+                <YAxis yAxisId="l" {...axisProps} width={24} allowDecimals={false} />
+                <YAxis yAxisId="r" orientation="right" {...axisProps} width={28} allowDecimals={false} />
+                <Tooltip {...tooltipProps} labelFormatter={(l) => `Week of ${l}`} formatter={(v, n) => [v, n === "opened" ? "Opened" : n === "closed" ? "Closed" : "Open at week end"]} />
+                <Bar yAxisId="l" dataKey="opened" fill={CHART.series1} barSize={8} radius={[3, 3, 3, 3]} {...anim} />
+                <Bar yAxisId="l" dataKey="closed" fill={CHART.won} barSize={8} radius={[3, 3, 3, 3]} {...anim} />
+                <Line yAxisId="r" dataKey="backlog" stroke={CHART.series2} strokeWidth={2} dot={false} {...anim} />
+              </ComposedChart>
+            </ResponsiveContainer>
+          </Fill>
+        </Widget>
+
+        <Widget span={4} size="medium" title="Open by age" onTitle={support} figure={s ? `${s.openCount} open` : undefined} loading={loading} empty={!s?.openCount} emptyText="No open support tasks">
+          <Fill>
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart data={ages} margin={{ top: 18, right: 4, bottom: 0, left: 0 }}>
+                <CartesianGrid vertical={false} stroke={CHART.grid} />
+                <XAxis dataKey="label" {...axisProps} interval={0} tickFormatter={(l: string) => l.replace(" days", "d")} />
+                <YAxis {...axisProps} width={24} allowDecimals={false} />
+                <Tooltip {...tooltipProps} formatter={(v, _n, item) => [`${v} (${pct((item.payload as typeof ages[number]).share)})`, "Open"]} />
+                <Bar dataKey="count" barSize={14} radius={[4, 4, 4, 4]} {...anim}>
+                  {ages.map((a) => <Cell key={a.label} fill={a.color} />)}
+                  <LabelList dataKey="share" position="top" formatter={(v: unknown) => pct(Number(v))} style={{ fill: CHART.axis, fontSize: 11 }} />
+                </Bar>
+              </BarChart>
+            </ResponsiveContainer>
+          </Fill>
+        </Widget>
+
+        <Widget span={4} size="small" title="By client" onTitle={support} loading={loading} empty={!s?.byClient.length} emptyText="No open support tasks"
+          legend={<><LegendDot color="#338ced" label="Open" /><LegendDot color="#1d4f8a" label="Overdue" /></>}>
+          <LoadBars rows={s?.byClient ?? []} base="#338ced" strong="#1d4f8a" />
+        </Widget>
+
+        <Widget span={4} size="small" title="By technician" onTitle={support} loading={loading} empty={!s?.byTech.length} emptyText="No open support tasks"
+          legend={<><LegendDot color="#00a888" label="Open" /><LegendDot color="#006b57" label="Overdue" /></>}>
+          <LoadBars rows={s?.byTech ?? []} me={me} base="#00a888" strong="#006b57" />
+        </Widget>
+
+        <Widget span={4} size="small" title="Needs attention" onTitle={support} loading={loading} empty={!s?.attention.length} emptyText="No open support tasks"
+          viewAll={s && s.openCount > s.attention.length ? { count: s.openCount, onClick: support } : undefined}>
+          <Rows>
+            {(s?.attention ?? []).map((t) => (
+              <ListRow key={t.id} highlight={!!me && t.assignee === me} onClick={() => openTask(t.projectId)} className="h-[30px]">
+                <span className="flex-1 min-w-0 truncate text-[12px]" title={`${t.client} · ${t.title}`}><span className="text-white font-bold">{t.client}</span> <span className="text-[#8b949e]">· {t.title}</span></span>
+                <span className={chipClass(t.overdue ? "red" : "amber")} title={t.overdue ? `Overdue, opened ${t.age} days ago` : `Opened ${t.age} days ago`}>{t.age}d</span>
+                <Avatar name={t.assignee} highlight={!!me && t.assignee === me} />
+              </ListRow>
+            ))}
+          </Rows>
+        </Widget>
+      </BentoGrid>
     </div>
   );
 }
 
 export function DashTabs({ tabs, value, onChange }: { tabs: DashTab[]; value: DashTab; onChange: (t: DashTab) => void }) {
   return (
-    <div className="flex h-9 rounded-xl overflow-hidden w-fit" style={G.btn} role="tablist">
-      {tabs.map((t) => <button key={t} role="tab" aria-selected={value === t} onClick={() => onChange(t)} className={clsx("px-4 text-[13px] font-bold cursor-pointer", value === t ? "text-white bg-white/[0.12]" : "text-[#8b949e]")}>{t === "sales" ? "Sales" : t === "projects" ? "Projects" : "Support"}</button>)}
+    <div className="flex h-8 rounded-lg overflow-hidden w-fit" style={G.btn} role="tablist">
+      {tabs.map((t) => <button key={t} role="tab" aria-selected={value === t} onClick={() => onChange(t)} className={clsx("px-3.5 text-[13px] font-bold cursor-pointer", value === t ? "text-white bg-white/[0.12]" : "text-[#8b949e]")}>{t === "sales" ? "Sales" : t === "projects" ? "Projects" : "Support"}</button>)}
     </div>
   );
 }

@@ -554,9 +554,75 @@ async function seed(c: PoolClient) {
   const lastActivity: [string, number][] = [[hvrCctv, 2], [cbmcIntercom, 1], [scpsEac, 13], [cbmcVss, 0], [pdhVss, 1], [bmlEac, 2], [ormVss, 4], [hvrSupport, 2]];
   for (const [id, ago] of lastActivity) await c.query(`UPDATE projects SET updated_at = $2 WHERE id = $1`, [id, at(-ago, 12)]);
 
+  await seedHistory(c, cl, { camB, camD, reader }, { hvrSupport, cbmcSupport });
+
   const inventory = await seedInventory(c, { camA, camC, camD }, { cbmcVss, pdhVss, scpsEac, ormVss }, { cbmc: cbmcDevices, orm: ormDevices });
   await seedProcurement(c, { hvrCctv, scpsEac, cbmcVss, pdhVss, bmlEac, ormVss }, { camC, reader });
   return { dealCount, taskCount, inventory };
+}
+
+// ── History for the dashboard trends (F36) ─────────────────────────────────
+// A year of won and lost deals, a finished project whose devices went in over the last 12 weeks,
+// and 12 weeks of support requests, so the dashboards' monthly and weekly charts have a shape.
+const SALES_TEAM = ["Roger", "Donovan", "Denise", "Rochelle", "Michael"];
+const CLOSED_DEALS = ["Lobby Camera Upgrade", "Gate Access Control", "Warehouse Cameras", "Office Intercom", "Server Room Access", "Car Park Cameras", "Reception Door Station",
+  "Perimeter Cameras", "Staff Entrance Readers", "Loading Bay Cameras", "Pharmacy Cameras", "Main Office Access", "Dock Cameras", "Front Desk Intercom", "Records Room Access",
+  "Fence Line Cameras", "Clinic Access Control", "Yard Cameras", "Back Office Readers", "Pool Area Cameras", "Gatehouse Intercom", "Admin Block Cameras", "Stairwell Readers",
+  "Garage Cameras", "Kitchen Door Access", "Lift Lobby Cameras", "Workshop Readers", "Boardroom Intercom"];
+const SUPPORT_TITLES = ["Camera offline", "Card reader not responding", "Export footage for incident", "Recorder disk warning", "Door held-open alarm", "Intercom no audio",
+  "Night image too dark", "Reset user password", "Camera view blocked", "Door won't relock", "Add new staff cards", "Recorder time drift"];
+
+async function seedHistory(c: PoolClient, cl: Awaited<ReturnType<typeof seedClients>>, dev: { camB: LibraryDevice | null; camD: LibraryDevice | null; reader: LibraryDevice | null },
+  support: { hvrSupport: string; cbmcSupport: string }) {
+  // Won and lost deals: [wins, losses] per month, oldest first.
+  const perMonth: [number, number][] = [[1, 1], [2, 0], [1, 2], [2, 1], [3, 1], [1, 0], [2, 1], [2, 2], [3, 0], [1, 1], [2, 1], [3, 1]];
+  const clients = [cl.hvr, cl.bml, cl.cbmc, cl.scps, cl.pdh, cl.orm];
+  let n = 0;
+  for (const [m, [wins, losses]] of perMonth.entries()) {
+    const monthsAgo = perMonth.length - 1 - m;
+    for (let k = 0; k < wins + losses; k++, n++) {
+      const stage = k < wins ? "win" : "lose";
+      const client = clients[n % clients.length];
+      const lastAgo = Math.max(1, monthsAgo * 30 + 3 + ((k * 9 + n * 5) % 24));
+      const name = `${client.code}: ${CLOSED_DEALS[n % CLOSED_DEALS.length]}`;
+      const value = 6000 + ((n * 7919) % 55) * 1000;
+      const history = salesHistory(stage, lastAgo, 9);
+      const id = await insertProject(c, { name, client, site: client.sites[0], pipeline: "sales", stage, value, owner: SALES_TEAM[n % SALES_TEAM.length], team: [],
+        leadSource: ["Referral", "Inbound", "Tender", "Recurring Client", "Outbound"][n % 5], dueIn: -lastAgo, history, lastActivity: lastAgo });
+      const closed = new Date(at(-lastAgo, 12));
+      const system = /camera/i.test(name) ? "CCTV" : /access|reader/i.test(name) ? "Access Control" : /intercom|door station/i.test(name) ? "Intercom" : "Structured Cabling";
+      await c.query(`UPDATE projects SET updated_at = $2, system_type = $3, chance_of_sale = $4, forecast_close_month = $5, forecast_close_year = $6 WHERE id = $1`,
+        [id, at(-lastAgo, 13), system, stage === "win" ? 1 : 0, closed.getMonth() + 1, closed.getFullYear()]);
+    }
+  }
+
+  // A finished project whose 40 devices went in steadily over the last 12 weeks.
+  const pdhCold = await insertProject(c, { name: "PDH: Cold Store Security", client: cl.pdh, site: cl.pdh.sites[1], pipeline: "project", stage: "win", projectStage: "complete", value: 58200,
+    owner: "Michael", team: ["Shavene", "Marvin"], dueIn: -2, history: [["planning", 120], ["procurement", 100], ["installation", 84], ["commissioning", 12], ["complete", 2]],
+    summary: "Cold store and loading bay cameras with card access on the store doors.", lastActivity: 2 });
+  const cam = (zone: string, device: LibraryDevice | null, qty: number, cost: number): AssetSpec => ({ zone, category: "camera", system: "VSS", device, purpose: "IP camera", qty, cost });
+  await addAssets(c, pdhCold, [cam("Cold Store", dev.camB, 16, 610), cam("Loading Bay", dev.camD, 12, 740),
+    { zone: "Store Doors", category: "access-control", system: "EAC", device: dev.reader, purpose: "Card reader", qty: 12, cost: 310 }]);
+  const techs = ["Marvin", "Akeem", "Shavene", "Venessa", "Donovan"];
+  const devices = await devicesOf(c, pdhCold);
+  // Uneven weeks: some busy, some quiet.
+  const weekLoad = [2, 3, 5, 4, 1, 3, 6, 4, 2, 5, 3, 2];
+  let d = 0;
+  for (const [w, count] of weekLoad.entries()) {
+    for (let k = 0; k < count && d < devices.length; k++, d++) await completeDevice(c, devices[d], techs[d % techs.length], 83 - w * 7 - (k % 5), "CS");
+  }
+  for (; d < devices.length; d++) await completeDevice(c, devices[d], techs[d % techs.length], 3, "CS");
+
+  // Support requests over the last 12 weeks, most closed within a few days; the newest are open.
+  for (let i = 0; i < 40; i++) {
+    const createdAgo = 84 - Math.round(i * 2.05);
+    const open = createdAgo <= 6 || i % 13 === 5;
+    const took = 1 + ((i * 5) % 8);
+    const assignee = ["Venessa", "Akeem", "Joshua", "Marvin"][i % 4];
+    await insertTask(c, i % 2 ? support.hvrSupport : support.cbmcSupport,
+      [SUPPORT_TITLES[i % SUPPORT_TITLES.length], assignee, open ? (i % 3 ? "todo" : "in-progress") : "complete", ["high", "medium", "low"][i % 3], -createdAgo + 5, open ? undefined : Math.max(0, createdAgo - took)],
+      { createdAgo, updatedAgo: Math.max(0, createdAgo - 1) });
+  }
 }
 
 // ── Procurement (F27) ───────
@@ -722,6 +788,7 @@ async function seedInventory(c: PoolClient, cams: Record<"camA" | "camC" | "camD
   await act(bulk["Camera wall mount, small"], { action: "install", quantity: 10, projectId: projects.ormVss }, marvin, 33);
   await act(bulk["Camera wall mount, small"], { action: "reserve", quantity: 6, projectId: projects.cbmcVss }, admin, 20);
   await act(bulk["Camera pole mount, large"], { action: "reserve", quantity: 4, projectId: projects.pdhVss }, admin, 9);
+  await act(bulk["Camera pole mount, large"], { action: "reserve", quantity: 3, projectId: projects.cbmcVss }, admin, 7); // leaves 3 (low: 3)
   await act(bulk["12V 5A power supply"], { action: "install", quantity: 6, projectId: projects.ormVss }, marvin, 32);
   await act(bulk["12V 5A power supply"], { action: "check_out", quantity: 3, projectId: projects.cbmcVss, holder: marvin }, admin, 4); // leaves 3 (low: 4)
   await act(bulk["24V 10A power supply"], { action: "adjust", quantity: 7, notes: "Stock count: one damaged in storage" }, admin, 15);

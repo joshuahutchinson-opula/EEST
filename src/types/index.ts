@@ -359,24 +359,43 @@ export interface ExportInfo { key: string; label: string; description: string; f
 
 // The dashboards' charts (F31). Amounts in USD. sales is null for technicians.
 export interface ForecastTotals { totalProjected: number; weighted: number; conservative: number; conservativeProfit: number; totalWon: number; wonProfit: number }
-// The dashboards (F33).
-export interface DashAttention { kind: "task" | "late-order" | "arriving"; id: string; label: string; projectId: string; project: string; days: number }
+// The dashboards (F36). Amounts in USD; sales is null for technicians. Each KPI has its value now,
+// the previous period's and 12 points ending with the current period.
+export interface DashKpi { value: number | null; prev: number | null; spark: (number | null)[] }
+export interface DashAttention { kind: "task" | "late-order" | "arriving" | "low-stock"; id: string; label: string; assignee: string; projectId: string; project: string; days: number }
 export interface DashSupportTask { id: string; title: string; client: string; assignee: string; age: number; due: string | null; overdue: boolean; projectId: string }
+export interface DashDeal { id: string; client: string; name: string; value: number | null; days: number }
+export interface DashLoad { name: string; open: number; overdue: number }
 export interface DashboardCharts {
+  generatedAt: string;
   sales: null | {
-    year: number; summary: ForecastTotals; monthly: number[]; cumulative: number[];
-    stages: { stage: Stage; count: number; value: number; withoutValue: number; weighted: number; avgDays: number | null; stale: string[]; biggest: { id: string; client: string; value: number } | null }[];
+    year: number; summary: ForecastTotals;
+    kpis: Record<"projected" | "weighted" | "conservative" | "won" | "openDeals" | "winRate", DashKpi>;
+    openValue: number; monthly: number[]; cumulative: number[]; wonByMonth: number[];
+    funnel: { stage: Stage; count: number; value: number | null; conversion: number | null }[];
+    stages: { stage: Stage; count: number; value: number; withoutValue: number; weighted: number; avgDays: number | null; stale: string[]; deals: DashDeal[] }[];
+    topDeals: (DashDeal & { stage: Stage; chance: number | null })[];
     systems: { name: string; weighted: number; other: boolean }[];
+    owners: { name: string; weighted: number; won: number }[];
+    closing: { count: number; value: number; rows: { id: string; client: string; name: string; value: number | null; chance: number | null; month: number; year: number; owner: string; initials: string; color: string }[] };
+    wonLost: { month: string; wonCount: number; wonValue: number; lostCount: number; lostValue: number }[];
   };
   projects: {
-    activeCount: number; installedPct: number | null; overdueCount: number; lateOrders: number;
+    kpis: Record<"active" | "installed" | "commissioned" | "overdue" | "late" | "arriving", DashKpi>;
+    devices: number; installedDevices: number; commissionedDevices: number;
+    byStage: { stage: ProjectStage; count: number }[];
     active: { id: string; name: string; client: string; stage: ProjectStage; due: string | null; devices: number; installed: number; commissioned: number }[];
-    attention: DashAttention[];
+    activeCount: number; attention: DashAttention[]; attentionCount: number;
+    procurement: { stages: { stage: PoStage; count: number }[]; late: number; nextArrival: string | null };
+    velocity: { week: string; installs: number }[];
+    workload: DashLoad[];
   };
   support: {
-    openCount: number; overdueCount: number; closedThisMonth: number; medianDaysToClose: number | null;
-    weekly: { week: string; opened: number; closed: number }[];
-    attention: DashSupportTask[];
+    kpis: Record<"open" | "overdue" | "closed" | "median" | "oldest" | "cams", DashKpi>;
+    weekly: { week: string; opened: number; closed: number; backlog: number }[];
+    ages: { label: string; count: number }[];
+    byClient: DashLoad[]; byTech: DashLoad[];
+    attention: DashSupportTask[]; openCount: number;
     camsProblems: { id: string; title: string; projectId: string; project: string }[];
   };
 }
