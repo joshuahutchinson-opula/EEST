@@ -138,6 +138,19 @@ export async function signSessionToken(user: SessionUser): Promise<string> {
     .sign(sessionSecretKey);
 }
 
+// External portal accounts (F25): clients and contractors. Their token carries the role, the
+// external user id and their company; authMiddleware only lets them reach /api/portal/*.
+export type ExternalRole = "client" | "contractor";
+export interface ExternalSession { email: string; name: string; role: ExternalRole; extUserId: string; companyId: string }
+export async function signExternalToken(s: ExternalSession): Promise<string> {
+  const { SignJWT } = await loadJose();
+  return new SignJWT({ email: s.email, name: s.name, role: s.role, extUserId: s.extUserId, companyId: s.companyId, external: true })
+    .setProtectedHeader({ alg: "HS256" })
+    .setIssuedAt()
+    .setExpirationTime("7d")
+    .sign(sessionSecretKey);
+}
+
 export async function verifySessionToken(token: string): Promise<Jose.JWTPayload & Partial<SessionUser>> {
   const { jwtVerify } = await loadJose();
   const { payload } = await jwtVerify(token, sessionSecretKey);

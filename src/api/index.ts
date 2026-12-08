@@ -1,5 +1,5 @@
 import { DEFAULT_EXCHANGE_RATE } from "../lib/constants";
-import type { AsBuilt, AuditLogEntry, CatalogDevice, ChangeOrder, CommissioningItem, DocumentItem, InstallDevice, InstallStatus, InstallZone, InventoryActionInput, InventoryBatchAction, InventoryCategory, InventoryImportCheck, ProjectInventory, InventoryItem, InventoryItemDetail, InventoryLocation, InventoryTransaction, NotificationItem, Project, ProjectAsset, PublicProjectStatus, PublicSubcontractor, Quote, QuoteLineItem, Subcontractor, SynthesisOverride, Task, WorkbookAuditEntry, WorkbookSettings, AuditTarget, CalendarEvent, TeamMemberInfo, ClientContact, ClientDetail, ClientMergePreview, ClientSite, ClientSummary, SearchResults, CamsPlan, CamsSendResult, OpsDashboardData, ForecastField, ForecastRow, PoStage, PurchaseOrder, PurchaseOrderInput } from "../types";
+import type { AsBuilt, AuditLogEntry, CatalogDevice, ChangeOrder, CommissioningItem, DocumentItem, InstallDevice, InstallStatus, InstallZone, InventoryActionInput, InventoryBatchAction, InventoryCategory, InventoryImportCheck, ProjectInventory, InventoryItem, InventoryItemDetail, InventoryLocation, InventoryTransaction, NotificationItem, Project, ProjectAsset, Quote, QuoteLineItem, Subcontractor, SynthesisOverride, Task, WorkbookAuditEntry, WorkbookSettings, AuditTarget, CalendarEvent, TeamMemberInfo, ClientContact, ClientDetail, ClientMergePreview, ClientSite, ClientSummary, SearchResults, CamsPlan, CamsSendResult, OpsDashboardData, ForecastField, ForecastRow, PoStage, PurchaseOrder, PurchaseOrderInput, ContractorCompany, PortalAccess, PortalUser } from "../types";
 
 export const API_BASE = import.meta.env.VITE_API_URL || "/api";
 
@@ -115,8 +115,6 @@ export const API = {
     create: (data: Partial<Project>) => apiFetch<Project>("/projects", { method: "POST", body: JSON.stringify(data) }),
     update: (id: string, data: Partial<Project>) => apiFetch<Project>(`/projects/${id}`, { method: "PATCH", body: JSON.stringify(data) }),
     delete: (id: string) => apiFetch<void>(`/projects/${id}`, { method: "DELETE" }),
-    generateShareLink: (id: string) => apiFetch<{ token: string }>(`/projects/${id}/share-link`, { method: "POST" }),
-    revokeShareLink: (id: string) => apiFetch<void>(`/projects/${id}/share-link`, { method: "DELETE" }),
     closeoutReport: (id: string) => apiFetchBlob(`/projects/${id}/closeout-report`),
   },
   quotes: {
@@ -147,6 +145,7 @@ export const API = {
     createZone: (data: { name: string; projectId?: string; isQuickSupport?: boolean }) => apiFetch<InstallZone>("/install/zones", { method: "POST", body: JSON.stringify(data) }),
     renameZone: (zoneId: string, name: string) => apiFetch<{ id: string; name: string }>(`/install/zones/${zoneId}`, { method: "PATCH", body: JSON.stringify({ name }) }),
     deleteZone: (zoneId: string) => apiFetch<void>(`/install/zones/${zoneId}`, { method: "DELETE" }),
+    assignContractor: (zoneId: string, deviceId: string, subcontractorId: string | null) => apiFetch<void>(`/install/zones/${zoneId}/devices/${deviceId}`, { method: "PATCH", body: JSON.stringify({ subcontractorId }) }),
     assignDevice: (zoneId: string, deviceId: string, assignee: string) => apiFetch<void>(`/install/zones/${zoneId}/devices/${deviceId}`, { method: "PATCH", body: JSON.stringify({ assignee }) }),
     assignZone: (zoneId: string, assignee: string) => apiFetch<{ success: boolean; updated: number }>(`/install/zones/${zoneId}/assign`, { method: "POST", body: JSON.stringify({ assignee }) }),
     reorderZones: (projectId: string, zoneIds: string[]) => apiFetch<void>("/install/zones/reorder", { method: "POST", body: JSON.stringify({ projectId, zoneIds }) }),
@@ -239,6 +238,7 @@ export const API = {
     // kind "photo" keeps an as-installed, coverage or commissioning photo out of the Files tab.
     upload: (projectId: string, file: File, kind?: "photo") => { const fd = new FormData(); fd.append("file", file); if (kind) fd.append("kind", kind); return apiFetch<DocumentItem>(`/documents/${projectId}`, { method: "POST", body: fd }); },
     delete: (projectId: string, id: string) => apiFetch<void>(`/documents/${projectId}/${id}`, { method: "DELETE" }),
+    setShared: (projectId: string, id: string, sharedWithClient: boolean) => apiFetch<{ id: string; sharedWithClient: boolean }>(`/documents/${projectId}/${id}`, { method: "PATCH", body: JSON.stringify({ sharedWithClient }) }),
   },
   dashboard: {
     ops: () => apiFetch<OpsDashboardData>("/dashboard/ops"),
@@ -258,10 +258,6 @@ export const API = {
     getPriceHistory: (deviceId: string) => apiFetch<{ price: number; recordedAt: string }[]>(`/workbook/devices/${deviceId}/price-history`),
     exportFullXlsx: (projectId: string, quoteId?: string) => apiFetchBlob(`/workbook/${projectId}/export-workbook-xlsx${quoteId ? `?quoteId=${quoteId}` : ""}`),
     exportQuickbooks: (projectId: string, quoteId?: string) => apiFetchBlob(`/workbook/${projectId}/export-quickbooks${quoteId ? `?quoteId=${quoteId}` : ""}`),
-  },
-  publicStatus: {
-    get: (token: string) => apiFetch<PublicProjectStatus>(`/public/status/${token}`),
-    approve: (token: string, data: { targetType: "quote" | "change_order"; targetId: string; signerName: string; signature: string }) => apiFetch<void>(`/public/status/${token}/approve`, { method: "POST", body: JSON.stringify(data) }),
   },
   inventory: {
     items: () => apiFetch<InventoryItem[]>("/inventory/items"),
@@ -296,8 +292,17 @@ export const API = {
     add: (projectId: string, data: any) => apiFetch<Subcontractor>(`/subcontractors/${projectId}`, { method: "POST", body: JSON.stringify(data) }),
     delete: (subId: string) => apiFetch<void>(`/subcontractors/${subId}`, { method: "DELETE" }),
     addDoc: (subId: string, data: any) => apiFetch<void>(`/subcontractors/${subId}/documents`, { method: "POST", body: JSON.stringify(data) }),
-    generateShareLink: (subId: string) => apiFetch<{ id: string; shareToken: string }>(`/subcontractors/${subId}/share`, { method: "POST" }),
-    revokeShareLink: (subId: string) => apiFetch<void>(`/subcontractors/${subId}/share`, { method: "DELETE" }),
-    getPublic: (token: string) => apiFetch<PublicSubcontractor>(`/subcontractors/public/${token}`),
+    setCompany: (subId: string, contractorCompanyId: string | null) => apiFetch<{ id: string; contractorCompanyId: string | null; contractorCompanyName: string | null }>(`/subcontractors/${subId}`, { method: "PATCH", body: JSON.stringify({ contractorCompanyId }) }),
+  },
+  // Portal access for clients and contractor companies (F25, admin only).
+  externalAccess: {
+    contractors: () => apiFetch<ContractorCompany[]>("/external-access/contractors"),
+    createContractor: (name: string, emailDomains: string) => apiFetch<ContractorCompany>("/external-access/contractors", { method: "POST", body: JSON.stringify({ name, emailDomains }) }),
+    updateContractor: (id: string, data: { name?: string; archived?: boolean }) => apiFetch<ContractorCompany>(`/external-access/contractors/${id}`, { method: "PATCH", body: JSON.stringify(data) }),
+    get: (kind: "clients" | "contractors", id: string) => apiFetch<PortalAccess>(`/external-access/${kind}/${id}`),
+    setDomains: (kind: "clients" | "contractors", id: string, emailDomains: string) => apiFetch<{ emailDomains: string[] }>(`/external-access/${kind}/${id}/domains`, { method: "PUT", body: JSON.stringify({ emailDomains }) }),
+    invite: (kind: "clients" | "contractors", id: string, email: string, name: string) => apiFetch<PortalUser & { emailed: boolean }>(`/external-access/${kind}/${id}/users`, { method: "POST", body: JSON.stringify({ email, name }) }),
+    updateUser: (userId: string, data: { active?: boolean; showDemo?: boolean }) => apiFetch<PortalUser>(`/external-access/users/${userId}`, { method: "PATCH", body: JSON.stringify(data) }),
+    resend: (userId: string) => apiFetch<{ emailed: boolean }>(`/external-access/users/${userId}/resend`, { method: "POST" }),
   },
 };

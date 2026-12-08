@@ -38,6 +38,8 @@ import camsRouter from "./routes/cams";
 import integrationsRouter from "./routes/integrations";
 import dashboardRouter from "./routes/dashboard";
 import forecastRouter from "./routes/forecast";
+import portalRouter from "./routes/portal";
+import portalAdminRouter from "./routes/portalAdmin";
 import { startOverdueChecks } from "./lib/alerts";
 import { startLateOrderChecks } from "./lib/procurement";
 import { requireWorkbook } from "./lib/features";
@@ -48,7 +50,7 @@ const app = express();
 const PORT = process.env.PORT || 3001;
 
 app.use(cors({
-  origin: ['https://end-to-end-sales-tool-production.up.railway.app', 'http://localhost:5173'],
+  origin: ['https://end-to-end-sales-tool-production.up.railway.app', 'http://localhost:5173', ...(process.env.PORTAL_URL ? [process.env.PORTAL_URL.replace(/\/+$/, '')] : [])],
   credentials: true
 }));
 app.use(express.json({ limit: "10mb" }));
@@ -81,6 +83,8 @@ app.use("/api/cams", camsRouter);
 app.use("/api/integrations/cams", integrationsRouter);
 app.use("/api/dashboard", dashboardRouter);
 app.use("/api/forecast", forecastRouter);
+app.use("/api/portal", portalRouter);
+app.use("/api/external-access", portalAdminRouter);
 
 app.get("/api/health", (_req, res) => {
   res.json({ status: "ok", timestamp: new Date().toISOString() });

@@ -10,7 +10,11 @@ router.param("projectId", requireProjectAccess());
 // only ever logs stage-transition fields (see the comment on POST below). This is a server-side
 // guardrail against a future caller writing e.g. "value" or "contacts" into the audit trail and
 // having it served back to Tech verbatim.
-export const TECH_HIDDEN_AUDIT_FIELDS = new Set(["value", "contacts", "costImpact", "unitCost", "sellPrice", "costTotal", "sellTotal", "profit"]);
+export const TECH_HIDDEN_AUDIT_FIELDS = new Set(["value", "contacts", "costImpact", "unitCost", "sellPrice", "costTotal", "sellTotal", "profit", "leadSource", "systemType", "chanceOfSale", "forecastCloseMonth", "forecastCloseYear", "stage"]);
+// Events whose details carry sales, money or client contact details (logged with no field path):
+// a deal won and moved to the Projects pipeline keeps its sales-era history, which Tech must not see.
+export const TECH_HIDDEN_AUDIT_EVENTS = new Set(["Forecast updated", "Forecast imported", "Deal created", "Contacts updated", "Moved to Projects", "Stage Change"]);
+export const techMaySeeAudit = (row: { field_path?: string | null; event?: string | null }) => !TECH_HIDDEN_AUDIT_FIELDS.has(row.field_path ?? "") && !TECH_HIDDEN_AUDIT_EVENTS.has(row.event ?? "");
 
 // GET /api/audit/:projectId
 router.get("/:projectId", async (req: Request, res: Response) => {
@@ -23,7 +27,7 @@ router.get("/:projectId", async (req: Request, res: Response) => {
     const tech = isTech(req);
     res.json(
       result.rows
-        .filter((row) => !tech || !TECH_HIDDEN_AUDIT_FIELDS.has(row.field_path))
+        .filter((row) => !tech || techMaySeeAudit(row))
         .map((row) => ({
           id: row.id,
           projectId: row.project_id,

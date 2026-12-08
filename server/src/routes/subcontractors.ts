@@ -1,8 +1,8 @@
 import { Router, Request, Response } from "express";
-import crypto from "crypto";
 import pool from "../db";
-import { requireAdmin, requireProjectAccess, sessionUserName } from "../lib/roles";
+import { isTech, requireAdmin, requireProjectAccess, sessionUserName } from "../lib/roles";
 import { signFileUrl, toStoredFileUrl } from "../lib/uploads";
+import { portalUrl } from "../lib/portal";
 
 const withSignedDocs = (row: any) => ({ ...row, documents: (row.documents || []).map((d: any) => ({ ...d, fileUrl: signFileUrl(d.fileUrl) })) });
 
@@ -13,41 +13,9 @@ router.param("subId", requireProjectAccess(async (req) => {
   return result.rows[0]?.project_id;
 }));
 
-// GET /api/subcontractors/public/:token — read-only portal lookup, no auth
-router.get("/public/:token", async (req: Request, res: Response) => {
-  try {
-    const { token } = req.params;
-    const result = await pool.query(
-      `SELECT s.id, s.name, s.trade, s.email, s.created_at AS "createdAt",
-              p.name AS "projectName",
-              COALESCE(docs.documents, '[]') AS documents,
-              COALESCE(tks.tasks, '[]') AS tasks
-       FROM subcontractors s
-       JOIN projects p ON p.id = s.project_id
-       LEFT JOIN LATERAL (
-         SELECT json_agg(json_build_object(
-           'id', sd.id, 'filename', sd.filename, 'fileUrl', sd.file_url, 'createdAt', sd.created_at
-         ) ORDER BY sd.created_at DESC) AS documents
-         FROM subcontractor_documents sd WHERE sd.subcontractor_id = s.id
-       ) docs ON true
-       LEFT JOIN LATERAL (
-         SELECT json_agg(json_build_object(
-           'id', t.id, 'title', t.title, 'description', t.description, 'status', t.status,
-           'priority', t.priority, 'dueDate', t.due_date
-         ) ORDER BY t.created_at DESC) AS tasks
-         FROM tasks t WHERE t.subcontractor_id = s.id
-       ) tks ON true
-       WHERE s.share_token = $1`,
-      [token]
-    );
-    if (result.rows.length === 0) {
-      return res.status(404).json({ error: "Link not found or has been revoked" });
-    }
-    res.json(withSignedDocs(result.rows[0]));
-  } catch (err) {
-    console.error("GET /subcontractors/public/:token error:", err);
-    res.status(500).json({ error: "Failed to fetch subcontractor" });
-  }
+// GET /api/subcontractors/public/:token — the retired share link (F25): access moved to the portal.
+router.get("/public/:token", (_req: Request, res: Response) => {
+  res.status(410).json({ error: "Access has moved to the E-Tech portal", portalUrl: `${portalUrl()}/portal/login` });
 });
 
 // GET /api/subcontractors/:projectId
@@ -56,7 +24,7 @@ router.get("/:projectId", async (req: Request, res: Response) => {
     const { projectId } = req.params;
     const result = await pool.query(
       `SELECT s.id, s.project_id AS "projectId", s.name, s.trade, s.email,
-              s.share_token AS "shareToken", s.created_at AS "createdAt",
+              s.contractor_company_id AS "contractorCompanyId", (SELECT name FROM contractor_companies k WHERE k.id = s.contractor_company_id) AS "contractorCompanyName", s.created_at AS "createdAt",
               COALESCE(json_agg(json_build_object(
                 'id', sd.id,
                 'filename', sd.filename,
@@ -83,14 +51,16 @@ router.post("/:projectId", async (req: Request, res: Response) => {
   try {
     const { projectId } = req.params;
     const { name, trade, email } = req.body;
+    // Linking a contractor company gives its portal users access, so only an admin may set it.
+    const companyId = !isTech(req) && typeof req.body.contractorCompanyId === "string" && req.body.contractorCompanyId ? req.body.contractorCompanyId : null;
     if (!name || !name.trim()) {
       return res.status(400).json({ error: "name is required" });
     }
     const result = await pool.query(
       `INSERT INTO subcontractors (project_id, name, trade, email)
        VALUES ($1, $2, $3, $4)
-       RETURNING id, project_id AS "projectId", name, trade, email, share_token AS "shareToken", created_at AS "createdAt", '[]'::jsonb AS documents`,
-      [projectId, name.trim(), trade || null, email || null]
+       RETURNING id, project_id AS "projectId", name, trade, email, contractor_company_id AS "contractorCompanyId", created_at AS "createdAt", '[]'::jsonb AS documents`,
+      [projectId, name.trim(), trade || null, email || null, companyId]
     );
     res.status(201).json(result.rows[0]);
   } catch (err) {
@@ -99,34 +69,24 @@ router.post("/:projectId", async (req: Request, res: Response) => {
   }
 });
 
-// POST /api/subcontractors/:subId/share — generate (or regenerate) a shareable read-only link
-router.post("/:subId/share", requireAdmin, async (req: Request, res: Response) => {
+// PATCH /api/subcontractors/:subId { contractorCompanyId } — which contractor company this row is
+// (admin). That company's portal users then see the project, its devices and tasks assigned to
+// this row (F25).
+router.patch("/:subId", requireAdmin, async (req: Request, res: Response) => {
   try {
-    const { subId } = req.params;
-    const shareToken = crypto.randomBytes(24).toString("hex");
+    const companyId = req.body?.contractorCompanyId;
+    if (companyId !== null && typeof companyId !== "string") return res.status(400).json({ error: "contractorCompanyId must be an id or null" });
     const result = await pool.query(
-      `UPDATE subcontractors SET share_token = $2 WHERE id = $1 RETURNING id, share_token AS "shareToken"`,
-      [subId, shareToken]
+      `UPDATE subcontractors SET contractor_company_id = $2 WHERE id = $1
+       RETURNING id, contractor_company_id AS "contractorCompanyId", (SELECT name FROM contractor_companies WHERE id = $2) AS "contractorCompanyName"`,
+      [req.params.subId, companyId || null]
     );
-    if (result.rows.length === 0) {
-      return res.status(404).json({ error: "Subcontractor not found" });
-    }
+    if (result.rows.length === 0) return res.status(404).json({ error: "Subcontractor not found" });
     res.json(result.rows[0]);
   } catch (err) {
-    console.error("POST /subcontractors/:subId/share error:", err);
-    res.status(500).json({ error: "Failed to generate share link" });
-  }
-});
-
-// DELETE /api/subcontractors/:subId/share — revoke the shareable link
-router.delete("/:subId/share", requireAdmin, async (req: Request, res: Response) => {
-  try {
-    const { subId } = req.params;
-    await pool.query(`UPDATE subcontractors SET share_token = NULL WHERE id = $1`, [subId]);
-    res.json({ success: true });
-  } catch (err) {
-    console.error("DELETE /subcontractors/:subId/share error:", err);
-    res.status(500).json({ error: "Failed to revoke share link" });
+    if ((err as { code?: string })?.code === "23503") return res.status(400).json({ error: "Unknown contractor company" });
+    console.error("PATCH /subcontractors/:subId error:", err);
+    res.status(500).json({ error: "Failed to save" });
   }
 });
 

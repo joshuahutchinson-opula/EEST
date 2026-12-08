@@ -8,6 +8,7 @@ import { EmptyState } from "../../components/EmptyState";
 import { SELECTION_CHANGED } from "../../components/GlobalSearch";
 import { DemoChip } from "../../components/DemoChip";
 import { Skeleton } from "../../components/Skeleton";
+import { ContractorCompaniesPanel, PortalAccessCard } from "./PortalAccess";
 import { G } from "../../lib/constants";
 import { isTechRole, useCurrency, useRole } from "../../lib/contexts";
 import { clientLabel, clientMatches, fmtDateFull, NEW_PROJECT_PREFILL_KEY, projectStageBadge, stageBadge } from "../../lib/utils";
@@ -38,6 +39,9 @@ export function ClientsPage({ navigate }: { navigate: (p: Page) => void }) {
   const [saving, setSaving] = useState(false);
   const [showAdd, setShowAdd] = useState(false);
   const [showMerge, setShowMerge] = useState(false);
+  // Clients, or the contractor companies (admins, F25).
+  const [view, setView] = useState<"clients" | "contractors">(() => (localStorage.getItem("clients_view") === "contractors" ? "contractors" : "clients"));
+  useEffect(() => { localStorage.setItem("clients_view", view); }, [view]);
 
   useEffect(() => { localStorage.setItem(SORT_KEY, sort); }, [sort]);
   useEffect(() => { localStorage.setItem(ACTIVE_ONLY_KEY, String(activeOnly)); }, [activeOnly]);
@@ -103,11 +107,19 @@ export function ClientsPage({ navigate }: { navigate: (p: Page) => void }) {
     { label: "Open support tasks", value: String(s.openSupportTasks), icon: LifeBuoy, color: "#f59e0b" },
   ] : [];
 
+  const viewToggle = !tech && (
+    <div className="flex h-8 rounded-xl overflow-hidden w-fit" style={G.btn}>
+      {(["clients", "contractors"] as const).map((v) => <button key={v} onClick={() => setView(v)} className={clsx("px-3 text-[13px] font-bold cursor-pointer", view === v ? "text-white bg-white/[0.10]" : "text-[#8b949e]")}>{v === "clients" ? "Clients" : "Contractors"}</button>)}
+    </div>
+  );
+  if (!tech && view === "contractors") return <div><div className="px-3 md:px-5 pt-4">{viewToggle}</div><ContractorCompaniesPanel /></div>;
+
   return (
     <div className="px-3 md:px-5 py-4 md:py-6 grid grid-cols-1 lg:grid-cols-[380px_1fr] gap-4">
       {showAdd && <AddClientModal onClose={() => setShowAdd(false)} onAdded={(c) => { setShowAdd(false); loadList(); setSelectedId(c.id); }} />}
       {showMerge && detail && <MergeClientModal client={detail} onClose={() => setShowMerge(false)} onMerged={() => { setShowMerge(false); refresh(); }} />}
       <div className="space-y-3">
+        {viewToggle}
         <div className="flex items-center justify-between">
           <h1 className="text-white font-extrabold text-2xl md:text-3xl tracking-tight">Clients</h1>
           {!tech && <button onClick={() => setShowAdd(true)} className="flex items-center gap-1 h-8 px-3 rounded-xl text-white text-[13px] font-bold cursor-pointer" style={{ background: "#3b82f6" }}><Plus className="w-3.5 h-3.5" /> Add client</button>}
@@ -204,6 +216,7 @@ export function ClientsPage({ navigate }: { navigate: (p: Page) => void }) {
               )}
               <ClientSites detail={detail} tech={tech} selectedId={selectedSiteId} onSelect={setSelectedSiteId} onChanged={refresh} openProject={openProject} />
             </div>
+            {!tech && <PortalAccessCard key={detail.id} kind="clients" id={detail.id} />}
 
             <div className="rounded-2xl overflow-hidden" style={G.card}>
               <p className="px-5 py-3 text-white text-[15px] font-extrabold" style={{ borderBottom: "1px solid rgba(255,255,255,0.06)" }}>Projects ({detail.projects.length})</p>

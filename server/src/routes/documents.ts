@@ -4,7 +4,7 @@ import path from "path";
 import fs from "fs";
 import pool from "../db";
 import { DOCUMENTS_DIR, resolveUploadPath, signFileUrl } from "../lib/uploads";
-import { requireProjectAccess, sessionUserName } from "../lib/roles";
+import { requireAdmin, requireProjectAccess, sessionUserName } from "../lib/roles";
 
 const router = Router();
 router.param("projectId", requireProjectAccess());
@@ -26,13 +26,14 @@ router.get("/:projectId", async (req: Request, res: Response) => {
     const { projectId } = req.params;
     const result = await pool.query(
       // The Files tab: photos (kind = 'photo') live on their devices, assets and checklist items instead.
-      "SELECT * FROM documents WHERE project_id = $1 AND kind <> 'photo' ORDER BY created_at DESC",
+      "SELECT d.*, k.name AS contractor_company_name FROM documents d LEFT JOIN contractor_companies k ON k.id = d.contractor_company_id WHERE d.project_id = $1 AND d.kind <> 'photo' ORDER BY d.created_at DESC",
       [projectId]
     );
     res.json(result.rows.map(row => ({
       id: row.id, projectId: row.project_id, filename: row.filename,
       fileUrl: signFileUrl(row.file_url), fileType: row.file_type, fileSize: row.file_size,
       uploadedBy: row.uploaded_by, createdAt: row.created_at,
+      sharedWithClient: row.shared_with_client === true, contractorCompanyName: row.contractor_company_name || undefined,
     })));
   } catch (err) {
     console.error("GET /documents/:projectId error:", err);
@@ -62,6 +63,23 @@ router.post("/:projectId", documentUpload.single("file"), async (req: Request, r
   } catch (err) {
     console.error("POST /documents/:projectId error:", err);
     res.status(500).json({ error: "Failed to upload document" });
+  }
+});
+
+// PATCH /api/documents/:projectId/:id { sharedWithClient } — "Share with client": the client's
+// portal users see shared documents on the project (F25). Admin only.
+router.patch("/:projectId/:id", requireAdmin, async (req: Request, res: Response) => {
+  try {
+    if (typeof req.body?.sharedWithClient !== "boolean") return res.status(400).json({ error: "sharedWithClient must be true or false" });
+    const result = await pool.query(
+      "UPDATE documents SET shared_with_client = $3 WHERE id::text = $1 AND project_id = $2 AND kind <> 'photo' RETURNING id, shared_with_client",
+      [req.params.id, req.params.projectId, req.body.sharedWithClient]
+    );
+    if (result.rows.length === 0) return res.status(404).json({ error: "Document not found" });
+    res.json({ id: result.rows[0].id, sharedWithClient: result.rows[0].shared_with_client });
+  } catch (err) {
+    console.error("PATCH /documents/:projectId/:id error:", err);
+    res.status(500).json({ error: "Failed to update document" });
   }
 });
 

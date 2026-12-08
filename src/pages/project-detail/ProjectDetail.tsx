@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { motion } from "motion/react";
-import { Activity, AlertTriangle, Building2, Calendar, Camera, CheckCircle2, CheckSquare, ChevronRight, Clock, CloudUpload, Copy, DollarSign, FileDown, Fingerprint, History, MapPin, Package, Plus, Share2, FileText } from "lucide-react";
+import { Activity, AlertTriangle, Building2, Calendar, Camera, CheckCircle2, CheckSquare, ChevronRight, Clock, CloudUpload, Copy, DollarSign, FileDown, Fingerprint, History, MapPin, Package, Plus, FileText } from "lucide-react";
 import { clsx } from "clsx";
 import { API, downloadBlob } from "../../api";
 import { DocumentList } from "../../components/DocumentList";
@@ -30,7 +30,7 @@ export const PD_OVERVIEW_STEPS: TutorialStep[] = [
   { target: "pd-scope", title: "Project Scope", description: "A written summary of what this project covers." },
   { target: "pd-team", title: "Team", description: "Everyone assigned to this project and their role." },
   { target: "pd-timeline", title: "Stage Timeline", description: "The full history of stage changes this project has gone through, with dates." },
-  { target: "pd-quick-actions", title: "Quick Actions", description: "Jump straight to the Assets tab, the Installation page for this project, or generate a client-facing shareable link." },
+  { target: "pd-quick-actions", title: "Quick Actions", description: "Jump straight to the Assets tab, the Installation page for this project. Clients follow progress on the E-Tech portal." },
 ];
 
 export function ProjectDetail({ navigate }: { navigate: (p: Page) => void }) {
@@ -46,8 +46,6 @@ export function ProjectDetail({ navigate }: { navigate: (p: Page) => void }) {
   const [newCOTitle, setNewCOTitle] = useState("");
   const [newCODesc, setNewCODesc] = useState("");
   const [newCOCost, setNewCOCost] = useState("");
-  const [showShareModal, setShowShareModal] = useState(false);
-  const [shareUrl, setShareUrl] = useState("");
   const [projectAssets, setProjectAssets] = useState<ProjectAsset[]>([]);
   const [installZones, setInstallZones] = useState<InstallZone[]>([]);
   const [projectQuote, setProjectQuote] = useState<Quote | null>(null);
@@ -77,7 +75,8 @@ export function ProjectDetail({ navigate }: { navigate: (p: Page) => void }) {
       API.changeOrders.list(project.id).then(setChangeOrders).catch(() => setChangeOrders([]));
       API.projectAssets.list(project.id).then(setProjectAssets).catch(() => setProjectAssets([]));
       API.install.zones().then(zones => setInstallZones(zones.filter(z => z.projectId === project.id))).catch(() => setInstallZones([]));
-      if (project.pipelineType === "project") {
+      // Quotes are sales information: admins only (the server refuses Tech).
+      if (project.pipelineType === "project" && !tech) {
         API.quotes.list().then(qs => setProjectQuote(latestQuoteFor(qs, project.id) || null)).catch(() => setProjectQuote(null));
         if (!tech) API.quotes.overrides(project.id).then(setSynthOverrides).catch(() => setSynthOverrides([]));
       }
@@ -90,15 +89,7 @@ export function ProjectDetail({ navigate }: { navigate: (p: Page) => void }) {
     try { const created = await API.changeOrders.create(project.id, co); setChangeOrders((prev) => [...prev, created]); setShowNewCO(false); setNewCOTitle(""); setNewCODesc(""); setNewCOCost(""); toast.success("Change order created"); } catch { toast.error("Failed to create change order"); }
   };
 
-  const handleGenerateShareLink = async () => {
-    if (!project) return;
-    try { const result = await API.projects.generateShareLink(project.id); setShareUrl(`${window.location.origin}/portal/project/${result.token}`); setShowShareModal(true); } catch { toast.error("Failed to generate link"); }
-  };
 
-  const handleRevokeShareLink = async () => {
-    if (!project) return;
-    try { await API.projects.revokeShareLink(project.id); setShowShareModal(false); toast.success("Link revoked"); } catch { toast.error("Failed to revoke link"); }
-  };
 
   if (loading) return (<div className="px-3 md:px-5 py-4 md:py-6 space-y-4"><Skeleton className="h-8 w-64" /><div className="grid grid-cols-2 md:grid-cols-5 gap-2 md:gap-3">{[1,2,3,4,5].map(i => <Skeleton key={i} className="h-24 rounded-2xl" />)}</div><Skeleton className="h-64 rounded-2xl" /></div>);
   if (!project) return <EmptyState icon={Building2} title="No project selected" description="Select a project from the Pipeline." />;
@@ -129,20 +120,6 @@ export function ProjectDetail({ navigate }: { navigate: (p: Page) => void }) {
   return (
     <div className="px-3 md:px-5 py-4 md:py-6 max-w-[1600px] mx-auto w-full">
       {showCamsSend && <CamsSendModal projectId={p.id} projectName={p.name} onClose={() => setShowCamsSend(false)} onSent={() => { API.install.zones().then(zones => setInstallZones(zones.filter(z => z.projectId === p.id))).catch(() => {}); }} />}
-      {showShareModal && (
-        <div className="fixed inset-0 z-[400] flex items-center justify-center p-4" onClick={() => setShowShareModal(false)}>
-          <div className="absolute inset-0" style={{ background: "rgba(0,0,0,0.65)", backdropFilter: "blur(8px)" }} />
-          <motion.div initial={{ opacity: 0, scale: 0.93 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.93 }} transition={{ type: "spring", damping: 26, stiffness: 360 }} onClick={e => e.stopPropagation()} className="relative z-10 w-full max-w-[440px] rounded-2xl p-6" style={G.liquidGlass}>
-            <h3 className="text-white text-[16px] font-extrabold mb-2">Shareable Link</h3>
-            <p className="text-[#8b949e] text-[13px] mb-4">Clients can view project progress, change orders, and assets — no login, no pricing on assets, no contract value.</p>
-            <div className="flex items-center gap-2 mb-4"><input value={shareUrl} readOnly className="flex-1 h-9 rounded-xl px-3 text-[13px] text-white" style={G.input} /><button onClick={() => { navigator.clipboard.writeText(shareUrl); toast.success("Copied"); }} className="h-9 px-3 rounded-xl text-white text-[13px] font-extrabold cursor-pointer" style={{ background: "#3b82f6" }}><Copy className="w-3.5 h-3.5" /></button></div>
-            <div className="flex gap-2">
-              <button onClick={handleRevokeShareLink} className="flex-1 h-9 rounded-xl text-rose-400 text-[14px] font-bold cursor-pointer" style={{ background: "rgba(244,63,94,0.10)", border: "1px solid rgba(244,63,94,0.20)" }}>Revoke Link</button>
-              <button onClick={() => setShowShareModal(false)} className="flex-1 h-9 rounded-xl text-[#8b949e] text-[14px] font-bold cursor-pointer" style={G.btn}>Close</button>
-            </div>
-          </motion.div>
-        </div>
-      )}
       <div className="flex flex-col md:flex-row md:items-start justify-between mb-4 md:mb-6 gap-4">
         <div className="min-w-0">
           <div className="flex items-center gap-2 mb-2 flex-wrap">
@@ -160,7 +137,6 @@ export function ProjectDetail({ navigate }: { navigate: (p: Page) => void }) {
           ))}
           {camsConfigured && isProjPipe && (p.projectStage === "installation" || p.projectStage === "commissioning" || p.projectStage === "complete") && <button onClick={() => setShowCamsSend(true)} className="flex items-center gap-1.5 h-9 px-3 rounded-xl text-white text-[13px] font-bold cursor-pointer" style={G.btn} title="Send this project's completed devices to CAMS"><CloudUpload className="w-3.5 h-3.5" /> Send to CAMS</button>}
           {!tech && isProjPipe && (p.projectStage === "commissioning" || p.projectStage === "complete") && <button onClick={async () => { try { const { blob, filename } = await API.projects.closeoutReport(p.id); downloadBlob(blob, filename); toast.success("Close-out report generated"); } catch { toast.error("Failed to generate close-out report"); } }} className="flex items-center gap-1.5 h-9 px-3 rounded-xl text-white text-[13px] font-bold cursor-pointer" style={G.btn} title="Internal close-out report (Word)"><FileText className="w-3.5 h-3.5" /> Close-out report</button>}
-          {!tech && <button onClick={handleGenerateShareLink} className="flex items-center gap-1.5 h-9 px-3 rounded-xl text-white text-[13px] font-bold cursor-pointer" style={G.btn}><Share2 className="w-3.5 h-3.5" /> Share</button>}
         </div>
       </div>
       <div data-tour="pd-stats" className="grid grid-cols-2 md:grid-cols-5 gap-2 md:gap-3 mb-4 md:mb-6">

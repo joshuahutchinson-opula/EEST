@@ -1,0 +1,160 @@
+import crypto from "crypto";
+import pool from "../db";
+import { isExternalMailConfigured, sendExternalMail } from "./alerts";
+import { signExternalToken, type ExternalRole } from "./microsoftAuth";
+import { emailForTeamMember } from "./team";
+import { TEAM_MEMBERS } from "./teamMembers";
+
+// Client and contractor portal (F25): sign-in codes, invites, branded mail and the "Your E-Tech
+// team" card. Routes are in routes/portal.ts (the portal) and routes/portalAdmin.ts (staff side).
+
+export const CODE_TTL_MINUTES = 10;
+export const CODE_MAX_TRIES = 5;
+const EMAIL_LIMIT = { count: 3, minutes: 10 }; // code requests per address
+const IP_LIMIT = { count: 10, minutes: 10 }; // code requests per IP
+
+export class PortalError extends Error {
+  status: number;
+  constructor(message: string, status = 400) { super(message); this.status = status; }
+}
+
+export function portalUrl(): string {
+  return (process.env.PORTAL_URL || process.env.APP_BASE_URL || "http://localhost:5173").replace(/\/+$/, "");
+}
+
+// ── Domains ────────────────────────────────────────────────────────────────
+export const emailDomain = (email: string) => email.trim().toLowerCase().split("@")[1] || "";
+export const isEmail = (v: unknown): v is string => typeof v === "string" && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.trim()) && v.length <= 254;
+
+// "acme.com, @acme.co.uk" -> ["acme.com", "acme.co.uk"]. Throws on anything that isn't a domain.
+export function parseDomains(v: unknown): string[] {
+  const list = Array.isArray(v) ? v : typeof v === "string" ? v.split(/[\s,;]+/) : [];
+  const out = [...new Set(list.map((d) => String(d).trim().toLowerCase().replace(/^@/, "")).filter(Boolean))];
+  for (const d of out) if (!/^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(d)) throw new PortalError(`"${d}" isn't an email domain`);
+  return out;
+}
+export const domainAllowed = (email: string, domains: string[]) => domains.includes(emailDomain(email));
+
+// The company an external user belongs to, with its domains.
+export async function companyFor(role: ExternalRole, companyId: string): Promise<{ id: string; name: string; domains: string[]; isDemo: boolean } | null> {
+  const r = role === "client"
+    ? (await pool.query(`SELECT id, name, email_domains, is_demo FROM clients WHERE id::text = $1 AND NOT archived`, [companyId])).rows[0]
+    : (await pool.query(`SELECT id, name, email_domains, is_demo FROM contractor_companies WHERE id::text = $1 AND NOT archived`, [companyId])).rows[0];
+  return r ? { id: r.id, name: r.name, domains: r.email_domains || [], isDemo: r.is_demo === true } : null;
+}
+
+// ── Branded mail ───────────────────────────────────────────────────────────
+const esc = (s: unknown) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]!));
+export function brandedEmail(heading: string, paragraphs: string[], extra = "", button?: { label: string; href: string }): string {
+  return `<div style="background:#f3f6fa;padding:24px 0;font-family:Calibri,Arial,sans-serif;color:#1f2937">
+  <div style="max-width:520px;margin:0 auto;background:#ffffff;border-radius:12px;overflow:hidden;border:1px solid #e5e7eb">
+    <div style="background:#1D4D89;padding:18px 24px"><img src="${esc(portalUrl())}/etech-logo.png" alt="E-Tech Systems" height="40" style="height:40px;background:#ffffff;border-radius:6px;padding:4px 8px"></div>
+    <div style="padding:24px">
+      <h2 style="color:#1D4D89;margin:0 0 12px;font-size:20px">${esc(heading)}</h2>
+      ${paragraphs.map((p) => `<p style="font-size:15px;line-height:1.5;margin:0 0 12px">${esc(p)}</p>`).join("")}
+      ${extra}
+      ${button ? `<p style="margin:20px 0 8px"><a href="${esc(button.href)}" style="background:#0069B8;color:#ffffff;text-decoration:none;font-weight:bold;padding:10px 18px;border-radius:8px;display:inline-block">${esc(button.label)}</a></p>` : ""}
+    </div>
+    <div style="background:#f9fafb;padding:12px 24px;color:#6b7280;font-size:12px">Operations Center by E-Tech Systems</div>
+  </div>
+</div>`;
+}
+
+// ── Invites ────────────────────────────────────────────────────────────────
+export async function sendInvite(u: { email: string; name: string | null }, companyName: string, invitedBy: string): Promise<boolean> {
+  const link = `${portalUrl()}/portal/login?email=${encodeURIComponent(u.email)}`;
+  const html = brandedEmail("You're invited to the E-Tech portal", [
+    `Hello${u.name ? ` ${u.name}` : ""},`,
+    `${invitedBy} at E-Tech Systems has given you access to ${companyName}'s projects on the E-Tech portal.`,
+    "Sign in with this email address. We'll email you a 6-digit code each time; no password needed.",
+  ], "", { label: "Open the E-Tech portal", href: link });
+  const sent = await sendExternalMail(u.email, "Your access to the E-Tech portal", html);
+  if (!sent) console.log(`[portal] Invite for ${u.email} not emailed (Graph or MAIL_SENDER not set). Link: ${link}`);
+  return sent;
+}
+
+// ── Sign-in codes ──────────────────────────────────────────────────────────
+const hashCode = (email: string, code: string) =>
+  crypto.createHmac("sha256", process.env.SESSION_JWT_SECRET || "insecure-dev-only-secret-set-SESSION_JWT_SECRET").update(`${email.toLowerCase()}:${code}`).digest("hex");
+
+// Sends a code if the address belongs to an active portal user whose company still allows its
+// domain. Says nothing either way (the route always answers the same). Rate limits count every
+// request, known address or not.
+export async function requestCode(rawEmail: string, ip: string | null): Promise<void> {
+  const email = rawEmail.trim().toLowerCase();
+  const recent = (await pool.query(
+    `SELECT COUNT(*) FILTER (WHERE lower(email) = $1 AND created_at > NOW() - make_interval(mins => $3))::int AS by_email,
+            COUNT(*) FILTER (WHERE ip = $2 AND created_at > NOW() - make_interval(mins => $4))::int AS by_ip
+     FROM portal_login_codes WHERE created_at > NOW() - make_interval(mins => GREATEST($3, $4))`,
+    [email, ip, EMAIL_LIMIT.minutes, IP_LIMIT.minutes]
+  )).rows[0];
+  if (recent.by_email >= EMAIL_LIMIT.count || (ip && recent.by_ip >= IP_LIMIT.count)) throw new PortalError("Too many code requests. Wait a few minutes and try again.", 429);
+
+  const u = (await pool.query(`SELECT * FROM external_users WHERE lower(email) = $1 AND active`, [email])).rows[0];
+  const company = u ? await companyFor(u.role, u.client_id || u.contractor_company_id) : null;
+  const ok = !!(u && company && domainAllowed(email, company.domains));
+  const code = ok ? String(crypto.randomInt(0, 1_000_000)).padStart(6, "0") : null;
+  await pool.query(
+    `INSERT INTO portal_login_codes (email, ip, external_user_id, code_hash, expires_at) VALUES ($1, $2, $3, $4, NOW() + make_interval(mins => $5))`,
+    [email, ip, ok ? u.id : null, code ? hashCode(email, code) : null, CODE_TTL_MINUTES]
+  );
+  if (!ok || !code) return;
+  // Earlier unused codes stop working once a new one is sent.
+  await pool.query(`UPDATE portal_login_codes SET used_at = NOW() WHERE lower(email) = $1 AND used_at IS NULL AND code_hash IS NOT NULL AND code_hash <> $2`, [email, hashCode(email, code)]);
+  const html = brandedEmail("Your sign-in code", [
+    `Use this code to sign in to the E-Tech portal. It works for ${CODE_TTL_MINUTES} minutes.`,
+  ], `<p style="font-size:32px;font-weight:bold;letter-spacing:8px;color:#0D0D0D;margin:8px 0 16px">${code}</p><p style="font-size:13px;color:#6b7280;margin:0">If you didn't ask for this, you can ignore this email.</p>`);
+  const sent = await sendExternalMail(email, `${code} is your E-Tech portal code`, html);
+  if (!sent) console.log(`[portal] Sign-in code for ${email}: ${code}${isExternalMailConfigured() ? " (email failed)" : " (mail not configured)"}`);
+}
+
+// Checks a code: the latest unexpired one for the address, at most CODE_MAX_TRIES tries. Returns a
+// 7-day session token.
+export async function verifyCode(rawEmail: string, rawCode: string): Promise<{ token: string; role: ExternalRole }> {
+  const email = rawEmail.trim().toLowerCase();
+  const code = String(rawCode || "").replace(/\D/g, "");
+  const fail = new PortalError("That code isn't right or has expired. Request a new one.", 400);
+  const row = (await pool.query(
+    `SELECT * FROM portal_login_codes WHERE lower(email) = $1 AND code_hash IS NOT NULL AND used_at IS NULL AND expires_at > NOW() ORDER BY created_at DESC LIMIT 1`,
+    [email]
+  )).rows[0];
+  if (!row || code.length !== 6) throw fail;
+  if (row.attempts >= CODE_MAX_TRIES) throw fail;
+  const match = crypto.timingSafeEqual(Buffer.from(row.code_hash, "hex"), Buffer.from(hashCode(email, code), "hex"));
+  if (!match) {
+    const tries = (await pool.query(`UPDATE portal_login_codes SET attempts = attempts + 1, used_at = CASE WHEN attempts + 1 >= $2 THEN NOW() END WHERE id = $1 RETURNING attempts`, [row.id, CODE_MAX_TRIES])).rows[0].attempts;
+    throw new PortalError(tries >= CODE_MAX_TRIES ? "Too many wrong tries. Request a new code." : "That code isn't right or has expired. Request a new one.", 400);
+  }
+  await pool.query(`UPDATE portal_login_codes SET used_at = NOW() WHERE id = $1`, [row.id]);
+  const u = (await pool.query(`SELECT * FROM external_users WHERE id = $1 AND active`, [row.external_user_id])).rows[0];
+  const companyId = u?.client_id || u?.contractor_company_id;
+  const company = u ? await companyFor(u.role, companyId) : null;
+  if (!u || !company || !domainAllowed(email, company.domains)) throw fail;
+  await pool.query(`UPDATE external_users SET last_login = NOW() WHERE id = $1`, [u.id]);
+  return { token: await signExternalToken({ email: u.email, name: u.name || u.email, role: u.role, extUserId: u.id, companyId: String(companyId) }), role: u.role };
+}
+
+// ── "Your E-Tech team" ─────────────────────────────────────────────────────
+// TEAM_PHONES ("Name=+1 876 555 0100, Name=...") gives the Call buttons a number.
+function teamPhone(name: string): string | null {
+  for (const pair of (process.env.TEAM_PHONES || "").split(",")) {
+    const [n, p] = pair.split("=").map((s) => s.trim());
+    if (n && p && n.toLowerCase() === name.toLowerCase()) return p;
+  }
+  return null;
+}
+export interface TeamContact { name: string; role: string; initials: string; color: string; email: string | null; phone: string | null }
+function contactFor(name: string | null | undefined, role: string): TeamContact | null {
+  if (!name) return null;
+  const style = TEAM_MEMBERS.find((m) => m.name === name);
+  return { name, role, initials: style?.initials ?? name.slice(0, 2).toUpperCase(), color: style?.color ?? "#0069B8", email: emailForTeamMember(name), phone: teamPhone(name) };
+}
+// Account manager: the owner of the client's latest sales deal, else the project's assignee.
+// Project lead: the project's assignee.
+export async function teamCard(clientId: string | null, projectAssignee: string | null): Promise<TeamContact[]> {
+  const owner = clientId ? (await pool.query(
+    `SELECT assignee_name FROM projects WHERE client_id = $1 AND COALESCE(pipeline_type, 'sales') = 'sales' AND deleted_at IS NULL AND COALESCE(assignee_name, '') <> '' ORDER BY updated_at DESC LIMIT 1`,
+    [clientId]
+  )).rows[0]?.assignee_name : null;
+  return [contactFor(owner || projectAssignee, "Account manager"), contactFor(projectAssignee, "Project lead")].filter((c): c is TeamContact => !!c);
+}

@@ -70,6 +70,8 @@ const DEMO_COUNTS: [string, string][] = [
   ["Inventory items", `SELECT COUNT(*) FROM inventory_items WHERE is_demo`],
   ["Inventory transactions", `SELECT COUNT(*) FROM inventory_transactions WHERE item_id IN (SELECT id FROM inventory_items WHERE is_demo)`],
   ["Inventory locations", `SELECT COUNT(*) FROM inventory_locations WHERE is_demo`],
+  ["Contractor companies", `SELECT COUNT(*) FROM contractor_companies WHERE is_demo`],
+  ["Portal users", `SELECT COUNT(*) FROM external_users WHERE client_id IN (SELECT id FROM clients WHERE is_demo) OR contractor_company_id IN (SELECT id FROM contractor_companies WHERE is_demo)`],
   ["Purchase orders", `SELECT COUNT(*) FROM purchase_orders WHERE project_id IN (${DEMO_PROJECTS})`],
   ["Purchase order events", `SELECT COUNT(*) FROM purchase_order_events WHERE order_id IN (SELECT id FROM purchase_orders WHERE project_id IN (${DEMO_PROJECTS}))`],
 ];
@@ -91,6 +93,7 @@ async function removeDemo(client: PoolClient): Promise<[string, number][]> {
     await client.query(`DELETE FROM ${table} WHERE project_id IN (${DEMO_PROJECTS})`);
   }
   await client.query(`DELETE FROM subcontractors WHERE is_demo`);
+  await client.query(`DELETE FROM contractor_companies WHERE is_demo`); // takes its portal users
   // Cascades to tasks, subcontractors and their documents, documents, notifications, approvals,
   // Workbook history and CAMS client choices.
   await client.query(`DELETE FROM projects WHERE is_demo`);
@@ -435,21 +438,33 @@ async function seed(c: PoolClient) {
   await co(pdhVss, "Extra perimeter camera at the east gate", "Blind spot found during installation.", 1980, "submitted", "Michael", 2);
 
   // Subcontractors, their documents (sample files in public/demo) and assignments.
-  const sub = async (projectId: string, name: string, trade: string, email: string, share: boolean, docs: [string, string][], uploader: string) => {
-    const id = (await c.query(`INSERT INTO subcontractors (project_id, name, trade, email, share_token, is_demo, created_at) VALUES ($1, $2, $3, $4, $5, TRUE, $6) RETURNING id`,
-      [projectId, name, trade, email, share ? crypto.randomBytes(24).toString("hex") : null, at(-20, 10)])).rows[0].id;
+  // Each is a demo contractor company (F25) with a portal user, so the contractor portal can be tried.
+  const sub = async (projectId: string, name: string, trade: string, email: string, portalUser: [string, string] | null, docs: [string, string][], uploader: string) => {
+    const domain = email.split("@")[1];
+    const company = (await c.query(`INSERT INTO contractor_companies (name, email_domains, is_demo, created_at) VALUES ($1, $2, TRUE, $3) RETURNING id`, [name, [domain], at(-30, 10)])).rows[0].id;
+    if (portalUser) {
+      await c.query(`INSERT INTO external_users (email, name, role, contractor_company_id, show_demo, invited_by, invited_at, created_at) VALUES ($1, $2, 'contractor', $3, TRUE, 'Roger', $4, $4)`,
+        [portalUser[0], portalUser[1], company, at(-20, 11)]);
+    }
+    const id = (await c.query(`INSERT INTO subcontractors (project_id, name, trade, email, contractor_company_id, is_demo, created_at) VALUES ($1, $2, $3, $4, $5, TRUE, $6) RETURNING id`,
+      [projectId, name, trade, email, company, at(-20, 10)])).rows[0].id;
     for (const [filename, url] of docs) {
       await c.query(`INSERT INTO subcontractor_documents (subcontractor_id, filename, file_url, uploaded_by, created_at) VALUES ($1, $2, $3, $4, $5)`, [id, filename, url, uploader, at(-15, 11)]);
     }
     return id as string;
   };
-  const fibre = await sub(cbmcVss, "Kingston Fibre Splicing Co.", "Fibre optics", "jobs@kingstonfibre.example", false, [["Fibre test results.txt", "/demo/fibre-test-results.txt"]], "Roger");
-  const trench = await sub(pdhVss, "Island Trench & Conduit Ltd", "Civil works", "office@islandtrench.example", true,
+  const fibre = await sub(cbmcVss, "Kingston Fibre Splicing Co.", "Fibre optics", "jobs@kingstonfibre.example", ["dispatch@kingstonfibre.example", "Andre Campbell"], [["Fibre test results.txt", "/demo/fibre-test-results.txt"]], "Roger");
+  const trench = await sub(pdhVss, "Island Trench & Conduit Ltd", "Civil works", "office@islandtrench.example", null,
     [["Scope of works - trenching.txt", "/demo/scope-of-works-trenching.txt"], ["Insurance certificate.txt", "/demo/insurance-certificate.txt"]], "Michael");
 
-  // A client share link on one installation project.
-  await c.query(`UPDATE projects SET public_share_token = $2, public_share_enabled = TRUE WHERE id = $1`, [pdhVss, crypto.randomBytes(24).toString("hex")]);
-  await c.query(`UPDATE quotes SET shared_with_client = TRUE WHERE id = (SELECT id FROM quotes WHERE project_id = $1 ORDER BY revision DESC LIMIT 1)`, [pdhVss]);
+  // The fibre contractor's devices: the Car Park cameras on the hospital job.
+  await c.query(`UPDATE install_devices d SET subcontractor_id = $2 FROM install_zones z WHERE z.id = d.zone_id AND z.project_id = $1 AND z.name = 'Car Park'`, [cbmcVss, fibre]);
+  // A demo client company with a portal user (F25): Coral Bay Medical Centre, its installation
+  // schedule shared with it, and a change order waiting for its decision.
+  await c.query(`UPDATE clients SET email_domains = $2 WHERE id = $1`, [cl.cbmc.id, ["coralbaymedical.example"]]);
+  await c.query(`INSERT INTO external_users (email, name, role, client_id, show_demo, invited_by, invited_at, created_at) VALUES ('ricardo.lewis@coralbaymedical.example', 'Ricardo Lewis', 'client', $1, TRUE, 'Roger', $2, $2)`, [cl.cbmc.id, at(-25, 10)]);
+  await c.query(`INSERT INTO documents (project_id, filename, file_url, file_type, file_size, uploaded_by, kind, shared_with_client, created_at) VALUES ($1, 'Installation schedule.txt', '/demo/installation-schedule.txt', 'text/plain', 330, 'Roger', 'file', TRUE, $2)`, [cbmcVss, at(-28, 10)]);
+  await co(cbmcVss, "Add a camera at the Pharmacy store room", "Covers the store room door, which the Pharmacy corridor camera can't see.", 1150, "submitted", "Roger", 1);
 
   // Tasks: every status and priority, some overdue, several this week and next, across the team.
   const tasks: [string, number, number, TaskRow[]][] = [

@@ -1,0 +1,7 @@
+Coral Bay Medical Centre - Video Surveillance Upgrade
+Installation schedule (DEMO)
+
+Week 1  Lobby and corridors: cameras mounted, cabling pulled
+Week 2  Car Park: poles, cameras and fibre link
+Week 3  Server Room: recorders racked and configured
+Week 4  Commissioning walk-through with the Head of Security

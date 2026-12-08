@@ -2,7 +2,7 @@ import { Router, Request, Response } from "express";
 import pool from "../db";
 import { isTech, requireAdmin, sessionUserName } from "../lib/roles";
 import { loadProjectWorkbook } from "../lib/workbookData";
-import { TECH_HIDDEN_AUDIT_FIELDS } from "./audit";
+import { TECH_HIDDEN_AUDIT_EVENTS, TECH_HIDDEN_AUDIT_FIELDS } from "./audit";
 import { demoClause } from "../lib/demo";
 
 // Client records: name and short code, contacts, sites, with the client's projects, summary numbers
@@ -153,13 +153,13 @@ router.get("/:id", async (req: Request, res: Response) => {
         `SELECT * FROM (
            SELECT a.id::text, 'audit' AS kind, a.event AS title, a.details, a.user_name AS "user", a.created_at AS at, p.id AS project_id, p.name AS project_name
            FROM audit_logs a JOIN projects p ON p.id = a.project_id
-           WHERE p.client_id = $1 AND ${LIVE} ${scope} ${tech ? "AND COALESCE(a.field_path, '') <> ALL($2::text[])" : ""}
+           WHERE p.client_id = $1 AND ${LIVE} ${scope} ${tech ? "AND COALESCE(a.field_path, '') <> ALL($2::text[]) AND COALESCE(a.event, '') <> ALL($3::text[])" : ""}
            UNION ALL
            SELECT t.id::text, 'task', 'Task completed', t.title, t.assignee, t.completed_at, p.id, p.name
            FROM tasks t JOIN projects p ON p.id = t.project_id
            WHERE p.client_id = $1 AND ${LIVE} ${scope} AND t.status = 'complete' AND t.completed_at IS NOT NULL
          ) x ORDER BY at DESC LIMIT 25`,
-        tech ? [client.id, [...TECH_HIDDEN_AUDIT_FIELDS]] : [client.id]
+        tech ? [client.id, [...TECH_HIDDEN_AUDIT_FIELDS], [...TECH_HIDDEN_AUDIT_EVENTS]] : [client.id]
       ),
     ]);
 

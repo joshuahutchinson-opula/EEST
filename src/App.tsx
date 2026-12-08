@@ -17,16 +17,18 @@ import { InstallTracker } from "./pages/install/InstallTracker";
 import { InventoryPage } from "./pages/inventory/InventoryPage";
 import { Dashboard } from "./pages/pipeline/Dashboard";
 import { ProjectDetail } from "./pages/project-detail/ProjectDetail";
-import { ClientStatusPage } from "./pages/public/ClientStatusPage";
-import { SubcontractorPortal } from "./pages/public/SubcontractorPortal";
+import { PortalApp, PortalMoved } from "./portal/PortalApp";
 import { Workbook } from "./pages/workbook/Workbook";
 import type { CatalogDevice, CurrencyCtx, Page, Quote, QuoteCtx, QuoteLineItem, Role, SessionUserInfo } from "./types";
 
+const PORTAL_HOST = (() => { try { return import.meta.env.VITE_PORTAL_URL ? new URL(import.meta.env.VITE_PORTAL_URL).host : null; } catch { return null; } })();
+
 export default function App() {
-  const portalMatch = window.location.pathname.match(/^\/portal\/subcontractor\/([^/]+)/);
-  if (portalMatch) return <SubcontractorPortal token={portalMatch[1]} />;
-  const projectPortalMatch = window.location.pathname.match(/^\/portal\/project\/([^/]+)/);
-  if (projectPortalMatch) return <ClientStatusPage token={projectPortalMatch[1]} />;
+  // The client and contractor portal (F25): its own address (VITE_PORTAL_URL) shows nothing else,
+  // and /portal on the staff address opens it too. The retired share links say access has moved.
+  const path = window.location.pathname;
+  if (/^\/portal\/(project|subcontractor)\//.test(path)) return <PortalMoved />;
+  if ((PORTAL_HOST && window.location.host === PORTAL_HOST) || path === "/portal" || path.startsWith("/portal/")) return <PortalApp />;
 
   // A project link (/project/<id>) opens that project's Project Detail once signed in. The id is kept
   // across the sign-in redirect (which always returns to "/"), and the address bar goes back to "/".

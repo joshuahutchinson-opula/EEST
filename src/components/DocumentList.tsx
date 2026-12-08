@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
-import { FileText, Paperclip, Trash2, Upload } from "lucide-react";
+import { Eye, EyeOff, FileText, Paperclip, Trash2, Upload } from "lucide-react";
 import { API, fileHref } from "../api";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { Skeleton } from "./Skeleton";
 import { G } from "../lib/constants";
+import { isTechRole, useRole } from "../lib/contexts";
 import type { DocumentItem } from "../types";
 
 export function DocumentList({ projectId }: { projectId: string }) {
@@ -12,6 +13,14 @@ export function DocumentList({ projectId }: { projectId: string }) {
   const [loading, setLoading] = useState(true);
   const [uploading, setUploading] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
+  const admin = !isTechRole(useRole());
+  // "Share with client": the client's portal users see the file on this project (F25).
+  const toggleShared = async (doc: DocumentItem) => {
+    const next = !doc.sharedWithClient;
+    setDocuments((prev) => prev.map((d) => (d.id === doc.id ? { ...d, sharedWithClient: next } : d)));
+    try { await API.documents.setShared(projectId, doc.id, next); toast.success(next ? "Shared with the client" : "No longer shared with the client"); }
+    catch { toast.error("Failed to update sharing"); fetchDocs(); }
+  };
 
   const fetchDocs = useCallback(async () => { setLoading(true); try { const data = await API.documents.list(projectId); setDocuments(data); } catch { setDocuments([]); } finally { setLoading(false); } }, [projectId]);
   useEffect(() => { fetchDocs(); }, [fetchDocs]);
@@ -58,6 +67,8 @@ export function DocumentList({ projectId }: { projectId: string }) {
                 )}
               </div>
             </div>
+            {doc.contractorCompanyName && <span className="text-[#8b949e] text-[11px] flex-shrink-0 mr-2">from {doc.contractorCompanyName}</span>}
+            {admin && <button onClick={() => toggleShared(doc)} title={doc.sharedWithClient ? "Shared with the client on the portal. Click to stop sharing." : "Share with client"} className="flex items-center gap-1 h-6 px-2 mr-1 rounded-lg text-[11px] font-bold cursor-pointer flex-shrink-0" style={doc.sharedWithClient ? { background: "rgba(16,185,129,0.15)", color: "#34d399" } : { ...G.btn, color: "#8b949e" }}>{doc.sharedWithClient ? <Eye className="w-3 h-3" /> : <EyeOff className="w-3 h-3" />}{doc.sharedWithClient ? "Shared with client" : "Share with client"}</button>}
             <button onClick={() => setConfirmDelete(doc.id)} className="opacity-0 group-hover:opacity-100 w-6 h-6 rounded-lg hover:bg-rose-500/10 flex items-center justify-center cursor-pointer flex-shrink-0"><Trash2 className="w-3 h-3 text-rose-400" /></button>
           </div>
         );

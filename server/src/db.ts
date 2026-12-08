@@ -767,6 +767,62 @@ export async function initDB() {
     await client.query(`ALTER TABLE inventory_transactions ADD COLUMN IF NOT EXISTS purchase_order_item_id UUID REFERENCES purchase_order_items(id) ON DELETE SET NULL`);
     await moveLegacyProcurementTables(client);
 
+    // Client and contractor portal (F25). External accounts sign in with an emailed code; each
+    // belongs to one client or one contractor company, and only an address at one of that company's
+    // email domains can be invited or sign in.
+    await client.query(`ALTER TABLE clients ADD COLUMN IF NOT EXISTS email_domains TEXT[] NOT NULL DEFAULT '{}'`);
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS contractor_companies (
+        id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+        name TEXT NOT NULL,
+        email_domains TEXT[] NOT NULL DEFAULT '{}',
+        archived BOOLEAN NOT NULL DEFAULT FALSE,
+        is_demo BOOLEAN NOT NULL DEFAULT FALSE,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+      CREATE TABLE IF NOT EXISTS external_users (
+        id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+        email TEXT NOT NULL,
+        name TEXT,
+        role TEXT NOT NULL CHECK (role IN ('client', 'contractor')),
+        client_id UUID REFERENCES clients(id) ON DELETE CASCADE,
+        contractor_company_id UUID REFERENCES contractor_companies(id) ON DELETE CASCADE,
+        active BOOLEAN NOT NULL DEFAULT TRUE,
+        show_demo BOOLEAN NOT NULL DEFAULT FALSE,
+        invited_by TEXT,
+        invited_at TIMESTAMPTZ,
+        last_login TIMESTAMPTZ,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        CHECK ((role = 'client' AND client_id IS NOT NULL AND contractor_company_id IS NULL)
+            OR (role = 'contractor' AND contractor_company_id IS NOT NULL AND client_id IS NULL))
+      );
+      CREATE UNIQUE INDEX IF NOT EXISTS external_users_email_idx ON external_users (lower(email));
+      -- Every code request, including for unknown addresses (rate limits count those too). code_hash
+      -- is NULL when no code was sent.
+      CREATE TABLE IF NOT EXISTS portal_login_codes (
+        id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+        email TEXT NOT NULL,
+        ip TEXT,
+        external_user_id UUID REFERENCES external_users(id) ON DELETE CASCADE,
+        code_hash TEXT,
+        attempts INTEGER NOT NULL DEFAULT 0,
+        expires_at TIMESTAMPTZ NOT NULL,
+        used_at TIMESTAMPTZ,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+      CREATE INDEX IF NOT EXISTS portal_login_codes_email_idx ON portal_login_codes (lower(email), created_at);
+      CREATE INDEX IF NOT EXISTS portal_login_codes_ip_idx ON portal_login_codes (ip, created_at);
+    `);
+    // A project's subcontractor row is how a contractor company is assigned to it; install devices
+    // can be assigned to that row; documents can be shared with the client, and remember the
+    // contractor company that uploaded them.
+    await client.query(`ALTER TABLE subcontractors ADD COLUMN IF NOT EXISTS contractor_company_id UUID REFERENCES contractor_companies(id) ON DELETE SET NULL`);
+    await client.query(`ALTER TABLE install_devices ADD COLUMN IF NOT EXISTS subcontractor_id UUID REFERENCES subcontractors(id) ON DELETE SET NULL`);
+    await client.query(`ALTER TABLE documents ADD COLUMN IF NOT EXISTS shared_with_client BOOLEAN NOT NULL DEFAULT FALSE`);
+    await client.query(`ALTER TABLE documents ADD COLUMN IF NOT EXISTS contractor_company_id UUID REFERENCES contractor_companies(id) ON DELETE SET NULL`);
+    await client.query(`ALTER TABLE change_orders ADD COLUMN IF NOT EXISTS client_decision_note TEXT`);
+
     await backfillTeamNames(client);
     await backfillAssetDevices(client);
 

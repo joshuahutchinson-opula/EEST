@@ -6,8 +6,8 @@ import { API, fileHref, ApiError } from "../../api";
 import { EmptyState } from "../../components/EmptyState";
 import { Skeleton } from "../../components/Skeleton";
 import { G, TEAM_ALPHABETICAL } from "../../lib/constants";
-import { useAutoTutorial } from "../../lib/contexts";
-import type { IconType, InstallStatus, InstallZone, InventoryItem, Page, Project, TaskPriority, TutorialStep, AsBuilt, InstallDevice } from "../../types";
+import { isTechRole, useAutoTutorial, useRole } from "../../lib/contexts";
+import type { IconType, InstallStatus, InstallZone, InventoryItem, Page, Project, TaskPriority, TutorialStep, AsBuilt, InstallDevice, Subcontractor } from "../../types";
 import { cacheData, isNetworkError, readCachedData, submit } from "../../lib/offlineQueue";
 import { AsBuiltModal } from "../../components/AsBuiltModal";
 import { CamsSendModal } from "./CamsSendModal";
@@ -40,6 +40,7 @@ export const INSTALL_EXPAND_PROJECT_KEY = "install_expand_project_id";
 
 export function InstallTracker({ navigate: _navigate }: { navigate: (p: Page) => void }) {
   useAutoTutorial("install-tracker", INSTALL_TRACKER_STEPS);
+  const tech = isTechRole(useRole());
   const [projects, setProjects] = useState<Project[]>([]);
   const [zones, setZones] = useState<InstallZone[]>([]);
   const [loading, setLoading] = useState(true);
@@ -138,6 +139,18 @@ export function InstallTracker({ navigate: _navigate }: { navigate: (p: Page) =>
     } catch { toast.error("Failed to save device status"); fetchData(); }
   };
 
+  // Contractor companies on the open project (F25): a device can be given to one, so that company's
+  // portal users can mark it installed and add photos. Admins only.
+  const [projectSubs, setProjectSubs] = useState<Record<string, Subcontractor[]>>({});
+  useEffect(() => {
+    if (!expandedProject || tech || projectSubs[expandedProject]) return;
+    API.subcontractors.list(expandedProject).then((subs) => setProjectSubs((p) => ({ ...p, [expandedProject]: subs.filter((s) => s.contractorCompanyId) }))).catch(() => {});
+  }, [expandedProject, tech, projectSubs]);
+  const assignContractor = async (zoneId: string, device: InstallDevice, subcontractorId: string) => {
+    setDevice(zoneId, device.id, { subcontractorId: subcontractorId || undefined });
+    try { await API.install.assignContractor(zoneId, device.id, subcontractorId || null); }
+    catch (err) { toast.error(((err instanceof ApiError ? (err.body as { error?: string } | null)?.error : null)) || "Failed to assign the contractor"); fetchData(); }
+  };
   const assignDevice = async (zoneId: string, device: InstallDevice, assignee: string) => {
     setDevice(zoneId, device.id, { assignee });
     try { await API.install.assignDevice(zoneId, device.id, assignee); }
@@ -278,6 +291,12 @@ export function InstallTracker({ navigate: _navigate }: { navigate: (p: Page) =>
                             {device.assignee && !TEAM_ALPHABETICAL.some((t) => t.name === device.assignee) && <option value={device.assignee}>{device.assignee}</option>}
                             {TEAM_ALPHABETICAL.map((t) => <option key={t.name} value={t.name}>{t.name}</option>)}
                           </select>
+                          {!tech && (projectSubs[project.id]?.length ?? 0) > 0 && (
+                            <select value={device.subcontractorId || ""} onChange={(e) => assignContractor(zone.id, device, e.target.value)} className="w-full h-7 rounded-xl px-2 text-[12px] font-bold cursor-pointer truncate" style={{ ...G.input, background: "#0d1117", color: device.subcontractorId ? "#e6edf3" : "#8b949e" }} title="Contractor (sees this device on the portal)">
+                              <option value="">No contractor</option>
+                              {projectSubs[project.id].map((s) => <option key={s.id} value={s.id}>{s.contractorCompanyName || s.name}</option>)}
+                            </select>
+                          )}
                           <select value={device.status} onChange={(e) => { const z = projectZones.find(z => z.devices.some(d => d.id === device.id)); if (z) updateStatus(z.id, device, e.target.value as InstallStatus); }} className={clsx("w-full h-7 rounded-xl border px-2 text-[12px] font-extrabold appearance-none cursor-pointer", meta.bg, meta.color)} style={{ background: "#0d1117" }}>
                             {Object.entries(STATUS_META).map(([val, m]) => (<option key={val} value={val} style={{ background: "#0d1117", color: "#e6edf3" }}>{m.label}</option>))}
                           </select>

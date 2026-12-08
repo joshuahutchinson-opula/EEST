@@ -106,8 +106,8 @@ async function loadCategories(quoteId: string, exchangeRate: number) {
   return (await loadCategoriesFor([{ id: quoteId, exchangeRate }])).get(quoteId)!;
 }
 
-// GET /api/quotes
-router.get("/", async (req: Request, res: Response) => {
+// GET /api/quotes. Quotes are sales information: admins only (F25 tech audit).
+router.get("/", requireAdmin, async (req: Request, res: Response) => {
   try {
     const tech = isTech(req);
     const quotesResult = tech
@@ -135,7 +135,7 @@ router.get("/", async (req: Request, res: Response) => {
 // value. Same as the Workbook's own read, but stays available while the Workbook is hidden (F23).
 router.get("/project/:projectId/overrides", requireAdmin, synthesisOverridesHandler);
 
-router.get("/:id", async (req: Request, res: Response) => {
+router.get("/:id", requireAdmin, async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
     const qResult = await pool.query("SELECT * FROM quotes WHERE id=$1", [id]);

@@ -1,14 +1,21 @@
 import { Request, Response, NextFunction } from "express";
 import pool from "../db";
-import type { Role } from "./microsoftAuth";
+import type { ExternalRole, Role } from "./microsoftAuth";
 
 // authMiddleware (server/src/middleware/auth.ts) verifies the session JWT and attaches its
 // payload — including role, decided once at login from the TECH_EMAILS deny-list — to
 // req.user. Routes trust req.user.role rather than re-deriving it, since it only ever gets
 // there via a signature-verified token.
-export function getRequestRole(req: Request): Role {
+export function getRequestRole(req: Request): Role | ExternalRole {
   const role = (req as any).user?.role;
-  return role === "tech" ? "tech" : "admin";
+  if (role === "tech" || role === "client" || role === "contractor") return role;
+  return "admin";
+}
+
+// Client and contractor portal accounts (F25). authMiddleware keeps them off every staff route.
+export function isExternal(req: Request): boolean {
+  const role = getRequestRole(req);
+  return role === "client" || role === "contractor";
 }
 
 // Who performed the request, from the verified session token — never from the request body.
@@ -16,14 +23,16 @@ export function sessionUserName(req: Request): string {
   return (req as any).user?.name || "Unknown";
 }
 
+// Anything but an admin is treated as Tech by the redaction checks: Tech is the most restricted
+// staff role, and external accounts never reach these routes anyway (authMiddleware).
 export function isTech(req: Request): boolean {
-  return getRequestRole(req) === "tech";
+  return getRequestRole(req) !== "admin";
 }
 
 // For routes that must be fully inaccessible to Tech (e.g. Workbook), not just have
 // their response data stripped.
 export function requireAdmin(req: Request, res: Response, next: NextFunction) {
-  if (isTech(req)) return res.status(403).json({ error: "Forbidden for this role" });
+  if (getRequestRole(req) !== "admin") return res.status(403).json({ error: "Forbidden for this role" });
   next();
 }
 

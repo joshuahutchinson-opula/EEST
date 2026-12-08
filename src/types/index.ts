@@ -106,11 +106,15 @@ export interface PurchaseOrder {
   shippingCost?: number | null; otherCosts?: number | null; total?: number;
 }
 export type PurchaseOrderInput = Partial<Pick<PurchaseOrder, "supplier" | "poNumber" | "carrier" | "carrierUrl" | "trackingNumber" | "orderedDate" | "expectedArrival" | "notes" | "shippingCost" | "otherCosts">> & { items?: PurchaseOrderItem[] };
+// Portal access (F25).
+export interface ContractorCompany { id: string; name: string; emailDomains: string[]; archived: boolean; isDemo?: boolean; activeUsers?: number; projects?: { id: string; name: string }[] }
+export interface PortalUser { id: string; email: string; name: string; role: "client" | "contractor"; active: boolean; showDemo: boolean; invitedBy?: string; invitedAt?: string; lastLogin?: string }
+export interface PortalAccess { id: string; name: string; emailDomains: string[]; users: PortalUser[] }
 export type ForecastField = "leadName" | "contactName" | "contactPhone" | "contactEmail" | "leadSource" | "leadOwner" | "systemType" | "value" | "chance" | "closeMonth";
 
 export interface Task { id: string; projectId: string; title: string; description?: string; assignee?: string; subcontractorId?: string; status: TaskStatus; priority: TaskPriority; dueDate?: string; createdAt: string; updatedAt: string; }
 
-export interface DocumentItem { id: string; projectId: string; filename: string; fileUrl: string; fileType?: string; fileSize?: number; uploadedBy?: string; createdAt: string; }
+export interface DocumentItem { id: string; projectId: string; filename: string; fileUrl: string; fileType?: string; fileSize?: number; uploadedBy?: string; createdAt: string; sharedWithClient?: boolean; contractorCompanyName?: string; }
 
 // GET /api/dashboard/ops (server/src/routes/dashboard.ts).
 export interface OpsDashboardData {
@@ -181,7 +185,7 @@ export interface QuoteCtx {
 
 export type InstallStatus = "pending" | "in-progress" | "complete" | "failed";
 
-export interface InstallDevice { id: string; name: string; type: "camera" | "access" | "nvr" | "door" | "panel" | "power" | "server" | "intercom" | "software"; location: string; status: InstallStatus; assignee: string; notes?: string; installedPhotos?: string[]; asBuilt?: AsBuilt; projectAssetId?: string; camsSentAt?: string; inventoryUnitId?: string; }
+export interface InstallDevice { id: string; name: string; type: "camera" | "access" | "nvr" | "door" | "panel" | "power" | "server" | "intercom" | "software"; location: string; status: InstallStatus; assignee: string; notes?: string; installedPhotos?: string[]; asBuilt?: AsBuilt; projectAssetId?: string; camsSentAt?: string; inventoryUnitId?: string; subcontractorId?: string; }
 
 // Send to CAMS (routes/cams.ts).
 export type CamsImportType = "cameras" | "doors" | "servers" | "switches" | "software";
@@ -339,19 +343,10 @@ export interface ProjectInventory {
 export interface InventoryImportCheck { index: number; kind: InventoryKind; name: string; errors: string[] }
 export interface InventoryActionInput { action: InventoryAction; quantity?: number; purpose?: string; projectId?: string; locationId?: string; destination?: string; notes?: string }
 
-export interface Subcontractor { id: string; projectId: string; name: string; trade?: string; email?: string; shareToken?: string | null; createdAt: string; documents: { id: string; filename: string; fileUrl: string; uploadedBy?: string; createdAt: string; }[]; }
+export interface Subcontractor { id: string; projectId: string; name: string; trade?: string; email?: string; contractorCompanyId?: string | null; contractorCompanyName?: string | null; createdAt: string; documents: { id: string; filename: string; fileUrl: string; uploadedBy?: string; createdAt: string; }[]; }
 
-export interface PublicSubcontractor { id: string; name: string; trade?: string; email?: string; projectName: string; createdAt: string; documents: { id: string; filename: string; fileUrl: string; createdAt: string; }[]; tasks: { id: string; title: string; description?: string; status: TaskStatus; priority: TaskPriority; dueDate?: string; }[]; }
 
 export interface PublicApproval { signerName: string; approvedAt: string }
-export interface PublicProjectStatus {
-  project: { name: string; client: string; location: string; projectStage: ProjectStage; dueDate: string; cameras: number; devices: number; progress: number; stageHistory: { stage: string; date: string }[]; summary?: string; team: { name: string; initials: string; color: string; roles: string[] }[] };
-  changeOrders: { id: string; title: string; description: string; costImpact: number; status: ChangeOrder["status"]; createdAt: string; approval?: PublicApproval }[];
-  // The shared quote version in USD (read-only); null when none is shared.
-  quote: { id: string; refNumber: string; revision: number; sections: { section: string; name: string; total: number; rows: { description: string; quantity: number; unitPrice: number; extended: number }[] }[]; subtotal: number; gct: number; total: number; approval?: PublicApproval } | null;
-  assets: { category: AssetCategory; quantity: number; location: string; purpose: string; cableSpec?: CableSpec; coveragePhotos?: string[]; manufacturer?: string; model?: string }[];
-}
-
 export interface CommissioningItem { id: string; projectId: string; deviceId?: string; deviceName: string; location?: string; status: "pending" | "pass" | "fail"; notes?: string; photos?: string[]; createdAt?: string; updatedAt?: string; asBuilt?: AsBuilt; }
 
 export interface TutorialStep { target: string; title: string; description: string }

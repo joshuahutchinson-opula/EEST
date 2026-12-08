@@ -115,6 +115,8 @@ router.get("/me", async (req: Request, res: Response) => {
   if (!token) return res.status(401).json({ error: "Unauthorized" });
   try {
     const payload = await verifySessionToken(token);
+    // Client and contractor tokens (F25) are for the portal only, never the staff app.
+    if ((payload as any).external || payload.role === ("client" as string) || payload.role === ("contractor" as string)) return res.status(403).json({ error: "Forbidden for this role" });
     // Tokens issued before team names went into the session carry the display name as `name`.
     const { name, displayName } = sessionIdentity(payload.email, payload.displayName ?? payload.name);
     res.json({ email: payload.email, name, displayName, oid: payload.oid, role: payload.role || "admin", allowedDomain: ALLOWED_EMAIL_DOMAIN, workbookEnabled: workbookEnabled() });

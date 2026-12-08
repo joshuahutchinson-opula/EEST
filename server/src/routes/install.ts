@@ -64,6 +64,7 @@ router.get("/zones", async (req: Request, res: Response) => {
           camsSentAt: d.cams_sent_at || undefined,
           inventoryUnitId: unitByDevice.get(d.id) || undefined,
           projectAssetId: d.project_asset_id || undefined,
+          subcontractorId: d.subcontractor_id || undefined,
         })),
       });
     }
@@ -187,7 +188,19 @@ router.post("/zones/:zoneId/devices", async (req: Request, res: Response) => {
 router.patch("/zones/:zoneId/devices/:deviceId", async (req: Request, res: Response) => {
   try {
     const { zoneId, deviceId } = req.params;
-    const { status, addPhoto, asBuilt, assignee } = req.body;
+    const { status, addPhoto, asBuilt, assignee, subcontractorId } = req.body;
+    // subcontractorId: one of this project's subcontractor rows (its contractor company's portal
+    // users can then mark the device installed and add photos, F25), or null. Admin only.
+    if (subcontractorId !== undefined) {
+      if (isTech(req)) return res.status(403).json({ error: "Forbidden for this role" });
+      if (subcontractorId !== null && typeof subcontractorId !== "string") return res.status(400).json({ error: "subcontractorId must be an id or null" });
+      const set = await pool.query(
+        `UPDATE install_devices d SET subcontractor_id = s.id FROM install_zones z LEFT JOIN subcontractors s ON s.id::text = $3 AND s.project_id = z.project_id
+         WHERE d.id::text = $1 AND d.zone_id::text = $2 AND z.id = d.zone_id AND ($3::text IS NULL OR s.id IS NOT NULL) RETURNING d.id`,
+        [deviceId, zoneId, subcontractorId]
+      );
+      if (set.rows.length === 0) return res.status(400).json({ error: "Pick a subcontractor on this project" });
+    }
     // assignee: a team member's name, or "" to unassign.
     if (assignee !== undefined && assignee !== "" && !isTeamName(assignee)) return res.status(400).json({ error: "Assign the device to a team member" });
     if (assignee !== undefined) {

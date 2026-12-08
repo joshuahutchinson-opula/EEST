@@ -25,15 +25,32 @@ function layout(heading: string, rows: [string, string][], footer: string) {
 }
 
 export async function sendMail(to: string[], subject: string, html: string): Promise<void> {
+  if (!isMailConfigured()) return;
+  await deliverMail(to, subject, html);
+}
+
+// Mail to clients and contractors (portal sign-in codes and invites, F25): sent whenever Graph and
+// MAIL_SENDER are set, whatever EMAIL_ALERTS_ENABLED says. Returns whether it was sent.
+export function isExternalMailConfigured(): boolean {
+  return isGraphConfigured() && Boolean(process.env.MAIL_SENDER);
+}
+export async function sendExternalMail(to: string, subject: string, html: string): Promise<boolean> {
+  if (!isExternalMailConfigured()) return false;
+  return deliverMail([to], subject, html);
+}
+
+async function deliverMail(to: string[], subject: string, html: string): Promise<boolean> {
   const recipients = [...new Set(to.filter(Boolean).map((e) => e.toLowerCase()))];
-  if (!isMailConfigured() || recipients.length === 0) return;
+  if (recipients.length === 0) return false;
   try {
     await graph("POST", `/users/${encodeURIComponent(process.env.MAIL_SENDER!)}/sendMail`, {
       message: { subject, body: { contentType: "HTML", content: html }, toRecipients: recipients.map((address) => ({ emailAddress: { address } })) },
       saveToSentItems: false,
     });
+    return true;
   } catch (err) {
     console.error(`[alerts] Failed to send "${subject}" to ${recipients.join(", ")}:`, err);
+    return false;
   }
 }
 
