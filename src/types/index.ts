@@ -366,3 +366,6 @@ export interface TutorialCtxValue {
   complete: () => void;
   replay: (req: TutorialRequest) => void;
 }
+
+// An export (F29) the signed-in person can run.
+export interface ExportInfo { key: string; label: string; description: string; format: "xlsx" | "pdf"; scope: "project" | "company"; range: boolean; adminOnly: boolean }

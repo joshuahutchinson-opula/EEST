@@ -1,5 +1,5 @@
 import { DEFAULT_EXCHANGE_RATE } from "../lib/constants";
-import type { AsBuilt, AuditLogEntry, CatalogDevice, ChangeOrder, CommissioningItem, DocumentItem, InstallDevice, InstallStatus, InstallZone, InventoryActionInput, InventoryBatchAction, InventoryCategory, InventoryImportCheck, ProjectInventory, InventoryItem, InventoryItemDetail, InventoryLocation, InventoryTransaction, NotificationItem, Project, ProjectAsset, Quote, QuoteLineItem, Subcontractor, SynthesisOverride, Task, WorkbookAuditEntry, WorkbookSettings, AuditTarget, CalendarEvent, TeamMemberInfo, ClientContact, ClientDetail, ClientMergePreview, ClientSite, ClientSummary, SearchResults, CamsPlan, CamsSendResult, CamsUnmatchedRequest, OpsDashboardData, ForecastField, ForecastRow, PoStage, PurchaseOrder, PurchaseOrderInput, ContractorCompany, PortalAccess, PortalUser } from "../types";
+import type { AsBuilt, AuditLogEntry, CatalogDevice, ChangeOrder, CommissioningItem, DocumentItem, InstallDevice, InstallStatus, InstallZone, InventoryActionInput, InventoryBatchAction, InventoryCategory, InventoryImportCheck, ProjectInventory, InventoryItem, InventoryItemDetail, InventoryLocation, InventoryTransaction, NotificationItem, Project, ProjectAsset, Quote, QuoteLineItem, Subcontractor, SynthesisOverride, Task, WorkbookAuditEntry, WorkbookSettings, AuditTarget, CalendarEvent, TeamMemberInfo, ClientContact, ClientDetail, ClientMergePreview, ClientSite, ClientSummary, SearchResults, CamsPlan, CamsSendResult, CamsUnmatchedRequest, ExportInfo, OpsDashboardData, ForecastField, ForecastRow, PoStage, PurchaseOrder, PurchaseOrderInput, ContractorCompany, PortalAccess, PortalUser } from "../types";
 
 export const API_BASE = import.meta.env.VITE_API_URL || "/api";
 
@@ -74,6 +74,8 @@ export function currencyQuery(): string {
   const at = localStorage.getItem("fx_rate_updated") || "";
   return `currency=JMD&fxRate=${rate}&fxAt=${encodeURIComponent(at)}`;
 }
+export interface ExportParams { projectId?: string; from?: string; to?: string }
+const exportQuery = (p: ExportParams) => { const q = new URLSearchParams(Object.entries(p).filter(([, v]) => v) as [string, string][]).toString(); return q ? `?${q}` : ""; };
 export const withCurrency = (path: string) => { const q = currencyQuery(); return q ? `${path}${path.includes("?") ? "&" : "?"}${q}` : path; };
 
 export async function apiFetchBlob(path: string, options?: RequestInit): Promise<{ blob: Blob; filename: string }> {
@@ -208,6 +210,12 @@ export const API = {
         return rate;
       } catch { return parseFloat(localStorage.getItem("fx_rate") || String(DEFAULT_EXCHANGE_RATE)); }
     },
+  },
+  // Exports (F29): Excel and PDF files built on the server.
+  exports: {
+    list: () => apiFetch<{ sharePoint: boolean; exports: ExportInfo[] }>("/exports"),
+    download: (key: string, params: ExportParams = {}) => apiFetchBlob(`/exports/${key}${exportQuery(params)}`),
+    save: (key: string, params: ExportParams = {}) => apiFetch<{ filename: string; webUrl: string }>(withCurrency(`/exports/${key}/save${exportQuery(params)}${showDemoData() ? "" : `${exportQuery(params) ? "&" : "?"}demo=0`}`), { method: "POST" }),
   },
   forecast: {
     get: (year: number) => apiFetch<{ year: number; years: number[]; rows: ForecastRow[]; hints: Record<string, string> }>(`/forecast?year=${year}`),

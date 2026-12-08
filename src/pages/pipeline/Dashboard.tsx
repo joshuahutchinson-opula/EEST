@@ -17,6 +17,7 @@ import { NewProjectModal } from "./NewProjectModal";
 import { ProjectBrowser } from "./ProjectBrowser";
 import { COLUMNS } from "./shared";
 import type { NewProjectPrefill, Page, PipelineType, Project, ProjectStage, Stage, TutorialStep } from "../../types";
+import { ExportMenu } from "../../components/ExportMenu";
 
 export const dashboardSteps = (workbook: boolean): TutorialStep[] => [
   { target: "db-stats", title: "Pipeline Stats", description: "Track pipeline value, win rate, deals in negotiation, and average deal size at a glance — these switch to project-health stats (active projects, in installation, overdue, tickets resolved) when you're viewing the Project pipeline." },
@@ -233,6 +234,7 @@ export function Dashboard({ navigate }: { navigate: (p: Page) => void }) {
             <p className="text-[#8b949e] text-[13px] md:text-[15px] mt-0.5">{showForecast ? "The Lead Data sheet, kept in step with the Sales pipeline" : `${pipelineProjects.length} projects`}</p>
           </div>
           {!showForecast && <div className="flex items-center gap-2">
+          <ExportMenu keys={pipelineType === "sales" ? ["sales-pipeline"] : ["project-pipeline"]} />
           <button data-tour="db-new-project" onClick={() => setShowNewProject(true)} className="flex items-center gap-1.5 h-8 px-3 md:px-4 rounded-xl text-white text-[13px] md:text-[14px] font-extrabold cursor-pointer min-h-[44px]" style={{ background: "#3b82f6", boxShadow: "0 4px 16px rgba(59,130,246,0.35)" }}><Plus className="w-3.5 h-3.5" /> New Project</button>
           </div>}
         </div>

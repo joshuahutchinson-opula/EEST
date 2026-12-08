@@ -8,6 +8,7 @@ import { useSessionUser } from "../../lib/contexts";
 import { fmtDay, localDay } from "../../lib/utils";
 import { daysUntil } from "./shared";
 import type { Page, Subcontractor, Task, TaskStatus } from "../../types";
+import { ExportMenu } from "../../components/ExportMenu";
 
 export const TASK_STATUS_LABELS: Record<TaskStatus, string> = { "todo": "To Do", "in-progress": "In Progress", "review": "Review", "complete": "Complete" };
 
@@ -95,7 +96,10 @@ export function TechDashboard({ navigate }: { navigate: (p: Page) => void }) {
 
   return (
     <div className="px-3 md:px-5 py-4 md:py-6 max-w-[1400px] mx-auto w-full space-y-4 md:space-y-6">
-      <div><h1 className="text-white font-extrabold text-2xl md:text-3xl tracking-tight">My Dashboard</h1><p className="text-[#8b949e] text-[13px] mt-0.5">{myName ? `Welcome back, ${myName}` : "Your assigned work, at a glance"}</p></div>
+      <div className="flex items-start justify-between gap-3 flex-wrap">
+        <div><h1 className="text-white font-extrabold text-2xl md:text-3xl tracking-tight">My Dashboard</h1><p className="text-[#8b949e] text-[13px] mt-0.5">{myName ? `Welcome back, ${myName}` : "Your assigned work, at a glance"}</p></div>
+        <ExportMenu keys={["tasks", "schedule"]} />
+      </div>
 
       <div className="grid grid-cols-2 md:grid-cols-4 gap-2 md:gap-3">
         {[

@@ -8,6 +8,7 @@ import { isTechRole, useAutoTutorial, useRole } from "../../lib/contexts";
 import { fmtDay } from "../../lib/utils";
 import { CalendarSection } from "./CalendarSection";
 import type { OpsDashboardData, Page, TutorialStep } from "../../types";
+import { ExportsPanel } from "../../components/ExportsPanel";
 
 export const OPS_DASHBOARD_STEPS: TutorialStep[] = [
   { target: "ops-now", title: "Now", description: "Everything that needs a human today — overdue tasks and overdue subcontractor work, projects with no activity in a week, and commissioning items that have been sitting too long." },
@@ -117,6 +118,8 @@ export function OpsDashboard({ navigate }: { navigate: (p: Page) => void }) {
       </div>
 
       {!tech && <CalendarSection />}
+
+      <ExportsPanel />
 
       <button onClick={() => navigate("pipeline")} className="text-[#8b949e] hover:text-white text-[13px] font-bold cursor-pointer flex items-center gap-1.5">View full Pipeline <ChevronRight className="w-3.5 h-3.5" /></button>
     </div>

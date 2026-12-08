@@ -37,6 +37,7 @@ import searchRouter from "./routes/search";
 import camsRouter from "./routes/cams";
 import integrationsRouter from "./routes/integrations";
 import camsServiceRequestsRouter from "./routes/camsServiceRequests";
+import exportsRouter from "./routes/exports";
 import dashboardRouter from "./routes/dashboard";
 import forecastRouter from "./routes/forecast";
 import portalRouter from "./routes/portal";
@@ -86,6 +87,7 @@ app.use("/api/integrations/cams/service-requests", camsServiceRequestsRouter);
 app.use("/api/integrations/cams", integrationsRouter);
 app.use("/api/dashboard", dashboardRouter);
 app.use("/api/forecast", forecastRouter);
+app.use("/api/exports", exportsRouter);
 app.use("/api/portal", portalRouter);
 app.use("/api/external-access", portalAdminRouter);
 
