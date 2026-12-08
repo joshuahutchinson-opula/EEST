@@ -16,7 +16,6 @@ import { ItemDetailModal } from "./ItemDetailModal";
 import { ItemFormModal } from "./ItemFormModal";
 import { ListManagerModal } from "./ListManagerModal";
 import { isLowStock, itemPhoto, itemTitle, UNIT_STATUS_META, whereLabel } from "./shared";
-import { ExportMenu } from "../../components/ExportMenu";
 
 export const INVENTORY_STEPS: TutorialStep[] = [
   { target: "inv-counts", title: "At a Glance", description: "How many tracked units are in storage, checked out, installed, defective or waiting to be returned, plus what needs attention: low stock and warranties ending soon. Click one to filter the list." },
@@ -286,7 +285,6 @@ export function InventoryPage({ navigate: _navigate }: { navigate: (p: Page) => 
       <div className="flex items-center justify-between gap-3 mb-4 md:mb-6 flex-wrap">
         <div><h1 className="text-white font-extrabold text-2xl md:text-3xl tracking-tight">Inventory</h1><p className="text-[#8b949e] text-[13px] mt-0.5">{items.filter((i) => i.kind === "unit").length} tracked units · {items.filter((i) => i.kind === "bulk").length} bulk items</p></div>
         <div className="flex items-center gap-2 flex-wrap">
-          <ExportMenu keys={view === "procurement" ? ["procurement"] : ["inventory"]} />
         {!tech && (
           <div className="flex items-center gap-2 flex-wrap">
             <button onClick={() => setManaging("categories")} className="flex items-center gap-1.5 h-8 px-3 rounded-xl text-[#c9d1d9] hover:text-white text-[13px] font-bold cursor-pointer" style={G.btn}><Tags className="w-3.5 h-3.5" /> Categories</button>

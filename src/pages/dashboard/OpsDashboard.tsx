@@ -1,6 +1,5 @@
 import { useEffect, useState } from "react";
 import { useAutoTutorial } from "../../lib/contexts";
-import { ExportsPanel } from "../../components/ExportsPanel";
 import { type DashTab, DashTabs, ProjectsTab, SalesTab, SupportTab, useDashboardCharts } from "./DashboardTabs";
 import type { Page, TutorialStep } from "../../types";
 
@@ -29,7 +28,6 @@ export function OpsDashboard({ navigate }: { navigate: (p: Page) => void }) {
       {tab === "sales" && <SalesTab data={data} navigate={navigate} />}
       {tab === "projects" && <ProjectsTab data={data} navigate={navigate} calendar />}
       {tab === "support" && <SupportTab data={data} navigate={navigate} />}
-      <div data-tour="ops-exports"><ExportsPanel /></div>
     </div>
   );
 }

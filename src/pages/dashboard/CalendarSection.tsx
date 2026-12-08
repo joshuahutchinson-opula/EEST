@@ -6,7 +6,6 @@ import { clsx } from "clsx";
 import { API, ApiError } from "../../api";
 import { CALENDAR_TEAMS, G, TEAM, type CalendarTeam } from "../../lib/constants";
 import type { CalendarEvent, TeamMemberInfo } from "../../types";
-import { ExportMenu } from "../../components/ExportMenu";
 
 const DAY_NAMES = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const pad = (n: number) => String(n).padStart(2, "0");
@@ -118,7 +117,6 @@ export function CalendarSection() {
           <p className="text-[#8b949e] text-[13px] mt-1">Everyone's Outlook calendar for the week. Changes here are saved to Outlook, and Outlook changes show here.</p>
         </div>
         <div className="flex items-center gap-2 flex-wrap">
-          <ExportMenu keys={["schedule", "tasks"]} />
           <button onClick={() => setWeekStart(addDays(weekStart, -7))} className="w-9 h-9 rounded-xl flex items-center justify-center cursor-pointer" style={G.btn}><ChevronLeft className="w-4 h-4 text-[#8b949e]" /></button>
           <button onClick={() => setWeekStart(mondayOf(new Date()))} className="h-9 px-3 rounded-xl text-[13px] font-bold text-white cursor-pointer" style={G.btn}>This week</button>
           <button onClick={() => setWeekStart(addDays(weekStart, 7))} className="w-9 h-9 rounded-xl flex items-center justify-center cursor-pointer" style={G.btn}><ChevronRight className="w-4 h-4 text-[#8b949e]" /></button>

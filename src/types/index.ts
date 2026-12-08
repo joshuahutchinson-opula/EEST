@@ -355,7 +355,7 @@ export interface TutorialCtxValue {
 }
 
 // An export (F29) the signed-in person can run.
-export interface ExportInfo { key: string; label: string; description: string; format: "xlsx" | "pdf"; scope: "project" | "company"; range: boolean; adminOnly: boolean }
+export interface ExportInfo { key: string; label: string; description: string; format: "xlsx" | "pdf" }
 
 // The dashboards' charts (F31). Amounts in USD. sales is null for technicians.
 export interface ForecastTotals { totalProjected: number; weighted: number; conservative: number; conservativeProfit: number; totalWon: number; wonProfit: number }

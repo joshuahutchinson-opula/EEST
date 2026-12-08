@@ -13,6 +13,7 @@ import { G, leadSourceStyle, SUPPORT_TYPE_LABELS, TEAM } from "../../lib/constan
 import { isTechRole, useAutoTutorial, useCurrency, useRole } from "../../lib/contexts";
 import { computeSynthesisTotal, contractValue, fmtDateFull, fmtDay, getDeduplicatedTeam, projectStageBadge, stageBadge, latestQuoteFor } from "../../lib/utils";
 import { CommissioningTab } from "./CommissioningTab";
+import { ExportsTab } from "./ExportsTab";
 import { CamsSendModal } from "../install/CamsSendModal";
 import { INSTALL_EXPAND_PROJECT_KEY } from "../install/InstallTracker";
 import { GanttView } from "./GanttView";
@@ -23,11 +24,10 @@ import { ProjectTeamCard } from "./ProjectTeamCard";
 import { SubcontractorTab } from "./SubcontractorTab";
 import type { AuditLogEntry, ChangeOrder, InstallZone, Page, Project, ProjectAsset, Quote, SynthesisOverride, TutorialStep } from "../../types";
 import { SELECTION_CHANGED } from "../../components/GlobalSearch";
-import { ExportMenu } from "../../components/ExportMenu";
 
 export const PD_OVERVIEW_STEPS: TutorialStep[] = [
   { target: "pd-stats", title: "Key Stats", description: "Value, live camera and device counts (pulled straight from the Assets tab), due date, and install progress." },
-  { target: "pd-tabs", title: "Everything About This Project", description: "Overview, Tasks, Files, Assets, Inventory, Change Orders, Audit Log, Timeline, Subcontractors, and Commissioning all live behind these tabs." },
+  { target: "pd-tabs", title: "Everything About This Project", description: "Overview, Tasks, Files, Assets, Inventory, Change Orders, Audit Log, Timeline, Subcontractors, Commissioning and Exports all live behind these tabs." },
   { target: "pd-scope", title: "Project Scope", description: "A written summary of what this project covers." },
   { target: "pd-team", title: "Team", description: "Everyone assigned to this project and their role." },
   { target: "pd-timeline", title: "Stage Timeline", description: "The full history of stage changes this project has gone through, with dates." },
@@ -108,8 +108,8 @@ export function ProjectDetail({ navigate }: { navigate: (p: Page) => void }) {
   const badge = isProjPipe ? projectStageBadge(p.projectStage || "planning") : stageBadge(p.stage);
   const ls = p.leadSource ? leadSourceStyle(p.leadSource) : null;
   const team = getDeduplicatedTeam(p);
-  const tabs = ["overview","tasks","documents","assets","inventory","procurement","change-orders","audit-log","gantt","subcontractors","commissioning"];
-  const tabLabels: Record<string, string> = { overview: "Overview", tasks: "Tasks", documents: "Files", assets: "Assets", inventory: "Inventory", procurement: "Procurement", "change-orders": "Change Orders", "audit-log": "Audit Log", gantt: "Timeline", subcontractors: "Subcontractors", commissioning: "Commissioning" };
+  const tabs = ["overview","tasks","documents","assets","inventory","procurement","change-orders","audit-log","gantt","subcontractors","commissioning","exports"];
+  const tabLabels: Record<string, string> = { overview: "Overview", tasks: "Tasks", documents: "Files", assets: "Assets", inventory: "Inventory", procurement: "Procurement", "change-orders": "Change Orders", "audit-log": "Audit Log", gantt: "Timeline", subcontractors: "Subcontractors", commissioning: "Commissioning", exports: "Exports" };
   const stageHistory = p.stageHistory || [{ stage: isProjPipe ? (p.projectStage || "planning") : p.stage, date: p.createdAt?.slice(0,10) || new Date().toISOString().slice(0,10) }];
   const PROJECT_STAGE_VALUES = new Set<string>(["support", "planning", "procurement", "installation", "commissioning", "complete"]);
   const currentPipelineHistory = stageHistory.filter((e) => typeof e.stage !== "string" || (isProjPipe ? PROJECT_STAGE_VALUES.has(e.stage) : !PROJECT_STAGE_VALUES.has(e.stage)));
@@ -144,7 +144,6 @@ export function ProjectDetail({ navigate }: { navigate: (p: Page) => void }) {
           {[{ label: "Assets", icon: Package, action: () => setActiveTab("assets") },{ label: "Installation", icon: CheckSquare, action: () => { localStorage.setItem(INSTALL_EXPAND_PROJECT_KEY, p.id); navigate("install-tracker"); } }].map(({ label, icon: Icon, action }) => (
             <button key={label} onClick={action} className="flex items-center gap-1.5 h-9 px-3 md:px-4 rounded-xl text-white text-[13px] md:text-[14px] font-bold hover:bg-white/[0.10] cursor-pointer min-h-[44px]" style={G.btn}><Icon className="w-3.5 h-3.5" /> {label}</button>
           ))}
-          {isProjPipe && <ExportMenu keys={["project-status", "devices", "commissioning-xlsx", "commissioning-pdf"]} projectId={p.id} />}
           {sharePoint && <button onClick={() => openSharePoint(p.id)} className="flex items-center gap-1.5 h-9 px-3 rounded-xl text-white text-[13px] font-bold cursor-pointer" style={G.btn} title="The project's folder in SharePoint"><FolderOpen className="w-3.5 h-3.5" /> Open in SharePoint</button>}
           {camsConfigured && isProjPipe && (p.projectStage === "installation" || p.projectStage === "commissioning" || p.projectStage === "complete") && <button onClick={() => setShowCamsSend(true)} className="flex items-center gap-1.5 h-9 px-3 rounded-xl text-white text-[13px] font-bold cursor-pointer" style={G.btn} title="Send this project's completed devices to CAMS"><CloudUpload className="w-3.5 h-3.5" /> Send to CAMS</button>}
           {!tech && isProjPipe && (p.projectStage === "commissioning" || p.projectStage === "complete") && <button onClick={async () => { try { const { blob, filename } = await API.projects.closeoutReport(p.id); downloadBlob(blob, filename); toast.success("Close-out report generated"); } catch { toast.error("Failed to generate close-out report"); } }} className="flex items-center gap-1.5 h-9 px-3 rounded-xl text-white text-[13px] font-bold cursor-pointer" style={G.btn} title="Internal close-out report (Word)"><FileText className="w-3.5 h-3.5" /> Close-out report</button>}
@@ -240,6 +239,7 @@ export function ProjectDetail({ navigate }: { navigate: (p: Page) => void }) {
       {activeTab === "gantt" && <GanttView projectId={p.id} />}
       {activeTab === "subcontractors" && <SubcontractorTab projectId={p.id} />}
       {activeTab === "commissioning" && <CommissioningTab projectId={p.id} />}
+      {activeTab === "exports" && <ExportsTab projectId={p.id} closeoutReady={!tech && isProjPipe && (p.projectStage === "commissioning" || p.projectStage === "complete")} />}
     </div>
   );
 }

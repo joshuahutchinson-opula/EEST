@@ -65,7 +65,7 @@ export async function apiFetch<T>(path: string, options?: RequestInit): Promise<
 // hands back the raw bytes plus whatever filename the server suggested via Content-Disposition,
 // so the caller can trigger a same-tab download the same way the old client-side jsPDF/CSV
 // exports did (build a blob, click a throwaway anchor), without a page navigation.
-export interface ExportParams { projectId?: string; from?: string; to?: string }
+export interface ExportParams { projectId?: string }
 const exportQuery = (p: ExportParams) => { const q = new URLSearchParams(Object.entries(p).filter(([, v]) => v) as [string, string][]).toString(); return q ? `?${q}` : ""; };
 
 export async function apiFetchBlob(path: string, options?: RequestInit): Promise<{ blob: Blob; filename: string }> {
@@ -192,11 +192,11 @@ export const API = {
     update: (email: string, id: string, data: Partial<{ subject: string; start: string; end: string; isAllDay: boolean; location: string; notes: string }>) => apiFetch<CalendarEvent>(`/calendar/events/${encodeURIComponent(email)}/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify(data) }),
     remove: (email: string, id: string) => apiFetch<void>(`/calendar/events/${encodeURIComponent(email)}/${encodeURIComponent(id)}`, { method: "DELETE" }),
   },
-  // Exports (F29): Excel and PDF files built on the server.
+  // Project exports (F35): Excel and PDF files built on the server.
   exports: {
     list: () => apiFetch<{ sharePoint: boolean; exports: ExportInfo[] }>("/exports"),
-    download: (key: string, params: ExportParams = {}) => apiFetchBlob(`/exports/${key}${exportQuery(params)}`),
-    save: (key: string, params: ExportParams = {}) => apiFetch<{ filename: string; webUrl: string }>(`/exports/${key}/save${exportQuery(params)}${showDemoData() ? "" : `${exportQuery(params) ? "&" : "?"}demo=0`}`, { method: "POST" }),
+    download: (key: string, params: ExportParams) => apiFetchBlob(`/exports/${key}${exportQuery(params)}`),
+    save: (key: string, params: ExportParams) => apiFetch<{ filename: string; webUrl: string }>(`/exports/${key}/save${exportQuery(params)}${showDemoData() ? "" : `${exportQuery(params) ? "&" : "?"}demo=0`}`, { method: "POST" }),
   },
   forecast: {
     get: (year: number) => apiFetch<{ year: number; years: number[]; rows: ForecastRow[]; hints: Record<string, string> }>(`/forecast?year=${year}`),

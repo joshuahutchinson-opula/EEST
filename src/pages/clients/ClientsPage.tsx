@@ -16,7 +16,6 @@ import { clientLabel, clientMatches, fmtDateFull, NEW_PROJECT_PREFILL_KEY, proje
 import type { ClientContact, ClientDetail, ClientSummary, NewProjectPrefill, Page, PipelineType } from "../../types";
 import { AddClientModal, apiErrorText, MergeClientModal } from "./ClientModals";
 import { ClientSites } from "./ClientSites";
-import { ExportMenu } from "../../components/ExportMenu";
 
 type SortKey = "name" | "activity" | "value";
 const SORT_KEY = "clients_sort";
@@ -126,7 +125,7 @@ export function ClientsPage({ navigate }: { navigate: (p: Page) => void }) {
         {viewToggle}
         <div className="flex items-center justify-between">
           <h1 className="text-white font-extrabold text-2xl md:text-3xl tracking-tight">Clients</h1>
-          <div className="flex items-center gap-2"><ExportMenu keys={["clients"]} />
+          <div className="flex items-center gap-2">
           {!tech && <button onClick={() => setShowAdd(true)} className="flex items-center gap-1 h-8 px-3 rounded-xl text-white text-[13px] font-bold cursor-pointer" style={{ background: "#3b82f6" }}><Plus className="w-3.5 h-3.5" /> Add client</button>}</div>
         </div>
         <div className="flex items-center gap-2 h-9 px-3 rounded-xl" style={G.input}><Search className="w-3.5 h-3.5 text-[#8b949e]" /><input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search by name or code" className="flex-1 bg-transparent text-white text-[13px] focus:outline-none" /></div>

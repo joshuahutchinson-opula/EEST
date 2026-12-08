@@ -2,13 +2,12 @@ import type { Request } from "express";
 import pool from "../db";
 import { isTech, techMayAccessProject } from "./roles";
 import { demoClause } from "./demo";
-import { buildPdf, buildXlsx, PdfBlock, XlsxSheet } from "./exportFiles";
+import { buildPdf, buildXlsx, PdfBlock } from "./exportFiles";
 import { PO_STAGE_LABELS, PoStage, isLate } from "./procurementMath";
 import { readStoredFile } from "./storage";
 
-// The Exports (F29). Each export applies the same role rules as its screen, in its own queries:
-// technicians get Projects-pipeline work only, and no money, sales or client contacts; the sales
-// pipeline summary is admin only.
+// Project exports (F35). Each export applies the same role rules as its screen, in its own queries:
+// technicians get Projects-pipeline work only, and no money, sales or client contacts.
 
 export const SALES_STAGE_LABELS: Record<string, string> = {
   lead: "Lead", opportunity: "Opportunity", "assessment-scheduled": "Assessment", "assessment-completed": "Assessed",
@@ -23,15 +22,14 @@ const today = () => new Date().toLocaleDateString("en-CA", { timeZone: "America/
 const isoDay = (v: unknown) => (v ? new Date(v as string).toISOString().slice(0, 10) : "");
 const fmtDay = (v: unknown) => (v ? new Date(v as string).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }) : "");
 const safeFile = (s: string) => s.replace(/[\\/:*?"<>|]+/g, "-").replace(/\s+/g, " ").trim().slice(0, 100);
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 export class ExportError extends Error { constructor(readonly status: number, message: string) { super(message); } }
 
-interface Ctx { req: Request; tech: boolean; projectId?: string; from?: string; to?: string; demo: (col: string) => string }
+interface Ctx { tech: boolean; projectId?: string; demo: (col: string) => string }
 export interface ExportResult { buffer: Buffer; filename: string; contentType: string; projectId?: string }
 export interface ExportDef {
-  key: string; label: string; description: string; format: "xlsx" | "pdf"; scope: "project" | "company";
-  range?: boolean; adminOnly?: boolean; build: (ctx: Ctx) => Promise<Omit<ExportResult, "contentType">>;
+  key: string; label: string; description: string; format: "xlsx" | "pdf";
+  build: (ctx: Ctx) => Promise<Omit<ExportResult, "contentType">>;
 }
 
 const XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
@@ -48,8 +46,6 @@ async function projectFor(ctx: Ctx) {
   return p;
 }
 
-// A technician only sees Projects-pipeline projects.
-const pipelineScope = (ctx: Ctx, alias = "p") => (ctx.tech ? ` AND ${alias}.pipeline_type = 'project'` : "");
 
 // ---- Per project ------------------------------------------------------------------------------
 
@@ -66,7 +62,7 @@ async function zoneProgress(projectId: string) {
 }
 
 const projectStatus: ExportDef = {
-  key: "project-status", label: "Project status report", description: "Stage, progress by zone, open tasks, procurement and recent photos.", format: "pdf", scope: "project",
+  key: "project-status", label: "Project status report", description: "Stage, progress by zone, open tasks, procurement and recent photos.", format: "pdf",
   async build(ctx) {
     const p = await projectFor(ctx);
     const zones = await zoneProgress(p.id);
@@ -121,7 +117,7 @@ async function deviceRows(projectId: string) {
 }
 
 const deviceList: ExportDef = {
-  key: "devices", label: "Device and install list", description: "Zone, device, status, serial, installed by and date, commissioned.", format: "xlsx", scope: "project",
+  key: "devices", label: "Device and install list", description: "Zone, device, status, serial, installed by and date, commissioned.", format: "xlsx",
   async build(ctx) {
     const p = await projectFor(ctx);
     const rows = (await deviceRows(p.id)).map((d) => ({
@@ -148,7 +144,7 @@ async function commissioningData(ctx: Ctx) {
 }
 
 const commissioningXlsx: ExportDef = {
-  key: "commissioning-xlsx", label: "Commissioning results (Excel)", description: "Each device's commissioning result and notes.", format: "xlsx", scope: "project",
+  key: "commissioning-xlsx", label: "Commissioning results (Excel)", description: "Each device's commissioning result and notes.", format: "xlsx",
   async build(ctx) {
     const { p, rows, summary } = await commissioningData(ctx);
     const buffer = await buildXlsx({ title: `${p.name} — Commissioning`, subtitle: [p.client, summary], sheets: [{ name: "Commissioning", rows: rows.map((r) => ({ ...r, status: label(STATUS_LABELS, r.status) })), columns: [
@@ -160,7 +156,7 @@ const commissioningXlsx: ExportDef = {
 };
 
 const commissioningPdf: ExportDef = {
-  key: "commissioning-pdf", label: "Commissioning results (PDF)", description: "Each device's commissioning result and notes.", format: "pdf", scope: "project",
+  key: "commissioning-pdf", label: "Commissioning results (PDF)", description: "Each device's commissioning result and notes.", format: "pdf",
   async build(ctx) {
     const { p, rows, summary } = await commissioningData(ctx);
     const buffer = await buildPdf({ title: `${p.name} — Commissioning results`, subtitle: [p.client, summary], blocks: [
@@ -173,244 +169,81 @@ const commissioningPdf: ExportDef = {
   },
 };
 
-// ---- Company-wide -----------------------------------------------------------------------------
-
-const procurement: ExportDef = {
-  key: "procurement", label: "Procurement tracker", description: "Every order on every project: stage, ETA and late orders.", format: "xlsx", scope: "company",
+// Every order on this project with its items. Supplier and costs are for admins only.
+const projectProcurement: ExportDef = {
+  key: "procurement-project", label: "Procurement", description: "This project's orders and items: stage, ETA, late orders and costs.", format: "xlsx",
   async build(ctx) {
+    const p = await projectFor(ctx);
     const now = today();
     const orders = (await pool.query(
-      `SELECT p.name AS project, p.client, po.po_number, po.supplier, po.stage, po.ordered_date, po.expected_arrival, po.received_at, po.carrier, po.tracking_number,
-         COALESCE(po.shipping_cost, 0) + COALESCE(po.other_costs, 0) + COALESCE((SELECT SUM(i.quantity * COALESCE(i.unit_cost, 0)) FROM purchase_order_items i WHERE i.order_id = po.id), 0) AS total,
-         COALESCE((SELECT string_agg(i.quantity || ' × ' || i.description, ', ' ORDER BY i.sort_order) FROM purchase_order_items i WHERE i.order_id = po.id), '') AS items
-       FROM purchase_orders po JOIN projects p ON p.id = po.project_id
-       WHERE p.deleted_at IS NULL${pipelineScope(ctx)}${ctx.demo("p.is_demo")}
-       ORDER BY po.expected_arrival NULLS LAST, p.name`
-    )).rows;
-    const rows = orders.map((o) => {
-      const late = isLate({ stage: o.stage as PoStage, expectedArrival: isoDay(o.expected_arrival) || null }, now);
-      return { ...o, stage: label(PO_STAGE_LABELS, o.stage), late: late ? "Late" : "", total: Number(o.total) };
-    });
-    const late = rows.filter((r) => r.late).length;
-    const buffer = await buildXlsx({ title: "Procurement tracker", subtitle: [`${rows.length} orders, ${late} late`], sheets: [{ name: "Orders", rows, columns: [
-      { header: "Project", key: "project", width: 30 }, { header: "Client", key: "client", width: 24 }, { header: "PO number", key: "po_number", width: 14 },
-      ...(ctx.tech ? [] : [{ header: "Supplier", key: "supplier", width: 20 }]),
-      { header: "Items", key: "items", width: 40 }, { header: "Stage", key: "stage", width: 18 }, { header: "Ordered", key: "ordered_date", type: "date" as const, width: 13 },
-      { header: "ETA", key: "expected_arrival", type: "date" as const, width: 13 }, { header: "Late", key: "late", width: 8 }, { header: "Received", key: "received_at", type: "date" as const, width: 13 },
-      { header: "Carrier", key: "carrier", width: 10 }, { header: "Tracking", key: "tracking_number", width: 20 },
-      ...(ctx.tech ? [] : [{ header: "Order total", key: "total", type: "money" as const, width: 14 }]),
-    ] }] });
-    return { buffer, filename: `Procurement tracker - ${now}.xlsx` };
-  },
-};
-
-const inventory: ExportDef = {
-  key: "inventory", label: "Inventory", description: "Stock by location, units by status, and movements in a date range.", format: "xlsx", scope: "company", range: true,
-  async build(ctx) {
+      `SELECT po.id, po.po_number, po.supplier, po.stage, po.ordered_date, po.expected_arrival, po.received_at, po.carrier, po.tracking_number, po.notes,
+         COALESCE(po.shipping_cost, 0) AS shipping, COALESCE(po.other_costs, 0) AS other,
+         COALESCE((SELECT SUM(i.quantity * COALESCE(i.unit_cost, 0)) FROM purchase_order_items i WHERE i.order_id = po.id), 0) AS items_cost
+       FROM purchase_orders po WHERE po.project_id = $1 ORDER BY po.expected_arrival NULLS LAST, po.created_at`, [p.id]
+    )).rows.map((o) => ({
+      ...o, po_number: o.po_number || "—", stage: label(PO_STAGE_LABELS, o.stage),
+      late: isLate({ stage: o.stage as PoStage, expectedArrival: isoDay(o.expected_arrival) || null }, now) ? "Late" : "",
+      shipping: Number(o.shipping), other: Number(o.other), items_cost: Number(o.items_cost), total: Number(o.shipping) + Number(o.other) + Number(o.items_cost),
+    }));
+    const poNumber = new Map(orders.map((o) => [o.id, o.po_number]));
     const items = (await pool.query(
-      `SELECT i.name, i.kind, i.status, i.category, i.part_number, COALESCE(l.name, i.location, '') AS location, i.storage_spot, i.quantity_on_hand, i.low_stock_level,
-         i.serial_number, i.purchase_cost, p.name AS project
-       FROM inventory_items i LEFT JOIN inventory_locations l ON l.id = i.location_id LEFT JOIN projects p ON p.id = i.project_id
-       WHERE TRUE${ctx.demo("i.is_demo")} ORDER BY COALESCE(l.name, i.location, ''), i.name`
-    )).rows;
-    const stock = items.filter((i) => i.kind !== "unit").map((i) => ({ ...i, value: i.purchase_cost != null ? Number(i.purchase_cost) * Number(i.quantity_on_hand || 0) : null, low: i.low_stock_level != null && Number(i.quantity_on_hand) <= Number(i.low_stock_level) ? "Low" : "" }));
-    const units = new Map<string, { name: string; category: string; status: string; count: number }>();
-    for (const i of items.filter((x) => x.kind === "unit")) {
-      const k = `${i.name}|${i.status}`;
-      const u = units.get(k) ?? { name: i.name, category: i.category || "", status: i.status || "", count: 0 };
-      u.count++; units.set(k, u);
-    }
-    const from = ctx.from || new Date(Date.now() - 30 * 864e5).toISOString().slice(0, 10);
-    const to = ctx.to || today();
-    const moves = (await pool.query(
-      `SELECT t.created_at, i.name, t.action, t.quantity, t.status_after, p.name AS project, l.name AS location, t.user_name, t.purpose, t.notes
-       FROM inventory_transactions t JOIN inventory_items i ON i.id = t.item_id
-       LEFT JOIN projects p ON p.id = t.project_id LEFT JOIN inventory_locations l ON l.id = t.location_id
-       WHERE (t.created_at AT TIME ZONE 'America/Jamaica')::date BETWEEN $1::date AND $2::date${ctx.demo("i.is_demo")}
-       ORDER BY t.created_at`, [from, to]
-    )).rows.map((m) => ({ ...m, action: String(m.action || "").replace(/_/g, " ") }));
-    const buffer = await buildXlsx({ title: "Inventory", subtitle: [`Movements ${fmtDay(from)} to ${fmtDay(to)}`], sheets: [
-      { name: "Stock by location", rows: stock, columns: [
-        { header: "Location", key: "location", width: 18 }, { header: "Spot", key: "storage_spot", width: 12 }, { header: "Item", key: "name", width: 30 }, { header: "Category", key: "category", width: 16 },
-        { header: "Part number", key: "part_number", width: 16 }, { header: "On hand", key: "quantity_on_hand", type: "number", width: 10 }, { header: "Low at", key: "low_stock_level", type: "number", width: 9 },
-        { header: "Low", key: "low", width: 7 },
-        ...(ctx.tech ? [] : [{ header: "Unit cost", key: "purchase_cost", type: "money" as const, width: 12 }, { header: "Value", key: "value", type: "money" as const, width: 13 }]),
+      `SELECT i.order_id, i.description, i.quantity, i.unit_cost, i.received_at FROM purchase_order_items i JOIN purchase_orders po ON po.id = i.order_id
+       WHERE po.project_id = $1 ORDER BY po.expected_arrival NULLS LAST, po.created_at, i.sort_order`, [p.id]
+    )).rows.map((i) => ({ ...i, po_number: poNumber.get(i.order_id), unit_cost: i.unit_cost == null ? null : Number(i.unit_cost), line: i.unit_cost == null ? null : Number(i.unit_cost) * i.quantity }));
+    const admin = !ctx.tech;
+    const late = orders.filter((o) => o.late).length;
+    const buffer = await buildXlsx({ title: `${p.name} — Procurement`, subtitle: [p.client, `${orders.length} order${orders.length === 1 ? "" : "s"}, ${late} late`], sheets: [
+      { name: "Orders", rows: orders, columns: [
+        { header: "PO number", key: "po_number", width: 14 }, ...(admin ? [{ header: "Supplier", key: "supplier", width: 20 }] : []),
+        { header: "Stage", key: "stage", width: 18 }, { header: "Ordered", key: "ordered_date", type: "date" as const, width: 13 },
+        { header: "ETA", key: "expected_arrival", type: "date" as const, width: 13 }, { header: "Late", key: "late", width: 8 }, { header: "Received", key: "received_at", type: "date" as const, width: 13 },
+        { header: "Carrier", key: "carrier", width: 10 }, { header: "Tracking", key: "tracking_number", width: 20 },
+        ...(admin ? [{ header: "Items cost", key: "items_cost", type: "money" as const, width: 13 }, { header: "Shipping", key: "shipping", type: "money" as const, width: 12 },
+          { header: "Other costs", key: "other", type: "money" as const, width: 12 }, { header: "Order total", key: "total", type: "money" as const, width: 14 }] : []),
+        { header: "Notes", key: "notes", width: 36 },
       ] },
-      { name: "Units by status", rows: [...units.values()], columns: [
-        { header: "Item", key: "name", width: 30 }, { header: "Category", key: "category", width: 16 }, { header: "Status", key: "status", width: 14 }, { header: "Units", key: "count", type: "number", width: 9 },
-      ] },
-      { name: "Movements", rows: moves, columns: [
-        { header: "When", key: "created_at", type: "datetime", width: 20 }, { header: "Item", key: "name", width: 28 }, { header: "Action", key: "action", width: 16 },
-        { header: "Qty", key: "quantity", type: "number", width: 7 }, { header: "Status after", key: "status_after", width: 13 }, { header: "Project", key: "project", width: 26 },
-        { header: "Location", key: "location", width: 16 }, { header: "By", key: "user_name", width: 14 }, { header: "Purpose", key: "purpose", width: 18 }, { header: "Notes", key: "notes", width: 30 },
+      { name: "Items", rows: items, columns: [
+        { header: "PO number", key: "po_number", width: 14 }, { header: "Item", key: "description", width: 40 }, { header: "Qty", key: "quantity", type: "number" as const, width: 7 },
+        ...(admin ? [{ header: "Unit cost", key: "unit_cost", type: "money" as const, width: 12 }, { header: "Line total", key: "line", type: "money" as const, width: 13 }] : []),
+        { header: "Received", key: "received_at", type: "date" as const, width: 13 },
       ] },
     ] });
-    return { buffer, filename: `Inventory - ${to}.xlsx` };
+    return { buffer, filename: `${safeFile(p.name)} - Procurement.xlsx`, projectId: p.id };
   },
 };
 
-const tasks: ExportDef = {
-  key: "tasks", label: "Open tasks", description: "Open and overdue tasks by person and project.", format: "xlsx", scope: "company",
+const projectTasks: ExportDef = {
+  key: "project-tasks", label: "Tasks", description: "Every task on this project: assignee, status, priority, due and overdue.", format: "xlsx",
   async build(ctx) {
+    const p = await projectFor(ctx);
     const now = today();
     const rows = (await pool.query(
-      `SELECT COALESCE(NULLIF(t.assignee, ''), 'Unassigned') AS person, p.name AS project, p.client, t.title, t.status, t.priority, t.due_date
-       FROM tasks t JOIN projects p ON p.id = t.project_id
-       WHERE t.status <> 'complete' AND p.deleted_at IS NULL${pipelineScope(ctx)}${ctx.demo("p.is_demo")}
-       ORDER BY 1, p.name, t.due_date NULLS LAST`
+      `SELECT title, description, assignee, status, priority, due_date, completed_at, created_at FROM tasks WHERE project_id = $1
+       ORDER BY (status = 'complete'), due_date NULLS LAST, created_at`, [p.id]
     )).rows.map((t) => {
-      const due = isoDay(t.due_date);
-      const overdueDays = due && due < now ? Math.round((Date.parse(now) - Date.parse(due)) / 864e5) : null;
+      const due = t.due_date ? new Date(t.due_date).toLocaleDateString("en-CA", { timeZone: "America/Jamaica" }) : "";
+      const overdueDays = t.status !== "complete" && due && due < now ? Math.round((Date.parse(now) - Date.parse(due)) / 86400000) : null;
       return { ...t, status: label(STATUS_LABELS, t.status), overdue: overdueDays ? "Overdue" : "", overdueDays };
     });
-    const people = new Map<string, { person: string; open: number; overdue: number }>();
-    for (const r of rows) { const x = people.get(r.person) ?? { person: r.person, open: 0, overdue: 0 }; x.open++; if (r.overdue) x.overdue++; people.set(r.person, x); }
-    const buffer = await buildXlsx({ title: "Open tasks", subtitle: [`${rows.length} open, ${rows.filter((r) => r.overdue).length} overdue`], sheets: [
-      { name: "Tasks", rows, columns: [
-        { header: "Person", key: "person", width: 16 }, { header: "Project", key: "project", width: 30 }, { header: "Client", key: "client", width: 22 }, { header: "Task", key: "title", width: 40 },
-        { header: "Status", key: "status", width: 12 }, { header: "Priority", key: "priority", width: 10 }, { header: "Due", key: "due_date", type: "date", width: 13 },
-        { header: "Overdue", key: "overdue", width: 10 }, { header: "Days overdue", key: "overdueDays", type: "number", width: 13 },
-      ] },
-      { name: "By person", rows: [...people.values()], columns: [
-        { header: "Person", key: "person", width: 18 }, { header: "Open", key: "open", type: "number", width: 9 }, { header: "Overdue", key: "overdue", type: "number", width: 10 },
-      ] },
-    ] });
-    return { buffer, filename: `Open tasks - ${now}.xlsx` };
-  },
-};
-
-const schedule: ExportDef = {
-  key: "schedule", label: "Team schedule", description: "Task due dates, deliveries and project deadlines in a date range, by person.", format: "xlsx", scope: "company", range: true,
-  async build(ctx) {
-    const from = ctx.from || today();
-    const to = ctx.to || new Date(Date.now() + 14 * 864e5).toISOString().slice(0, 10);
-    const scope = `p.deleted_at IS NULL${pipelineScope(ctx)}${ctx.demo("p.is_demo")}`;
-    const rows = (await pool.query(
-      `SELECT (t.due_date AT TIME ZONE 'America/Jamaica')::date AS day, COALESCE(NULLIF(t.assignee, ''), 'Unassigned') AS person, p.name AS project, 'Task' AS kind, t.title AS item, t.status
-         FROM tasks t JOIN projects p ON p.id = t.project_id
-         WHERE (t.due_date AT TIME ZONE 'America/Jamaica')::date BETWEEN $1::date AND $2::date AND ${scope}
-       UNION ALL
-       SELECT po.expected_arrival, COALESCE(NULLIF(p.assignee_name, ''), ''), p.name, 'Delivery', COALESCE(po.po_number, 'Order') || COALESCE(': ' || (SELECT string_agg(i.description, ', ') FROM purchase_order_items i WHERE i.order_id = po.id), ''), po.stage
-         FROM purchase_orders po JOIN projects p ON p.id = po.project_id
-         WHERE po.expected_arrival BETWEEN $1::date AND $2::date AND ${scope}
-       UNION ALL
-       SELECT p.due_date, COALESCE(NULLIF(p.assignee_name, ''), ''), p.name, 'Project due', p.name, COALESCE(p.project_stage, p.stage)
-         FROM projects p WHERE p.due_date BETWEEN $1::date AND $2::date AND ${scope}
-       ORDER BY 1, 2, 3`, [from, to]
-    )).rows.map((r) => ({ ...r, status: label({ ...STATUS_LABELS, ...PO_STAGE_LABELS, ...PROJECT_STAGE_LABELS, ...SALES_STAGE_LABELS }, r.status) }));
-    const buffer = await buildXlsx({ title: "Team schedule", subtitle: [`${fmtDay(from)} to ${fmtDay(to)}`], sheets: [{ name: "Schedule", rows, columns: [
-      { header: "Date", key: "day", type: "date", width: 13 }, { header: "Person", key: "person", width: 16 }, { header: "Project", key: "project", width: 30 },
-      { header: "Type", key: "kind", width: 12 }, { header: "Item", key: "item", width: 44 }, { header: "Status", key: "status", width: 16 },
+    const open = rows.filter((r) => r.status !== "Complete").length;
+    const overdue = rows.filter((r) => r.overdue).length;
+    const buffer = await buildXlsx({ title: `${p.name} — Tasks`, subtitle: [p.client, `${rows.length} tasks, ${open} open, ${overdue} overdue`], sheets: [{ name: "Tasks", rows, columns: [
+      { header: "Task", key: "title", width: 40 }, { header: "Assignee", key: "assignee", width: 16 }, { header: "Status", key: "status", width: 12 }, { header: "Priority", key: "priority", width: 10 },
+      { header: "Due", key: "due_date", type: "date", width: 13 }, { header: "Overdue", key: "overdue", width: 10 }, { header: "Days overdue", key: "overdueDays", type: "number", width: 13 },
+      { header: "Completed", key: "completed_at", type: "date", width: 13 }, { header: "Created", key: "created_at", type: "date", width: 13 }, { header: "Details", key: "description", width: 44 },
     ] }] });
-    return { buffer, filename: `Team schedule ${from} to ${to}.xlsx` };
+    return { buffer, filename: `${safeFile(p.name)} - Tasks.xlsx`, projectId: p.id };
   },
 };
 
-type Contact = { name?: string; title?: string; email?: string; phone?: string };
-const clientsExport: ExportDef = {
-  key: "clients", label: "Client list", description: "Clients with their sites and contacts.", format: "xlsx", scope: "company",
-  async build(ctx) {
-    const clients = (await pool.query(
-      `SELECT c.id, c.name, c.code, c.contacts,
-         (SELECT COUNT(*)::int FROM projects p WHERE p.client_id = c.id AND p.deleted_at IS NULL AND p.pipeline_type = 'project' AND p.project_stage <> 'complete') AS active_projects
-       FROM clients c WHERE NOT c.archived${ctx.demo("c.is_demo")} ORDER BY lower(c.name)`
-    )).rows;
-    const sites = (await pool.query(
-      `SELECT c.name AS client, s.name, s.address, s.contacts FROM client_sites s JOIN clients c ON c.id = s.client_id
-       WHERE NOT s.archived AND NOT c.archived${ctx.demo("c.is_demo")} ORDER BY lower(c.name), s.name`
-    )).rows;
-    const siteCount = new Map<string, number>();
-    for (const s of sites) siteCount.set(s.client, (siteCount.get(s.client) ?? 0) + 1);
-    const contacts = ctx.tech ? [] : [
-      ...clients.flatMap((c) => ((c.contacts || []) as Contact[]).map((x) => ({ client: c.name, site: "", ...x }))),
-      ...sites.flatMap((s) => ((s.contacts || []) as Contact[]).map((x) => ({ client: s.client, site: s.name, ...x }))),
-    ];
-    const sheets: XlsxSheet[] = [
-      { name: "Clients", rows: clients.map((c) => ({ ...c, sites: siteCount.get(c.name) ?? 0, main: ctx.tech ? "" : ((c.contacts || [])[0]?.name ?? "") })), columns: [
-        { header: "Client", key: "name", width: 34 }, { header: "Code", key: "code", width: 9 }, { header: "Sites", key: "sites", type: "number", width: 8 },
-        { header: "Active projects", key: "active_projects", type: "number", width: 15 }, ...(ctx.tech ? [] : [{ header: "Main contact", key: "main", width: 22 }]),
-      ] },
-      { name: "Sites", rows: sites, columns: [{ header: "Client", key: "client", width: 34 }, { header: "Site", key: "name", width: 26 }, { header: "Address", key: "address", width: 44 }] },
-    ];
-    if (!ctx.tech) sheets.push({ name: "Contacts", rows: contacts, columns: [
-      { header: "Client", key: "client", width: 30 }, { header: "Site", key: "site", width: 20 }, { header: "Name", key: "name", width: 22 }, { header: "Title", key: "title", width: 20 },
-      { header: "Email", key: "email", width: 30 }, { header: "Phone", key: "phone", width: 16 },
-    ] });
-    return { buffer: await buildXlsx({ title: "Client list", subtitle: [`${clients.length} clients, ${sites.length} sites`], sheets }), filename: `Client list - ${today()}.xlsx` };
-  },
-};
-
-const salesPipeline: ExportDef = {
-  key: "sales-pipeline", label: "Sales pipeline summary", description: "Open and closed deals with value, chance and forecast close.", format: "xlsx", scope: "company", adminOnly: true,
-  async build(ctx) {
-    const deals = (await pool.query(
-      `SELECT p.client, p.name, p.stage, p.assignee_name, p.value, p.chance_of_sale, p.forecast_close_month, p.forecast_close_year, p.lead_source, p.system_type, p.updated_at
-       FROM projects p WHERE p.pipeline_type = 'sales' AND p.deleted_at IS NULL${ctx.demo("p.is_demo")}
-       ORDER BY array_position(ARRAY['lead','opportunity','assessment-scheduled','assessment-completed','proposal','negotiation','win','lose'], p.stage), lower(p.client)`
-    )).rows.map((d) => ({
-      ...d, stage: label(SALES_STAGE_LABELS, d.stage), value: d.value == null ? null : Number(d.value), chance: d.chance_of_sale == null ? null : Number(d.chance_of_sale),
-      weighted: d.value != null && d.chance_of_sale != null ? Number(d.value) * Number(d.chance_of_sale) : null,
-      close: d.forecast_close_month ? `${MONTHS[d.forecast_close_month - 1]} ${d.forecast_close_year ?? ""}`.trim() : "",
-    }));
-    const byStage = new Map<string, { stage: string; count: number; withValue: number; total: number; weighted: number }>();
-    for (const d of deals) {
-      const s = byStage.get(d.stage) ?? { stage: d.stage, count: 0, withValue: 0, total: 0, weighted: 0 };
-      s.count++; if (d.value != null) { s.withValue++; s.total += d.value; } s.weighted += d.weighted ?? 0; byStage.set(d.stage, s);
-    }
-    const buffer = await buildXlsx({ title: "Sales pipeline summary", sheets: [
-      { name: "By stage", rows: [...byStage.values()].map((s) => ({ ...s, without: s.count - s.withValue })), note: "Deals without a value are counted but left out of the totals.", columns: [
-        { header: "Stage", key: "stage", width: 16 }, { header: "Deals", key: "count", type: "number", width: 8 }, { header: "Without a value", key: "without", type: "number", width: 15 },
-        { header: "Total value", key: "total", type: "money", width: 16 }, { header: "Weighted", key: "weighted", type: "money", width: 16 },
-      ] },
-      { name: "Deals", rows: deals, columns: [
-        { header: "Client", key: "client", width: 26 }, { header: "Deal", key: "name", width: 34 }, { header: "Stage", key: "stage", width: 13 }, { header: "Owner", key: "assignee_name", width: 13 },
-        { header: "Value", key: "value", type: "money", width: 14 }, { header: "Chance", key: "chance", type: "percent", width: 9 }, { header: "Weighted", key: "weighted", type: "money", width: 14 },
-        { header: "Close", key: "close", width: 11 }, { header: "Lead source", key: "lead_source", width: 16 }, { header: "System type", key: "system_type", width: 18 },
-        { header: "Last update", key: "updated_at", type: "date", width: 13 },
-      ] },
-    ] });
-    return { buffer, filename: `Sales pipeline - ${today()}.xlsx` };
-  },
-};
-
-// No money: the Project pipeline shows none (the Sales pipeline is the place for values).
-const projectPipeline: ExportDef = {
-  key: "project-pipeline", label: "Project pipeline summary", description: "Every project with stage, lead, due date and install progress.", format: "xlsx", scope: "company",
-  async build(ctx) {
-    const rows = (await pool.query(
-      `SELECT p.client, p.name, p.project_stage, p.support_type, p.assignee_name, p.due_date, p.updated_at,
-         (SELECT COUNT(*)::int FROM install_devices d JOIN install_zones z ON z.id = d.zone_id WHERE z.project_id = p.id) AS devices,
-         (SELECT COUNT(*)::int FROM install_devices d JOIN install_zones z ON z.id = d.zone_id WHERE z.project_id = p.id AND d.status = 'complete') AS installed,
-         (SELECT COUNT(*)::int FROM tasks t WHERE t.project_id = p.id AND t.status <> 'complete') AS open_tasks
-       FROM projects p WHERE p.pipeline_type = 'project' AND p.deleted_at IS NULL${ctx.demo("p.is_demo")}
-       ORDER BY array_position(ARRAY['support','planning','procurement','installation','commissioning','complete'], p.project_stage), lower(p.client)`
-    )).rows.map((p) => ({ ...p, stage: label(PROJECT_STAGE_LABELS, p.project_stage), progress: p.devices ? p.installed / p.devices : null, support_type: String(p.support_type || "").replace(/-/g, " ") }));
-    const buffer = await buildXlsx({ title: "Project pipeline summary", subtitle: [`${rows.length} projects`], sheets: [{ name: "Projects", rows, columns: [
-      { header: "Client", key: "client", width: 26 }, { header: "Project", key: "name", width: 36 }, { header: "Stage", key: "stage", width: 15 }, { header: "Support type", key: "support_type", width: 16 },
-      { header: "Project lead", key: "assignee_name", width: 14 }, { header: "Due", key: "due_date", type: "date", width: 13 }, { header: "Devices", key: "devices", type: "number", width: 9 },
-      { header: "Installed", key: "installed", type: "number", width: 10 }, { header: "Installed %", key: "progress", type: "percent", width: 11 },
-      { header: "Open tasks", key: "open_tasks", type: "number", width: 10 }, { header: "Last update", key: "updated_at", type: "date", width: 13 },
-    ] }] });
-    return { buffer, filename: `Project pipeline - ${today()}.xlsx` };
-  },
-};
-
-export const EXPORTS: ExportDef[] = [projectStatus, deviceList, commissioningXlsx, commissioningPdf, procurement, inventory, tasks, schedule, clientsExport, salesPipeline, projectPipeline];
-
-export function exportsFor(req: Request): ExportDef[] {
-  return isTech(req) ? EXPORTS.filter((e) => !e.adminOnly) : EXPORTS;
-}
-
-const day = (v: unknown) => (typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : undefined);
+export const EXPORTS: ExportDef[] = [projectStatus, deviceList, commissioningXlsx, commissioningPdf, projectProcurement, projectTasks];
 
 export async function runExport(req: Request, key: string): Promise<ExportResult> {
   const def = EXPORTS.find((e) => e.key === key);
   if (!def) throw new ExportError(404, "Unknown export");
-  if (def.adminOnly && isTech(req)) throw new ExportError(403, "Forbidden for this role");
   const ctx: Ctx = {
-    req, tech: isTech(req),
+    tech: isTech(req),
     projectId: typeof req.query.projectId === "string" ? req.query.projectId : undefined,
-    from: day(req.query.from), to: day(req.query.to),
     demo: (col) => demoClause(req, col),
   };
   const out = await def.build(ctx);
