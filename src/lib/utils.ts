@@ -1,5 +1,5 @@
 import { computeWorkbookTotals } from "../../server/src/lib/workbookTotals";
-import { DEFAULT_EXCHANGE_RATE, TEAM } from "./constants";
+import { TEAM } from "./constants";
 import type { Project, ProjectStage, Quote, SessionUserInfo, Stage, SynthesisOverride } from "../types";
 
 export function downloadCSV(filename: string, rows: string[][]) {
@@ -31,19 +31,13 @@ export function fmtDay(d: string | null | undefined, opts: { year?: boolean } = 
   return day ? day.toLocaleDateString("en-US", { month: "short", day: "numeric", ...(opts.year ? { year: "numeric" as const } : {}) }) : "—";
 }
 
-// The one money formatter (F32). Every amount is stored in USD; the top-bar USD | JMD switch is
-// the only way to see JMD, converted at the live rate. No value (null/undefined) is not $0: it
-// formats as an empty string so nothing is shown.
-export function storedFxRate(): number {
-  const r = parseFloat(localStorage.getItem("fx_rate") || "");
-  return r > 0 ? r : DEFAULT_EXCHANGE_RATE;
-}
-
-export function makeFmt(currency: "USD" | "JMD", rate?: number, decimals = 0) {
+// The one money formatter. The app is USD only. No value (null/undefined) is not $0: it formats
+// as an empty string so nothing is shown.
+export function makeFmt(decimals = 0) {
   return (usdAmt: number | null | undefined, compact = false): string => {
     if (usdAmt === null || usdAmt === undefined || Number.isNaN(Number(usdAmt))) return "";
-    const amt = Number(usdAmt) * (currency === "JMD" ? (rate ?? storedFxRate()) : 1);
-    const sym = currency === "JMD" ? "J$" : "$";
+    const amt = Number(usdAmt);
+    const sym = "$";
     const sign = amt < 0 ? "-" : "";
     const abs = Math.abs(amt);
     if (compact) {
@@ -55,13 +49,6 @@ export function makeFmt(currency: "USD" | "JMD", rate?: number, decimals = 0) {
     }
     return `${sign}${sym}${abs.toLocaleString("en-US", { minimumFractionDigits: decimals, maximumFractionDigits: decimals })}`;
   };
-}
-
-// "1 USD = J$157.20 · updated 2:30 PM", shown beside the switch and printed on JMD exports.
-export function fxRateLabel(rate: number, updated: string | null): string {
-  const time = updated ? new Date(updated) : null;
-  const when = time && !Number.isNaN(time.getTime()) ? ` · updated ${time.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}` : "";
-  return `1 USD = J$${rate.toFixed(2)}${when}`;
 }
 
 export function stageBadge(stage: Stage | string) {

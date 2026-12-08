@@ -3,7 +3,6 @@ import JSZip from "jszip";
 import pool from "../db";
 import { LOGO_FULL_COLOR } from "./branding";
 import { forecastSummary, MONTHS, monthlyForecast, weightedForecast } from "./forecastMath";
-import { rateNote, USD_EXPORT, type ExportCurrency } from "./money";
 
 // The sales forecast (F30): the "Lead Data" sheet of E-Tech_Sales_Forecast-2026.xlsx, one row per
 // sales deal (not deleted, not lost). Admin only — callers check the role.
@@ -103,16 +102,13 @@ function colLetter(n: number) {
   return s;
 }
 
-export async function buildForecastXlsx(rows: ForecastRow[], year: number, cur: ExportCurrency = USD_EXPORT): Promise<Buffer> {
+export async function buildForecastXlsx(rows: ForecastRow[], year: number): Promise<Buffer> {
   const book = new ExcelJS.Workbook();
   book.creator = "E-Tech Systems — Operations Center";
-  const jmd = cur.currency === "JMD";
-  const rate = jmd ? cur.rate : 1;
-  const cy = jmd ? "JMD" : "USD";
   const money0 = "#,##0"; // Potential Opportunity / Weighted Forecast
-  const moneyTotal = jmd ? '"J$"#,##0.00' : '"$"#,##0.00'; // the Total Projected Forecast cell
-  const moneyTagged = `#,##0\\ [$${cy}]`; // the Weighted total and the summary block
-  const moneyMonth = jmd ? '"J$"#,##0' : '"$"#,##0';
+  const moneyTagged = "#,##0\\ [$USD]"; // the Weighted total and the summary block
+  const moneyTotal = '"$"#,##0.00'; // the Total Projected Forecast cell
+  const moneyMonth = '"$"#,##0';
 
   // ---- Lead Data ----------------------------------------------------------------------------
   const ld = book.addWorksheet("Lead Data", {
@@ -155,10 +151,10 @@ export async function buildForecastXlsx(rows: ForecastRow[], year: number, cur: 
     const n = first + idx;
     const row = ld.getRow(n);
     row.height = 30;
-    const values: (string | number | null)[] = [r.leadName, r.contactName, r.contactPhone, r.contactEmail, r.leadSource, r.leadOwner, r.systemType, r.value == null ? null : r.value * rate, r.chance, r.closeMonth ? MONTHS[r.closeMonth - 1] : null];
+    const values: (string | number | null)[] = [r.leadName, r.contactName, r.contactPhone, r.contactEmail, r.leadSource, r.leadOwner, r.systemType, r.value == null ? null : r.value, r.chance, r.closeMonth ? MONTHS[r.closeMonth - 1] : null];
     values.forEach((v, i) => { if (v !== null && v !== "") row.getCell(i + 2).value = v; });
     const w = weightedForecast(r);
-    row.getCell(12).value = { formula: `IFERROR(IF(J${n}<>"",J${n}*I${n},""),"")`, result: w === null ? "" : w * rate } as any;
+    row.getCell(12).value = { formula: `IFERROR(IF(J${n}<>"",J${n}*I${n},""),"")`, result: w === null ? "" : w } as any;
     for (let c = 2; c <= 12; c++) {
       const cell = row.getCell(c);
       cell.font = font("Franklin Gothic Book", 12, TEXT);
@@ -195,14 +191,14 @@ export async function buildForecastXlsx(rows: ForecastRow[], year: number, cur: 
   tot.getCell(8).value = "Total Projected Forecast";
   tot.getCell(8).font = font("Franklin Gothic Book", 12, DK2, { bold: true });
   tot.getCell(8).alignment = { horizontal: "right", vertical: "middle", wrapText: true };
-  tot.getCell(9).value = { formula: range("I") ? `SUBTOTAL(109,${range("I")})` : "0", result: summary.totalProjected * rate } as any;
+  tot.getCell(9).value = { formula: range("I") ? `SUBTOTAL(109,${range("I")})` : "0", result: summary.totalProjected } as any;
   tot.getCell(9).numFmt = moneyTotal;
   tot.getCell(9).font = font("Franklin Gothic Medium", 12, DK2, { bold: true });
   tot.getCell(9).alignment = { horizontal: "right", vertical: "middle" };
   tot.getCell(11).value = "Weighted Forecast";
   tot.getCell(11).font = font("Franklin Gothic Book", 12, DK2, { bold: true });
   tot.getCell(11).alignment = { horizontal: "center", vertical: "middle", wrapText: true };
-  tot.getCell(12).value = { formula: range("L") ? `SUBTOTAL(109,${range("L")})` : "0", result: summary.weighted * rate } as any;
+  tot.getCell(12).value = { formula: range("L") ? `SUBTOTAL(109,${range("L")})` : "0", result: summary.weighted } as any;
   tot.getCell(12).numFmt = moneyTagged;
   tot.getCell(12).font = font("Franklin Gothic Medium", 12, DK2, { bold: true });
   tot.getCell(12).alignment = { horizontal: "right", vertical: "middle" };
@@ -227,19 +223,13 @@ export async function buildForecastXlsx(rows: ForecastRow[], year: number, cur: 
     ld.getCell(`K${n}`).fill = solid(b.fill);
     ld.getCell(`K${n}`).border = { top: medium, bottom: medium };
     const v = ld.getCell(`L${n}`);
-    v.value = { formula: b.formula, result: b.result * rate } as any;
+    v.value = { formula: b.formula, result: b.result } as any;
     v.numFmt = moneyTagged;
     v.font = font("Franklin Gothic Book", 12, TEXT_SUMMARY, { bold: true });
     v.fill = solid(b.fill);
     v.alignment = { horizontal: "right", vertical: "middle", wrapText: true };
     v.border = b.valueBorder;
   });
-  const note = rateNote(cur);
-  if (note) {
-    const n = totalsN + 6;
-    ld.getCell(`B${n}`).value = note;
-    ld.getCell(`B${n}`).font = font("Franklin Gothic Book", 10, "FF666666", { italic: true });
-  }
 
   // ---- Forecasted Sales ---------------------------------------------------------------------
   const fs = book.addWorksheet("Forecasted Sales", {
@@ -284,7 +274,7 @@ export async function buildForecastXlsx(rows: ForecastRow[], year: number, cur: 
     const w = weightedForecast(r);
     MONTHS.forEach((m, i) => {
       const c = row.getCell(i + 3);
-      const result = r.closeMonth ? (r.closeMonth === i + 1 ? (w === null ? "" : w * rate) : 0) : "";
+      const result = r.closeMonth ? (r.closeMonth === i + 1 ? (w === null ? "" : w) : 0) : "";
       c.value = { formula: `IFERROR(IF('Lead Data'!$K${src}<>"",IF('Lead Data'!$K${src}="${m}",'Lead Data'!$L${src},0),""),"")`, result } as any;
       c.numFmt = moneyMonth;
       c.font = font("Times New Roman", 12, TEXT);
@@ -308,18 +298,17 @@ export async function buildForecastXlsx(rows: ForecastRow[], year: number, cur: 
   MONTHS.forEach((_, i) => {
     const col = colLetter(i + 3);
     const t = ftot.getCell(i + 3);
-    t.value = { formula: rows.length ? `SUBTOTAL(109,${col}${fFirst}:${col}${fLast})` : "0", result: monthly[i] * rate } as any;
+    t.value = { formula: rows.length ? `SUBTOTAL(109,${col}${fFirst}:${col}${fLast})` : "0", result: monthly[i] } as any;
     t.numFmt = moneyMonth;
     t.font = font("Times New Roman", 12, BLUE);
     t.alignment = { horizontal: "right", vertical: "middle" };
     const c = fcum.getCell(i + 3);
-    c.value = { formula: i === 0 ? `${col}${totRowN}` : `${colLetter(i + 2)}${cumRowN}+${col}${totRowN}`, result: cumulative[i] * rate } as any;
+    c.value = { formula: i === 0 ? `${col}${totRowN}` : `${colLetter(i + 2)}${cumRowN}+${col}${totRowN}`, result: cumulative[i] } as any;
     c.numFmt = moneyMonth;
     c.font = font("Times New Roman", 12, BLUE, { bold: true });
     c.alignment = { horizontal: "right", vertical: "middle" };
     c.border = { top: { style: "thin", color: { argb: DK2 } }, bottom: medium };
   });
-  if (note) fs.getCell(`B${cumRowN + 2}`).value = note;
 
   // ---- Monthly Weighted Forecast ------------------------------------------------------------
   const mw = book.addWorksheet("Monthly Weighted Forecast", { views: [{ showGridLines: false, zoomScale: 85 }] });
@@ -332,10 +321,9 @@ export async function buildForecastXlsx(rows: ForecastRow[], year: number, cur: 
   mw.getCell("B3").fill = solid(BLUE);
   mw.getCell("B3").alignment = { horizontal: "center", vertical: "middle", wrapText: true };
   mw.getCell("B3").border = { bottom: thickDk2 };
-  if (note) mw.getCell("B36").value = note;
 
   const raw = Buffer.from(await book.xlsx.writeBuffer());
-  return addForecastChart(raw, "Monthly Weighted Forecast", { totRow: totRowN, cumRow: cumRowN, monthly: monthly.map((v) => v * rate), cumulative: cumulative.map((v) => v * rate), numFmt: moneyMonth });
+  return addForecastChart(raw, "Monthly Weighted Forecast", { totRow: totRowN, cumRow: cumRowN, monthly, cumulative, numFmt: moneyMonth });
 }
 
 // exceljs can't write charts, so the "Forecast Revenue" line chart (Monthly and Cumulative, Month on

@@ -2,14 +2,13 @@ import type { Request } from "express";
 import pool from "../db";
 import { isTech, techMayAccessProject } from "./roles";
 import { demoClause } from "./demo";
-import { ExportCurrency, exportCurrency } from "./money";
 import { buildPdf, buildXlsx, PdfBlock, XlsxSheet } from "./exportFiles";
 import { PO_STAGE_LABELS, PoStage, isLate } from "./procurementMath";
 import { readStoredFile } from "./storage";
 
 // The Exports (F29). Each export applies the same role rules as its screen, in its own queries:
 // technicians get Projects-pipeline work only, and no money, sales or client contacts; the sales
-// pipeline summary is admin only. Amounts follow the USD | JMD switch (F32).
+// pipeline summary is admin only.
 
 export const SALES_STAGE_LABELS: Record<string, string> = {
   lead: "Lead", opportunity: "Opportunity", "assessment-scheduled": "Assessment", "assessment-completed": "Assessed",
@@ -28,7 +27,7 @@ const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "
 
 export class ExportError extends Error { constructor(readonly status: number, message: string) { super(message); } }
 
-interface Ctx { req: Request; tech: boolean; cur: ExportCurrency; projectId?: string; from?: string; to?: string; demo: (col: string) => string }
+interface Ctx { req: Request; tech: boolean; projectId?: string; from?: string; to?: string; demo: (col: string) => string }
 export interface ExportResult { buffer: Buffer; filename: string; contentType: string; projectId?: string }
 export interface ExportDef {
   key: string; label: string; description: string; format: "xlsx" | "pdf"; scope: "project" | "company";
@@ -129,7 +128,7 @@ const deviceList: ExportDef = {
       zone: d.zone, name: d.name, type: d.type, location: d.location, status: label(STATUS_LABELS, d.status), serial: d.serial_number, mac: d.mac_address, ip: d.ip_address,
       installedBy: d.completed_at ? d.assignee : "", installedAt: d.completed_at, commissioned: d.commissioned ? label(STATUS_LABELS, d.commissioned) : "", commissionedAt: d.commissioned === "pass" ? d.commissioned_at : null,
     }));
-    const buffer = await buildXlsx({ title: `${p.name} — Devices`, subtitle: [p.client], cur: ctx.cur, sheets: [{ name: "Devices", rows, columns: [
+    const buffer = await buildXlsx({ title: `${p.name} — Devices`, subtitle: [p.client], sheets: [{ name: "Devices", rows, columns: [
       { header: "Zone", key: "zone", width: 20 }, { header: "Device", key: "name", width: 26 }, { header: "Type", key: "type", width: 16 }, { header: "Location", key: "location", width: 22 },
       { header: "Status", key: "status", width: 13 }, { header: "Serial", key: "serial", width: 18 }, { header: "MAC", key: "mac", width: 18 }, { header: "IP", key: "ip", width: 15 },
       { header: "Installed by", key: "installedBy", width: 15 }, { header: "Installed", key: "installedAt", type: "date", width: 13 },
@@ -193,7 +192,7 @@ const procurement: ExportDef = {
       return { ...o, stage: label(PO_STAGE_LABELS, o.stage), late: late ? "Late" : "", total: Number(o.total) };
     });
     const late = rows.filter((r) => r.late).length;
-    const buffer = await buildXlsx({ title: "Procurement tracker", subtitle: [`${rows.length} orders, ${late} late`], cur: ctx.cur, sheets: [{ name: "Orders", rows, columns: [
+    const buffer = await buildXlsx({ title: "Procurement tracker", subtitle: [`${rows.length} orders, ${late} late`], sheets: [{ name: "Orders", rows, columns: [
       { header: "Project", key: "project", width: 30 }, { header: "Client", key: "client", width: 24 }, { header: "PO number", key: "po_number", width: 14 },
       ...(ctx.tech ? [] : [{ header: "Supplier", key: "supplier", width: 20 }]),
       { header: "Items", key: "items", width: 40 }, { header: "Stage", key: "stage", width: 18 }, { header: "Ordered", key: "ordered_date", type: "date" as const, width: 13 },
@@ -230,7 +229,7 @@ const inventory: ExportDef = {
        WHERE (t.created_at AT TIME ZONE 'America/Jamaica')::date BETWEEN $1::date AND $2::date${ctx.demo("i.is_demo")}
        ORDER BY t.created_at`, [from, to]
     )).rows.map((m) => ({ ...m, action: String(m.action || "").replace(/_/g, " ") }));
-    const buffer = await buildXlsx({ title: "Inventory", subtitle: [`Movements ${fmtDay(from)} to ${fmtDay(to)}`], cur: ctx.cur, sheets: [
+    const buffer = await buildXlsx({ title: "Inventory", subtitle: [`Movements ${fmtDay(from)} to ${fmtDay(to)}`], sheets: [
       { name: "Stock by location", rows: stock, columns: [
         { header: "Location", key: "location", width: 18 }, { header: "Spot", key: "storage_spot", width: 12 }, { header: "Item", key: "name", width: 30 }, { header: "Category", key: "category", width: 16 },
         { header: "Part number", key: "part_number", width: 16 }, { header: "On hand", key: "quantity_on_hand", type: "number", width: 10 }, { header: "Low at", key: "low_stock_level", type: "number", width: 9 },
@@ -358,7 +357,7 @@ const salesPipeline: ExportDef = {
       const s = byStage.get(d.stage) ?? { stage: d.stage, count: 0, withValue: 0, total: 0, weighted: 0 };
       s.count++; if (d.value != null) { s.withValue++; s.total += d.value; } s.weighted += d.weighted ?? 0; byStage.set(d.stage, s);
     }
-    const buffer = await buildXlsx({ title: "Sales pipeline summary", cur: ctx.cur, sheets: [
+    const buffer = await buildXlsx({ title: "Sales pipeline summary", sheets: [
       { name: "By stage", rows: [...byStage.values()].map((s) => ({ ...s, without: s.count - s.withValue })), note: "Deals without a value are counted but left out of the totals.", columns: [
         { header: "Stage", key: "stage", width: 16 }, { header: "Deals", key: "count", type: "number", width: 8 }, { header: "Without a value", key: "without", type: "number", width: 15 },
         { header: "Total value", key: "total", type: "money", width: 16 }, { header: "Weighted", key: "weighted", type: "money", width: 16 },
@@ -409,7 +408,7 @@ export async function runExport(req: Request, key: string): Promise<ExportResult
   if (!def) throw new ExportError(404, "Unknown export");
   if (def.adminOnly && isTech(req)) throw new ExportError(403, "Forbidden for this role");
   const ctx: Ctx = {
-    req, tech: isTech(req), cur: await exportCurrency(req),
+    req, tech: isTech(req),
     projectId: typeof req.query.projectId === "string" ? req.query.projectId : undefined,
     from: day(req.query.from), to: day(req.query.to),
     demo: (col) => demoClause(req, col),

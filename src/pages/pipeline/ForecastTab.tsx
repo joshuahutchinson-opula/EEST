@@ -36,7 +36,7 @@ const COLS: Col[] = [
 const px = (w: number) => Math.round(w * 7.6 + 6);
 
 export function ForecastTab() {
-  const { fmt, currency, rate } = useCurrency();
+  const { fmt } = useCurrency();
   const thisYear = new Date().getFullYear();
   const [year, setYear] = useState(() => Number(localStorage.getItem("forecast_year")) || thisYear);
   const [years, setYears] = useState<number[]>([thisYear]);
@@ -70,8 +70,8 @@ export function ForecastTab() {
   const summary = forecastSummary(visible, rows);
   const owners = [...new Set([...TEAM.map((t) => t.name), ...rows.map((r) => r.leadOwner)].filter(Boolean))].sort();
   const systemTypes = [...new Set(rows.map((r) => r.systemType).filter(Boolean))].sort();
-  // Money cells show in the chosen currency with no symbol, as the sheet's #,##0.
-  const num = (usd: number) => Math.round(currency === "JMD" ? usd * rate : usd).toLocaleString("en-US");
+  // Money cells show with no symbol, as the sheet's #,##0.
+  const num = (usd: number) => Math.round(usd).toLocaleString("en-US");
 
   const startEdit = (r: ForecastRow, key: ForecastField) => {
     setEditing({ id: r.id, key });
@@ -131,7 +131,7 @@ export function ForecastTab() {
         <select value={owner} onChange={(e) => setOwner(e.target.value)} title="Lead Owner" className="h-8 rounded-xl px-2 text-[13px] cursor-pointer" style={selectStyle}><option value="">All owners</option>{owners.map((o) => <option key={o} value={o}>{o}</option>)}</select>
         <select value={systemType} onChange={(e) => setSystemType(e.target.value)} title="System Type" className="h-8 rounded-xl px-2 text-[13px] cursor-pointer" style={selectStyle}><option value="">All system types</option>{systemTypes.map((o) => <option key={o} value={o}>{o}</option>)}</select>
         <select value={month} onChange={(e) => setMonth(e.target.value)} title="Forecast Close" className="h-8 rounded-xl px-2 text-[13px] cursor-pointer" style={selectStyle}><option value="">All months</option>{MONTHS.map((m, i) => <option key={m} value={i + 1}>{m}</option>)}<option value="none">No close month</option></select>
-        <span className="text-[#8b949e] text-[13px]">{visible.length} of {rows.length} leads · amounts in {currency}</span>
+        <span className="text-[#8b949e] text-[13px]">{visible.length} of {rows.length} leads · amounts in USD</span>
         <div className="flex-1" />
         <button onClick={addLead} className="flex items-center gap-1.5 h-8 px-3 rounded-xl text-white text-[13px] font-extrabold cursor-pointer" style={{ background: "#3b82f6" }}><Plus className="w-3.5 h-3.5" /> Add lead</button>
         <button onClick={download} className="flex items-center gap-1.5 h-8 px-3 rounded-xl text-[#e6edf3] text-[13px] font-bold cursor-pointer" style={G.btn}><Download className="w-3.5 h-3.5" /> Download as Excel</button>
@@ -176,7 +176,7 @@ export function ForecastTab() {
                 <td className="px-1.5 text-right" style={{ fontSize: 16, fontWeight: 700, color: DK2 }}>{fmt(summary.totalProjected)}</td>
                 <td />
                 <td className="px-1.5 text-center" style={{ fontSize: 16, fontWeight: 700, color: DK2 }}>Weighted Forecast</td>
-                <td className="px-1.5 text-right" style={{ fontSize: 16, fontWeight: 700, color: DK2 }}>{num(summary.weighted)} {currency}</td>
+                <td className="px-1.5 text-right" style={{ fontSize: 16, fontWeight: 700, color: DK2 }}>{num(summary.weighted)} USD</td>
               </tr>
               {[
                 { label: "Conservative", fill: "#FFFF00", value: summary.conservative, hint: "Weighted Forecast × 0.3" },
@@ -187,7 +187,7 @@ export function ForecastTab() {
                 <tr key={b.label} style={{ height: 40 }}>
                   <td colSpan={8} />
                   <td colSpan={2} title={b.hint} className="px-2 text-right" style={{ background: b.fill, fontSize: 15, fontWeight: 700, color: "#262626", border: "2px solid #000", borderRight: "none" }}>{b.label}</td>
-                  <td title={b.hint} className="px-2 text-right" style={{ background: b.fill, fontSize: 16, fontWeight: 700, color: "#262626", border: "2px solid #000" }}>{num(b.value)} {currency}</td>
+                  <td title={b.hint} className="px-2 text-right" style={{ background: b.fill, fontSize: 16, fontWeight: 700, color: "#262626", border: "2px solid #000" }}>{num(b.value)} USD</td>
                 </tr>
               ))}
               <tr style={{ height: 24 }}><td colSpan={COLS.length} /></tr>

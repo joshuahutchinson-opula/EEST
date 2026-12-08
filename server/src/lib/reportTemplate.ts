@@ -23,7 +23,7 @@ import { readStoredFile } from "./storage";
 export type Block = Paragraph | Table;
 type Align = (typeof AlignmentType)[keyof typeof AlignmentType];
 
-// Money in documents goes through lib/money.ts (F32: follows the USD | JMD switch).
+// Money in documents goes through lib/money.ts.
 
 export interface ReportOptions {
   title: string;

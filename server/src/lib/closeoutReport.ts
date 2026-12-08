@@ -4,7 +4,7 @@ import pool from "../db";
 import { loadProjectWorkbook } from "./workbookData";
 import { commissioningDeviceBlocks, equipmentSections } from "./docxDocuments";
 import { Block, buildReport, preloadPhotos, reportIntro, bodyText, dataTable, totalsTable, sectionHeading } from "./reportTemplate";
-import { fmtMoney, rateNote, USD_EXPORT, type ExportCurrency } from "./money";
+import { fmtMoney } from "./money";
 
 // Internal close-out report for a finished (or commissioning) project: summary and stage
 // timeline, quoted vs final value, equipment, commissioning results with as-installed photos,
@@ -16,7 +16,7 @@ const STAGE_LABEL: Record<string, string> = {
 };
 const fmtDate = (d: unknown) => (d ? new Date(String(d)).toLocaleDateString() : "—");
 
-export async function buildCloseoutReport(projectId: string, cur: ExportCurrency = USD_EXPORT): Promise<{ buffer: Buffer; filename: string } | null> {
+export async function buildCloseoutReport(projectId: string): Promise<{ buffer: Buffer; filename: string } | null> {
   const projectResult = await pool.query(`SELECT * FROM projects WHERE id = $1 AND deleted_at IS NULL`, [projectId]);
   const project = projectResult.rows[0];
   if (!project) return null;
@@ -52,7 +52,7 @@ export async function buildCloseoutReport(projectId: string, cur: ExportCurrency
     ),
   ]);
 
-  const money = (usd: number) => fmtMoney(usd, cur);
+  const money = (usd: number) => fmtMoney(usd);
   const body: Block[] = reportIntro(`${project.name} — ${project.client}`, [
     { text: `Generated ${new Date().toLocaleDateString()}` },
     ...(project.location ? [{ text: project.location, size: 18, color: "666666" }] : []),
@@ -89,7 +89,7 @@ export async function buildCloseoutReport(projectId: string, cur: ExportCurrency
       { label: "Cost (items + imports)", value: money(cost) },
       { label: "Gross margin", value: `${money(finalValue - cost)}  ·  ${margin.toFixed(1)}%` },
     ], 100));
-    body.push(new Paragraph({ alignment: AlignmentType.RIGHT, spacing: { before: 80 }, children: [new TextRun({ text: `${rateNote(cur) ? `${rateNote(cur)}. ` : ""}Change orders are counted as price only (their cost isn't recorded).`, size: 16, color: "666666" })] }));
+    body.push(new Paragraph({ alignment: AlignmentType.RIGHT, spacing: { before: 80 }, children: [new TextRun({ text: `Change orders are counted as price only (their cost isn't recorded).`, size: 16, color: "666666" })] }));
     if (changeOrders.rows.length) {
       body.push(sectionHeading("Change Orders"));
       body.push(dataTable(

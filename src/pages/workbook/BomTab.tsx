@@ -10,10 +10,10 @@ import { recalcLineItem, useLineItemReorder } from "./shared";
 import type { QuoteCategory, QuoteLineItem, SynthesisOverride, SystemType, TutorialStep } from "../../types";
 
 export const BOM_STEPS: TutorialStep[] = [
-  { target: "wb-bom-table", title: "Bill of Materials", description: "The client-facing BOM, priced in the currency selected in the top bar — switch between Video Surveillance, Access Control, and Intercom above the table. Every section's line items show quantity (click to edit), list price, and extended total. A section overridden on the Synthesis tab shows a badge and a price adjustment row, so its rows always add up to its total; contingency and import lines sit under their own sections, followed by the system total and the all-systems Subtotal, GCT, and Total." },
+  { target: "wb-bom-table", title: "Bill of Materials", description: "The client-facing BOM, priced in USD — switch between Video Surveillance, Access Control, and Intercom above the table. Every section's line items show quantity (click to edit), list price, and extended total. A section overridden on the Synthesis tab shows a badge and a price adjustment row, so its rows always add up to its total; contingency and import lines sit under their own sections, followed by the system total and the all-systems Subtotal, GCT, and Total." },
 ];
 
-export function BomTab({ quoteCategories, synthesisOverrides, exchangeRate, fmt, onLineItemUpdate, onAddLineItem, onAddFromLibrary, onOpenLabour, onDeleteLineItem, onReorderLineItems, onBomEditWithOverride, fieldSaveStatus, systemFilter, onSystemFilterChange }: { quoteCategories: QuoteCategory[]; synthesisOverrides: SynthesisOverride[]; exchangeRate: number; fmt: (n: number, compact?: boolean) => string; onLineItemUpdate: (categoryId: string, itemId: string, updates: Partial<QuoteLineItem>) => void; onAddLineItem: (categoryId: string) => void; onAddFromLibrary: (categoryId: string) => void; onOpenLabour: (categoryId: string) => void; onDeleteLineItem: (categoryId: string, itemId: string) => void; onReorderLineItems: (categoryId: string, orderedIds: string[]) => void; onBomEditWithOverride: (sectionNumber: string, sectionName: string, callback: () => void) => void; fieldSaveStatus: Record<string, "saved" | "saving" | "">; systemFilter: SystemType; onSystemFilterChange: (s: SystemType) => void; }) {
+export function BomTab({ quoteCategories, synthesisOverrides, fmt, onLineItemUpdate, onAddLineItem, onAddFromLibrary, onOpenLabour, onDeleteLineItem, onReorderLineItems, onBomEditWithOverride, fieldSaveStatus, systemFilter, onSystemFilterChange }: { quoteCategories: QuoteCategory[]; synthesisOverrides: SynthesisOverride[]; fmt: (n: number, compact?: boolean) => string; onLineItemUpdate: (categoryId: string, itemId: string, updates: Partial<QuoteLineItem>) => void; onAddLineItem: (categoryId: string) => void; onAddFromLibrary: (categoryId: string) => void; onOpenLabour: (categoryId: string) => void; onDeleteLineItem: (categoryId: string, itemId: string) => void; onReorderLineItems: (categoryId: string, orderedIds: string[]) => void; onBomEditWithOverride: (sectionNumber: string, sectionName: string, callback: () => void) => void; fieldSaveStatus: Record<string, "saved" | "saving" | "">; systemFilter: SystemType; onSystemFilterChange: (s: SystemType) => void; }) {
   useAutoTutorial("workbook.bom", BOM_STEPS);
   const { handleProps, rowProps } = useLineItemReorder(onReorderLineItems);
   const countedIds = (categoryId: string) => (quoteCategories.find(c => c.id === categoryId)?.lineItems || []).filter(li => li.quantity > 0).map(li => li.id);
@@ -93,7 +93,7 @@ export function BomTab({ quoteCategories, synthesisOverrides, exchangeRate, fmt,
                       }
                       const found = row.lineItemId ? itemLookup.get(row.lineItemId) : undefined;
                       if (!found) return null;
-                      const item = recalcLineItem(found.item, exchangeRate);
+                      const item = recalcLineItem(found.item);
                       itemIndex += 1;
                       const subNumber = itemRowCount > 1 ? `${section.section}.${itemIndex}` : section.section;
                       const fs = fieldSaveStatus[`bom-${found.categoryId}-${item.id}`];

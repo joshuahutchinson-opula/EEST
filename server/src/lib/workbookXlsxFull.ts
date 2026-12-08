@@ -2,12 +2,9 @@ import ExcelJS from "exceljs";
 import { LOGO_FULL_COLOR } from "./branding";
 import { buildSectionRows, countedLineItems, isImportSection, lineItemTotals, GCT_RATE, type TotalsCategory } from "./workbookTotals";
 import type { ProjectWorkbook, WorkbookLineItem } from "./workbookData";
-import { rateNote, USD_EXPORT, type ExportCurrency } from "./money";
 
 // The full Workbook as an internal .xlsx: a branded cover sheet, then Asset List, Cost & Margin,
-// BOM and Synthesis sheets. Amounts are entered in USD; when the export was made with JMD selected
-// (F32) each sheet also carries JMD columns at the live rate it was made with, held in one cell on
-// the cover sheet with the time of the rate. Totals are live Excel formulas, each written with its
+// BOM and Synthesis sheets. Amounts are in USD. Totals are live Excel formulas, each written with its
 // computed result so viewers that don't recalculate still show the right numbers; the values
 // come from the shared totals (lib/workbookTotals.ts).
 
@@ -16,7 +13,6 @@ const LIGHT_BLUE = "FF41B1E4";
 const ZEBRA = "FFF2F8FC";
 const SUBTLE = "FFE8F1FA";
 const USD = '"$"#,##0.00';
-const JMD = '"J$"#,##0.00';
 const PCT = "0.0%";
 const SYSTEM_LABEL: Record<string, string> = { VSS: "Video Surveillance", EAC: "Access Control", Intercom: "Intercom" };
 
@@ -42,11 +38,9 @@ function setFormats(ws: ExcelJS.Worksheet, formats: Record<string, string>) {
   for (const [col, numFmt] of Object.entries(formats)) ws.getColumn(col).numFmt = numFmt;
 }
 
-export async function buildFullWorkbookXlsx(wb: ProjectWorkbook, cur: ExportCurrency = USD_EXPORT): Promise<Buffer> {
+export async function buildFullWorkbookXlsx(wb: ProjectWorkbook): Promise<Buffer> {
   const book = new ExcelJS.Workbook();
   book.creator = "E-Tech Systems — EEST";
-  const jmd = cur.currency === "JMD";
-  const rate = jmd ? cur.rate : 1;
   const counted = (cat: TotalsCategory) => countedLineItems(cat.lineItems) as WorkbookLineItem[];
 
   // --- Cover ---------------------------------------------------------------------------------
@@ -63,7 +57,7 @@ export async function buildFullWorkbookXlsx(wb: ProjectWorkbook, cur: ExportCurr
     ["Project", wb.project.name],
     ["Client", wb.project.client],
     ["Quote", wb.quote ? `${wb.quote.refNumber} · Rev ${wb.quote.revision}` : "No quote yet"],
-    jmd ? ["Exchange rate (J$ per US$1)", rate] : ["Currency", "USD"],
+    ["Currency", "USD"],
     ["Generated", new Date().toLocaleDateString()],
   ];
   info.forEach(([label, value], i) => {
@@ -72,9 +66,7 @@ export async function buildFullWorkbookXlsx(wb: ProjectWorkbook, cur: ExportCurr
     r.getCell(1).font = { bold: true, color: { argb: NAVY } };
     r.getCell(2).value = value;
   });
-  const RATE = "Cover!$B$12"; // row 9 + 3
-  if (jmd) cover.getCell("B12").numFmt = "#,##0.0000";
-  cover.getCell("A15").value = jmd ? `Internal — contains cost and margin. ${rateNote(cur)}; USD amounts are as entered.` : "Internal — contains cost and margin. Amounts in USD.";
+  cover.getCell("A15").value = "Internal — contains cost and margin. Amounts in USD.";
   cover.getCell("A15").font = { italic: true, color: { argb: "FF666666" } };
 
   // --- Asset List ----------------------------------------------------------------------------
@@ -82,7 +74,7 @@ export async function buildFullWorkbookXlsx(wb: ProjectWorkbook, cur: ExportCurr
   al.columns = [
     { header: "System", width: 18 }, { header: "Section", width: 30 }, { header: "Item", width: 42 }, { header: "Source", width: 10 },
     { header: "Qty", width: 7 }, { header: "Unit cost (USD)", width: 15 }, { header: "Markup %", width: 10 }, { header: "Sell (USD)", width: 14 },
-    { header: "Total (USD)", width: 15 }, { header: "Total (JMD)", width: 17 },
+    { header: "Total (USD)", width: 15 },
   ];
   styleHeader(al.getRow(1));
   let alFirst = 2;
@@ -94,7 +86,6 @@ export async function buildFullWorkbookXlsx(wb: ProjectWorkbook, cur: ExportCurr
       const n = r.number;
       r.getCell(8).value = f(`F${n}*(1+G${n})`, t.sellPrice);
       r.getCell(9).value = f(`H${n}*E${n}`, t.sellTotal);
-      r.getCell(10).value = f(`I${n}*${RATE}`, t.sellTotal * rate);
       if ((n - alFirst) % 2 === 1) styleBand(r, ZEBRA, false);
     }
   }
@@ -102,16 +93,15 @@ export async function buildFullWorkbookXlsx(wb: ProjectWorkbook, cur: ExportCurr
   const alTotal = al.addRow(["Total"]);
   const alSell = wb.categories.filter((c) => !isImportSection(c.sectionNumber)).flatMap(counted).reduce((s, li) => s + lineItemTotals(li).sellTotal, 0);
   alTotal.getCell(9).value = f(alLast >= alFirst ? `SUM(I${alFirst}:I${alLast})` : "0", alSell);
-  alTotal.getCell(10).value = f(alLast >= alFirst ? `SUM(J${alFirst}:J${alLast})` : "0", alSell * rate);
   styleBand(alTotal, SUBTLE);
-  setFormats(al, { F: USD, G: PCT, H: USD, I: USD, J: JMD });
+  setFormats(al, { F: USD, G: PCT, H: USD, I: USD });
 
   // --- Cost & Margin -------------------------------------------------------------------------
   const cm = book.addWorksheet("Cost & Margin", { views: [{ state: "frozen", ySplit: 1 }] });
   cm.columns = [
     { header: "Item No", width: 10 }, { header: "Description", width: 44 }, { header: "Qty", width: 7 }, { header: "Cost (USD)", width: 14 },
     { header: "Markup %", width: 10 }, { header: "Sell (USD)", width: 14 }, { header: "Total cost (USD)", width: 16 }, { header: "Total sell (USD)", width: 16 },
-    { header: "Profit (USD)", width: 15 }, { header: "Total sell (JMD)", width: 18 },
+    { header: "Profit (USD)", width: 15 },
   ];
   styleHeader(cm.getRow(1));
   for (const sys of wb.totals.systems) {
@@ -134,14 +124,12 @@ export async function buildFullWorkbookXlsx(wb: ProjectWorkbook, cur: ExportCurr
         r.getCell(7).value = f(`D${n}*C${n}`, t.costTotal);
         r.getCell(8).value = f(`F${n}*C${n}`, t.sellTotal);
         r.getCell(9).value = f(`H${n}-G${n}`, t.profit);
-        r.getCell(10).value = f(`H${n}*${RATE}`, t.sellTotal * rate);
       });
       const last = cm.rowCount;
       const sub = cm.addRow(["", `${cat.name} subtotal`]);
       sub.getCell(7).value = f(`SUM(G${first}:G${last})`, cost);
       sub.getCell(8).value = f(`SUM(H${first}:H${last})`, sell);
       sub.getCell(9).value = f(`SUM(I${first}:I${last})`, sell - cost);
-      sub.getCell(10).value = f(`H${sub.number}*${RATE}`, sell * rate);
       sub.font = { bold: true };
       costCells.push(`G${sub.number}`); sellCells.push(`H${sub.number}`); profitCells.push(`I${sub.number}`);
       const importRate = Number(cat.importRatePercent) || 0;
@@ -158,15 +146,14 @@ export async function buildFullWorkbookXlsx(wb: ProjectWorkbook, cur: ExportCurr
     tot.getCell(7).value = f(costCells.join("+"), sysCost + sysImport);
     tot.getCell(8).value = f(sellCells.join("+"), sysSell);
     tot.getCell(9).value = f(profitCells.join("+"), sysSell - sysCost);
-    tot.getCell(10).value = f(`H${tot.number}*${RATE}`, sysSell * rate);
     styleBand(tot, SUBTLE);
     cm.addRow([]);
   }
-  setFormats(cm, { D: USD, E: PCT, F: USD, G: USD, H: USD, I: USD, J: JMD });
+  setFormats(cm, { D: USD, E: PCT, F: USD, G: USD, H: USD, I: USD });
 
   // --- BOM -----------------------------------------------------------------------------------
   const bom = book.addWorksheet("BOM", { views: [{ state: "frozen", ySplit: 1 }] });
-  bom.columns = [{ header: "Item No", width: 10 }, { header: "Products – Description", width: 50 }, { header: "Qty", width: 7 }, { header: "List (USD)", width: 15 }, { header: "Extended (USD)", width: 17 }, { header: "Extended (JMD)", width: 19 }];
+  bom.columns = [{ header: "Item No", width: 10 }, { header: "Products – Description", width: 50 }, { header: "Qty", width: 7 }, { header: "List (USD)", width: 15 }, { header: "Extended (USD)", width: 17 }];
   styleHeader(bom.getRow(1));
   const sectionRows = buildSectionRows(wb.totals, wb.categories);
   const sectionTotalCell = new Map<string, string>();
@@ -187,39 +174,33 @@ export async function buildFullWorkbookXlsx(wb: ProjectWorkbook, cur: ExportCurr
         const r = bom.addRow([label, row.kind === "adjustment" ? "Price adjustment (Synthesis override)" : row.description, row.quantity, row.unitPrice]);
         const n = r.number;
         r.getCell(5).value = f(`D${n}*C${n}`, row.extended);
-        r.getCell(6).value = f(`E${n}*${RATE}`, row.extended * rate);
         if (row.kind !== "item") r.font = { italic: true, color: { argb: row.kind === "import" ? "FFB7791F" : "FF555555" } };
       });
       const last = bom.rowCount;
       const st = bom.addRow(["", `${s.name} total`]);
       st.getCell(5).value = f(`SUM(E${first}:E${last})`, s.total);
-      st.getCell(6).value = f(`E${st.number}*${RATE}`, s.total * rate);
       st.font = { bold: true };
       sectionTotalCell.set(s.section, `BOM!$E$${st.number}`);
       totals.push(`E${st.number}`);
     }
     const sysRow = bom.addRow(["", `${SYSTEM_LABEL[sys.system]} total`]);
     sysRow.getCell(5).value = f(totals.join("+"), sys.total);
-    sysRow.getCell(6).value = f(`E${sysRow.number}*${RATE}`, sys.total * rate);
     styleBand(sysRow, SUBTLE);
     systemTotalCells.push({ cell: `E${sysRow.number}`, total: sys.total });
     bom.addRow([]);
   }
   const bomSub = bom.addRow(["", "Subtotal (all systems)"]);
   bomSub.getCell(5).value = f(systemTotalCells.length ? systemTotalCells.map((x) => x.cell).join("+") : "0", wb.totals.subtotal);
-  bomSub.getCell(6).value = f(`E${bomSub.number}*${RATE}`, wb.totals.subtotal * rate);
   const bomGct = bom.addRow(["", `GCT (${GCT_RATE * 100}%)`]);
   bomGct.getCell(5).value = f(`E${bomSub.number}*${GCT_RATE}`, wb.totals.gct);
-  bomGct.getCell(6).value = f(`E${bomGct.number}*${RATE}`, wb.totals.gct * rate);
   const bomTot = bom.addRow(["", "Total"]);
   bomTot.getCell(5).value = f(`E${bomSub.number}+E${bomGct.number}`, wb.totals.total);
-  bomTot.getCell(6).value = f(`E${bomTot.number}*${RATE}`, wb.totals.total * rate);
   [bomSub, bomGct, bomTot].forEach((r) => styleBand(r, SUBTLE));
-  setFormats(bom, { D: USD, E: USD, F: JMD });
+  setFormats(bom, { D: USD, E: USD });
 
   // --- Synthesis -----------------------------------------------------------------------------
   const syn = book.addWorksheet("Synthesis", { views: [{ state: "frozen", ySplit: 1 }] });
-  syn.columns = [{ header: "Item No", width: 10 }, { header: "Designation", width: 40 }, { header: "Section total (USD)", width: 20 }, { header: "Section total (JMD)", width: 22 }, { header: "Note", width: 16 }];
+  syn.columns = [{ header: "Item No", width: 10 }, { header: "Designation", width: 40 }, { header: "Section total (USD)", width: 20 }, { header: "Note", width: 16 }];
   styleHeader(syn.getRow(1));
   const synSystemCells: string[] = [];
   for (const sys of wb.totals.systems) {
@@ -229,36 +210,23 @@ export async function buildFullWorkbookXlsx(wb: ProjectWorkbook, cur: ExportCurr
       const r = syn.addRow([s.section, s.name]);
       const link = sectionTotalCell.get(s.section);
       r.getCell(3).value = link ? f(link, s.total) : s.total;
-      r.getCell(4).value = f(`C${r.number}*${RATE}`, s.total * rate);
-      if (s.override !== null) r.getCell(5).value = "Overridden";
+      if (s.override !== null) r.getCell(4).value = "Overridden";
     }
     const last = syn.rowCount;
     const tot = syn.addRow(["", `Total ${SYSTEM_LABEL[sys.system]}`]);
     tot.getCell(3).value = f(`SUM(C${first}:C${last})`, sys.total);
-    tot.getCell(4).value = f(`C${tot.number}*${RATE}`, sys.total * rate);
     styleBand(tot, SUBTLE);
     synSystemCells.push(`C${tot.number}`);
   }
   syn.addRow([]);
   const synSub = syn.addRow(["", "Grand total"]);
   synSub.getCell(3).value = f(synSystemCells.join("+"), wb.totals.subtotal);
-  synSub.getCell(4).value = f(`C${synSub.number}*${RATE}`, wb.totals.subtotal * rate);
   const synGct = syn.addRow(["", `Tax (GCT ${GCT_RATE * 100}%)`]);
   synGct.getCell(3).value = f(`C${synSub.number}*${GCT_RATE}`, wb.totals.gct);
-  synGct.getCell(4).value = f(`C${synGct.number}*${RATE}`, wb.totals.gct * rate);
   const synTot = syn.addRow(["", "Grand total with tax"]);
   synTot.getCell(3).value = f(`C${synSub.number}+C${synGct.number}`, wb.totals.total);
-  synTot.getCell(4).value = f(`C${synTot.number}*${RATE}`, wb.totals.total * rate);
   [synSub, synGct, synTot].forEach((r) => styleBand(r, SUBTLE));
-  setFormats(syn, { C: USD, D: JMD });
-
-  // A USD export has no JMD columns.
-  if (!jmd) {
-    al.spliceColumns(10, 1);
-    cm.spliceColumns(10, 1);
-    bom.spliceColumns(6, 1);
-    syn.spliceColumns(4, 1);
-  }
+  setFormats(syn, { C: USD });
 
   const buffer = await book.xlsx.writeBuffer();
   return Buffer.from(buffer);

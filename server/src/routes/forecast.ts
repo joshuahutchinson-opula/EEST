@@ -7,7 +7,6 @@ import { linkProjectClient, linkProjectSite } from "../lib/clients";
 import { logProjectAudit } from "../lib/audit";
 import { isTeamName } from "../lib/team";
 import { TEAM_MEMBERS } from "../lib/teamMembers";
-import { exportCurrency } from "../lib/money";
 import { MONTHS } from "../lib/forecastMath";
 
 // The Forecast sub-tab of the Pipeline (F30): the "Lead Data" sheet, one row per sales deal, edited
@@ -37,12 +36,12 @@ router.get("/", async (req: Request, res: Response) => {
 });
 
 // GET /api/forecast/export?year=2026 — the workbook rebuilt: Lead Data, Forecasted Sales and the
-// Monthly Weighted Forecast chart, with real formulas. Follows the USD | JMD switch (F32).
+// Monthly Weighted Forecast chart, with real formulas.
 router.get("/export", async (req: Request, res: Response) => {
   try {
     const year = yearParam(req.query.year);
     const rows = await loadForecast(year, demoClause(req, "p.is_demo"));
-    const buffer = await buildForecastXlsx(rows, year, await exportCurrency(req));
+    const buffer = await buildForecastXlsx(rows, year);
     res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
     res.setHeader("Content-Disposition", `attachment; filename="E-Tech_Sales_Forecast-${year}.xlsx"`);
     res.send(buffer);

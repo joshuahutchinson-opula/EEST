@@ -1,6 +1,5 @@
 import type { PoolClient } from "pg";
 import { SYSTEM_CATEGORIES, SystemType, normalizeSystem, quoteTypeForSystem } from "./workbookSections";
-import { getLiveExchangeRate } from "./exchangeRate";
 import { quoteSectionFor } from "./categories";
 
 // Each project asset owns exactly one quote line item (matched by project_asset_id), so Cost &
@@ -57,11 +56,10 @@ export async function getWorkingQuote(client: PoolClient, projectId: string, sys
   if (existing.rows.length > 0) return existing.rows[0].id;
 
   const proj = await client.query(`SELECT client FROM projects WHERE id = $1`, [projectId]);
-  const exchangeRate = await getLiveExchangeRate();
   const inserted = await client.query(
-    `INSERT INTO quotes (client_name, ref_number, date, quote_type, exchange_rate, project_id)
-     VALUES ($1, $2, CURRENT_DATE, $3, $4, $5) RETURNING id`,
-    [proj.rows[0]?.client || "", `Q-${projectId.slice(0, 8).toUpperCase()}`, systemList.length === 1 && systemList[0] === "Intercom" ? "Intercom" : "Multiple", exchangeRate, projectId]
+    `INSERT INTO quotes (client_name, ref_number, date, quote_type, project_id)
+     VALUES ($1, $2, CURRENT_DATE, $3, $4) RETURNING id`,
+    [proj.rows[0]?.client || "", `Q-${projectId.slice(0, 8).toUpperCase()}`, systemList.length === 1 && systemList[0] === "Intercom" ? "Intercom" : "Multiple", projectId]
   );
   const quoteId = inserted.rows[0].id;
   let sortOrder = 0;

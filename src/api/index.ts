@@ -1,4 +1,3 @@
-import { DEFAULT_EXCHANGE_RATE } from "../lib/constants";
 import type { AsBuilt, AuditLogEntry, CatalogDevice, ChangeOrder, CommissioningItem, DocumentItem, InstallDevice, InstallStatus, InstallZone, InventoryActionInput, InventoryBatchAction, InventoryCategory, InventoryImportCheck, ProjectInventory, InventoryItem, InventoryItemDetail, InventoryLocation, InventoryTransaction, NotificationItem, Project, ProjectAsset, Quote, QuoteLineItem, Subcontractor, SynthesisOverride, Task, WorkbookAuditEntry, WorkbookSettings, AuditTarget, CalendarEvent, TeamMemberInfo, ClientContact, ClientDetail, ClientMergePreview, ClientSite, ClientSummary, SearchResults, CamsPlan, CamsSendResult, CamsUnmatchedRequest, ExportInfo, DashboardCharts, OpsDashboardData, ForecastField, ForecastRow, PoStage, PurchaseOrder, PurchaseOrderInput, ContractorCompany, PortalAccess, PortalUser } from "../types";
 
 export const API_BASE = import.meta.env.VITE_API_URL || "/api";
@@ -66,24 +65,15 @@ export async function apiFetch<T>(path: string, options?: RequestInit): Promise<
 // hands back the raw bytes plus whatever filename the server suggested via Content-Disposition,
 // so the caller can trigger a same-tab download the same way the old client-side jsPDF/CSV
 // exports did (build a blob, click a throwaway anchor), without a page navigation.
-// Exports follow the USD | JMD switch (F32): when JMD is selected every export request carries the
-// rate in use and when it was fetched, and the server converts and prints them on the file.
-export function currencyQuery(): string {
-  if (localStorage.getItem("display_currency") !== "JMD") return "";
-  const rate = parseFloat(localStorage.getItem("fx_rate") || "") || DEFAULT_EXCHANGE_RATE;
-  const at = localStorage.getItem("fx_rate_updated") || "";
-  return `currency=JMD&fxRate=${rate}&fxAt=${encodeURIComponent(at)}`;
-}
 export interface ExportParams { projectId?: string; from?: string; to?: string }
 const exportQuery = (p: ExportParams) => { const q = new URLSearchParams(Object.entries(p).filter(([, v]) => v) as [string, string][]).toString(); return q ? `?${q}` : ""; };
-export const withCurrency = (path: string) => { const q = currencyQuery(); return q ? `${path}${path.includes("?") ? "&" : "?"}${q}` : path; };
 
 export async function apiFetchBlob(path: string, options?: RequestInit): Promise<{ blob: Blob; filename: string }> {
   const token = localStorage.getItem("auth_token");
   const headers: Record<string, string> = {};
   if (!(options?.body instanceof FormData)) headers["Content-Type"] = "application/json";
   if (token) headers["Authorization"] = `Bearer ${token}`;
-  const res = await fetch(`${API_BASE}${withDemoFlag(withCurrency(path), options)}`, { ...options, headers });
+  const res = await fetch(`${API_BASE}${withDemoFlag(path, options)}`, { ...options, headers });
   if (res.status === 401 && !path.startsWith("/auth/")) {
     localStorage.removeItem("auth_token");
     localStorage.removeItem("app_logged_in");
@@ -199,23 +189,11 @@ export const API = {
     update: (email: string, id: string, data: Partial<{ subject: string; start: string; end: string; isAllDay: boolean; location: string; notes: string }>) => apiFetch<CalendarEvent>(`/calendar/events/${encodeURIComponent(email)}/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify(data) }),
     remove: (email: string, id: string) => apiFetch<void>(`/calendar/events/${encodeURIComponent(email)}/${encodeURIComponent(id)}`, { method: "DELETE" }),
   },
-  fx: {
-    getRate: async () => {
-      try {
-        const res = await fetch("https://open.er-api.com/v6/latest/USD");
-        const data = await res.json();
-        const rate = data.rates?.JMD || DEFAULT_EXCHANGE_RATE;
-        localStorage.setItem("fx_rate", String(rate));
-        localStorage.setItem("fx_rate_updated", new Date().toISOString());
-        return rate;
-      } catch { return parseFloat(localStorage.getItem("fx_rate") || String(DEFAULT_EXCHANGE_RATE)); }
-    },
-  },
   // Exports (F29): Excel and PDF files built on the server.
   exports: {
     list: () => apiFetch<{ sharePoint: boolean; exports: ExportInfo[] }>("/exports"),
     download: (key: string, params: ExportParams = {}) => apiFetchBlob(`/exports/${key}${exportQuery(params)}`),
-    save: (key: string, params: ExportParams = {}) => apiFetch<{ filename: string; webUrl: string }>(withCurrency(`/exports/${key}/save${exportQuery(params)}${showDemoData() ? "" : `${exportQuery(params) ? "&" : "?"}demo=0`}`), { method: "POST" }),
+    save: (key: string, params: ExportParams = {}) => apiFetch<{ filename: string; webUrl: string }>(`/exports/${key}/save${exportQuery(params)}${showDemoData() ? "" : `${exportQuery(params) ? "&" : "?"}demo=0`}`, { method: "POST" }),
   },
   forecast: {
     get: (year: number) => apiFetch<{ year: number; years: number[]; rows: ForecastRow[]; hints: Record<string, string> }>(`/forecast?year=${year}`),

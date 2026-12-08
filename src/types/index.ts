@@ -1,13 +1,8 @@
 export interface CurrencyCtx {
-  currency: "USD" | "JMD";
-  setCurrency: (c: "USD" | "JMD") => void;
-  // Formats a stored USD amount in the selected currency; null/undefined (no value) gives "".
+  // Formats a USD amount; null/undefined (no value) gives "".
   fmt: (usdAmt: number | null | undefined, compact?: boolean) => string;
   // Same, with cents.
   fmtCents: (usdAmt: number | null | undefined) => string;
-  // The live USD→JMD rate in use and when it was fetched (ISO).
-  rate: number;
-  rateUpdated: string | null;
 }
 
 // Tech role must not see sales info, contract/project dollar values, contact info, the
@@ -143,7 +138,6 @@ export interface QuoteLineItem {
   costTotal: number;
   sellTotal: number;
   profit: number;
-  jmdConversion: number;
   projectAssetId?: string;
   // An asset-synced line whose cost was edited by hand; asset edits then leave the cost alone.
   costOverridden?: boolean;
@@ -171,7 +165,6 @@ export interface Quote {
   date: string;
   quoteType: QuoteType;
   categories: QuoteCategory[];
-  exchangeRate: number;
   projectId?: string;
   // Quote versions: only a draft can be edited; sending freezes it.
   revision?: number;

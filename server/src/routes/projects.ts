@@ -11,7 +11,6 @@ import { notifyAdmins, notifyTeamMembers } from "../lib/notify";
 import { isTeamName } from "../lib/team";
 import { applyAction, defaultLocationId } from "../lib/inventory";
 import { demoClause } from "../lib/demo";
-import { exportCurrency } from "../lib/money";
 
 const router = Router();
 
@@ -325,7 +324,7 @@ router.get("/:id/sharepoint", requireProjectAccess((req) => req.params.id), asyn
 // cost and margin.
 router.get("/:id/closeout-report", requireAdmin, async (req: Request, res: Response) => {
   try {
-    const report = await buildCloseoutReport(req.params.id, await exportCurrency(req));
+    const report = await buildCloseoutReport(req.params.id);
     if (!report) return res.status(404).json({ error: "Project not found" });
     res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.wordprocessingml.document");
     res.setHeader("Content-Disposition", `attachment; filename="${report.filename}"`);

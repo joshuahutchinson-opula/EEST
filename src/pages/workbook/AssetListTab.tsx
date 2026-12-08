@@ -3,8 +3,8 @@ import { Download, EyeOff } from "lucide-react";
 import { clsx } from "clsx";
 import { isImportSection } from "../../../server/src/lib/workbookTotals";
 import { G } from "../../lib/constants";
-import { useAutoTutorial, useCurrency } from "../../lib/contexts";
-import { downloadCSV, fxRateLabel } from "../../lib/utils";
+import { useAutoTutorial } from "../../lib/contexts";
+import { downloadCSV } from "../../lib/utils";
 import { recalcLineItem } from "./shared";
 import type { AssetListItem, QuoteCategory, SystemType, TutorialStep } from "../../types";
 
@@ -13,7 +13,7 @@ export const ASSET_LIST_STEPS: TutorialStep[] = [
   { target: "wb-al-assets-table", title: "Line Items", description: "Every line item in this system's quote: rows synced from the project's Assets tab (labelled Asset, kept in sync automatically) and rows added by hand in the Workbook (labelled Manual)." },
 ];
 
-export function AssetListTab({ quoteCategories, exchangeRate, fmt, systemFilter, onSystemFilterChange, exportName }: { quoteCategories: QuoteCategory[]; exchangeRate: number; fmt: (n: number, compact?: boolean) => string; systemFilter: SystemType; onSystemFilterChange: (s: SystemType) => void; exportName: string; }) {
+export function AssetListTab({ quoteCategories, fmt, systemFilter, onSystemFilterChange, exportName }: { quoteCategories: QuoteCategory[]; fmt: (n: number, compact?: boolean) => string; systemFilter: SystemType; onSystemFilterChange: (s: SystemType) => void; exportName: string; }) {
   useAutoTutorial("workbook.asset-list", ASSET_LIST_STEPS);
   const [clientExportMode, setClientExportMode] = useState(false);
 
@@ -25,21 +25,18 @@ export function AssetListTab({ quoteCategories, exchangeRate, fmt, systemFilter,
     const out: AssetListItem[] = [];
     filteredCategories.forEach(cat => {
       cat.lineItems.filter(li => li.quantity > 0).forEach(li => {
-        const r = recalcLineItem(li, exchangeRate);
+        const r = recalcLineItem(li);
         out.push({ id: li.id, item: li.description, qty: li.quantity, cost: li.unitCost, markupPercent: li.markupPercent, sell: r.sellPrice, costTotal: r.costTotal, total: r.sellTotal, profit: r.profit, isProjectAsset: !!li.projectAssetId, system: cat.system, sourceCategory: cat.name, sourceItemId: li.id });
       });
     });
     return out;
-  }, [filteredCategories, exchangeRate]);
+  }, [filteredCategories]);
   const assetCount = items.filter(i => i.isProjectAsset).length;
 
-  // Follows the top-bar USD | JMD switch (F32); a JMD export prints the rate and time used.
-  const { currency, rate, rateUpdated } = useCurrency();
   const exportClientView = () => {
-    const money = (usd: number) => (usd * (currency === "JMD" ? rate : 1)).toFixed(2);
-    const rows = [["Item", "Section", "Qty", `Unit price (${currency})`, `Total (${currency})`], ...items.map(i => [i.item, i.sourceCategory || "", String(i.qty), money(i.sell), money(i.total)])];
+    const money = (usd: number) => usd.toFixed(2);
+    const rows = [["Item", "Section", "Qty", "Unit price (USD)", "Total (USD)"], ...items.map(i => [i.item, i.sourceCategory || "", String(i.qty), money(i.sell), money(i.total)])];
     rows.push(["Total", "", "", "", money(items.reduce((s, i) => s + i.total, 0))]);
-    if (currency === "JMD") rows.push([`Amounts in JMD at ${fxRateLabel(rate, rateUpdated)}`]);
     downloadCSV(`${exportName.replace(/\s+/g, "-")}-${systemFilter}-client-asset-list.csv`, rows);
   };
 

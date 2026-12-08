@@ -13,17 +13,17 @@ export const COST_MARGIN_STEPS: TutorialStep[] = [
   { target: "wb-cm-table", title: "Cost & Margin Table", description: "Click any Qty, Cost, or Markup % cell to edit it inline — Sell Price, Total Cost, Total Sell, and Profit recalculate automatically, plus an Import line where a section carries an import rate. This data is internal only and never appears in client exports." },
 ];
 
-export function CostMarginTab({ quoteCategories, exchangeRate, fmt: _fmt, onLineItemUpdate, onAddLineItem, onAddFromLibrary, onOpenLabour, onDeleteLineItem, onReorderLineItems, onResetCost, priceDeviation, fieldSaveStatus, systemFilter, onSystemFilterChange }: { quoteCategories: QuoteCategory[]; exchangeRate: number; fmt: (n: number, compact?: boolean) => string; onLineItemUpdate: (categoryId: string, itemId: string, updates: Partial<QuoteLineItem>) => void; onAddLineItem: (categoryId: string) => void; onAddFromLibrary: (categoryId: string) => void; onOpenLabour: (categoryId: string) => void; onDeleteLineItem: (categoryId: string, itemId: string) => void; onReorderLineItems: (categoryId: string, orderedIds: string[]) => void; onResetCost: (categoryId: string, itemId: string) => void; priceDeviation: (li: QuoteLineItem) => number | null; fieldSaveStatus: Record<string, "saved" | "saving" | "">; systemFilter: SystemType; onSystemFilterChange: (s: SystemType) => void; }) {
+export function CostMarginTab({ quoteCategories, fmt: _fmt, onLineItemUpdate, onAddLineItem, onAddFromLibrary, onOpenLabour, onDeleteLineItem, onReorderLineItems, onResetCost, priceDeviation, fieldSaveStatus, systemFilter, onSystemFilterChange }: { quoteCategories: QuoteCategory[]; fmt: (n: number, compact?: boolean) => string; onLineItemUpdate: (categoryId: string, itemId: string, updates: Partial<QuoteLineItem>) => void; onAddLineItem: (categoryId: string) => void; onAddFromLibrary: (categoryId: string) => void; onOpenLabour: (categoryId: string) => void; onDeleteLineItem: (categoryId: string, itemId: string) => void; onReorderLineItems: (categoryId: string, orderedIds: string[]) => void; onResetCost: (categoryId: string, itemId: string) => void; priceDeviation: (li: QuoteLineItem) => number | null; fieldSaveStatus: Record<string, "saved" | "saving" | "">; systemFilter: SystemType; onSystemFilterChange: (s: SystemType) => void; }) {
   useAutoTutorial("workbook.cost-margin", COST_MARGIN_STEPS);
   const { fmtCents: shown } = useCurrency();
   const { handleProps, rowProps } = useLineItemReorder(onReorderLineItems);
   const filteredCategories = quoteCategories.filter(c => c.system === systemFilter && c.sectionNumber !== 800 && c.sectionNumber !== 1300 && c.sectionNumber !== 1800);
   const importCategories = quoteCategories.filter(c => c.system === systemFilter && (c.sectionNumber === 800 || c.sectionNumber === 1300 || c.sectionNumber === 1800));
 
-  const systemCostTotal = filteredCategories.reduce((s, c) => s + c.lineItems.reduce((ls, li) => ls + recalcLineItem(li, exchangeRate).costTotal, 0), 0);
-  const systemSellTotal = filteredCategories.reduce((s, c) => s + c.lineItems.reduce((ls, li) => ls + recalcLineItem(li, exchangeRate).sellTotal, 0), 0);
+  const systemCostTotal = filteredCategories.reduce((s, c) => s + c.lineItems.reduce((ls, li) => ls + recalcLineItem(li).costTotal, 0), 0);
+  const systemSellTotal = filteredCategories.reduce((s, c) => s + c.lineItems.reduce((ls, li) => ls + recalcLineItem(li).sellTotal, 0), 0);
   const systemProfit = systemSellTotal - systemCostTotal;
-  const systemImportTotal = filteredCategories.reduce((s, c) => s + (c.lineItems.reduce((ls, li) => ls + recalcLineItem(li, exchangeRate).costTotal, 0) * c.importRatePercent), 0);
+  const systemImportTotal = filteredCategories.reduce((s, c) => s + (c.lineItems.reduce((ls, li) => ls + recalcLineItem(li).costTotal, 0) * c.importRatePercent), 0);
   const systemSubtotal = systemCostTotal + systemImportTotal;
 
   return (
@@ -42,7 +42,7 @@ export function CostMarginTab({ quoteCategories, exchangeRate, fmt: _fmt, onLine
                 <Fragment key={category.id}>
                   <tr style={{ background: "rgba(255,255,255,0.02)" }}><td colSpan={9} className="px-3 py-2 text-white text-[13px] font-extrabold">{category.sectionNumber} — {category.name}</td></tr>
                   {category.lineItems.filter(li => li.quantity > 0).map((li, i) => {
-                    const r = recalcLineItem(li, exchangeRate);
+                    const r = recalcLineItem(li);
                     const fieldKey = `cm-${category.id}-${li.id}`;
                     const fs = fieldSaveStatus[fieldKey];
                     const itemNumber = category.lineItems.filter(x => x.quantity > 0).length > 1 ? `${category.sectionNumber}.${i + 1}` : String(category.sectionNumber);
@@ -65,7 +65,7 @@ export function CostMarginTab({ quoteCategories, exchangeRate, fmt: _fmt, onLine
                   {category.importRatePercent > 0 && (
                     <tr style={{ borderBottom: "1px solid rgba(255,255,255,0.03)" }}>
                       <td colSpan={6} className="px-3 py-2 text-right text-[#8b949e] text-[12px] font-bold">Import ({Math.round(category.importRatePercent * 100)}% of cost)</td>
-                      <td className="px-3 py-2 text-right text-amber-400 text-[13px] font-extrabold">{shown(category.lineItems.reduce((s, li) => s + recalcLineItem(li, exchangeRate).costTotal, 0) * category.importRatePercent)}</td>
+                      <td className="px-3 py-2 text-right text-amber-400 text-[13px] font-extrabold">{shown(category.lineItems.reduce((s, li) => s + recalcLineItem(li).costTotal, 0) * category.importRatePercent)}</td>
                       <td colSpan={2}></td>
                     </tr>
                   )}

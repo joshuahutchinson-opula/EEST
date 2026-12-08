@@ -22,7 +22,7 @@ export const SYNTHESIS_STEPS: TutorialStep[] = [
   { target: "wb-synth-reference", title: "Reference Figures", description: "Suggested PM fee and contingency percentages. Apply PM adds a Project Management line under each system's Professional Services; Apply contingency sets the contingency lines (700.5, 1200.5, 1700.5). Nothing changes until you click." },
 ];
 
-export function SynthesisTab({ quoteCategories, synthesisOverrides, systemFilter, onSystemFilterChange, exchangeRate, fmt, onSaveOverride, onApplyPmFee, fieldSaveStatus }: { quoteCategories: QuoteCategory[]; synthesisOverrides: SynthesisOverride[]; systemFilter: SystemType | "All"; onSystemFilterChange: (s: SystemType | "All") => void; exchangeRate: number; fmt: (n: number, compact?: boolean) => string; onSaveOverride: (sectionNumber: string, value: number | null, isOverridden: boolean) => void; onApplyPmFee: (rate: number) => void; fieldSaveStatus: Record<string, "saved" | "saving" | "">; }) {
+export function SynthesisTab({ quoteCategories, synthesisOverrides, systemFilter, onSystemFilterChange, fmt, onSaveOverride, onApplyPmFee, fieldSaveStatus }: { quoteCategories: QuoteCategory[]; synthesisOverrides: SynthesisOverride[]; systemFilter: SystemType | "All"; onSystemFilterChange: (s: SystemType | "All") => void; fmt: (n: number, compact?: boolean) => string; onSaveOverride: (sectionNumber: string, value: number | null, isOverridden: boolean) => void; onApplyPmFee: (rate: number) => void; fieldSaveStatus: Record<string, "saved" | "saving" | "">; }) {
   useAutoTutorial("workbook.synthesis", SYNTHESIS_STEPS);
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
   const [editingSection, setEditingSection] = useState<string | null>(null);

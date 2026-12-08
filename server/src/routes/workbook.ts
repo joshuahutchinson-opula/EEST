@@ -4,11 +4,9 @@ import { requireAdmin, sessionUserName } from "../lib/roles";
 import { buildFullWorkbookXlsx } from "../lib/workbookXlsxFull";
 import { loadProjectWorkbook } from "../lib/workbookData";
 import { buildSectionRows } from "../lib/workbookTotals";
-import { DEFAULT_EXCHANGE_RATE } from "../lib/exchangeRate";
 import { latestQuoteId } from "../lib/quoteRevisions";
 import { buildQuickbooksCsv } from "../lib/quickbooksCsv";
 import { isDemoProject } from "../lib/demo";
-import { exportCurrency } from "../lib/money";
 
 // Which quote version a request is about: ?quoteId= (or body.quoteId), defaulting to the
 // project's newest version. Returns null if the quote doesn't belong to the project.
@@ -188,7 +186,7 @@ router.get("/:projectId/export-workbook-xlsx", async (req: Request, res: Respons
     const quoteId = await resolveQuoteId(req);
     const wb = await loadProjectWorkbook(req.params.projectId, quoteId);
     if (!wb) return res.status(404).json({ error: "Project not found" });
-    const buffer = await buildFullWorkbookXlsx(wb, await exportCurrency(req));
+    const buffer = await buildFullWorkbookXlsx(wb);
     const rev = wb.quote ? `-rev${wb.quote.revision}` : "";
     const filename = `${(wb.project.name as string).replace(/\s+/g, "-")}${rev}-full-workbook.xlsx`;
     res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
@@ -207,7 +205,7 @@ router.get("/:projectId/export-quickbooks", async (req: Request, res: Response) 
     if (await isDemoProject(req.params.projectId)) return res.status(400).json({ error: "This is a demo project. Demo data is never exported to QuickBooks." });
     const quoteId = await resolveQuoteId(req);
     if (!quoteId) return res.status(404).json({ error: "This project has no quote" });
-    const built = await buildQuickbooksCsv(req.params.projectId, quoteId, await exportCurrency(req));
+    const built = await buildQuickbooksCsv(req.params.projectId, quoteId);
     if (!built) return res.status(404).json({ error: "Project not found" });
     res.setHeader("Content-Type", "text/csv; charset=utf-8");
     res.setHeader("Content-Disposition", `attachment; filename="${built.filename}"`);

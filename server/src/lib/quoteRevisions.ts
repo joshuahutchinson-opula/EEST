@@ -26,7 +26,7 @@ export async function latestQuoteId(db: Db, projectId: string): Promise<string |
 }
 
 // Copies a version (categories, line items, Synthesis overrides) into a new version with the next
-// revision number. The Workbook moves it to the live exchange rate when it's opened.
+// revision number.
 export async function reviseQuote(client: PoolClient, sourceQuoteId: string): Promise<string> {
   const src = (await client.query(`SELECT * FROM quotes WHERE id = $1`, [sourceQuoteId])).rows[0];
   if (!src) throw new Error("Quote not found");

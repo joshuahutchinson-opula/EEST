@@ -2,7 +2,6 @@ import { Router, Request, Response } from "express";
 import pool from "../db";
 import { demoClause } from "../lib/demo";
 import { isTech, requireAdmin, techMayAccessProject } from "../lib/roles";
-import { getLiveExchangeRate } from "../lib/exchangeRate";
 import { getWorkingQuote, syncAssetLineItem } from "../lib/assetSync";
 import { requireWorkbook } from "../lib/features";
 import { synthesisOverridesHandler } from "./workbook";
@@ -11,7 +10,7 @@ import { latestQuoteId, quoteIdForCategory, quoteIdForLineItem, reviseQuoteStand
 function mapQuote(q: any, categories: any[]) {
   return {
     id: q.id, clientName: q.client_name, refNumber: q.ref_number, date: q.date ? new Date(q.date).toISOString().slice(0, 10) : "",
-    quoteType: q.quote_type, categories, exchangeRate: Number(q.exchange_rate),
+    quoteType: q.quote_type, categories,
     projectId: q.project_id || undefined, revision: Number(q.revision) || 1, sharedWithClient: q.shared_with_client === true,
     createdAt: q.created_at, updatedAt: q.updated_at,
   };
@@ -32,7 +31,6 @@ function redactCostsForTech(categories: any[]): any[] {
       costTotal: 0,
       sellTotal: 0,
       profit: 0,
-      jmdConversion: 0,
     })),
   }));
 }
@@ -43,7 +41,7 @@ async function deleteByIds(client: any, table: string, ids: string[]) {
   await client.query(`DELETE FROM ${table} WHERE id IN (${placeholders})`, ids);
 }
 
-function mapLineItem(li: any, exchangeRate: number) {
+function mapLineItem(li: any) {
   const unitCost = Number(li.unit_cost);
   const markupPercent = Number(li.markup_percent);
   const sellPrice = unitCost * (1 + markupPercent);
@@ -58,7 +56,6 @@ function mapLineItem(li: any, exchangeRate: number) {
     costTotal: unitCost * li.quantity,
     sellTotal: sellPrice * li.quantity,
     profit: (sellPrice * li.quantity) - (unitCost * li.quantity),
-    jmdConversion: sellPrice * li.quantity * exchangeRate,
     projectAssetId: li.project_asset_id || undefined,
     costOverridden: !!li.cost_overridden,
     version: Number(li.version) || 1,
@@ -67,10 +64,9 @@ function mapLineItem(li: any, exchangeRate: number) {
 }
 
 // Categories and line items for any number of quotes in one joined query.
-async function loadCategoriesFor(quotes: { id: string; exchangeRate: number }[]) {
+async function loadCategoriesFor(quotes: { id: string }[]) {
   const byQuote = new Map<string, any[]>(quotes.map((q) => [q.id, []]));
   if (quotes.length === 0) return byQuote;
-  const rate = new Map(quotes.map((q) => [q.id, q.exchangeRate]));
   const result = await pool.query(
     `SELECT qc.id AS cat_id, qc.quote_id, qc.name AS cat_name, qc.type AS cat_type, qc.system AS cat_system,
             qc.section_number AS cat_section_number, qc.import_rate_percent AS cat_import_rate_percent, li.*
@@ -97,13 +93,13 @@ async function loadCategoriesFor(quotes: { id: string; exchangeRate: number }[])
       cats.set(row.cat_id, cat);
       byQuote.get(row.quote_id)!.push(cat);
     }
-    if (row.id) cat.lineItems.push(mapLineItem(row, rate.get(row.quote_id) ?? 0));
+    if (row.id) cat.lineItems.push(mapLineItem(row));
   }
   return byQuote;
 }
 
-async function loadCategories(quoteId: string, exchangeRate: number) {
-  return (await loadCategoriesFor([{ id: quoteId, exchangeRate }])).get(quoteId)!;
+async function loadCategories(quoteId: string) {
+  return (await loadCategoriesFor([{ id: quoteId }])).get(quoteId)!;
 }
 
 // GET /api/quotes. Quotes are sales information: admins only (F25 tech audit).
@@ -116,7 +112,7 @@ router.get("/", requireAdmin, async (req: Request, res: Response) => {
            WHERE p.pipeline_type = 'project' AND p.deleted_at IS NULL${demoClause(req, "p.is_demo")} ORDER BY q.created_at DESC`
         )
       : await pool.query(`SELECT * FROM quotes q WHERE TRUE${demoClause(req, "COALESCE((SELECT p.is_demo FROM projects p WHERE p.id = q.project_id), FALSE)")} ORDER BY q.created_at DESC`);
-    const categoriesByQuote = await loadCategoriesFor(quotesResult.rows.map((q) => ({ id: q.id, exchangeRate: Number(q.exchange_rate) })));
+    const categoriesByQuote = await loadCategoriesFor(quotesResult.rows.map((q) => ({ id: q.id })));
     const quotes = [];
     for (const q of quotesResult.rows) {
       let categories = categoriesByQuote.get(q.id)!;
@@ -142,7 +138,7 @@ router.get("/:id", requireAdmin, async (req: Request, res: Response) => {
     if (qResult.rows.length === 0) return res.status(404).json({ error: "Quote not found" });
     const q = qResult.rows[0];
     if (isTech(req) && !(await techMayAccessProject(q.project_id))) return res.status(403).json({ error: "Forbidden for this role" });
-    let categories = await loadCategories(id, Number(q.exchange_rate));
+    let categories = await loadCategories(id);
     if (isTech(req)) categories = redactCostsForTech(categories);
     res.json(mapQuote(q, categories));
   } catch (err) {
@@ -154,10 +150,10 @@ router.get("/:id", requireAdmin, async (req: Request, res: Response) => {
 // POST /api/quotes
 router.post("/", requireAdmin, async (req: Request, res: Response) => {
   try {
-    const { clientName, refNumber, date, quoteType, categories, exchangeRate, projectId } = req.body;
+    const { clientName, refNumber, date, quoteType, categories, projectId } = req.body;
     const qResult = await pool.query(
-      "INSERT INTO quotes (client_name, ref_number, date, quote_type, exchange_rate, project_id) VALUES ($1,$2,$3,$4,$5,$6) RETURNING *",
-      [clientName, refNumber, date, quoteType || "Multiple", Number(exchangeRate) > 0 ? Number(exchangeRate) : await getLiveExchangeRate(), projectId || null]
+      "INSERT INTO quotes (client_name, ref_number, date, quote_type, project_id) VALUES ($1,$2,$3,$4,$5) RETURNING *",
+      [clientName, refNumber, date, quoteType || "Multiple", projectId || null]
     );
     const quote = qResult.rows[0];
     if (categories && Array.isArray(categories)) {
@@ -177,7 +173,7 @@ router.post("/", requireAdmin, async (req: Request, res: Response) => {
         }
       }
     }
-    const savedCategories = await loadCategories(quote.id, Number(quote.exchange_rate));
+    const savedCategories = await loadCategories(quote.id);
     res.status(201).json(mapQuote(quote, savedCategories));
   } catch (err) {
     console.error("POST /quotes error:", err);
@@ -199,7 +195,7 @@ router.post("/start", requireWorkbook, requireAdmin, async (req: Request, res: R
     const quoteId = await getWorkingQuote(client, project.rows[0].id, ["VSS", "EAC", "Intercom"]);
     await client.query("COMMIT");
     const quote = (await pool.query(`SELECT * FROM quotes WHERE id = $1`, [quoteId])).rows[0];
-    res.status(201).json(mapQuote(quote, await loadCategories(quote.id, Number(quote.exchange_rate))));
+    res.status(201).json(mapQuote(quote, await loadCategories(quote.id)));
   } catch (err) {
     await client.query("ROLLBACK").catch(() => {});
     console.error("POST /quotes/start error:", err);
@@ -235,14 +231,14 @@ router.post("/:id/share", requireWorkbook, requireAdmin, async (req: Request, re
 // PATCH /api/quotes/:id
 router.patch("/:id", requireAdmin, async (req: Request, res: Response) => {
   const { id } = req.params;
-  const { clientName, refNumber, exchangeRate, categories } = req.body;
+  const { clientName, refNumber, categories } = req.body;
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
     await client.query(
-      `UPDATE quotes SET client_name=COALESCE($2,client_name), ref_number=COALESCE($3,ref_number), exchange_rate=COALESCE($4,exchange_rate),
+      `UPDATE quotes SET client_name=COALESCE($2,client_name), ref_number=COALESCE($3,ref_number),
          updated_at=NOW() WHERE id=$1`,
-      [id, clientName, refNumber, exchangeRate]
+      [id, clientName, refNumber]
     );
 
     if (Array.isArray(categories)) {
@@ -316,13 +312,13 @@ router.patch("/:id", requireAdmin, async (req: Request, res: Response) => {
 
 async function loadLineItem(itemId: string) {
   const result = await pool.query(
-    `SELECT li.*, q.exchange_rate FROM quote_line_items li
+    `SELECT li.* FROM quote_line_items li
      JOIN quote_categories c ON c.id = li.category_id JOIN quotes q ON q.id = c.quote_id
      WHERE li.id::text = $1`,
     [itemId]
   );
   const row = result.rows[0];
-  return row ? mapLineItem(row, Number(row.exchange_rate)) : null;
+  return row ? mapLineItem(row) : null;
 }
 
 // { role, hours, rate } from the labour calculator, null to clear, undefined when not sent.
@@ -477,11 +473,11 @@ router.post("/line-items/:itemId/reset-cost", requireAdmin, async (req: Request,
     await syncAssetLineItem(client, found.rows[0].project_asset_id);
     await client.query("COMMIT");
     const result = await client.query(
-      `SELECT li.*, q.exchange_rate FROM quote_line_items li
+      `SELECT li.* FROM quote_line_items li
        JOIN quote_categories c ON c.id = li.category_id JOIN quotes q ON q.id = c.quote_id WHERE li.id = $1`,
       [req.params.itemId]
     );
-    res.json(mapLineItem(result.rows[0], Number(result.rows[0].exchange_rate)));
+    res.json(mapLineItem(result.rows[0]));
   } catch (err) {
     await client.query("ROLLBACK").catch(() => {});
     console.error("POST /quotes/line-items/:itemId/reset-cost error:", err);
@@ -498,7 +494,7 @@ router.post("/:id/revise", requireAdmin, async (req: Request, res: Response) => 
     if (exists.rows.length === 0) return res.status(404).json({ error: "Quote not found" });
     const newId = await reviseQuoteStandalone(req.params.id);
     const q = (await pool.query(`SELECT * FROM quotes WHERE id = $1`, [newId])).rows[0];
-    res.status(201).json(mapQuote(q, await loadCategories(newId, Number(q.exchange_rate))));
+    res.status(201).json(mapQuote(q, await loadCategories(newId)));
   } catch (err) {
     console.error("POST /quotes/:id/revise error:", err);
     res.status(500).json({ error: "Failed to create a new version" });

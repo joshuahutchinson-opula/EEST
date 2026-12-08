@@ -1,7 +1,6 @@
 import { ArrowLeft, ChevronRight } from "lucide-react";
 import { clsx } from "clsx";
 import logoImg from "../assets/2026-06-14_21.13.34_e-techsystemsja.com_2f51395e09e8-removebg-preview (1).png";
-import { CurrencyToggle } from "./CurrencyToggle";
 import { NotificationBell } from "./NotificationBell";
 import { UserMenu } from "./UserMenu";
 import { isTechRole, useRole, useWorkbookEnabled } from "../lib/contexts";
@@ -47,7 +46,6 @@ export function AppTopbar({ page, navigate, breadcrumb }: { page: Page; navigate
       <div className="flex items-center gap-1 md:gap-1.5">
         <GlobalSearch navigate={navigate} />
         <SyncIndicator />
-        <div className="hidden md:block"><CurrencyToggle /></div>
         <NotificationBell navigate={navigate} />
         <UserMenu />
       </div>

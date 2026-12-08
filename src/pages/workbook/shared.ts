@@ -31,7 +31,6 @@ export function toNum(v: unknown, fallback = 0): number {
   return Number.isFinite(n) ? n : fallback;
 }
 
-export function recalcLineItem(item: QuoteLineItem, exchangeRate: number): QuoteLineItem {
-  const t = lineItemTotals(item);
-  return { ...item, ...t, jmdConversion: t.sellTotal * toNum(exchangeRate) };
+export function recalcLineItem(item: QuoteLineItem): QuoteLineItem {
+  return { ...item, ...lineItemTotals(item) };
 }

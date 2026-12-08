@@ -2,8 +2,6 @@ import { type WorkbookSystem } from "../../server/src/lib/workbookTotals";
 import { TEAM_MEMBERS } from "../../server/src/lib/teamMembers";
 import type { AssetCategory, CameraType, LeadSource, ProjectColumn, SupportType } from "../types";
 
-export const DEFAULT_EXCHANGE_RATE = 163;
-
 export const TEAM = TEAM_MEMBERS;
 
 

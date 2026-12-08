@@ -1,15 +1,10 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { API } from "../api";
+import { makeFmt } from "./utils";
 import type { CurrencyCtx, QuoteCtx, Role, SessionUserInfo, TutorialCtxValue, TutorialRequest, TutorialStep } from "../types";
 
-export const CurrencyContext = createContext<CurrencyCtx>({
-  currency: "USD",
-  setCurrency: () => {},
-  fmt: (n) => (n === null || n === undefined ? "" : `$${n.toLocaleString("en-US", { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`),
-  fmtCents: (n) => (n === null || n === undefined ? "" : `$${n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`),
-  rate: 0,
-  rateUpdated: null,
-});
+// Money formatting. The app is USD only.
+export const CurrencyContext = createContext<CurrencyCtx>({ fmt: makeFmt(), fmtCents: makeFmt(2) });
 
 export const useCurrency = () => useContext(CurrencyContext);
 

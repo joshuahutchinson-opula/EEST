@@ -1,7 +1,7 @@
 import ExcelJS from "exceljs";
 import PDFDocument from "pdfkit";
 import { LOGO_FULL_COLOR } from "./branding";
-import { ExportCurrency, USD_EXPORT, excelMoneyFormat, fmtMoney, rateNote } from "./money";
+import { excelMoneyFormat, fmtMoney } from "./money";
 
 // File builders for the Exports (F29): one styled Excel layout and one PDF layout, so every export
 // looks the same. Amounts are passed in USD and converted here (F32).
@@ -26,13 +26,12 @@ export const generatedLine = () =>
   `Generated ${new Date().toLocaleString("en-GB", { timeZone: "America/Jamaica", day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit", hour12: true })}`;
 
 // A workbook with one sheet per entry: logo, title, subtitle lines, then a frozen, filterable header.
-export async function buildXlsx(opts: { title: string; subtitle?: string[]; sheets: XlsxSheet[]; cur?: ExportCurrency }): Promise<Buffer> {
-  const cur = opts.cur ?? USD_EXPORT;
+export async function buildXlsx(opts: { title: string; subtitle?: string[]; sheets: XlsxSheet[] }): Promise<Buffer> {
   const book = new ExcelJS.Workbook();
   book.creator = "E-Tech Systems — Operations Center";
   book.created = new Date();
   const logo = LOGO_FULL_COLOR ? book.addImage({ buffer: LOGO_FULL_COLOR as any, extension: "png" }) : null;
-  const subtitle = [...(opts.subtitle ?? []), generatedLine(), ...(rateNote(cur) ? [rateNote(cur)!] : [])];
+  const subtitle = [...(opts.subtitle ?? []), generatedLine()];
 
   for (const sheet of opts.sheets) {
     const headerRow = 3 + subtitle.length + (sheet.note ? 1 : 0);
@@ -69,7 +68,7 @@ export async function buildXlsx(opts: { title: string; subtitle?: string[]; shee
         const v = row[c.key];
         if (v === null || v === undefined || v === "") return;
         switch (c.type) {
-          case "money": cell.value = Number(v) * cur.rate; cell.numFmt = excelMoneyFormat(cur); break;
+          case "money": cell.value = Number(v); cell.numFmt = excelMoneyFormat(); break;
           case "number": cell.value = Number(v); cell.numFmt = "#,##0"; break;
           case "percent": cell.value = Number(v); cell.numFmt = "0%"; break;
           case "date": { const d = toDate(v); if (d) { cell.value = d; cell.numFmt = "d mmm yyyy"; } break; }
@@ -99,12 +98,12 @@ const PDF_NAVY = "#1F3864";
 const PDF_BLUE = "#2E5597";
 const PDF_MUTED = "#6B7280";
 
-export function pdfMoney(usd: number | null | undefined, cur: ExportCurrency) {
-  return fmtMoney(usd, cur);
+export function pdfMoney(usd: number | null | undefined) {
+  return fmtMoney(usd);
 }
 
 // An A4 report: logo and title on the first page, the blocks, and "Page n of m" footers.
-export async function buildPdf(opts: { title: string; subtitle?: string[]; blocks: PdfBlock[]; cur?: ExportCurrency }): Promise<Buffer> {
+export async function buildPdf(opts: { title: string; subtitle?: string[]; blocks: PdfBlock[] }): Promise<Buffer> {
   const doc = new PDFDocument({ size: "A4", margin: 40, bufferPages: true, info: { Title: opts.title, Author: "E-Tech Systems" } });
   const chunks: Buffer[] = [];
   doc.on("data", (c: Buffer) => chunks.push(c));
@@ -116,7 +115,7 @@ export async function buildPdf(opts: { title: string; subtitle?: string[]; block
 
   if (LOGO_FULL_COLOR) doc.image(LOGO_FULL_COLOR, left, 36, { height: 40 });
   doc.font("Helvetica-Bold").fontSize(18).fillColor(PDF_NAVY).text(opts.title, left, 90, { width });
-  const sub = [...(opts.subtitle ?? []), generatedLine(), ...(opts.cur && rateNote(opts.cur) ? [rateNote(opts.cur)!] : [])];
+  const sub = [...(opts.subtitle ?? []), generatedLine()];
   doc.font("Helvetica").fontSize(9).fillColor(PDF_MUTED);
   for (const s of sub) doc.text(s, { width });
   doc.moveDown(0.8);

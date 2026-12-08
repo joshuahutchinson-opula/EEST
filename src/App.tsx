@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { toast, Toaster } from "sonner";
 import { AnimatePresence, motion } from "motion/react";
 import { BarChart3, FileText, Layers, Loader2, Sparkles, Zap } from "lucide-react";
@@ -7,7 +7,7 @@ import { AppTopbar } from "./components/AppTopbar";
 import { SpotlightTour } from "./components/SpotlightTour";
 import { G } from "./lib/constants";
 import { appIntroSteps, CurrencyContext, QuoteContext, RoleContext, SessionUserContext, TutorialContext, WorkbookEnabledContext, isTechRole, useTutorialState } from "./lib/contexts";
-import { makeFmt, PENDING_PROJECT_KEY, projectIdFromLink, storedFxRate } from "./lib/utils";
+import { makeFmt, PENDING_PROJECT_KEY, projectIdFromLink } from "./lib/utils";
 import { LoginPage } from "./pages/auth/LoginPage";
 import { ClientsPage } from "./pages/clients/ClientsPage";
 import { OpsDashboard } from "./pages/dashboard/OpsDashboard";
@@ -74,10 +74,6 @@ export function AuthenticatedApp() {
   // it's still valid, so authenticated-only children (NotificationBell's polling, etc.) never
   // mount against a dead token.
   const [authChecking, setAuthChecking] = useState(() => !!(localStorage.getItem("auth_token") || localStorage.getItem("app_logged_in")));
-  // The USD | JMD switch (F32), remembered per browser. The rate is the live one from API.fx.
-  const [currency, setCurrencyState] = useState<"USD" | "JMD">(() => (localStorage.getItem("display_currency") === "JMD" ? "JMD" : "USD"));
-  const setCurrency = useCallback((c: "USD" | "JMD") => { localStorage.setItem("display_currency", c); setCurrencyState(c); }, []);
-  const [fx, setFx] = useState<{ rate: number; updated: string | null }>(() => ({ rate: storedFxRate(), updated: localStorage.getItem("fx_rate_updated") }));
   const [currentQuote, setCurrentQuote] = useState<Quote | null>(null);
   const onboardingKey = useMemo(() => `onboarding_complete:${getSessionEmail() || "local"}`, []);
   const [showOnboarding, setShowOnboarding] = useState(() => !localStorage.getItem(onboardingKey));
@@ -123,18 +119,12 @@ export function AuthenticatedApp() {
   }, [authChecking]);
 
   useEffect(() => { if (page !== "login") localStorage.setItem("app_page", page); }, [page]);
-  useEffect(() => {
-    const refresh = () => API.fx.getRate().then(() => setFx({ rate: storedFxRate(), updated: localStorage.getItem("fx_rate_updated") })).catch(() => {});
-    refresh();
-    const interval = setInterval(refresh, 60 * 60 * 1000);
-    return () => clearInterval(interval);
-  }, []);
   useEffect(() => { if (page !== "login" && !authChecking) API.auth.me().then((u) => { setRole(u.role); setWorkbookEnabled(u.workbookEnabled === true); setSessionUser({ name: u.name, email: u.email, displayName: u.displayName }); }).catch(() => {}); }, [page, authChecking]);
   // A saved last page of "workbook" opens the Dashboard while the Workbook is off (or for Tech).
   const canWorkbook = workbookEnabled && !isTechRole(role);
   useEffect(() => { if (!authChecking && !canWorkbook && page === "workbook") setPage("ops-dashboard"); }, [canWorkbook, page, authChecking]);
 
-  const currencyCtx: CurrencyCtx = useMemo(() => ({ currency, setCurrency, fmt: makeFmt(currency, fx.rate), fmtCents: makeFmt(currency, fx.rate, 2), rate: fx.rate, rateUpdated: fx.updated }), [currency, setCurrency, fx]);
+  const currencyCtx: CurrencyCtx = useMemo(() => ({ fmt: makeFmt(), fmtCents: makeFmt(2) }), []);
 
   const addToQuote = (device: CatalogDevice) => {
     const price = device.price;
@@ -155,7 +145,6 @@ export function AuthenticatedApp() {
         costTotal: price,
         sellTotal: sellPrice,
         profit: sellPrice - price,
-        jmdConversion: sellPrice * storedFxRate(),
       };
       return { ...prev, categories: prev.categories.map((c, i) => i === 0 ? { ...c, lineItems: [...c.lineItems, newItem] } : c) };
     });

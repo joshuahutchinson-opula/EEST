@@ -7,7 +7,7 @@ import { API, ApiError, downloadBlob } from "../../api";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { EmptyState } from "../../components/EmptyState";
 import { Skeleton } from "../../components/Skeleton";
-import { DEFAULT_EXCHANGE_RATE, G } from "../../lib/constants";
+import { G } from "../../lib/constants";
 import { useCurrency, useSessionUser } from "../../lib/contexts";
 import { latestQuoteFor } from "../../lib/utils";
 import { AssetListTab } from "./AssetListTab";
@@ -52,7 +52,7 @@ export const SYSTEM_CATEGORIES: Record<SystemType, { sectionNumber: number; name
 };
 
 export function Workbook({ navigate }: { navigate: (p: Page) => void }) {
-  const { fmt, rate: appRate } = useCurrency();
+  const { fmt } = useCurrency();
   const sessionUser = useSessionUser();
   const [projects, setProjects] = useState<Project[]>([]);
   const [quotes, setQuotes] = useState<Quote[]>([]);
@@ -181,26 +181,12 @@ export function Workbook({ navigate }: { navigate: (p: Page) => void }) {
       for (const li of cat.lineItems) {
         if (li.quantity <= 0 || isPmLine(li)) continue;
         if (toNum(li.unitCost) === 0 || toNum(li.markupPercent) === 0) { unpriced++; continue; }
-        const r = recalcLineItem(li, 1);
+        const r = recalcLineItem(li);
         if (r.sellTotal > 0 && (r.profit / r.sellTotal) * 100 < minMargin) lowMargin++;
       }
     }
     return { unpriced, lowMargin, total: unpriced + lowMargin };
   }, [selectedQuote, minMargin]);
-  // The newest version keeps the live rate stored on it for history (F32: stored rates stay in the
-  // database but no page shows them; every amount on screen follows the top-bar switch and the
-  // app's live rate). The automatic refresh isn't a Workbook History entry.
-  const liveRate = appRate > 0 ? appRate : null;
-  const isNewestVersion = !!selectedQuote && projectQuotes[0]?.id === selectedQuote.id;
-  const followsLiveRate = isNewestVersion && !!liveRate;
-  const exchangeRate = followsLiveRate ? liveRate! : toNum(selectedQuote?.exchangeRate, liveRate || DEFAULT_EXCHANGE_RATE);
-  useEffect(() => {
-    if (!selectedQuote || !followsLiveRate || Math.abs(toNum(selectedQuote.exchangeRate) - liveRate!) < 0.005) return;
-    const { id } = selectedQuote;
-    API.quotes.update(id, { exchangeRate: liveRate! })
-      .then(() => setQuotes(prev => prev.map(q => q.id === id ? { ...q, exchangeRate: liveRate! } : q)))
-      .catch(() => {});
-  }, [selectedQuote?.id, selectedQuote?.exchangeRate, liveRate, followsLiveRate]);
   const quoteCategories = selectedQuote?.categories || [];
 
   // Rows added here stay local until they get a description, so empty rows never reach the quote.
@@ -231,7 +217,7 @@ export function Workbook({ navigate }: { navigate: (p: Page) => void }) {
     const current = err instanceof ApiError && err.status === 409 ? (err.body as { current?: QuoteLineItem } | null)?.current : undefined;
     if (!current) return false;
     itemVersions.current.set(itemId, current.version ?? 1);
-    replaceLineItem(itemId, () => recalcLineItem(current, exchangeRate));
+    replaceLineItem(itemId, () => recalcLineItem(current));
     toast.warning(`"${current.description || "Line item"}" was changed elsewhere — reloaded the latest version. Re-apply your edit if it's still needed.`);
     return true;
   };
@@ -242,7 +228,7 @@ export function Workbook({ navigate }: { navigate: (p: Page) => void }) {
     if (!selectedQuote || !cat || !li) return;
     const quoteId = selectedQuote.id;
     const costOverride = updates.unitCost !== undefined && li.projectAssetId ? { costOverridden: true } : {};
-    const merged = recalcLineItem({ ...li, ...updates, ...costOverride }, exchangeRate);
+    const merged = recalcLineItem({ ...li, ...updates, ...costOverride });
     replaceLineItem(itemId, () => merged);
 
     if (draftItemIds.current.has(itemId)) {
@@ -333,7 +319,7 @@ export function Workbook({ navigate }: { navigate: (p: Page) => void }) {
     try {
       const created = await API.quotes.createLineItem(selectedQuote.id, { categoryId, description, unitCost: device.price || 0, quantity: 1, markupPercent });
       itemVersions.current.set(created.id, created.version ?? 1);
-      setQuotes(prev => prev.map(q => q.id !== selectedQuote.id ? q : { ...q, categories: q.categories.map(c => c.id !== categoryId ? c : { ...c, lineItems: [...c.lineItems, recalcLineItem(created, exchangeRate)] }) }));
+      setQuotes(prev => prev.map(q => q.id !== selectedQuote.id ? q : { ...q, categories: q.categories.map(c => c.id !== categoryId ? c : { ...c, lineItems: [...c.lineItems, recalcLineItem(created)] }) }));
       API.workbook.logAudit(selectedProjectId, `${cat.name} — ${description} — added from Device Library`, "", description).catch(() => {});
       toast.success(`Added ${description}`);
     } catch { toast.error("Failed to add line item"); }
@@ -386,7 +372,7 @@ export function Workbook({ navigate }: { navigate: (p: Page) => void }) {
       const overridden = sys.sections.find(s => s.section === String(cat.sectionNumber))?.override != null;
       const contingency = sys.sections.find(s => s.kind === "contingency")?.total ?? 0;
       const existing = cat.lineItems.find(isPmLine);
-      const counted = existing && !overridden && toNum(existing.quantity) > 0 ? recalcLineItem(existing, 1).sellTotal : 0;
+      const counted = existing && !overridden && toNum(existing.quantity) > 0 ? recalcLineItem(existing).sellTotal : 0;
       const base = sys.total - contingency - counted;
       if (base <= 0) continue;
       const amount = Math.round(base * rate * 100) / 100;
@@ -413,7 +399,7 @@ export function Workbook({ navigate }: { navigate: (p: Page) => void }) {
       const updated = { ...q, categories: q.categories.map((cat) => {
         if (cat.id !== categoryId) return cat;
         const defaultMarkup = SYSTEM_CATEGORIES[cat.system]?.find((s) => s.sectionNumber === cat.sectionNumber)?.defaultMarkup ?? 0.35;
-        const newItem: QuoteLineItem = { id: crypto.randomUUID?.() || `li${Date.now()}`, itemNumber: String(cat.lineItems.length + 1).padStart(2, "0"), description: "", unitCost: 0, quantity: 1, markupPercent: defaultMarkup, sellPrice: 0, costTotal: 0, sellTotal: 0, profit: 0, jmdConversion: 0 };
+        const newItem: QuoteLineItem = { id: crypto.randomUUID?.() || `li${Date.now()}`, itemNumber: String(cat.lineItems.length + 1).padStart(2, "0"), description: "", unitCost: 0, quantity: 1, markupPercent: defaultMarkup, sellPrice: 0, costTotal: 0, sellTotal: 0, profit: 0 };
         draftItemIds.current.add(newItem.id);
         return { ...cat, lineItems: [...cat.lineItems, newItem] };
       }) };
@@ -443,7 +429,7 @@ export function Workbook({ navigate }: { navigate: (p: Page) => void }) {
     try {
       const fresh = await API.quotes.resetLineItemCost(itemId);
       itemVersions.current.set(itemId, fresh.version ?? 1);
-      setQuotes(prev => prev.map(q => q.id !== selectedQuoteId ? q : { ...q, categories: q.categories.map(c => c.id !== categoryId ? c : { ...c, lineItems: c.lineItems.map(li => li.id === itemId ? recalcLineItem(fresh, exchangeRate) : li) }) }));
+      setQuotes(prev => prev.map(q => q.id !== selectedQuoteId ? q : { ...q, categories: q.categories.map(c => c.id !== categoryId ? c : { ...c, lineItems: c.lineItems.map(li => li.id === itemId ? recalcLineItem(fresh) : li) }) }));
       API.workbook.logAudit(selectedProjectId, `${fresh.description} — unitCost override`, "manual", "reset to asset cost").catch(() => {});
       toast.success("Cost reset to the asset's cost");
     } catch { toast.error("Failed to reset cost"); }
@@ -604,10 +590,10 @@ export function Workbook({ navigate }: { navigate: (p: Page) => void }) {
           </div>
           <p className="px-4 md:px-6 pt-2.5 pb-1 text-[#8b949e] text-[12px] md:text-[13px] flex-shrink-0">{wbTabs[activeTabIndex]?.description}</p>
           <div className="flex-1 overflow-y-auto px-3 md:px-5 py-4 space-y-4" style={{ scrollbarWidth: "thin", scrollbarColor: "rgba(255,255,255,0.08) transparent" }}>
-            {activeTab === "asset-list" && <AssetListTab quoteCategories={quoteCategories} exchangeRate={exchangeRate} fmt={fmt} systemFilter={systemFilters["asset-list"]} onSystemFilterChange={setTabFilter("asset-list")} exportName={selectedProject?.name || "workbook"} />}
-            {activeTab === "cost-margin" && <CostMarginTab quoteCategories={quoteCategories} exchangeRate={exchangeRate} fmt={fmt} onLineItemUpdate={updateQuoteLineItem} onAddLineItem={addLineItem} onAddFromLibrary={setPickerCategoryId} onOpenLabour={setLabourCategoryId} onDeleteLineItem={requestDeleteLineItem} onReorderLineItems={reorderLineItems} onResetCost={handleResetCost} priceDeviation={priceDeviation} fieldSaveStatus={fieldSaveStatus} systemFilter={systemFilters["cost-margin"]} onSystemFilterChange={setTabFilter("cost-margin")} />}
-            {activeTab === "bom" && <BomTab quoteCategories={quoteCategories} synthesisOverrides={synthesisOverrides} exchangeRate={exchangeRate} fmt={fmt} onLineItemUpdate={updateQuoteLineItem} onAddLineItem={addLineItem} onAddFromLibrary={setPickerCategoryId} onOpenLabour={setLabourCategoryId} onDeleteLineItem={requestDeleteLineItem} onReorderLineItems={reorderLineItems} onBomEditWithOverride={handleBomEditWithOverride} fieldSaveStatus={fieldSaveStatus} systemFilter={systemFilters["bom"]} onSystemFilterChange={setTabFilter("bom")} />}
-            {activeTab === "synthesis" && <SynthesisTab quoteCategories={quoteCategories} synthesisOverrides={synthesisOverrides} systemFilter={systemFilters.synthesis} onSystemFilterChange={setTabFilter("synthesis")} exchangeRate={exchangeRate} fmt={fmt} onSaveOverride={handleSaveOverride} onApplyPmFee={applyPmFee} fieldSaveStatus={fieldSaveStatus} />}
+            {activeTab === "asset-list" && <AssetListTab quoteCategories={quoteCategories} fmt={fmt} systemFilter={systemFilters["asset-list"]} onSystemFilterChange={setTabFilter("asset-list")} exportName={selectedProject?.name || "workbook"} />}
+            {activeTab === "cost-margin" && <CostMarginTab quoteCategories={quoteCategories} fmt={fmt} onLineItemUpdate={updateQuoteLineItem} onAddLineItem={addLineItem} onAddFromLibrary={setPickerCategoryId} onOpenLabour={setLabourCategoryId} onDeleteLineItem={requestDeleteLineItem} onReorderLineItems={reorderLineItems} onResetCost={handleResetCost} priceDeviation={priceDeviation} fieldSaveStatus={fieldSaveStatus} systemFilter={systemFilters["cost-margin"]} onSystemFilterChange={setTabFilter("cost-margin")} />}
+            {activeTab === "bom" && <BomTab quoteCategories={quoteCategories} synthesisOverrides={synthesisOverrides} fmt={fmt} onLineItemUpdate={updateQuoteLineItem} onAddLineItem={addLineItem} onAddFromLibrary={setPickerCategoryId} onOpenLabour={setLabourCategoryId} onDeleteLineItem={requestDeleteLineItem} onReorderLineItems={reorderLineItems} onBomEditWithOverride={handleBomEditWithOverride} fieldSaveStatus={fieldSaveStatus} systemFilter={systemFilters["bom"]} onSystemFilterChange={setTabFilter("bom")} />}
+            {activeTab === "synthesis" && <SynthesisTab quoteCategories={quoteCategories} synthesisOverrides={synthesisOverrides} systemFilter={systemFilters.synthesis} onSystemFilterChange={setTabFilter("synthesis")} fmt={fmt} onSaveOverride={handleSaveOverride} onApplyPmFee={applyPmFee} fieldSaveStatus={fieldSaveStatus} />}
           </div>
         </div>
       )}
