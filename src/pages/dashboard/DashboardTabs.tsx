@@ -1,19 +1,18 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Bar, CartesianGrid, ComposedChart, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { AlertTriangle, LifeBuoy } from "lucide-react";
+import { AlertTriangle, CheckSquare, LifeBuoy, Truck } from "lucide-react";
 import { clsx } from "clsx";
 import { API } from "../../api";
-import { CHART, ChartCard, HBars, Meter, StatTile, axisProps, tooltipProps } from "../../components/charts";
+import { CHART, ChartCard, StatTile, axisProps, tooltipProps } from "../../components/charts";
 import { G, PROJECT_COLUMNS } from "../../lib/constants";
 import { useCurrency } from "../../lib/contexts";
+import { FORECAST_FILTER_KEY, PIPELINE_FILTER_KEY } from "../../lib/utils";
 import { COLUMNS } from "../pipeline/shared";
-import { PO_STAGE_LABELS } from "../../../server/src/lib/procurementMath";
 import { CalendarSection } from "./CalendarSection";
-import type { DashboardCharts, DashTask, Page, PoStage } from "../../types";
+import type { DashAttention, DashboardCharts, DashSupportTask, Page } from "../../types";
 
-// The dashboard rebuilt around charts (F31): Sales (admins), Projects and Support. Every tile and
-// chart opens the matching list: a page (set up through one-shot localStorage hand-offs) or the
-// filtered rows right under the chart.
+// The dashboards (F33): each tab answers "how are we doing and what needs me". One row of tiles,
+// then at most three blocks. Lists show five rows and a View all; every figure opens its list.
 
 export type DashTab = "sales" | "projects" | "support";
 type Nav = (p: Page) => void;
@@ -21,9 +20,12 @@ type Nav = (p: Page) => void;
 const SALES_COLOR = Object.fromEntries(COLUMNS.map((c) => [c.id, c.color]));
 const SALES_LABEL = Object.fromEntries(COLUMNS.map((c) => [c.id, c.label]));
 const PROJECT_COLOR = Object.fromEntries(PROJECT_COLUMNS.map((c) => [c.id, c.color]));
-const PROJECT_LABEL: Record<string, string> = { ...Object.fromEntries(PROJECT_COLUMNS.map((c) => [c.id, c.label])), support: "Support" };
+const PROJECT_LABEL = Object.fromEntries(PROJECT_COLUMNS.map((c) => [c.id, c.label]));
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-const today = () => new Date().toLocaleDateString("en-CA");
+// Categorical slots 1–4 (validated for colour-blind separation on the dark surface) and a neutral Other.
+const SYSTEM_COLORS = ["#338ced", "#e76624", "#00a888", "#d28e05"];
+const OTHER_COLOR = "#6e7681";
+const LIST_ROWS = 5;
 const fmtDay = (d: string | null) => (d ? new Date(`${d}T12:00:00`).toLocaleDateString(undefined, { day: "numeric", month: "short" }) : "");
 
 export function useDashboardCharts() {
@@ -33,24 +35,34 @@ export function useDashboardCharts() {
   return { data, failed };
 }
 
-const openProject = (navigate: Nav, id: string, tab?: string) => { localStorage.setItem("active_project_id", id); if (tab) localStorage.setItem("pd_tab", tab); navigate("project-detail"); };
-const openPipeline = (navigate: Nav, type: "sales" | "project", forecast = false) => { localStorage.setItem("pipeline_type", type); localStorage.setItem("pipeline_forecast", forecast ? "1" : "0"); navigate("pipeline"); };
-const openProcurement = (navigate: Nav, filter: { stage?: string; late?: boolean } = {}) => { localStorage.setItem("inventory_view_once", "procurement"); localStorage.setItem("procurement_filter_once", JSON.stringify(filter)); navigate("inventory"); };
+// ---- Where things open ----------------------------------------------------------------------
 
-function TaskRows({ tasks, navigate, empty, showClient }: { tasks: DashTask[]; navigate: Nav; empty: string; showClient?: boolean }) {
-  const now = today();
-  if (tasks.length === 0) return <p className="text-[#8b949e] text-[13px] py-3 text-center">{empty}</p>;
-  return (
-    <ul className="divide-y divide-white/[0.05] max-h-72 overflow-y-auto">
-      {tasks.map((t) => (
-        <li key={t.id}><button onClick={() => openProject(navigate, t.projectId, "tasks")} className="w-full text-left flex items-center justify-between gap-3 py-2 px-1 hover:bg-white/[0.03] rounded-lg cursor-pointer">
-          <span className="min-w-0"><span className="block text-white text-[13px] font-bold truncate">{t.title}</span><span className="block text-[#8b949e] text-[12px] truncate">{t.assignee || "Unassigned"} · {showClient ? t.client : t.project}</span></span>
-          <span className={clsx("text-[12px] font-bold whitespace-nowrap", t.due && t.due < now ? "text-rose-400" : "text-[#8b949e]")}>{t.age !== undefined && !t.due ? `${t.age}d open` : fmtDay(t.due)}</span>
-        </button></li>
-      ))}
-    </ul>
-  );
+const openProject = (navigate: Nav, id: string, tab?: string) => { localStorage.setItem("active_project_id", id); if (tab) localStorage.setItem("pd_tab", tab); navigate("project-detail"); };
+const openPipeline = (navigate: Nav, type: "sales" | "project") => { localStorage.setItem("pipeline_type", type); localStorage.setItem("pipeline_forecast", "0"); navigate("pipeline"); };
+const openSalesStage = (navigate: Nav, stage: string, ids?: string[], label?: string) => {
+  localStorage.setItem(PIPELINE_FILTER_KEY, JSON.stringify({ stage, ids, label }));
+  openPipeline(navigate, "sales");
+};
+const openForecast = (navigate: Nav, year: number, systemType?: string) => {
+  localStorage.setItem("pipeline_type", "sales");
+  localStorage.setItem("pipeline_forecast", "1");
+  localStorage.setItem("forecast_year", String(year));
+  if (systemType) localStorage.setItem(FORECAST_FILTER_KEY, JSON.stringify({ systemType }));
+  navigate("pipeline");
+};
+const openProcurement = (navigate: Nav, filter: { late?: boolean } = {}) => { localStorage.setItem("inventory_view_once", "procurement"); localStorage.setItem("procurement_filter_once", JSON.stringify(filter)); navigate("inventory"); };
+
+// ---- Small pieces ---------------------------------------------------------------------------
+
+function ViewAll({ count, open, onClick }: { count: number; open?: boolean; onClick: () => void }) {
+  return <button onClick={onClick} className="mt-2 text-[#58a6ff] text-[13px] font-bold hover:underline cursor-pointer">{open ? "Show fewer" : `View all (${count})`}</button>;
 }
+
+function Row({ onClick, children }: { onClick: () => void; children: ReactNode }) {
+  return <li><button onClick={onClick} className="w-full text-left flex items-center gap-2.5 py-2 px-1 hover:bg-white/[0.03] rounded-lg cursor-pointer min-w-0">{children}</button></li>;
+}
+
+const Empty = ({ text }: { text: string }) => <p className="text-[#8b949e] text-[13px] py-3 text-center">{text}</p>;
 
 // ---- Sales ----------------------------------------------------------------------------------
 
@@ -59,135 +71,137 @@ export function SalesTab({ data, navigate }: { data: DashboardCharts | null; nav
   const s = data?.sales;
   const loading = !data;
   const money = (n: number) => fmt(n, true);
-  const forecast = () => openPipeline(navigate, "sales", true);
+  const year = s?.year ?? new Date().getFullYear();
+  const forecast = () => openForecast(navigate, year);
   const months = (s?.monthly ?? []).map((m, i) => ({ month: MONTHS[i], weighted: m, cumulative: s!.cumulative[i] }));
-  const anyMonth = months.some((m) => m.weighted > 0);
-  const stageRows = (s?.funnel ?? []).map((f) => ({ ...f, name: SALES_LABEL[f.stage] ?? f.stage }));
-  const pn = (["proposal", "negotiation"] as const).map((st) => {
-    const f = s?.funnel.find((x) => x.stage === st);
-    return { stage: st, count: f?.count ?? 0, value: f?.value ?? 0, without: f?.withoutValue ?? 0 };
-  });
+  const systemsTotal = (s?.systems ?? []).reduce((t, x) => t + x.weighted, 0);
+  const systems = (s?.systems ?? []).map((x, i) => ({ ...x, color: x.other ? OTHER_COLOR : SYSTEM_COLORS[i], label: x.other ? "Other" : x.name || "Not set", pct: systemsTotal ? x.weighted / systemsTotal : 0 }));
+  const pickSystem = (x: typeof systems[number]) => openForecast(navigate, year, x.other || !x.name ? undefined : x.name);
   return (
-    <div className="space-y-4">
-      <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-2 md:gap-3">
-        {([["Total Projected Forecast", s?.summary.totalProjected], ["Weighted Forecast", s?.summary.weighted], ["Conservative", s?.summary.conservative], ["Conservative Profit", s?.summary.conservativeProfit], ["Total Project Won", s?.summary.totalWon], ["Est Profit of Project Won", s?.summary.wonProfit]] as const).map(([label, v]) => (
-          <StatTile key={label} label={label} value={money(v ?? 0)} hint={s ? `${s.year} forecast` : undefined} loading={loading} onClick={forecast} />
-        ))}
+    <div className="space-y-3">
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 md:gap-3">
+        <StatTile label="Weighted Forecast" value={money(s?.summary.weighted ?? 0)} hint={s ? `of ${money(s.summary.totalProjected)} projected` : undefined} loading={loading} onClick={forecast} />
+        <StatTile label="Conservative" value={money(s?.summary.conservative ?? 0)} hint={s ? `${money(s.summary.conservativeProfit)} profit` : undefined} loading={loading} onClick={forecast} />
+        <StatTile label="Won" value={money(s?.summary.totalWon ?? 0)} hint={s ? `${money(s.summary.wonProfit)} est. profit` : undefined} loading={loading} onClick={forecast} />
       </div>
-      <div className="grid grid-cols-1 xl:grid-cols-2 gap-3">
-        <ChartCard title="Forecast revenue by month" sub={s ? `Weighted forecast per close month in ${s.year}, and the running total` : undefined} loading={loading} empty={!anyMonth} emptyText="No deals with a close month this year yet." onTitle={forecast}>
-          <ResponsiveContainer width="100%" height={260}>
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+        <ChartCard title="Forecast by month" loading={loading} empty={!months.some((m) => m.weighted > 0)} emptyText="No deals with a close month this year." onTitle={forecast}>
+          <ResponsiveContainer width="100%" height={240}>
             <ComposedChart data={months} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
               <CartesianGrid vertical={false} stroke={CHART.grid} />
-              <XAxis dataKey="month" {...axisProps} />
-              <YAxis {...axisProps} width={56} tickFormatter={(n) => money(Number(n))} />
+              <XAxis dataKey="month" {...axisProps} interval="preserveStartEnd" />
+              <YAxis {...axisProps} width={52} tickFormatter={(n) => money(Number(n))} />
               <Tooltip {...tooltipProps} formatter={(v, n) => [fmt(Number(v)), n === "weighted" ? "Weighted" : "Cumulative"]} />
-              <Legend formatter={(v) => <span style={{ color: CHART.axis, fontSize: 12 }}>{v === "weighted" ? "Weighted, month" : "Cumulative"}</span>} />
-              <Bar dataKey="weighted" fill={CHART.series1} radius={[4, 4, 0, 0]} barSize={18} cursor="pointer" onClick={forecast} />
+              <Legend formatter={(v) => <span style={{ color: CHART.axis, fontSize: 12 }}>{v === "weighted" ? "Weighted" : "Cumulative"}</span>} />
+              <Bar dataKey="weighted" fill={CHART.series1} radius={[4, 4, 0, 0]} maxBarSize={18} cursor="pointer" onClick={forecast} />
               <Line dataKey="cumulative" stroke={CHART.series2} strokeWidth={2} dot={{ r: 3, fill: CHART.series2, strokeWidth: 0 }} />
             </ComposedChart>
           </ResponsiveContainer>
         </ChartCard>
-        <ChartCard title="Pipeline by stage" sub="Deals per stage; value where entered" loading={loading} empty={stageRows.every((r) => r.count === 0)} emptyText="No open deals yet." onTitle={() => openPipeline(navigate, "sales")}>
-          <HBars data={stageRows} value={(r) => r.count} format={(n) => String(n)} color={(r) => SALES_COLOR[r.stage]} onPick={() => openPipeline(navigate, "sales")} />
-          <p className="text-[#8b949e] text-[12px] mt-2">{stageRows.filter((r) => r.value > 0).map((r) => `${r.name} ${money(r.value)}${r.withoutValue ? ` (${r.withoutValue} without a value)` : ""}`).join(" · ")}</p>
+
+        <ChartCard title="Proposal & Negotiation" loading={loading}>
+          <div className="grid grid-cols-2 gap-2">
+            {(s?.stages ?? []).map((x) => (
+              <div key={x.stage} role="button" tabIndex={0} onClick={() => openSalesStage(navigate, x.stage)} onKeyDown={(e) => { if (e.key === "Enter") openSalesStage(navigate, x.stage); }}
+                className="rounded-xl p-3 min-w-0 cursor-pointer hover:bg-white/[0.05] space-y-1" style={G.subtle}>
+                <p className="text-[12px] font-extrabold uppercase tracking-wide flex items-center gap-1.5 text-[#8b949e]"><span className="w-2 h-2 rounded-full flex-shrink-0" style={{ background: SALES_COLOR[x.stage] }} />{SALES_LABEL[x.stage]}</p>
+                {x.count === 0 ? <p className="text-[#8b949e] text-[13px]">No deals</p> : <>
+                  <p className="text-white text-[15px] font-black leading-snug">{x.count} deal{x.count === 1 ? "" : "s"} · {money(x.value)}{x.withoutValue > 0 && <span className="text-[#8b949e] text-[12px] font-bold"> · {x.withoutValue} without value</span>}</p>
+                  <p className="text-[#e6edf3] text-[13px]">{money(x.weighted)} weighted</p>
+                  <p className="text-[#8b949e] text-[12px]">{x.avgDays} days in stage, avg.</p>
+                  {x.stale.length > 0 && (
+                    <button onClick={(e) => { e.stopPropagation(); openSalesStage(navigate, x.stage, x.stale, `${x.stale.length} stale in ${SALES_LABEL[x.stage]}`); }}
+                      className="h-6 px-2 rounded-full text-[12px] font-bold text-amber-300 cursor-pointer hover:brightness-125" style={{ background: "rgba(245,158,11,0.16)" }} title="In this stage over 30 days">{x.stale.length} stale</button>
+                  )}
+                  {x.biggest && <p className="text-[#8b949e] text-[12px] truncate" title={`Biggest: ${x.biggest.client}`}>Biggest: <span className="text-[#e6edf3]">{x.biggest.client}</span> · {money(x.biggest.value)}</p>}
+                </>}
+              </div>
+            ))}
+          </div>
         </ChartCard>
-        <ChartCard title="Weighted forecast by lead owner" loading={loading} empty={!s?.byOwner.length} emptyText="No weighted forecast yet." onTitle={forecast}>
-          <HBars data={s?.byOwner ?? []} value={(r) => r.weighted} format={money} onPick={forecast} />
-        </ChartCard>
-        <ChartCard title="Weighted forecast by system type" loading={loading} empty={!s?.bySystem.length} emptyText="No weighted forecast yet." onTitle={forecast}>
-          <HBars data={s?.bySystem ?? []} value={(r) => r.weighted} format={money} onPick={forecast} />
+
+        <ChartCard title="Forecast by system type" loading={loading} empty={!systems.length} emptyText="No weighted forecast yet." onTitle={forecast}>
+          <div className="flex h-5 gap-[2px] rounded-md overflow-hidden" role="img" aria-label="Weighted forecast by system type">
+            {systems.map((x) => (
+              <button key={x.label} onClick={() => pickSystem(x)} title={`${x.label}: ${fmt(x.weighted)} (${Math.round(x.pct * 100)}%)`}
+                className="h-full cursor-pointer hover:brightness-125 first:rounded-l-md last:rounded-r-md" style={{ width: `${x.pct * 100}%`, background: x.color, minWidth: 4 }} />
+            ))}
+          </div>
+          <ul className="mt-3 space-y-0.5">
+            {systems.map((x) => (
+              <Row key={x.label} onClick={() => pickSystem(x)}>
+                <span className="w-2.5 h-2.5 rounded-sm flex-shrink-0" style={{ background: x.color }} />
+                <span className="text-[#e6edf3] text-[13px] font-bold truncate flex-1 min-w-0">{x.label}</span>
+                <span className="text-[#e6edf3] text-[13px] whitespace-nowrap">{money(x.weighted)}</span>
+                <span className="text-[#8b949e] text-[12px] w-10 text-right whitespace-nowrap">{Math.round(x.pct * 100)}%</span>
+              </Row>
+            ))}
+          </ul>
         </ChartCard>
       </div>
-      <ChartCard title="Proposal & Negotiation" sub="Most stale first. Deals without a value are left out of the totals." loading={loading} empty={!s?.lateStage.length} emptyText="No deals at Proposal or Negotiation yet.">
-        <div className="grid grid-cols-2 gap-2 mb-3">
-          {pn.map((x) => (
-            <div key={x.stage} className="rounded-xl p-3" style={G.subtle}>
-              <p className="text-[12px] font-extrabold uppercase tracking-wide flex items-center gap-1.5 text-[#8b949e]"><span className="w-2 h-2 rounded-full" style={{ background: SALES_COLOR[x.stage] }} />{SALES_LABEL[x.stage]}</p>
-              <p className="text-white text-[18px] font-black">{x.count} deal{x.count === 1 ? "" : "s"} · {money(x.value)}</p>
-              {x.without > 0 && <p className="text-[#8b949e] text-[12px]">{x.without} without a value</p>}
-            </div>
-          ))}
-        </div>
-        <div className="overflow-x-auto">
-          <table className="w-full text-[13px] min-w-[640px]">
-            <thead><tr className="text-[#8b949e] text-[11px] uppercase tracking-wide text-left">{["Client", "Deal", "Owner", "Value", "Chance", "Close", "In stage"].map((h) => <th key={h} className={clsx("py-1.5 px-2 font-extrabold", ["Value", "Chance", "In stage"].includes(h) && "text-right")}>{h}</th>)}</tr></thead>
-            <tbody>{(s?.lateStage ?? []).map((d) => (
-              <tr key={d.id} onClick={() => openProject(navigate, d.id)} className="border-t border-white/[0.05] hover:bg-white/[0.03] cursor-pointer">
-                <td className="py-1.5 px-2 text-[#e6edf3] max-w-[180px] truncate">{d.client}</td>
-                <td className="py-1.5 px-2 text-white font-bold max-w-[240px] truncate"><span className="inline-block w-2 h-2 rounded-full mr-1.5" style={{ background: SALES_COLOR[d.stage] }} title={SALES_LABEL[d.stage]} />{d.name}</td>
-                <td className="py-1.5 px-2 text-[#e6edf3]">{d.owner}</td>
-                <td className="py-1.5 px-2 text-right text-[#e6edf3]">{d.value == null ? "" : fmt(d.value)}</td>
-                <td className="py-1.5 px-2 text-right text-[#e6edf3]">{d.chance == null ? "" : `${Math.round(d.chance * 100)}%`}</td>
-                <td className="py-1.5 px-2 text-[#e6edf3]">{d.closeMonth ? `${MONTHS[d.closeMonth - 1]} ${d.closeYear ?? ""}` : ""}</td>
-                <td className={clsx("py-1.5 px-2 text-right font-bold", d.daysInStage > 30 ? "text-amber-400" : "text-[#e6edf3]")}>{d.daysInStage}d</td>
-              </tr>
-            ))}</tbody>
-          </table>
-        </div>
-      </ChartCard>
     </div>
   );
 }
 
 // ---- Projects -------------------------------------------------------------------------------
 
+function attentionWhen(a: DashAttention) {
+  if (a.kind === "arriving") return a.days === 0 ? "Today" : `In ${-a.days}d`;
+  return `${a.days}d ${a.kind === "task" ? "overdue" : "late"}`;
+}
+
 export function ProjectsTab({ data, navigate, calendar }: { data: DashboardCharts | null; navigate: Nav; calendar?: boolean }) {
   const p = data?.projects;
   const loading = !data;
-  const stages = PROJECT_COLUMNS.map((c) => ({ stage: c.id, name: PROJECT_LABEL[c.id], count: p?.byStage.find((s) => s.stage === c.id)?.count ?? 0 }));
-  const poStages = (p?.procurement.byStage ?? []).map((s) => ({ ...s, name: PO_STAGE_LABELS[s.stage as PoStage] }));
+  const [showAll, setShowAll] = useState<null | "all" | "task">(null);
+  const attention = (p?.attention ?? []).filter((a) => showAll !== "task" || a.kind === "task");
+  const shown = showAll ? attention : attention.slice(0, LIST_ROWS);
   const pipeline = () => openPipeline(navigate, "project");
   return (
-    <div className="space-y-4">
+    <div className="space-y-3">
       <div className="grid grid-cols-2 md:grid-cols-4 gap-2 md:gap-3">
-        <StatTile label="Active projects" value={String(stages.filter((s) => s.stage !== "complete" && s.stage !== "support").reduce((n, s) => n + s.count, 0))} loading={loading} onClick={pipeline} />
-        <StatTile label="Overdue tasks" value={String(p?.overdue.length ?? 0)} loading={loading} hint="Open past their due date" />
-        <StatTile label="Late orders" value={String(p?.procurement.late.length ?? 0)} loading={loading} onClick={() => openProcurement(navigate, { late: true })} />
-        <StatTile label="Low stock items" value={String(p?.lowStock.length ?? 0)} loading={loading} onClick={() => { localStorage.setItem("inventory_view_once", "all"); localStorage.setItem("inventory_attention_once", "low_stock"); navigate("inventory"); }} />
+        <StatTile label="Active projects" value={String(p?.activeCount ?? 0)} loading={loading} onClick={pipeline} />
+        <StatTile label="Devices installed" value={p?.installedPct == null ? "—" : `${Math.round(p.installedPct * 100)}%`} loading={loading} />
+        <StatTile label="Overdue tasks" value={String(p?.overdueCount ?? 0)} loading={loading} onClick={p?.overdueCount ? () => setShowAll(showAll === "task" ? null : "task") : undefined} />
+        <StatTile label="Late orders" value={String(p?.lateOrders ?? 0)} loading={loading} onClick={() => openProcurement(navigate, { late: true })} />
       </div>
-      <div className="grid grid-cols-1 xl:grid-cols-2 gap-3">
-        <ChartCard title="Projects by stage" loading={loading} empty={stages.every((s) => !s.count)} emptyText="No projects in the Projects pipeline yet." onTitle={pipeline}>
-          <HBars data={stages} value={(s) => s.count} format={(n) => String(n)} color={(s) => PROJECT_COLOR[s.stage]} onPick={pipeline} />
-        </ChartCard>
-        <ChartCard title="Install and commissioning progress" sub="Active projects: installed, then commissioned, out of their devices" loading={loading} empty={!p?.progress.length} emptyText="No active projects with devices yet.">
-          <div className="max-h-80 overflow-y-auto space-y-1">
-            {(p?.progress ?? []).map((x) => (
-              <div key={x.id}>
-                <Meter label={x.name} pct={x.installed / x.devices} detail={`${x.installed}/${x.devices} installed`} color={PROJECT_COLOR.installation} onClick={() => openProject(navigate, x.id)} />
-                <Meter label="" pct={x.commissioned / x.devices} detail={`${x.commissioned}/${x.devices} commissioned`} color={PROJECT_COLOR.commissioning} onClick={() => openProject(navigate, x.id, "commissioning")} />
-              </div>
-            ))}
-          </div>
-        </ChartCard>
-        <ChartCard title={`Overdue tasks (${p?.overdue.length ?? 0})`} loading={loading}>
-          <TaskRows tasks={p?.overdue ?? []} navigate={navigate} empty="No overdue tasks." />
-        </ChartCard>
-        <ChartCard title={`Due this week (${p?.dueThisWeek.length ?? 0})`} loading={loading}>
-          <TaskRows tasks={p?.dueThisWeek ?? []} navigate={navigate} empty="Nothing due in the next 7 days." />
-        </ChartCard>
-        <ChartCard title="Procurement: orders by stage" loading={loading} empty={poStages.every((s) => !s.count)} emptyText="No orders yet." onTitle={() => openProcurement(navigate)}>
-          <HBars data={poStages} value={(s) => s.count} format={(n) => String(n)} onPick={(s) => openProcurement(navigate, { stage: s.stage })} />
-        </ChartCard>
-        <ChartCard title="Late orders and arrivals in the next 14 days" loading={loading} empty={!p?.procurement.late.length && !p?.procurement.arriving.length} emptyText="No late orders, and nothing due in the next 14 days.">
-          <ul className="divide-y divide-white/[0.05] max-h-72 overflow-y-auto">
-            {[...(p?.procurement.late ?? []).map((o) => ({ ...o, late: true })), ...(p?.procurement.arriving ?? []).map((o) => ({ ...o, late: false }))].map((o) => (
-              <li key={o.id}><button onClick={() => openProject(navigate, o.projectId, "procurement")} className="w-full text-left flex items-center justify-between gap-3 py-2 px-1 hover:bg-white/[0.03] rounded-lg cursor-pointer">
-                <span className="min-w-0"><span className="block text-white text-[13px] font-bold truncate">{o.poNumber || "Order"}: {o.items}</span><span className="block text-[#8b949e] text-[12px] truncate">{o.project} · {PO_STAGE_LABELS[o.stage]}</span></span>
-                <span className={clsx("text-[12px] font-bold whitespace-nowrap flex items-center gap-1", o.late ? "text-rose-400" : "text-[#8b949e]")}>{o.late && <AlertTriangle className="w-3 h-3" />}{o.late ? "Late, was " : "Due "}{fmtDay(o.expected)}</span>
-              </button></li>
-            ))}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+        <ChartCard title="Active projects" loading={loading} empty={!p?.active.length} emptyText="No active projects." onTitle={pipeline}>
+          <ul>
+            {(p?.active ?? []).map((x) => {
+              const pct = x.devices ? (x.installed + x.commissioned) / (2 * x.devices) : null;
+              return (
+                <Row key={x.id} onClick={() => openProject(navigate, x.id)}>
+                  <span className="w-2 h-2 rounded-full flex-shrink-0" style={{ background: PROJECT_COLOR[x.stage] }} title={PROJECT_LABEL[x.stage]} />
+                  <span className="min-w-0 flex-1 truncate text-[13px]"><span className="text-white font-bold">{x.name}</span> <span className="text-[#8b949e]">· {x.client}</span></span>
+                  {pct == null ? <span className="text-[#8b949e] text-[12px] whitespace-nowrap">No devices</span> : <>
+                    <span className="w-14 sm:w-24 h-1.5 rounded-full overflow-hidden relative flex-shrink-0" style={{ background: "rgba(255,255,255,0.08)" }} title={`${x.installed}/${x.devices} installed · ${x.commissioned} commissioned`}>
+                      <span className="absolute inset-y-0 left-0 rounded-full" style={{ width: `${(x.installed / x.devices) * 100}%`, background: PROJECT_COLOR.installation }} />
+                      <span className="absolute inset-y-0 left-0 rounded-full" style={{ width: `${(x.commissioned / x.devices) * 100}%`, background: PROJECT_COLOR.commissioning }} />
+                    </span>
+                    <span className="text-[#e6edf3] text-[12px] font-bold w-9 text-right">{Math.round(pct * 100)}%</span>
+                  </>}
+                </Row>
+              );
+            })}
           </ul>
+          {(p?.activeCount ?? 0) > 0 && <ViewAll count={p!.activeCount} onClick={pipeline} />}
         </ChartCard>
-        <ChartCard title="Inventory reserved by project" sub="Tracked units set aside for a project" loading={loading} empty={!p?.reserved.length} emptyText="No units reserved for projects.">
-          <HBars data={p?.reserved ?? []} value={(r) => r.units} format={(n) => String(n)} onPick={(r) => openProject(navigate, r.id, "inventory")} />
-        </ChartCard>
-        <ChartCard title="Low stock" loading={loading} empty={!p?.lowStock.length} emptyText="Nothing is below its low-stock level.">
-          <ul className="divide-y divide-white/[0.05] max-h-72 overflow-y-auto">{(p?.lowStock ?? []).map((i) => (
-            <li key={i.id}><button onClick={() => { localStorage.setItem("active_inventory_item_id", i.id); localStorage.setItem("inventory_view_once", "all"); navigate("inventory"); }} className="w-full text-left flex justify-between gap-3 py-2 px-1 hover:bg-white/[0.03] rounded-lg cursor-pointer">
-              <span className="text-white text-[13px] font-bold truncate">{i.name}</span><span className="text-amber-400 text-[12px] font-bold whitespace-nowrap">{i.qty} left · low at {i.low}</span>
-            </button></li>
-          ))}</ul>
+
+        <ChartCard title={showAll === "task" ? "Overdue tasks" : "Needs attention"} loading={loading}>
+          {attention.length === 0 ? <Empty text="Nothing overdue or late." /> : (
+            <ul>
+              {shown.map((a) => (
+                <Row key={`${a.kind}-${a.id}`} onClick={() => openProject(navigate, a.projectId, a.kind === "task" ? "tasks" : "procurement")}>
+                  {a.kind === "task" ? <CheckSquare className="w-4 h-4 text-rose-400 flex-shrink-0" /> : <Truck className={clsx("w-4 h-4 flex-shrink-0", a.kind === "late-order" ? "text-rose-400" : "text-sky-400")} />}
+                  <span className="min-w-0 flex-1 truncate text-[13px]"><span className="text-white font-bold">{a.label}</span> <span className="text-[#8b949e]">· {a.project}</span></span>
+                  <span className={clsx("text-[12px] font-bold whitespace-nowrap", a.kind === "arriving" ? "text-[#8b949e]" : "text-rose-400")}>{attentionWhen(a)}</span>
+                </Row>
+              ))}
+            </ul>
+          )}
+          {attention.length > LIST_ROWS && <ViewAll count={attention.length} open={!!showAll} onClick={() => setShowAll(showAll ? null : "all")} />}
+          {showAll === "task" && attention.length <= LIST_ROWS && <ViewAll count={0} open onClick={() => setShowAll(null)} />}
         </ChartCard>
       </div>
       {calendar && <CalendarSection />}
@@ -200,34 +214,36 @@ export function ProjectsTab({ data, navigate, calendar }: { data: DashboardChart
 export function SupportTab({ data, navigate }: { data: DashboardCharts | null; navigate: Nav }) {
   const s = data?.support;
   const loading = !data;
-  // The open tasks behind a clicked bar, listed under the charts.
-  const [pick, setPick] = useState<{ label: string; tasks: DashTask[] } | null>(null);
-  const BANDS: Record<string, [number, number]> = { "0–2 days": [0, 2], "3–7 days": [3, 7], "8–14 days": [8, 14], "15+ days": [15, Infinity] };
-  const open = s?.open ?? [];
+  const [filter, setFilter] = useState<null | "all" | "overdue">(null);
+  const [camsOpen, setCamsOpen] = useState(false);
+  const list = (s?.attention ?? []).filter((t) => filter !== "overdue" || t.overdue);
+  const shown = filter ? list : list.slice(0, LIST_ROWS);
   const weekly = (s?.weekly ?? []).map((w) => ({ ...w, label: fmtDay(w.week) }));
+  const cams = s?.camsProblems ?? [];
+  const median = s?.medianDaysToClose;
+  const toggle = (f: "all" | "overdue") => setFilter(filter === f ? null : f);
   return (
-    <div className="space-y-4">
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-2 md:gap-3">
-        <StatTile label="Open support tasks" value={String(s?.openCount ?? 0)} loading={loading} onClick={() => setPick({ label: "All open support tasks", tasks: open })} />
-        <StatTile label="Overdue" value={String(s?.overdue.length ?? 0)} loading={loading} onClick={() => setPick({ label: "Overdue support tasks", tasks: s?.overdue ?? [] })} />
-        <StatTile label="Median time to close" value={s?.medianDaysToClose == null ? "—" : `${s.medianDaysToClose < 1 ? "<1" : s.medianDaysToClose.toFixed(1)} days`} hint={s ? `${s.closedThisMonth} closed this month` : undefined} loading={loading} />
-        <StatTile label="CAMS sync problems" value={String((s?.camsProblems.length ?? 0) + (s?.unmatchedCams ?? 0))} hint={s?.unmatchedCams ? `${s.unmatchedCams} unmatched request${s.unmatchedCams === 1 ? "" : "s"}` : undefined} loading={loading}
-          onClick={s?.unmatchedCams ? () => { localStorage.setItem("clients_view", "cams"); navigate("clients"); } : undefined} />
-      </div>
-      {pick && (
-        <ChartCard title={`${pick.label} (${pick.tasks.length})`}>
-          <TaskRows tasks={pick.tasks} navigate={navigate} empty="None." showClient />
-          <button onClick={() => setPick(null)} className="mt-2 text-[#58a6ff] text-[12px] font-bold hover:underline cursor-pointer">Close list</button>
-        </ChartCard>
+    <div className="space-y-3">
+      {cams.length > 0 && (
+        <div className="rounded-xl text-[13px]" style={{ background: "rgba(245,158,11,0.12)", border: "1px solid rgba(245,158,11,0.3)" }}>
+          <button onClick={() => (cams.length === 1 ? openProject(navigate, cams[0].projectId, "tasks") : setCamsOpen(!camsOpen))} className="w-full text-left px-3 py-2 flex items-center gap-2 text-amber-300 font-bold cursor-pointer hover:underline">
+            <AlertTriangle className="w-4 h-4 flex-shrink-0" />{cams.length} support task{cams.length === 1 ? "" : "s"} didn't close in CAMS
+          </button>
+          {camsOpen && <ul className="px-2 pb-2">{cams.map((t) => (
+            <Row key={t.id} onClick={() => openProject(navigate, t.projectId, "tasks")}>
+              <LifeBuoy className="w-3.5 h-3.5 text-amber-300 flex-shrink-0" /><span className="min-w-0 flex-1 truncate"><span className="text-white font-bold">{t.title}</span> <span className="text-[#8b949e]">· {t.project}</span></span>
+            </Row>
+          ))}</ul>}
+        </div>
       )}
-      <div className="grid grid-cols-1 xl:grid-cols-2 gap-3">
-        <ChartCard title="Open support tasks by client" loading={loading} empty={!s?.byClient.length} emptyText="No open support tasks.">
-          <HBars data={s?.byClient ?? []} value={(c) => c.count} format={(n) => String(n)} onPick={(c) => setPick({ label: `Open for ${c.name}`, tasks: open.filter((t) => t.client === c.name) })} />
-        </ChartCard>
-        <ChartCard title="Open support tasks by age" loading={loading} empty={!s?.openCount} emptyText="No open support tasks.">
-          <HBars data={(s?.byAge ?? []).map((b) => ({ ...b, name: b.band }))} value={(b) => b.count} format={(n) => String(n)} onPick={(b) => { const [min, max] = BANDS[b.band]; setPick({ label: `Open ${b.band}`, tasks: open.filter((t) => (t.age ?? 0) >= min && (t.age ?? 0) <= max) }); }} />
-        </ChartCard>
-        <ChartCard title="Opened vs closed per week" sub="Support tasks, last 12 weeks" loading={loading} empty={weekly.every((w) => !w.opened && !w.closed)} emptyText="No support tasks opened or closed in the last 12 weeks.">
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-2 md:gap-3">
+        <StatTile label="Open" value={String(s?.openCount ?? 0)} loading={loading} onClick={s?.openCount ? () => toggle("all") : undefined} />
+        <StatTile label="Overdue" value={String(s?.overdueCount ?? 0)} loading={loading} onClick={s?.overdueCount ? () => toggle("overdue") : undefined} />
+        <StatTile label="Closed this month" value={String(s?.closedThisMonth ?? 0)} loading={loading} />
+        <StatTile label="Median days to close" value={median == null ? "—" : median < 1 ? "<1" : median.toFixed(1)} hint="This month" loading={loading} />
+      </div>
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+        <ChartCard title="Opened vs closed (12 weeks)" loading={loading} empty={weekly.every((w) => !w.opened && !w.closed)} emptyText="No support tasks in the last 12 weeks.">
           <ResponsiveContainer width="100%" height={240}>
             <LineChart data={weekly} margin={{ top: 8, right: 12, bottom: 0, left: 0 }}>
               <CartesianGrid vertical={false} stroke={CHART.grid} />
@@ -240,19 +256,20 @@ export function SupportTab({ data, navigate }: { data: DashboardCharts | null; n
             </LineChart>
           </ResponsiveContainer>
         </ChartCard>
-        <ChartCard title="Open support tasks per technician" loading={loading} empty={!s?.byTech.length} emptyText="No open support tasks.">
-          <HBars data={s?.byTech ?? []} value={(t) => t.count} format={(n) => String(n)} onPick={(t) => setPick({ label: `Open for ${t.name}`, tasks: open.filter((x) => x.assignee === t.name) })} />
-        </ChartCard>
-        <ChartCard title={`Overdue (${s?.overdue.length ?? 0})`} loading={loading}>
-          <TaskRows tasks={s?.overdue ?? []} navigate={navigate} empty="No overdue support tasks." showClient />
-        </ChartCard>
-        <ChartCard title="CAMS sync problems" sub="Support tasks whose close didn't reach CAMS" loading={loading} empty={!s?.camsProblems.length} emptyText="Every completed CAMS request has closed in CAMS.">
-          <ul className="divide-y divide-white/[0.05]">{(s?.camsProblems ?? []).map((t) => (
-            <li key={t.id}><button onClick={() => openProject(navigate, t.projectId, "tasks")} className="w-full text-left py-2 px-1 hover:bg-white/[0.03] rounded-lg cursor-pointer">
-              <span className="block text-white text-[13px] font-bold truncate"><LifeBuoy className="w-3 h-3 inline mr-1 text-cyan-400" />{t.title}</span>
-              <span className="block text-rose-400 text-[12px] truncate">{t.status === "failed" ? `Failed after ${t.attempts} ${t.attempts === 1 ? "try" : "tries"}` : "Still pending"}{t.error ? `: ${t.error}` : ""}</span>
-            </button></li>
-          ))}</ul>
+
+        <ChartCard title={filter === "overdue" ? "Overdue" : "Needs attention"} loading={loading}>
+          {list.length === 0 ? <Empty text="No open support tasks." /> : (
+            <ul>{shown.map((t: DashSupportTask) => (
+              <Row key={t.id} onClick={() => openProject(navigate, t.projectId, "tasks")}>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-[13px]"><span className="text-white font-bold">{t.client}</span> <span className="text-[#8b949e]">· {t.title}</span></span>
+                  <span className="block truncate text-[#8b949e] text-[12px]">{t.assignee || "Unassigned"}</span>
+                </span>
+                <span className={clsx("text-[12px] font-bold whitespace-nowrap", t.overdue ? "text-rose-400" : "text-[#8b949e]")}>{t.overdue ? `Overdue · ${t.age}d` : `${t.age}d old`}</span>
+              </Row>
+            ))}</ul>
+          )}
+          {(list.length > LIST_ROWS || filter) && <ViewAll count={list.length} open={!!filter} onClick={() => setFilter(filter ? null : "all")} />}
         </ChartCard>
       </div>
     </div>

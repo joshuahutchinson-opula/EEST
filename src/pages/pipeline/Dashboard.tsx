@@ -8,7 +8,7 @@ import { EmptyState } from "../../components/EmptyState";
 import { Skeleton } from "../../components/Skeleton";
 import { G, PROJECT_COLUMNS } from "../../lib/constants";
 import { isTechRole, useAutoTutorial, useCurrency, useRole, useWorkbookEnabled } from "../../lib/contexts";
-import { NEW_PROJECT_PREFILL_KEY } from "../../lib/utils";
+import { NEW_PROJECT_PREFILL_KEY, PIPELINE_FILTER_KEY } from "../../lib/utils";
 import { daysUntil } from "../dashboard/shared";
 import { DealModal } from "./DealModal";
 import { ForecastTab } from "./ForecastTab";
@@ -47,18 +47,30 @@ export function Dashboard({ navigate }: { navigate: (p: Page) => void }) {
   useEffect(() => { localStorage.removeItem(NEW_PROJECT_PREFILL_KEY); }, []);
   const [showNewProject, setShowNewProject] = useState(() => !!prefill);
   const [progressAnim, setProgressAnim] = useState<{ id: string; stage: string } | null>(null);
-  const [pipelineType, setPipelineType] = useState<PipelineType>(() => prefill?.pipelineType || (localStorage.getItem("pipeline_type") as PipelineType) || "sales");
+  // The dashboard's Proposal & Negotiation cards (F33) leave a one-shot filter: a Sales stage, and
+  // optionally the deals to show (the stale ones). It opens the List view, where stages filter.
+  const [handoff] = useState<{ stage: string; ids?: string[]; label?: string } | null>(() => { try { return JSON.parse(localStorage.getItem(PIPELINE_FILTER_KEY) || "null"); } catch { return null; } });
+  useEffect(() => { localStorage.removeItem(PIPELINE_FILTER_KEY); }, []);
+  const [pipelineType, setPipelineType] = useState<PipelineType>(() => prefill?.pipelineType || (handoff ? "sales" : (localStorage.getItem("pipeline_type") as PipelineType)) || "sales");
   // Board (Kanban), or the Grid/List views that used to be the Projects page.
-  const [viewMode, setViewMode] = useState<"board" | "grid" | "list">(() => { const v = localStorage.getItem("pipeline_view"); return v === "grid" || v === "list" ? v : "board"; });
+  const [viewMode, setViewMode] = useState<"board" | "grid" | "list">(() => { if (handoff) return "list"; const v = localStorage.getItem("pipeline_view"); return v === "grid" || v === "list" ? v : "board"; });
   const [search, setSearch] = useState("");
-  const [stageFilter, setStageFilter] = useState<string>("all");
+  const [stageFilter, setStageFilter] = useState<string>(() => handoff?.stage ?? "all");
+  const [idFilter, setIdFilter] = useState<{ ids: Set<string>; label: string } | null>(() => (handoff?.ids ? { ids: new Set(handoff.ids), label: handoff.label ?? `${handoff.ids.length} deals` } : null));
+  const lastType = useRef(pipelineType);
   const boardScrollRef = useRef<HTMLDivElement>(null);
   const scrollTrackRef = useRef<HTMLDivElement>(null);
   const scrollDragRef = useRef<{ startX: number; startScrollLeft: number } | null>(null);
   const [scrollThumb, setScrollThumb] = useState({ widthPct: 100, leftPct: 0 });
   const [scrollThumbActive, setScrollThumbActive] = useState(false);
 
-  useEffect(() => { localStorage.setItem("pipeline_type", pipelineType); setStageFilter("all"); }, [pipelineType]);
+  useEffect(() => {
+    localStorage.setItem("pipeline_type", pipelineType);
+    // Switching pipelines clears the filters (and only switching: not the first render).
+    if (lastType.current === pipelineType) return;
+    lastType.current = pipelineType;
+    setStageFilter("all"); setIdFilter(null);
+  }, [pipelineType]);
   useEffect(() => { localStorage.setItem("pipeline_view", viewMode); }, [viewMode]);
   useEffect(() => { if (tech) setPipelineType("project"); }, [tech]);
   // F30: the Forecast sub-tab (admins only; the server refuses everyone else too).
@@ -73,7 +85,8 @@ export function Dashboard({ navigate }: { navigate: (p: Page) => void }) {
   const projectProjects = projects.filter(p => p.pipelineType === "project");
   const pipelineProjects = pipelineType === "sales" ? salesProjects : projectProjects;
   const searchTerm = search.trim().toLowerCase();
-  const currentProjects = searchTerm ? pipelineProjects.filter((p) => p.name.toLowerCase().includes(searchTerm) || p.client.toLowerCase().includes(searchTerm) || (p.location || "").toLowerCase().includes(searchTerm)) : pipelineProjects;
+  const idFiltered = idFilter ? pipelineProjects.filter((p) => idFilter.ids.has(p.id)) : pipelineProjects;
+  const currentProjects = searchTerm ? idFiltered.filter((p) => p.name.toLowerCase().includes(searchTerm) || p.client.toLowerCase().includes(searchTerm) || (p.location || "").toLowerCase().includes(searchTerm)) : idFiltered;
   const browsedProjects = stageFilter === "all" ? currentProjects : currentProjects.filter((p) => (pipelineType === "sales" ? p.stage : p.projectStage) === stageFilter);
   const openProject = (projectId: string) => { localStorage.setItem("active_project_id", projectId); navigate("project-detail"); };
   // Money is shown on the Sales pipeline only; the Project pipeline shows no values.
@@ -273,7 +286,8 @@ export function Dashboard({ navigate }: { navigate: (p: Page) => void }) {
             ))}
           </div>
         )}
-        {(searchTerm || (viewMode !== "board" && stageFilter !== "all")) && <span className="text-[#8b949e] text-[13px]">{viewMode === "board" ? currentProjects.length : browsedProjects.length} match</span>}
+        {idFilter && <button onClick={() => setIdFilter(null)} className="h-7 px-3 rounded-full text-[12px] font-bold text-amber-300 cursor-pointer" style={{ background: "rgba(245,158,11,0.14)" }} title="Show every deal">{idFilter.label} ×</button>}
+        {(searchTerm || idFilter || (viewMode !== "board" && stageFilter !== "all")) && <span className="text-[#8b949e] text-[13px]">{viewMode === "board" ? currentProjects.length : browsedProjects.length} match</span>}
       </div>
       {pipelineProjects.length === 0 ? (
         <EmptyState icon={Layers} title="No projects yet" description={`Create your first ${pipelineType === "sales" ? "sales" : "project"} pipeline item.`} action={{ label: "New Project", onClick: () => setShowNewProject(true) }} />

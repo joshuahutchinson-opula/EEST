@@ -8,7 +8,6 @@ import { useSessionUser } from "../../lib/contexts";
 import { fmtDay, localDay } from "../../lib/utils";
 import { daysUntil } from "./shared";
 import type { Page, Subcontractor, Task, TaskStatus } from "../../types";
-import { ExportMenu } from "../../components/ExportMenu";
 import { type DashTab, DashTabs, ProjectsTab, SupportTab, useDashboardCharts } from "./DashboardTabs";
 
 export const TASK_STATUS_LABELS: Record<TaskStatus, string> = { "todo": "To Do", "in-progress": "In Progress", "review": "Review", "complete": "Complete" };
@@ -29,6 +28,8 @@ export function TechDashboard({ navigate }: { navigate: (p: Page) => void }) {
   const [loading, setLoading] = useState(true);
   const [myTasks, setMyTasks] = useState<(Task & { projectName: string })[]>([]);
   const [mySubTasks, setMySubTasks] = useState<(Task & { projectName: string })[]>([]);
+  const [showAllTasks, setShowAllTasks] = useState(false);
+  const [showAllSub, setShowAllSub] = useState(false);
 
   useEffect(() => {
     let alive = true;
@@ -100,10 +101,7 @@ export function TechDashboard({ navigate }: { navigate: (p: Page) => void }) {
 
   return (
     <div className="px-3 md:px-5 py-4 md:py-6 max-w-[1400px] mx-auto w-full space-y-4 md:space-y-6">
-      <div className="flex items-start justify-between gap-3 flex-wrap">
-        <div><h1 className="text-white font-extrabold text-2xl md:text-3xl tracking-tight">My Dashboard</h1><p className="text-[#8b949e] text-[13px] mt-0.5">{myName ? `Welcome back, ${myName}` : "Your assigned work, at a glance"}</p></div>
-        <ExportMenu keys={["tasks", "schedule"]} />
-      </div>
+      <h1 className="text-white font-extrabold text-2xl md:text-3xl tracking-tight">My Dashboard</h1>
 
       <div className="grid grid-cols-2 md:grid-cols-4 gap-2 md:gap-3">
         {[
@@ -123,13 +121,17 @@ export function TechDashboard({ navigate }: { navigate: (p: Page) => void }) {
         <div className="px-4 py-3" style={{ borderBottom: "1px solid rgba(255,255,255,0.06)", background: "rgba(255,255,255,0.02)" }}><h3 className="text-white text-[15px] font-extrabold">My Tasks</h3></div>
         {sortedTasks.length === 0 ? (
           <div className="px-4 py-6 text-center"><CheckCircle2 className="w-8 h-8 text-emerald-400 mx-auto mb-2" /><p className="text-[#8b949e] text-[13px]">No tasks assigned to you right now.</p></div>
-        ) : sortedTasks.map(renderTaskRow)}
+        ) : <>
+          {(showAllTasks ? sortedTasks : sortedTasks.slice(0, 5)).map(renderTaskRow)}
+          {sortedTasks.length > 5 && <button onClick={() => setShowAllTasks(!showAllTasks)} className="px-4 py-2.5 text-[#58a6ff] text-[13px] font-bold hover:underline cursor-pointer">{showAllTasks ? "Show fewer" : `View all (${sortedTasks.length})`}</button>}
+        </>}
       </div>
 
       {mySubTasks.length > 0 && (
         <div className="rounded-2xl overflow-hidden" style={G.card}>
           <div className="px-4 py-3" style={{ borderBottom: "1px solid rgba(255,255,255,0.06)", background: "rgba(255,255,255,0.02)" }}><h3 className="text-white text-[15px] font-extrabold">My Subcontractor Assignments</h3></div>
-          {mySubTasks.map(renderTaskRow)}
+          {(showAllSub ? mySubTasks : mySubTasks.slice(0, 5)).map(renderTaskRow)}
+          {mySubTasks.length > 5 && <button onClick={() => setShowAllSub(!showAllSub)} className="px-4 py-2.5 text-[#58a6ff] text-[13px] font-bold hover:underline cursor-pointer">{showAllSub ? "Show fewer" : `View all (${mySubTasks.length})`}</button>}
         </div>
       )}
 
@@ -154,7 +156,7 @@ export function TechDashboard({ navigate }: { navigate: (p: Page) => void }) {
         </div>
       </div>
 
-      {/* The Projects and Support charts (F31), no money. */}
+      {/* The Projects and Support tabs (F31, F33), no money. */}
       <div className="flex items-center justify-between gap-3 flex-wrap pt-2"><h2 className="text-white font-extrabold text-xl tracking-tight">Projects and support</h2><DashTabs tabs={["projects", "support"]} value={chartTab} onChange={setChartTab} /></div>
       {chartTab === "projects" ? <ProjectsTab data={charts.data} navigate={navigate} /> : <SupportTab data={charts.data} navigate={navigate} />}
     </div>

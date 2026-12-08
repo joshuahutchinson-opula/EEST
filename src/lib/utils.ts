@@ -127,6 +127,10 @@ export const clientLabel = (c: { name: string; code?: string }) => (c.code ? `${
 export const clientMatches = (c: { name: string; code?: string }, q: string) => { const t = q.trim().toLowerCase(); return !t || c.name.toLowerCase().includes(t) || (c.code || "").toLowerCase().includes(t); };
 // Where the Clients page leaves a New Project prefill for the Pipeline to pick up.
 export const NEW_PROJECT_PREFILL_KEY = "new_project_prefill";
+// One-shot hand-offs from the dashboard (F33): the Sales pipeline filtered to a stage (and deals),
+// and the Forecast tab filtered to a system type.
+export const PIPELINE_FILTER_KEY = "pipeline_filter_once";
+export const FORECAST_FILTER_KEY = "forecast_filter_once";
 
 // Project links are /project/<id>: copied from the Pipeline quick view, and used by notifications.
 // Returns the id, or null when the path isn't a project link.

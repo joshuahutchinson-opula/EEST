@@ -4,6 +4,7 @@ import { Download, Plus, Search } from "lucide-react";
 import { API, downloadBlob } from "../../api";
 import { G, TEAM } from "../../lib/constants";
 import { useCurrency } from "../../lib/contexts";
+import { FORECAST_FILTER_KEY } from "../../lib/utils";
 import { forecastSummary, MONTHS, weightedForecast } from "../../../server/src/lib/forecastMath";
 import type { ForecastField, ForecastRow } from "../../types";
 import logoImg from "../../assets/2026-06-14_21.13.34_e-techsystemsja.com_2f51395e09e8-removebg-preview (1).png";
@@ -45,7 +46,9 @@ export function ForecastTab() {
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
   const [owner, setOwner] = useState("");
-  const [systemType, setSystemType] = useState("");
+  // The dashboard's system-type bar (F33) opens this tab filtered to one system type.
+  const [systemType, setSystemType] = useState(() => { try { return JSON.parse(localStorage.getItem(FORECAST_FILTER_KEY) || "null")?.systemType ?? ""; } catch { return ""; } });
+  useEffect(() => { localStorage.removeItem(FORECAST_FILTER_KEY); }, []);
   const [month, setMonth] = useState("");
   const [editing, setEditing] = useState<{ id: string; key: ForecastField } | null>(null);
   const [draft, setDraft] = useState("");
