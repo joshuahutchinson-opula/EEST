@@ -110,8 +110,16 @@ completed install devices into CAMS. Every call EEST makes to CAMS goes to CAMS'
 `/api/integrations/eest/...` routes with the shared `X-Integration-Key` (`CAMS_INTEGRATION_KEY`,
 the same key CAMS uses to call EEST) and `X-Acting-User` (who did it, URI-encoded, for CAMS's
 activity log as "<name> (via EEST)"). No CAMS login is used. Send to CAMS calls `GET /clients`,
-`GET /zones?client_id=`, `GET /zones/discover?client_id=`, `POST /zones/create` and
-`POST /import/{cameras|doors|servers|switches|software}`.
+`GET /zones?client_id=`, `GET /zones/discover?client_id=` and `POST /assets`.
+
+**Commissioning fills CAMS (INT-2).** A device that passes commissioning is queued to CAMS
+(`POST /assets`, through `cams_outbox`) on its client's CAMS client and its site's CAMS zone, and
+queued again when its as-built details, door details or camera login change. CAMS matches on
+`eest_device_id` and updates in place; it only changes a field when EEST's value is non-empty and
+differs from what EEST sent last, so manual CAMS edits are kept. Doors carry reader, lock type,
+swing, access type, anti-passback and controller type (CAMS's own dropdown values); cameras carry
+their login. A sent device deleted here is reported (`POST /assets/removed`) and flagged for
+review in CAMS, not deleted. Send to CAMS stays for a manual resend.
 
 **One client list (INT-1).** EEST owns the client record. `clients.cams_client_id` and
 `client_sites.cams_zone_id` link each client and site to its CAMS client and zone (CAMS stores
@@ -123,7 +131,7 @@ with any error on Clients › CAMS. CAMS sends clients and zones created there t
 already has is never linked automatically: an admin matches existing clients on Clients › CAMS
 (suggested by name or by the projects already sent), which also links same-named sites and zones.
 A project's CAMS client is its client's link; `cams_project_clients` keeps a per-project override.
-Each device is sent once (`install_devices.cams_sent_at`) unless "Resend all" is ticked.
+Each device is sent once (`install_devices.cams_sent_at`) unless "Resend all" is ticked; a resend updates it in CAMS.
 
 **CAMS → EEST (CAMS mobile app).** The CAMS server calls the endpoints below on behalf of a tech
 using the CAMS mobile app's Installation tab.

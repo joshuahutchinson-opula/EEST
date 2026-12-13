@@ -1,5 +1,6 @@
 import type { PoolClient } from "pg";
 import { installTypeFor } from "./categories";
+import { queueDeviceRemovals } from "./camsDevices";
 
 // Install devices follow project assets (R1): every non-cable asset has one install device per unit
 // of quantity, named "<Make Model> #n" (or the asset's purpose), linked by project_asset_id, in the
@@ -35,6 +36,8 @@ const numberOf = (name: string) => Number(/#(\d+)$/.exec(name)?.[1] ?? 0);
 
 async function removeDevices(client: PoolClient, ids: string[]) {
   if (!ids.length) return;
+  // Devices already in CAMS are flagged for review there (INT-2).
+  await queueDeviceRemovals(client, "idv.id = ANY($1::uuid[])", [ids]);
   await client.query(`DELETE FROM commissioning_checklists WHERE device_id = ANY($1::text[])`, [ids]);
   await client.query(`DELETE FROM install_devices WHERE id = ANY($1::uuid[])`, [ids]);
 }

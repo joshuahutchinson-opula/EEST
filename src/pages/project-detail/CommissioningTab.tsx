@@ -6,7 +6,7 @@ import { API, downloadBlob, fileHref, ApiError } from "../../api";
 import { EmptyState } from "../../components/EmptyState";
 import { Skeleton } from "../../components/Skeleton";
 import { G } from "../../lib/constants";
-import type { CommissioningItem, AsBuilt } from "../../types";
+import type { CommissioningItem, AsBuilt, CamsDetails } from "../../types";
 import { cacheData, isNetworkError, readCachedData, submit } from "../../lib/offlineQueue";
 import { AsBuiltModal } from "../../components/AsBuiltModal";
 
@@ -84,11 +84,11 @@ export function CommissioningTab({ projectId }: { projectId: string }) {
   };
 
   const [asBuiltFor, setAsBuiltFor] = useState<CommissioningItem | null>(null);
-  const saveAsBuilt = async (item: CommissioningItem, asBuilt: AsBuilt) => {
+  const saveAsBuilt = async (item: CommissioningItem, asBuilt: AsBuilt, camsDetails?: Partial<CamsDetails>) => {
     setAsBuiltFor(null);
     try {
-      await submit({ kind: "request", label: "as-built details", path: `/commissioning/${projectId}/${item.deviceId}`, method: "PATCH", body: { asBuilt } });
-      setChecklist(prev => prev.map(x => x.id === item.id ? { ...x, asBuilt } : x));
+      await submit({ kind: "request", label: "as-built details", path: `/commissioning/${projectId}/${item.deviceId}`, method: "PATCH", body: { asBuilt, ...(camsDetails ? { camsDetails } : {}) } });
+      setChecklist(prev => prev.map(x => x.id === item.id ? { ...x, asBuilt, ...(camsDetails && x.camsDetails ? { camsDetails: { ...x.camsDetails, ...camsDetails } as CamsDetails } : {}) } : x));
     } catch (err) { toast.error(((err instanceof ApiError ? (err.body as { error?: string } | null)?.error : null)) || "Failed to save as-built details"); }
   };
 
@@ -121,7 +121,7 @@ export function CommissioningTab({ projectId }: { projectId: string }) {
 
   return (
     <div className="space-y-3">
-      {asBuiltFor && <AsBuiltModal deviceName={asBuiltFor.deviceName} value={asBuiltFor.asBuilt} onClose={() => setAsBuiltFor(null)} onSave={(v) => saveAsBuilt(asBuiltFor, v)} />}
+      {asBuiltFor && <AsBuiltModal deviceName={asBuiltFor.deviceName} value={asBuiltFor.asBuilt} camsKind={asBuiltFor.camsKind} camsDetails={asBuiltFor.camsDetails} onClose={() => setAsBuiltFor(null)} onSave={(v, d) => saveAsBuilt(asBuiltFor, v, d)} />}
       <div className="flex items-center justify-between">
         <p className="text-[#8b949e] text-body">{checklist.length} devices{selectedDevices.size > 0 && ` · ${selectedDevices.size} selected`}</p>
         <div className="flex gap-2">
@@ -149,13 +149,13 @@ export function CommissioningTab({ projectId }: { projectId: string }) {
             <div className="flex items-center gap-3">
               <button onClick={() => toggleSelect(item.deviceId || item.id)} className={clsx("w-4 h-4 rounded border-2 flex items-center justify-center", selectedDevices.has(item.deviceId || item.id) ? "bg-blue-500 border-blue-500" : "border-[#484f58]")}>{selectedDevices.has(item.deviceId || item.id) && <CheckCircle2 className="w-2.5 h-2.5 text-white" />}</button>
               <div className={clsx("w-6 h-6 rounded-full flex items-center justify-center", item.status === "pass" ? "bg-emerald-500/20" : item.status === "fail" ? "bg-rose-500/20" : "bg-white/5")}>{item.status === "pass" ? <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" /> : item.status === "fail" ? <X className="w-3.5 h-3.5 text-rose-400" /> : <Clock className="w-3.5 h-3.5 text-[#8b949e]" />}</div>
-              <div><p className="text-white text-[14px] font-bold">{item.deviceName}</p><p className="text-[#8b949e] text-meta">{item.location || ""}</p></div>
+              <div><p className="text-white text-[14px] font-bold">{item.deviceName}{item.camsSentAt && <span className="ml-2 text-label font-extrabold px-1.5 py-0.5 rounded-full bg-sky-500/15 text-sky-300 align-middle" title="Passing commissioning sends the device to CAMS; changes to its details update it there">In CAMS</span>}</p><p className="text-[#8b949e] text-meta">{item.location || ""}</p></div>
             </div>
             <div className="flex gap-1">
               <button onClick={() => handleUpdate(item.deviceId || item.id, "pass")} className="h-7 px-2 rounded-lg text-meta font-extrabold text-emerald-400 cursor-pointer" style={{ background: "rgba(16,185,129,0.12)" }}>Pass</button>
               <button onClick={() => handleUpdate(item.deviceId || item.id, "fail")} className="h-7 px-2 rounded-lg text-meta font-extrabold text-rose-400 cursor-pointer" style={{ background: "rgba(244,63,94,0.12)" }}>Fail</button>
               <label className="h-7 px-2 rounded-lg text-meta font-extrabold text-blue-400 cursor-pointer flex items-center gap-1" style={{ background: "rgba(59,130,246,0.12)" }}>{uploadingPhoto === (item.deviceId || item.id) ? <Loader2 className="w-3 h-3 animate-spin" /> : <Camera className="w-3 h-3" />} Photo<input type="file" accept="image/*" capture="environment" className="hidden" onChange={(e) => handlePhotoUpload(item.deviceId || item.id, e)} disabled={uploadingPhoto === (item.deviceId || item.id)} /></label>
-              {item.asBuilt && <button onClick={() => setAsBuiltFor(item)} className="h-7 px-2 rounded-lg text-meta font-extrabold text-violet-400 cursor-pointer" style={{ background: "rgba(139,92,246,0.12)" }} title="Serial, MAC, IP, firmware and warranty">{item.asBuilt.serialNumber ? `S/N ${item.asBuilt.serialNumber}` : "As-built"}</button>}
+              {item.asBuilt && <button onClick={() => setAsBuiltFor(item)} className="h-7 px-2 rounded-lg text-meta font-extrabold text-violet-400 cursor-pointer" style={{ background: "rgba(139,92,246,0.12)" }} title={item.camsKind === "door" ? "Serial, MAC, IP, firmware, warranty and the door details CAMS needs" : item.camsKind === "camera" ? "Serial, MAC, IP, firmware, warranty and the camera login" : "Serial, MAC, IP, firmware and warranty"}>{item.asBuilt.serialNumber ? `S/N ${item.asBuilt.serialNumber}` : "As-built"}</button>}
               <button onClick={() => { setEditingNotes(editingNotes === (item.deviceId || item.id) ? null : (item.deviceId || item.id)); setNoteText(item.notes || ""); }} className="h-7 px-2 rounded-lg text-meta font-extrabold text-amber-400 cursor-pointer" style={{ background: "rgba(245,158,11,0.12)" }}>Note</button>
             </div>
           </div>

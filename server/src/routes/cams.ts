@@ -2,7 +2,8 @@ import { Router, Request, Response } from "express";
 import pool from "../db";
 import { requireAdmin, requireProjectAccess, sessionUserName } from "../lib/roles";
 import { assignCamsClient, closeInCams, importOpenCamsRequests } from "../lib/camsRequests";
-import { CAMS_IMPORT_TYPES, CamsError, CamsImportType, cams, camsRow, camsTypeFor, isCamsConfigured } from "../lib/cams";
+import { CAMS_IMPORT_TYPES, CamsError, CamsImportType, cams, camsTypeFor, isCamsConfigured } from "../lib/cams";
+import { devicePayload, queueDeviceToCams, upsertInCams } from "../lib/camsDevices";
 import { isDemoProject } from "../lib/demo";
 import { camsSyncStatus, logCamsLink, retryCamsOutbox, sendClientNow } from "../lib/camsSync";
 
@@ -111,8 +112,8 @@ router.post("/projects/:projectId/send", async (req: Request, res: Response) => 
   try {
     if (await isDemoProject(projectId)) return res.status(400).json({ error: "This is a demo project. Demo data is never sent to CAMS." });
     const devices = await projectDevices(projectId);
-    // Only completed devices, and by default only those not sent before: CAMS import always
-    // inserts new rows, so sending a device twice would duplicate it.
+    // Only completed devices, and by default only those not sent before. CAMS matches each on its
+    // EEST id (INT-2), so sending again updates the asset there instead of adding it twice.
     const toSend = devices.filter((d) => d.status === "complete" && (resendAll || !d.cams_sent_at) && "type" in d.cams);
     if (toSend.length === 0) return res.status(400).json({ error: "Nothing to send: no completed devices that CAMS tracks and that haven't been sent" });
 
@@ -123,35 +124,23 @@ router.post("/projects/:projectId/send", async (req: Request, res: Response) => 
     const client = clients.find((c) => Number(c.id) === clientId);
     if (!client) return res.status(400).json({ error: "That CAMS client no longer exists" });
 
-    // Zone names typed in that CAMS doesn't know yet are created first. Software has no zone in CAMS.
-    const known = new Set(await camsZoneNames(clientId));
-    const newZones = [...new Set(toSend.filter((d) => (d.cams as { type: CamsImportType }).type !== "software").map(zoneFor))].filter((z) => !known.has(z));
-    for (const name of newZones) await cams("POST", "/zones/create", { client_id: clientId, name }, sessionUserName(req));
-
+    const actor = sessionUserName(req);
+    const payloads: any[] = [];
+    for (const d of toSend) {
+      const built = await devicePayload(d.id, actor, { clientId, zoneName: (d.cams as { type: CamsImportType }).type === "software" ? null : zoneFor(d) });
+      if ("payload" in built) payloads.push(built.payload);
+    }
+    const results = payloads.length ? await upsertInCams(payloads, actor) : [];
     const imported: Partial<Record<CamsImportType, number>> = {};
     const errors: { type: CamsImportType; error: string }[] = [];
-    for (const type of CAMS_IMPORT_TYPES) {
-      const batch = toSend.filter((d) => (d.cams as { type: CamsImportType }).type === type);
-      if (batch.length === 0) continue;
-      const rows = batch.map((d) => camsRow(type, {
-        name: d.name, notes: d.notes, manufacturer: d.manufacturer, model: d.model, resolution: d.resolution,
-        serialNumber: d.serial_number, macAddress: d.mac_address, ipAddress: d.ip_address, firmware: d.firmware,
-        warrantyExpiry: isoDate(d.warranty_expiry), completedAt: jamaicaDate(d.completed_at),
-      }, zoneFor(d), clientId));
-      let count = 0;
-      try {
-        count = Number((await cams<{ imported?: number }>("POST", `/import/${type}`, rows, sessionUserName(req))).imported) || 0;
-      } catch (err) {
-        if (!(err instanceof CamsError)) throw err;
-        errors.push({ type, error: err.message });
-        // CAMS inserts row by row and stops at the first failure, reporting how many got in.
-        count = Number(err.body?.imported) || 0;
-      }
-      imported[type] = count;
-      // CAMS inserts in order, so the first `count` rows are the ones that made it in.
-      const sentIds = batch.slice(0, count).map((d) => d.id);
-      if (sentIds.length) await pool.query(`UPDATE install_devices SET cams_sent_at = NOW() WHERE id = ANY($1::uuid[])`, [sentIds]);
+    let created = 0, updated = 0;
+    for (const r of results) {
+      const type = (r.type || payloads.find((p) => p.eest_device_id === r.eest_device_id)?.type) as CamsImportType;
+      if (r.error) { errors.push({ type, error: r.error }); continue; }
+      imported[type] = (imported[type] || 0) + 1;
+      if (r.created) created++; else updated++;
     }
+    const newZones: string[] = [];
 
     // The project's CAMS client comes from its client's link (INT-1); a different pick is kept as
     // this project's override. And remember the zone choices for this client.
@@ -177,9 +166,9 @@ router.post("/projects/:projectId/send", async (req: Request, res: Response) => 
     const parts = CAMS_IMPORT_TYPES.filter((t) => imported[t] !== undefined).map((t) => `${imported[t]} ${t}`);
     await pool.query(
       `INSERT INTO audit_logs (project_id, event, details, user_name, user_email) VALUES ($1, 'Sent to CAMS', $2, $3, $4)`,
-      [projectId, `Sent ${total} device${total === 1 ? "" : "s"} to CAMS client ${client.name}${resendAll ? " (resend all)" : ""}: ${parts.join(", ")}${errors.length ? `. Errors: ${errors.map((e) => `${e.type}: ${e.error}`).join("; ")}` : ""}`, sessionUserName(req), (req as any).user?.email || null]
+      [projectId, `Sent ${total} device${total === 1 ? "" : "s"} to CAMS client ${client.name}${resendAll ? " (resend all)" : ""}: ${parts.join(", ")} (${created} new, ${updated} updated)${errors.length ? `. Errors: ${errors.map((e) => `${e.type}: ${e.error}`).join("; ")}` : ""}`, sessionUserName(req), (req as any).user?.email || null]
     );
-    res.json({ imported, total, errors, createdZones: newZones });
+    res.json({ imported, total, created, updated, errors, createdZones: newZones });
   } catch (err) { sendError(res, err, "send to CAMS"); }
 });
 
@@ -266,6 +255,12 @@ router.post("/client-links", requireAdmin, async (req: Request, res: Response) =
       zone.eest_site_id = site.id;
       sitesLinked++;
     }
+    // Devices that passed commissioning while the client wasn't linked go to CAMS now (INT-2).
+    const waiting = (await pool.query(
+      `SELECT idv.id FROM install_devices idv JOIN install_zones z ON z.id = idv.zone_id JOIN projects p ON p.id = z.project_id
+       JOIN commissioning_checklists cc ON cc.device_id = idv.id::text AND cc.status = 'pass'
+       WHERE p.client_id = $1 AND p.deleted_at IS NULL AND NOT p.is_demo AND idv.cams_sent_at IS NULL`, [client.id])).rows;
+    for (const w of waiting) queueDeviceToCams(w.id, who);
     await logCamsLink("CAMS link", `${client.name}${raw === "new" ? " (created from CAMS)" : ""} linked to CAMS client ${camsClient.name}${sitesLinked ? `; ${sitesLinked} site${sitesLinked === 1 ? "" : "s"} linked to zones` : ""}.`, who);
     res.json({ linked: { id: client.id, name: client.name }, sitesLinked, filed });
   } catch (err) { sendError(res, err, "link the CAMS client"); }

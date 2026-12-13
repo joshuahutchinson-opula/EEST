@@ -71,7 +71,7 @@ export function CamsSendModal({ projectId, projectName, onClose, onSent }: { pro
       const r = await API.cams.send(projectId, { clientId, zoneByZoneId, zoneByDeviceId, resendAll });
       setResult(r);
       if (r.errors.length) toast.error(`CAMS reported ${r.errors.length} error${r.errors.length === 1 ? "" : "s"}`);
-      else toast.success(`CAMS imported ${r.total} device${r.total === 1 ? "" : "s"}`);
+      else toast.success(`Sent ${r.total} device${r.total === 1 ? "" : "s"} to CAMS`);
       onSent();
     } catch (err) { toast.error(errorText(err, "Failed to send to CAMS")); }
     finally { setSending(false); }
@@ -92,7 +92,7 @@ export function CamsSendModal({ projectId, projectName, onClose, onSent }: { pro
 
         {loading ? <div className="flex items-center gap-2 text-[#8b949e] text-body"><Loader2 className="w-4 h-4 animate-spin" /> Connecting to CAMS…</div> : result ? (
           <div className="space-y-2">
-            <p className="text-white text-[14px] font-extrabold">CAMS imported {result.total} device{result.total === 1 ? "" : "s"}</p>
+            <p className="text-white text-[14px] font-extrabold">Sent {result.total} device{result.total === 1 ? "" : "s"} to CAMS{result.created !== undefined ? ` (${result.created} new, ${result.updated ?? 0} updated)` : ""}</p>
             {(Object.keys(TYPE_LABEL) as CamsImportType[]).filter((t) => result.imported[t] !== undefined).map((t) => <p key={t} className="text-[#8b949e] text-body">{TYPE_LABEL[t]}: {result.imported[t]}</p>)}
             {result.createdZones.length > 0 && <p className="text-[#8b949e] text-meta">New CAMS zones: {result.createdZones.join(", ")}</p>}
             {result.errors.map((e) => <p key={e.type} className="text-rose-400 text-body">{TYPE_LABEL[e.type]}: {e.error}</p>)}
@@ -146,7 +146,7 @@ export function CamsSendModal({ projectId, projectName, onClose, onSent }: { pro
 
                 <label className="flex items-start gap-2 text-meta text-[#c9d1d9] cursor-pointer">
                   <input type="checkbox" checked={resendAll} onChange={(e) => setResendAll(e.target.checked)} className="mt-0.5" />
-                  <span>Resend all{resendAll && <span className="flex items-center gap-1 text-amber-400 mt-1"><AlertTriangle className="w-3 h-3 flex-shrink-0" /> CAMS adds a new row every time, so devices already sent will be duplicated there.</span>}</span>
+                  <span>Resend all{resendAll && <span className="flex items-center gap-1 text-[#8b949e] mt-1">Devices already in CAMS are updated in place, never added twice.</span>}</span>
                 </label>
               </>
             )}

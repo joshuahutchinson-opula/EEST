@@ -10,6 +10,7 @@ import { logProjectAudit } from "../lib/audit";
 import { isTeamName } from "../lib/team";
 import { notifyTeamMembers } from "../lib/notify";
 import { demoClause } from "../lib/demo";
+import { queueDeviceRemovals, queueSentDevices } from "../lib/camsDevices";
 
 const router = Router();
 
@@ -222,6 +223,8 @@ router.patch("/zones/:zoneId/devices/:deviceId", async (req: Request, res: Respo
         `UPDATE install_devices SET serial_number = $3, mac_address = $4, ip_address = $5, firmware = $6, warranty_expiry = $7 WHERE id = $1 AND zone_id = $2`,
         [deviceId, zoneId, parsed.serialNumber, parsed.macAddress, parsed.ipAddress, parsed.firmware, parsed.warrantyExpiry]
       );
+      // A device already in CAMS is updated there (INT-2).
+      await queueSentDevices([deviceId], sessionUserName(req));
     }
     if (status) {
       await pool.query(`UPDATE install_devices SET ${SET_INSTALL_STATUS} WHERE id = $2 AND zone_id = $3`, [status, deviceId, zoneId]);
@@ -325,6 +328,7 @@ router.delete("/zones/:zoneId/devices/:deviceId", async (req: Request, res: Resp
       await applyAction(client, unit.id, { action: "remove_from_site", installDeviceId: dev.rows[0].id }, by);
       if (returnUnit) await applyAction(client, unit.id, { action: "check_in", purpose: "Returned from site", locationId: await defaultLocationId(client) }, by);
     }
+    await queueDeviceRemovals(client, "idv.id = $1", [dev.rows[0].id], by.name);
     await client.query(`DELETE FROM commissioning_checklists WHERE device_id = $1`, [String(dev.rows[0].id)]);
     await client.query(`DELETE FROM install_devices WHERE id = $1`, [dev.rows[0].id]);
     await client.query("COMMIT");

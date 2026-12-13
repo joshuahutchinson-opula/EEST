@@ -27,7 +27,7 @@ export const INSTALL_TRACKER_STEPS: TutorialStep[] = [
   { target: "it-filter", title: "Status Filter", description: "Narrow the device list down to just one status." },
   { target: "it-project-row", title: "Projects & Zones", description: "Click a project to expand its zones and devices. \"Task\" adds a quick task (title, priority, due date) directly to that project." },
   { target: "it-device-row", title: "Device Status", description: "Each device shows its assignee and a status dropdown — Pending, In Progress, Complete, or Failed — that updates immediately." },
-  { target: "it-device-photo", title: "As-Installed Photo", description: "Attach a photo of the device as it was actually installed — separate from the pre-install coverage photo on Project Assets." },
+  { target: "it-device-photo", title: "As-Installed Photo", description: "Attach a photo of the device as it was actually installed — separate from the pre-install coverage photo on Project Assets. When a device passes commissioning it goes to CAMS on its own; Send to CAMS is there for a manual resend, and updates devices already in CAMS instead of adding them twice." },
 ];
 
 // The stages whose projects this page lists, in order — the same projects CAMS mobile shows as jobs.

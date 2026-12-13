@@ -74,38 +74,3 @@ export function camsTypeFor(d: CamsSourceDevice): { type: CamsImportType } | { s
   const label = category === "network-hardware" || category === "other" ? catalog ?? category : category;
   return { skip: `${SKIPPED_CATEGORY_LABEL[label] || label} aren't tracked in CAMS` };
 }
-
-// --- Rows in the shape of each CAMS import (index.html ASSET_CSV_COLUMNS) ---------------------
-
-export interface CamsRowSource {
-  name: string;
-  notes: string | null;
-  manufacturer: string | null;
-  model: string | null;
-  resolution: string | null;
-  serialNumber: string | null;
-  macAddress: string | null;
-  ipAddress: string | null;
-  firmware: string | null;
-  warrantyExpiry: string | null;   // YYYY-MM-DD
-  completedAt: string | null;      // YYYY-MM-DD
-}
-
-// Every column CAMS expects is present; anything EEST doesn't track is an empty string.
-export function camsRow(type: CamsImportType, d: CamsRowSource, zone: string, clientId: number): Record<string, string | number> {
-  const s = (v: string | null) => v || "";
-  const common = { client_id: clientId, name: d.name, status: "Online", comments: s(d.notes) };
-  switch (type) {
-    case "cameras":
-      return { ...common, zone, model: s(d.model), manufacturer: s(d.manufacturer), resolution: s(d.resolution), archiver: "", ip_address: s(d.ipAddress), mac_address: s(d.macAddress), warranty: s(d.warrantyExpiry), purchase_date: "", date_cleaned: "" };
-    case "doors":
-      return { ...common, zone, tech: "", reader: "", lock_type: "", door_swing: "", access_type: "", anti_passback: "", controller_type: "", ip_address: s(d.ipAddress), install_date: s(d.completedAt), warranty_expiry: s(d.warrantyExpiry) };
-    case "servers":
-      return { ...common, zone, make: s(d.manufacturer), model: s(d.model), capacity: "", used: "", health: "", apps: "", serial: s(d.serialNumber), purchase_date: "", warranty_expiry: s(d.warrantyExpiry) };
-    case "switches":
-      return { ...common, zone, model: s(d.model), firmware: s(d.firmware), ip_address: s(d.ipAddress), mac: s(d.macAddress), purchase_date: "", warranty_expiry: s(d.warrantyExpiry) };
-    case "software":
-      // CAMS software has no zone, make or model; vendor and version are its equivalents.
-      return { ...common, vendor: s(d.manufacturer), version: s(d.firmware), license_type: "", expiry_date: "", purchase_date: "", warranty_expiry: s(d.warrantyExpiry) };
-  }
-}

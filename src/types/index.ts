@@ -190,7 +190,7 @@ export interface CamsPlan {
   zoneChoices: Record<string, string>;
   zones: { id: string; name: string; devices: { id: string; name: string; status: InstallStatus; sentAt: string | null; camsType: CamsImportType | null; skipReason: string | null }[] }[];
 }
-export interface CamsSendResult { imported: Partial<Record<CamsImportType, number>>; total: number; errors: { type: CamsImportType; error: string }[]; createdZones: string[] }
+export interface CamsSendResult { imported: Partial<Record<CamsImportType, number>>; total: number; created?: number; updated?: number; errors: { type: CamsImportType; error: string }[]; createdZones: string[] }
 
 export interface InstallZone { id: string; name: string; devices: InstallDevice[]; projectId?: string; isQuickSupport?: boolean; }
 
@@ -353,7 +353,9 @@ export interface Subcontractor { id: string; projectId: string; name: string; tr
 
 
 export interface PublicApproval { signerName: string; approvedAt: string }
-export interface CommissioningItem { id: string; projectId: string; deviceId?: string; deviceName: string; location?: string; status: "pending" | "pass" | "fail"; notes?: string; photos?: string[]; createdAt?: string; updatedAt?: string; asBuilt?: AsBuilt; }
+// What CAMS needs beyond the as-built details (INT-2): door details with CAMS's own values, and the camera login.
+export interface CamsDetails { reader: string | null; lockType: string | null; doorSwing: string | null; accessType: string | null; antiPassback: string | null; controllerType: string | null; cameraUsername: string | null; cameraPassword: string | null }
+export interface CommissioningItem { id: string; projectId: string; deviceId?: string; deviceName: string; location?: string; status: "pending" | "pass" | "fail"; notes?: string; photos?: string[]; createdAt?: string; updatedAt?: string; asBuilt?: AsBuilt; camsKind?: "door" | "camera" | "other"; camsDetails?: CamsDetails; camsSentAt?: string; }
 
 export interface TutorialStep { target: string; title: string; description: string }
 

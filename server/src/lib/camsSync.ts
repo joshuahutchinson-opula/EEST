@@ -13,14 +13,15 @@ import { cams, CamsError, isCamsConfigured } from "./cams";
 const MAX_ATTEMPTS = 12;
 let running = false;
 
-export type CamsOutboxKind = "client" | "site";
+export type CamsOutboxKind = "client" | "site" | "device" | "device-removed";
 
-export function queueCams(kind: CamsOutboxKind, ref: string, actor?: string | null): void {
+// payload is for what can't be read at send time (a deleted device).
+export function queueCams(kind: CamsOutboxKind, ref: string, actor?: string | null, payload?: unknown): void {
   if (!isCamsConfigured()) return;
   pool.query(
-    `INSERT INTO cams_outbox (kind, ref, actor) VALUES ($1, $2, $3)
-     ON CONFLICT (kind, ref) WHERE status = 'pending' DO UPDATE SET next_try_at = NOW(), actor = COALESCE(EXCLUDED.actor, cams_outbox.actor)`,
-    [kind, ref, actor || null]
+    `INSERT INTO cams_outbox (kind, ref, actor, payload) VALUES ($1, $2, $3, $4)
+     ON CONFLICT (kind, ref) WHERE status = 'pending' DO UPDATE SET next_try_at = NOW(), actor = COALESCE(EXCLUDED.actor, cams_outbox.actor), payload = COALESCE(EXCLUDED.payload, cams_outbox.payload)`,
+    [kind, ref, actor || null, payload === undefined ? null : JSON.stringify(payload)]
   ).then(() => setImmediate(() => { void runCamsOutbox(); }))
     .catch((err) => console.error(`[cams-sync] Couldn't queue ${kind} ${ref}:`, err));
 }
@@ -30,9 +31,14 @@ export async function logCamsLink(event: string, details: string, userName = "EE
   await pool.query(`INSERT INTO audit_logs (project_id, event, details, user_name) VALUES (NULL, $1, $2, $3)`, [event, details, userName]).catch((err) => console.error("[cams-sync] audit failed:", err));
 }
 
-class Permanent extends Error {}
+// An error retrying won't fix (e.g. a client that needs matching); the item is marked failed.
+export class Permanent extends Error {}
 
-const SENDERS: Record<CamsOutboxKind, (ref: string, actor?: string) => Promise<void>> = {
+type Sender = (ref: string, actor?: string, payload?: any) => Promise<void>;
+// Other modules add their kinds (lib/camsDevices.ts: commissioned devices, INT-2).
+export function registerCamsSender(kind: CamsOutboxKind, send: Sender): void { SENDERS[kind] = send; }
+
+const SENDERS: Partial<Record<CamsOutboxKind, Sender>> = {
   // New client: created in CAMS and linked. Renamed: renamed in CAMS (EEST owns the name).
   async client(ref, actor) {
     const c = (await pool.query(`SELECT id, name, cams_client_id, is_demo FROM clients WHERE id::text = $1`, [ref])).rows[0];
@@ -68,19 +74,19 @@ const SENDERS: Record<CamsOutboxKind, (ref: string, actor?: string) => Promise<v
 
 // Sends one client now (Clients › CAMS "Create in CAMS"); throws CAMS's error.
 export async function sendClientNow(clientId: string, actor?: string): Promise<void> {
-  try { await SENDERS.client(clientId, actor); } catch (err) { if (err instanceof Permanent) throw new CamsError(err.message, 409); throw err; }
+  try { await SENDERS.client!(clientId, actor); } catch (err) { if (err instanceof Permanent) throw new CamsError(err.message, 409); throw err; }
 }
 
 export async function runCamsOutbox(): Promise<void> {
   if (running || !isCamsConfigured()) return;
   running = true;
   try {
-    const due = (await pool.query(`SELECT id, kind, ref, attempts, actor FROM cams_outbox WHERE status = 'pending' AND next_try_at <= NOW() ORDER BY id LIMIT 25`)).rows;
+    const due = (await pool.query(`SELECT id, kind, ref, attempts, actor, payload FROM cams_outbox WHERE status = 'pending' AND next_try_at <= NOW() ORDER BY id LIMIT 25`)).rows;
     for (const row of due) {
       try {
         const send = SENDERS[row.kind as CamsOutboxKind];
         if (!send) throw new Permanent(`Unknown kind ${row.kind}`);
-        await send(row.ref, row.actor || undefined);
+        await send(row.ref, row.actor || undefined, row.payload || undefined);
         await pool.query(`UPDATE cams_outbox SET status = 'sent', sent_at = NOW(), last_error = NULL, attempts = attempts + 1 WHERE id = $1`, [row.id]);
         await pool.query(`DELETE FROM cams_outbox WHERE kind = $1 AND ref = $2 AND status = 'failed'`, [row.kind, row.ref]);
       } catch (err) {
@@ -115,7 +121,9 @@ export async function camsSyncStatus() {
   )).rows[0];
   const problems = (await pool.query(
     `SELECT o.id, o.kind, o.ref, o.status, o.attempts, o.last_error, o.last_error_at,
-            CASE o.kind WHEN 'client' THEN (SELECT name FROM clients WHERE id::text = o.ref) WHEN 'site' THEN (SELECT name FROM client_sites WHERE id::text = o.ref) END AS label
+            CASE o.kind WHEN 'client' THEN (SELECT name FROM clients WHERE id::text = o.ref) WHEN 'site' THEN (SELECT name FROM client_sites WHERE id::text = o.ref)
+              WHEN 'device' THEN (SELECT d.name || ' (' || p.name || ')' FROM install_devices d JOIN install_zones z ON z.id = d.zone_id JOIN projects p ON p.id = z.project_id WHERE d.id::text = o.ref)
+              WHEN 'device-removed' THEN o.payload->>'name' END AS label
      FROM cams_outbox o WHERE o.status = 'failed' OR (o.status = 'pending' AND o.last_error IS NOT NULL) ORDER BY o.last_error_at DESC NULLS LAST LIMIT 20`
   )).rows;
   const closes = (await pool.query(`SELECT COUNT(*)::int AS n FROM tasks WHERE cams_sync_status = 'failed'`)).rows[0].n as number;

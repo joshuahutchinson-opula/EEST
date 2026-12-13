@@ -868,6 +868,20 @@ export async function initDB() {
       )
     `);
     await client.query(`CREATE UNIQUE INDEX IF NOT EXISTS cams_outbox_pending_key ON cams_outbox (kind, ref) WHERE status = 'pending'`);
+    await client.query(`ALTER TABLE cams_outbox ADD COLUMN IF NOT EXISTS payload JSONB`);
+
+    // Commissioning fills CAMS directly (INT-2): the door details and camera login CAMS needs, with
+    // CAMS's own dropdown values, and the CAMS asset each device became.
+    await client.query(`ALTER TABLE install_devices ADD COLUMN IF NOT EXISTS door_reader TEXT`);
+    await client.query(`ALTER TABLE install_devices ADD COLUMN IF NOT EXISTS door_lock_type TEXT`);
+    await client.query(`ALTER TABLE install_devices ADD COLUMN IF NOT EXISTS door_swing TEXT`);
+    await client.query(`ALTER TABLE install_devices ADD COLUMN IF NOT EXISTS door_access_type TEXT`);
+    await client.query(`ALTER TABLE install_devices ADD COLUMN IF NOT EXISTS door_anti_passback TEXT`);
+    await client.query(`ALTER TABLE install_devices ADD COLUMN IF NOT EXISTS door_controller_type TEXT`);
+    await client.query(`ALTER TABLE install_devices ADD COLUMN IF NOT EXISTS camera_username TEXT`);
+    await client.query(`ALTER TABLE install_devices ADD COLUMN IF NOT EXISTS camera_password TEXT`);
+    await client.query(`ALTER TABLE install_devices ADD COLUMN IF NOT EXISTS cams_asset_type TEXT`);
+    await client.query(`ALTER TABLE install_devices ADD COLUMN IF NOT EXISTS cams_asset_id INTEGER`);
 
     // CAMS service requests (F26). A client's CAMS client id routes its requests to its Support
     // item; it's filled once from the per-project CAMS picks where that's unambiguous (one CAMS

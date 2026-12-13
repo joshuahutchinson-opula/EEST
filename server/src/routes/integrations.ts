@@ -8,6 +8,7 @@ import { mapAsBuilt, parseAsBuilt } from "../lib/asBuilt";
 import { INSTALL_STATUSES, SET_INSTALL_STATUS } from "../lib/installStatus";
 import { signFileUrls } from "../lib/uploads";
 import { documentUpload } from "./documents";
+import { queueSentDevices } from "../lib/camsDevices";
 
 // Server-to-server API for the CAMS mobile app's Installation tab. Only the CAMS server calls
 // these (never the phone): every request carries the shared X-Integration-Key and the email of
@@ -125,6 +126,7 @@ router.patch("/devices/:id", async (req: Request, res: Response) => {
         [device.id, parsed.serialNumber, parsed.macAddress, parsed.ipAddress, parsed.firmware, parsed.warrantyExpiry]
       );
       for (const k of Object.keys(parsed) as (keyof typeof parsed)[]) if (parsed[k] !== current[k]) changes.push(`${AS_BUILT_LABEL[k]} ${current[k] ?? "(empty)"} → ${parsed[k] ?? "(empty)"}`);
+      await queueSentDevices([device.id], member.name);
     }
     if (notes !== undefined && (notes || null) !== (device.notes || null)) {
       await pool.query(`UPDATE install_devices SET notes = $2 WHERE id = $1`, [device.id, notes || null]);

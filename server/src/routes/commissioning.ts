@@ -5,6 +5,8 @@ import { buildCommissioningReportDocx } from "../lib/docxDocuments";
 import { requireProjectAccess } from "../lib/roles";
 import { signFileUrls, toStoredFileUrl, toStoredFileUrls } from "../lib/uploads";
 import { mapAsBuilt, parseAsBuilt } from "../lib/asBuilt";
+import { camsDetailSets, camsKindOf, DEVICE_KIND_SQL, mapCamsDetails, queueDeviceToCams, queueSentDevices } from "../lib/camsDevices";
+import { sessionUserName } from "../lib/roles";
 
 const withSignedPhotos = (row: any) => ({ ...row, photos: signFileUrls(row.photos) });
 
@@ -20,17 +22,29 @@ router.get("/:projectId", async (req: Request, res: Response) => {
       `SELECT cc.id, cc.project_id AS "projectId", cc.device_id AS "deviceId",
               cc.device_name AS "deviceName", cc.location, cc.status, cc.notes, cc.photos,
               cc.created_at AS "createdAt", cc.updated_at AS "updatedAt",
-              idv.id AS install_device_id, idv.serial_number, idv.mac_address, idv.ip_address, idv.firmware, idv.warranty_expiry
+              idv.id AS install_device_id, idv.serial_number, idv.mac_address, idv.ip_address, idv.firmware, idv.warranty_expiry,
+              idv.type AS idv_type, idv.cams_sent_at, idv.door_reader, idv.door_lock_type, idv.door_swing, idv.door_access_type, idv.door_anti_passback,
+              idv.door_controller_type, idv.camera_username, idv.camera_password, pa.category AS asset_category, dv.category AS catalog_category
        FROM commissioning_checklists cc
        LEFT JOIN install_devices idv ON idv.id::text = cc.device_id
+       ${DEVICE_KIND_SQL}
        WHERE cc.project_id = $1
        ORDER BY cc.created_at`,
       [projectId]
     );
-    // As-built details live on the install device; items added by hand have none.
-    res.json(result.rows.map(({ install_device_id, serial_number, mac_address, ip_address, firmware, warranty_expiry, ...row }) =>
-      withSignedPhotos({ ...row, asBuilt: install_device_id ? mapAsBuilt({ serial_number, mac_address, ip_address, firmware, warranty_expiry }) : undefined })
-    ));
+    // As-built details live on the install device; items added by hand have none. Doors and cameras
+    // also carry what CAMS needs (INT-2): door details, and the camera login.
+    res.json(result.rows.map(({ install_device_id, serial_number, mac_address, ip_address, firmware, warranty_expiry, idv_type, cams_sent_at, asset_category, catalog_category,
+      door_reader, door_lock_type, door_swing, door_access_type, door_anti_passback, door_controller_type, camera_username, camera_password, ...row }) => {
+      const kind = install_device_id ? camsKindOf({ type: idv_type, asset_category, catalog_category }) : null;
+      return withSignedPhotos({
+        ...row,
+        asBuilt: install_device_id ? mapAsBuilt({ serial_number, mac_address, ip_address, firmware, warranty_expiry }) : undefined,
+        camsKind: kind === "doors" ? "door" : kind === "cameras" ? "camera" : kind ? "other" : undefined,
+        camsDetails: kind === "doors" || kind === "cameras" ? mapCamsDetails({ door_reader, door_lock_type, door_swing, door_access_type, door_anti_passback, door_controller_type, camera_username, camera_password }) : undefined,
+        camsSentAt: cams_sent_at || undefined,
+      });
+    }));
   } catch (err) {
     console.error("GET /commissioning/:projectId error:", err);
     res.status(500).json({ error: "Failed to fetch commissioning data" });
@@ -93,7 +107,20 @@ router.post("/:projectId", async (req: Request, res: Response) => {
 router.patch("/:projectId/:deviceId", async (req: Request, res: Response) => {
   try {
     const { projectId, deviceId } = req.params;
-    const { status, notes, photos, addPhoto, asBuilt } = req.body;
+    const { status, notes, photos, addPhoto, asBuilt, camsDetails } = req.body;
+    // Door details and the camera login, with CAMS's own values (INT-2).
+    if (camsDetails !== undefined) {
+      const built = camsDetailSets(camsDetails, 3);
+      if (typeof built === "string") return res.status(400).json({ error: built });
+      if (built.sets.length) {
+        const updated = await pool.query(
+          `UPDATE install_devices SET ${built.sets.join(", ")} WHERE id::text = $2 AND zone_id IN (SELECT id FROM install_zones WHERE project_id = $1)`,
+          [projectId, deviceId, ...built.values]
+        );
+        if (updated.rowCount === 0) return res.status(400).json({ error: "These details can only be recorded for devices from the install tracker" });
+      }
+    }
+    const before = status !== undefined ? (await pool.query(`SELECT status FROM commissioning_checklists WHERE project_id = $1 AND device_id = $2`, [projectId, deviceId])).rows[0] : null;
     if (asBuilt !== undefined) {
       const parsed = parseAsBuilt(asBuilt);
       if (typeof parsed === "string") return res.status(400).json({ error: parsed });
@@ -115,6 +142,9 @@ router.patch("/:projectId/:deviceId", async (req: Request, res: Response) => {
       [projectId, deviceId, status, notes, photos !== undefined ? JSON.stringify(toStoredFileUrls(photos) ?? []) : undefined, appended]
     );
     if (result.rows.length === 0) return res.status(404).json({ error: "Device not found" });
+    // Passing commissioning sends the device to CAMS; a later change to its details updates it there.
+    if (status === "pass" && before?.status !== "pass") queueDeviceToCams(deviceId, sessionUserName(req));
+    else if (asBuilt !== undefined || camsDetails !== undefined) await queueSentDevices([deviceId], sessionUserName(req));
     res.json(withSignedPhotos(result.rows[0]));
   } catch (err) {
     console.error("PATCH /commissioning/:projectId/:deviceId error:", err);
@@ -137,6 +167,7 @@ router.post("/:projectId/bulk", async (req: Request, res: Response) => {
         );
       }
       await client.query("COMMIT");
+      if (status === "pass") for (const id of deviceIds) queueDeviceToCams(String(id), sessionUserName(req));
       res.json({ success: true });
     } catch (err) {
       await client.query("ROLLBACK");
