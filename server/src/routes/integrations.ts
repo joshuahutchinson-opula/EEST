@@ -9,6 +9,7 @@ import { INSTALL_STATUSES, SET_INSTALL_STATUS } from "../lib/installStatus";
 import { signFileUrls } from "../lib/uploads";
 import { documentUpload } from "./documents";
 import { queueSentDevices } from "../lib/camsDevices";
+import { setServiced } from "../lib/maintenance";
 
 // Server-to-server API for the CAMS mobile app's Installation tab. Only the CAMS server calls
 // these (never the phone): every request carries the shared X-Integration-Key and the email of
@@ -98,6 +99,31 @@ router.get("/jobs", async (req: Request, res: Response) => {
       if (!zone) { zone = { id: row.zone_id, name: row.zone_name, devices: [] }; project.zones.push(zone); }
       zone.devices.push(mapDevice(row));
     }
+    // Maintenance visits assigned to the tech (INT-3) are jobs too: one per visit, its devices by
+    // zone. Ticking a device complete ("mt:<id>") marks it serviced, which resets it in CAMS.
+    const maint = (await pool.query(
+      `SELECT t.id AS task_id, t.title, t.due_date, t.assignee, p.client, mi.*
+       FROM tasks t JOIN projects p ON p.id = t.project_id JOIN maintenance_items mi ON mi.task_id = t.id
+       WHERE t.maintenance_key IS NOT NULL AND t.status <> 'complete' AND p.deleted_at IS NULL AND NOT p.is_demo AND ${matchesMember("t.assignee")}
+       ORDER BY t.due_date NULLS LAST, mi.zone, mi.name`,
+      [member.name, member.email]
+    )).rows;
+    for (const r of maint) {
+      const pid = `maint:${r.task_id}`;
+      let project = projects.find((p) => p.id === pid);
+      if (!project) {
+        project = { id: pid, name: r.title, client: r.client, location: "", stage: "maintenance", dueDate: r.due_date || null, zones: [] };
+        projects.push(project);
+      }
+      const zid = `${pid}:${r.zone || ""}`;
+      let zone = project.zones.find((z: any) => z.id === zid);
+      if (!zone) { zone = { id: zid, name: r.zone || "No zone", devices: [] }; project.zones.push(zone); }
+      zone.devices.push({
+        id: `mt:${r.id}`, name: r.name, type: r.cams_asset_type, location: "", status: r.serviced_at ? "complete" : "pending", assignee: r.assignee || "",
+        notes: r.due_date ? `Service due ${new Date(r.due_date).toISOString().slice(0, 10)}` : "", completedAt: r.serviced_at || null, photos: [],
+        asBuilt: { serialNumber: null, macAddress: null, ipAddress: null, firmware: null, warrantyExpiry: null },
+      });
+    }
     res.json({ tech: { name: member.name, email: member.email }, projects });
   } catch (err) {
     console.error("GET /integrations/cams/jobs error:", err);
@@ -113,6 +139,22 @@ router.patch("/devices/:id", async (req: Request, res: Response) => {
   if (notes !== undefined && notes !== null && (typeof notes !== "string" || notes.length > 2000)) return res.status(400).json({ error: "notes must be text up to 2000 characters" });
   if (asBuilt !== undefined && (typeof asBuilt !== "object" || asBuilt === null || Array.isArray(asBuilt))) return res.status(400).json({ error: "asBuilt must be an object" });
   try {
+    // A maintenance visit device (INT-3): complete = serviced (resets its date in CAMS).
+    if (req.params.id.startsWith("mt:")) {
+      const item = (await pool.query(
+        `SELECT mi.*, t.assignee FROM maintenance_items mi JOIN tasks t ON t.id = mi.task_id
+         WHERE mi.id::text = $3 AND t.maintenance_key IS NOT NULL AND t.status <> 'complete' AND ${matchesMember("t.assignee")}`,
+        [member.name, member.email, req.params.id.slice(3)])).rows[0];
+      if (!item) return res.status(404).json({ error: "Device not found in your jobs" });
+      if (asBuilt !== undefined) return res.status(400).json({ error: "Maintenance devices have no as-built details here; edit them in CAMS" });
+      if (status !== undefined && (status === "complete") !== !!item.serviced_at) await setServiced(item.task_id, [item.id], status === "complete", auditName(member));
+      const now = (await pool.query(`SELECT * FROM maintenance_items WHERE id = $1`, [item.id])).rows[0];
+      return res.json({
+        id: `mt:${now.id}`, name: now.name, type: now.cams_asset_type, location: "", status: now.serviced_at ? "complete" : "pending", assignee: item.assignee || "",
+        notes: now.due_date ? `Service due ${new Date(now.due_date).toISOString().slice(0, 10)}` : "", completedAt: now.serviced_at || null, photos: [],
+        asBuilt: { serialNumber: null, macAddress: null, ipAddress: null, firmware: null, warrantyExpiry: null },
+      });
+    }
     const device = await jobDevice(member, req.params.id);
     if (!device) return res.status(404).json({ error: "Device not found in your jobs" });
     const changes: string[] = [];

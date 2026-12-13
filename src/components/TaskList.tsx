@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { AnimatePresence, motion } from "motion/react";
-import { CheckCircle2, ExternalLink, LifeBuoy, Link2, Plus, Trash2, Users } from "lucide-react";
+import { CheckCircle2, ExternalLink, LifeBuoy, Link2, Plus, Trash2, Users, Wrench } from "lucide-react";
 import { copyLink, projectPath, queryParam, setUrl, taskPath } from "../lib/router";
 import { ItemGone } from "./NoAccess";
 import { clsx } from "clsx";
@@ -11,7 +11,7 @@ import { Skeleton } from "./Skeleton";
 import { G, TEAM, TEAM_ALPHABETICAL } from "../lib/constants";
 import { fmtDay } from "../lib/utils";
 import { isTechRole, useRole } from "../lib/contexts";
-import type { Subcontractor, Task, TaskPriority, TaskStatus } from "../types";
+import type { MaintenanceItem, Subcontractor, Task, TaskPriority, TaskStatus } from "../types";
 
 // A CAMS service request task (F26): the SR, who raised it, and whether closing it in CAMS went through.
 function CamsBadge({ task, admin, onRetry }: { task: Task; admin: boolean; onRetry: () => void }) {
@@ -28,6 +28,51 @@ function CamsBadge({ task, admin, onRetry }: { task: Task; admin: boolean; onRet
       {sync && <span className="font-bold" style={{ color: sync.color }} title={c.syncError || undefined}>{sync.text}</span>}
       {admin && c.syncStatus === "failed" && <button onClick={onRetry} className="text-[#58a6ff] hover:underline cursor-pointer">Retry now</button>}
     </span>
+  );
+}
+
+// A maintenance visit booked from CAMS Service Due (INT-3): its devices, ticked off as they are serviced.
+// Each tick resets that device's Next Service Due in CAMS.
+function MaintenanceChecklist({ projectId, task, onChanged }: { projectId: string; task: Task; onChanged: (serviced: number, total: number) => void }) {
+  const m = task.maintenance!;
+  const [open, setOpen] = useState(false);
+  const [items, setItems] = useState<MaintenanceItem[] | null>(null);
+  const [busy, setBusy] = useState(false);
+  const load = useCallback(() => API.tasks.maintenance(projectId, task.id).then(setItems).catch(() => toast.error("Could not load the devices")), [projectId, task.id]);
+  useEffect(() => { if (open && !items) load(); }, [open, items, load]);
+  const tick = async (ids: string[], serviced: boolean) => {
+    setBusy(true);
+    try { const next = await API.tasks.setServiced(projectId, task.id, ids, serviced); setItems(next); onChanged(next.filter((it) => it.servicedAt).length, next.length); }
+    catch (e) { toast.error(e instanceof Error ? e.message : "Could not update"); }
+    finally { setBusy(false); }
+  };
+  const done = m.total > 0 && m.serviced >= m.total;
+  return (
+    <div className="text-meta" onClick={(e) => e.stopPropagation()}>
+      <button onClick={() => setOpen(!open)} className="font-bold px-1.5 py-0.5 rounded flex items-center gap-1 cursor-pointer" style={{ background: done ? "rgba(16,185,129,0.15)" : "rgba(245,158,11,0.15)", color: done ? "#34d399" : "#fbbf24" }}>
+        <Wrench className="w-2.5 h-2.5" /> Maintenance · {m.serviced}/{m.total} serviced {open ? "▴" : "▾"}
+      </button>
+      {open && (
+        <div className="mt-1.5 rounded-lg p-2 space-y-1" style={G.subtle}>
+          {!items ? <Skeleton className="h-4 w-40" /> : items.length === 0 ? <p className="text-[#8b949e]">No devices on this visit.</p> : (
+            <>
+              {items.map((it) => (
+                <label key={it.id} className="flex items-center gap-2 cursor-pointer">
+                  <input type="checkbox" disabled={busy} checked={!!it.servicedAt} onChange={(e) => tick([it.id], e.target.checked)} className="cursor-pointer" />
+                  <span className={it.servicedAt ? "text-[#8b949e] line-through" : "text-[#e6edf3]"}>{it.name}</span>
+                  <span className="text-[#8b949e]">{[it.type, it.zone].filter(Boolean).join(" · ")}</span>
+                  {!it.servicedAt && it.dueDate && <span className="text-[#8b949e]">due {fmtDay(it.dueDate)}</span>}
+                  {it.servicedAt && <span className="text-[#8b949e]">by {it.servicedBy}{it.syncedToCams ? " · updated in CAMS" : " · updating CAMS…"}</span>}
+                </label>
+              ))}
+              {items.some((it) => !it.servicedAt) && (
+                <button disabled={busy} onClick={() => tick(items.filter((it) => !it.servicedAt).map((it) => it.id), true)} className="text-[#58a6ff] hover:underline cursor-pointer">Mark all serviced</button>
+              )}
+            </>
+          )}
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -195,6 +240,7 @@ export function TaskList({ projectId }: { projectId: string }) {
                       {task.dueDate && <span className="text-[#8b949e] text-meta">{fmtDay(task.dueDate)}</span>}
                     </div>
                     {task.cams && <div className="mt-1"><CamsBadge task={task} admin={admin} onRetry={() => retryCams(task.id)} /></div>}
+                    {task.maintenance && <div className="mt-1"><MaintenanceChecklist projectId={projectId} task={task} onChanged={(serviced, total) => setTasks((ts) => ts.map((t) => t.id === task.id ? { ...t, maintenance: { serviced, total } } : t))} /></div>}
                   </div>
                   <button onClick={(e) => { e.stopPropagation(); copyLink(taskPath(projectId, task.id)); }} title="Copy a link to this task" className="opacity-0 group-hover:opacity-100 w-6 h-6 rounded-lg hover:bg-white/[0.06] flex items-center justify-center cursor-pointer"><Link2 className="w-3 h-3 text-[#8b949e]" /></button>
                   <button onClick={(e) => { e.stopPropagation(); setConfirmDelete(task.id); }} className="opacity-0 group-hover:opacity-100 w-6 h-6 rounded-lg hover:bg-rose-500/10 flex items-center justify-center cursor-pointer"><Trash2 className="w-3 h-3 text-rose-400" /></button>

@@ -13,7 +13,7 @@ import { cams, CamsError, isCamsConfigured } from "./cams";
 const MAX_ATTEMPTS = 12;
 let running = false;
 
-export type CamsOutboxKind = "client" | "site" | "device" | "device-removed";
+export type CamsOutboxKind = "client" | "site" | "device" | "device-removed" | "serviced";
 
 // payload is for what can't be read at send time (a deleted device).
 export function queueCams(kind: CamsOutboxKind, ref: string, actor?: string | null, payload?: unknown): void {
@@ -123,7 +123,8 @@ export async function camsSyncStatus() {
     `SELECT o.id, o.kind, o.ref, o.status, o.attempts, o.last_error, o.last_error_at,
             CASE o.kind WHEN 'client' THEN (SELECT name FROM clients WHERE id::text = o.ref) WHEN 'site' THEN (SELECT name FROM client_sites WHERE id::text = o.ref)
               WHEN 'device' THEN (SELECT d.name || ' (' || p.name || ')' FROM install_devices d JOIN install_zones z ON z.id = d.zone_id JOIN projects p ON p.id = z.project_id WHERE d.id::text = o.ref)
-              WHEN 'device-removed' THEN o.payload->>'name' END AS label
+              WHEN 'device-removed' THEN o.payload->>'name'
+              WHEN 'serviced' THEN (SELECT 'serviced ' || name FROM maintenance_items WHERE id::text = o.ref) END AS label
      FROM cams_outbox o WHERE o.status = 'failed' OR (o.status = 'pending' AND o.last_error IS NOT NULL) ORDER BY o.last_error_at DESC NULLS LAST LIMIT 20`
   )).rows;
   const closes = (await pool.query(`SELECT COUNT(*)::int AS n FROM tasks WHERE cams_sync_status = 'failed'`)).rows[0].n as number;

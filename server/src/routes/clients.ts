@@ -56,6 +56,8 @@ const mapClient = (row: any, tech: boolean, sites: any[] = []) => {
     code: row.code || undefined,
     archived: row.archived === true,
     isDemo: row.is_demo === true || undefined,
+    // On a maintenance SLA: CAMS Service Due books visits instead of making a lead (INT-3).
+    maintenanceSla: row.maintenance_sla === true,
     contacts,
     mainContact: contacts[0],
     sites: sites.filter((s) => !s.archived).map((s) => ({ id: s.id, name: s.name, address: s.address || "" })),
@@ -235,17 +237,20 @@ router.patch("/:id", requireAdmin, async (req: Request, res: Response) => {
   if (name !== undefined && !name) return res.status(400).json({ error: "name can't be empty" });
   const contacts = cleanContacts(req.body.contacts);
   const archived = typeof req.body.archived === "boolean" ? req.body.archived : null;
+  const maintenanceSla = typeof req.body.maintenanceSla === "boolean" ? req.body.maintenanceSla : null;
   const db = await pool.connect();
   try {
     const code = cleanCode(req.body.code);
     await db.query("BEGIN");
     const result = await db.query(
       `UPDATE clients SET name = COALESCE($2, name), contacts = COALESCE($3, contacts), archived = COALESCE($4, archived),
-              code = CASE WHEN $5 THEN $6 ELSE code END, updated_at = NOW()
+              code = CASE WHEN $5 THEN $6 ELSE code END, maintenance_sla = COALESCE($7, maintenance_sla), updated_at = NOW()
        WHERE id::text = $1 RETURNING *`,
-      [req.params.id, name ?? null, contacts ? JSON.stringify(contacts) : null, archived, code !== undefined, code ?? null]
+      [req.params.id, name ?? null, contacts ? JSON.stringify(contacts) : null, archived, code !== undefined, code ?? null, maintenanceSla]
     );
     if (result.rows.length === 0) { await db.query("ROLLBACK"); return res.status(404).json({ error: "Client not found" }); }
+    if (maintenanceSla !== null) await db.query(`INSERT INTO audit_logs (project_id, event, details, user_name) VALUES (NULL, 'Client updated', $1, $2)`,
+      [`${result.rows[0].name}: maintenance SLA ${maintenanceSla ? "on" : "off"}`, sessionUserName(req)]);
     if (name) await db.query(`UPDATE projects SET client = $2, updated_at = NOW() WHERE client_id = $1`, [result.rows[0].id, name]);
     await db.query("COMMIT");
     // EEST owns the name: a linked client is renamed in CAMS too (INT-1). An unlinked one isn't sent

@@ -112,6 +112,15 @@ the same key CAMS uses to call EEST) and `X-Acting-User` (who did it, URI-encode
 activity log as "<name> (via EEST)"). No CAMS login is used. Send to CAMS calls `GET /clients`,
 `GET /zones?client_id=`, `GET /zones/discover?client_id=` and `POST /assets`.
 
+**Service Due becomes maintenance (INT-3).** CAMS sends the assets due within 21 days (overdue
+included), grouped by client and zone, to `POST /api/integrations/cams/service-due` (hourly, when
+the list changes). For a client with **Maintenance SLA** ticked (Clients page), each site gets one
+"Maintenance visit" task on the client's support project, assigned to the technician who usually
+services them; devices already on an open visit aren't added twice. A client without an SLA gets one
+sales lead per quarter (lead source "CAMS maintenance"). Devices are ticked off under the task (or in
+the field app's Installation list); each tick is sent to CAMS (`POST /assets/serviced`), which sets
+the asset's next service due three months out. Completing the task ticks the rest.
+
 **Commissioning fills CAMS (INT-2).** A device that passes commissioning is queued to CAMS
 (`POST /assets`, through `cams_outbox`) on its client's CAMS client and its site's CAMS zone, and
 queued again when its as-built details, door details or camera login change. CAMS matches on

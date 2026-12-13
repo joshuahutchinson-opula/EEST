@@ -60,7 +60,7 @@ export function parseCamsRequest(body: any): CamsRequest | null {
 }
 
 // The client's Support item: its latest live Support-stage project, or a new "<Client> – Support".
-async function supportProjectFor(clientId: string): Promise<string> {
+export async function supportProjectFor(clientId: string): Promise<string> {
   const found = await pool.query(
     `SELECT id FROM projects WHERE client_id = $1 AND pipeline_type = 'project' AND project_stage = 'support' AND deleted_at IS NULL AND NOT is_demo
      ORDER BY updated_at DESC LIMIT 1`,

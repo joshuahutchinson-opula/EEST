@@ -1,4 +1,4 @@
-import type { AsBuilt, AuditLogEntry, CatalogDevice, ChangeOrder, CommissioningItem, DocumentItem, InstallDevice, InstallStatus, InstallZone, InventoryActionInput, InventoryBatchAction, InventoryCategory, InventoryImportCheck, ProjectInventory, InventoryItem, InventoryItemDetail, InventoryLocation, InventoryTransaction, NotificationItem, Project, ProjectAsset, Quote, QuoteLineItem, Subcontractor, SynthesisOverride, Task, WorkbookAuditEntry, WorkbookSettings, AuditTarget, CalendarEvent, TeamMemberInfo, ClientContact, ClientDetail, ClientMergePreview, ClientSite, ClientSummary, SearchResults, CamsPlan, CamsSendResult, CamsUnmatchedRequest, CamsClientLinks, CamsSyncStatus, ExportInfo, DashboardCharts, OpsDashboardData, ForecastField, ForecastRow, PoStage, PurchaseOrder, PurchaseOrderInput, StockGroup, ReceivePreviewLine, OrderInventoryItem, OrderDocument, ContractorCompany, PortalAccess, PortalUser } from "../types";
+import type { AsBuilt, AuditLogEntry, CatalogDevice, ChangeOrder, CommissioningItem, DocumentItem, InstallDevice, InstallStatus, InstallZone, InventoryActionInput, InventoryBatchAction, InventoryCategory, InventoryImportCheck, ProjectInventory, InventoryItem, InventoryItemDetail, InventoryLocation, InventoryTransaction, NotificationItem, Project, ProjectAsset, Quote, QuoteLineItem, Subcontractor, SynthesisOverride, Task, MaintenanceItem, WorkbookAuditEntry, WorkbookSettings, AuditTarget, CalendarEvent, TeamMemberInfo, ClientContact, ClientDetail, ClientMergePreview, ClientSite, ClientSummary, SearchResults, CamsPlan, CamsSendResult, CamsUnmatchedRequest, CamsClientLinks, CamsSyncStatus, ExportInfo, DashboardCharts, OpsDashboardData, ForecastField, ForecastRow, PoStage, PurchaseOrder, PurchaseOrderInput, StockGroup, ReceivePreviewLine, OrderInventoryItem, OrderDocument, ContractorCompany, PortalAccess, PortalUser } from "../types";
 
 export const API_BASE = import.meta.env.VITE_API_URL || "/api";
 
@@ -188,7 +188,7 @@ export const API = {
     list: (opts?: { archived?: boolean }) => apiFetch<ClientSummary[]>(`/clients${opts?.archived ? "?archived=1" : ""}`),
     get: (id: string) => apiFetch<ClientDetail>(`/clients/${id}`),
     create: (data: { name: string; code?: string; contacts?: ClientContact[]; site?: { name: string; address?: string } }) => apiFetch<ClientSummary>("/clients", { method: "POST", body: JSON.stringify(data) }),
-    update: (id: string, data: Partial<{ name: string; code: string; contacts: ClientContact[]; archived: boolean }>) => apiFetch<ClientSummary>(`/clients/${id}`, { method: "PATCH", body: JSON.stringify(data) }),
+    update: (id: string, data: Partial<{ name: string; code: string; contacts: ClientContact[]; archived: boolean; maintenanceSla: boolean }>) => apiFetch<ClientSummary>(`/clients/${id}`, { method: "PATCH", body: JSON.stringify(data) }),
     addSite: (id: string, data: { name: string; address?: string; notes?: string; contacts?: ClientContact[] }) => apiFetch<ClientSite>(`/clients/${id}/sites`, { method: "POST", body: JSON.stringify(data) }),
     updateSite: (siteId: string, data: Partial<{ name: string; address: string; notes: string; contacts: ClientContact[]; archived: boolean }>) => apiFetch<ClientSite>(`/clients/sites/${siteId}`, { method: "PATCH", body: JSON.stringify(data) }),
     mergePreview: (id: string, fromId: string) => apiFetch<ClientMergePreview>(`/clients/${id}/merge-preview?from=${encodeURIComponent(fromId)}`),
@@ -249,6 +249,8 @@ export const API = {
     create: (projectId: string, data: Partial<Task>) => apiFetch<Task>(`/tasks/${projectId}`, { method: "POST", body: JSON.stringify(data) }),
     update: (projectId: string, id: string, data: Partial<Task>) => apiFetch<Task>(`/tasks/${projectId}/${id}`, { method: "PATCH", body: JSON.stringify(data) }),
     delete: (projectId: string, id: string) => apiFetch<void>(`/tasks/${projectId}/${id}`, { method: "DELETE" }),
+    maintenance: (projectId: string, id: string) => apiFetch<MaintenanceItem[]>(`/tasks/${projectId}/${id}/maintenance`),
+    setServiced: (projectId: string, id: string, itemIds: string[], serviced: boolean) => apiFetch<MaintenanceItem[]>(`/tasks/${projectId}/${id}/maintenance`, { method: "POST", body: JSON.stringify({ itemIds, serviced }) }),
   },
   documents: {
     list: (projectId: string) => apiFetch<DocumentItem[]>(`/documents/${projectId}`),

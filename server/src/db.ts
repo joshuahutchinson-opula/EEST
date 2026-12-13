@@ -883,6 +883,30 @@ export async function initDB() {
     await client.query(`ALTER TABLE install_devices ADD COLUMN IF NOT EXISTS cams_asset_type TEXT`);
     await client.query(`ALTER TABLE install_devices ADD COLUMN IF NOT EXISTS cams_asset_id INTEGER`);
 
+    // Service Due becomes booked maintenance visits (INT-3). Clients on a maintenance SLA get one
+    // maintenance task per site (tasks.maintenance_key) listing the CAMS assets due; ticking one off
+    // resets its Next Service Due in CAMS. Clients without an SLA get one SLA sales lead a quarter.
+    await client.query(`ALTER TABLE clients ADD COLUMN IF NOT EXISTS maintenance_sla BOOLEAN NOT NULL DEFAULT FALSE`);
+    await client.query(`ALTER TABLE tasks ADD COLUMN IF NOT EXISTS maintenance_key TEXT`);
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS maintenance_items (
+        id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+        task_id UUID NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+        cams_asset_type TEXT NOT NULL,
+        cams_asset_id INTEGER NOT NULL,
+        name TEXT NOT NULL,
+        zone TEXT,
+        due_date DATE,
+        eest_device_id TEXT,
+        serviced_at TIMESTAMPTZ,
+        serviced_by TEXT,
+        cams_synced_at TIMESTAMPTZ,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        UNIQUE (task_id, cams_asset_type, cams_asset_id)
+      )
+    `);
+    await client.query(`CREATE TABLE IF NOT EXISTS cams_sla_leads (client_id UUID NOT NULL REFERENCES clients(id) ON DELETE CASCADE, quarter TEXT NOT NULL, project_id UUID REFERENCES projects(id) ON DELETE SET NULL, devices INTEGER, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), PRIMARY KEY (client_id, quarter))`);
+
     // CAMS service requests (F26). A client's CAMS client id routes its requests to its Support
     // item; it's filled once from the per-project CAMS picks where that's unambiguous (one CAMS
     // client for the client, and no other client using it). Each request is one task.

@@ -2,6 +2,7 @@ import { Router, Request, Response, NextFunction } from "express";
 import pool from "../db";
 import { checkIntegrationKey } from "../lib/integrationKey";
 import { logCamsLink } from "../lib/camsSync";
+import { ingestServiceDue } from "../lib/maintenance";
 
 // One client list (INT-1), CAMS → EEST: a client or zone created in CAMS. CAMS's server calls these
 // with the shared X-Integration-Key (no user). Each returns the EEST id CAMS stores for the link.
@@ -57,6 +58,21 @@ router.post("/sites", keyed, async (req: Request, res: Response) => {
   } catch (err) {
     console.error("POST /integrations/cams/sites error:", err);
     res.status(500).json({ error: "Failed to create the site" });
+  }
+});
+
+// POST /api/integrations/cams/service-due { window_days, clients: [{ cams_client_id, name, zones: [{ zone_id, zone,
+// assets: [{ type, id, name, next_service_due, eest_device_id }] }] }] } — CAMS's daily list of assets
+// due for service (INT-3). Books maintenance visits for SLA clients and SLA leads for the rest.
+router.post("/service-due", keyed, async (req: Request, res: Response) => {
+  const clients = Array.isArray(req.body?.clients) ? req.body.clients : null;
+  if (!clients) return res.status(400).json({ error: "clients must be a list" });
+  try {
+    const result = await ingestServiceDue(clients.filter((c: any) => posInt(c?.cams_client_id)).map((c: any) => ({ cams_client_id: Number(c.cams_client_id), name: c.name, zones: Array.isArray(c.zones) ? c.zones : [] })));
+    res.json(result);
+  } catch (err) {
+    console.error("POST /integrations/cams/service-due error:", err);
+    res.status(500).json({ error: "Failed to book maintenance visits" });
   }
 });
 

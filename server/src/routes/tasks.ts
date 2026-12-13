@@ -7,6 +7,7 @@ import { notifyTeamMembers } from "../lib/notify";
 import { removeTaskFromCalendar, syncTaskToCalendar } from "../lib/calendarSync";
 import { patchSets } from "../lib/patch";
 import { mapCamsFields, taskStatusChanged } from "../lib/camsRequests";
+import { maintenanceItems, setServiced } from "../lib/maintenance";
 
 const router = Router();
 router.param("projectId", requireProjectAccess());
@@ -24,7 +25,11 @@ const mapRow = (row: any) => ({
   createdAt: row.created_at,
   updatedAt: row.updated_at,
   ...mapCamsFields(row),
+  // A maintenance visit booked from CAMS (INT-3): how many of its devices are serviced.
+  ...(row.maintenance_key ? { maintenance: { total: Number(row.maint_total ?? 0), serviced: Number(row.maint_done ?? 0) } } : {}),
 });
+const MAINT_COUNTS = `(SELECT COUNT(*) FROM maintenance_items mi WHERE mi.task_id = tasks.id) AS maint_total,
+  (SELECT COUNT(*) FROM maintenance_items mi WHERE mi.task_id = tasks.id AND mi.serviced_at IS NOT NULL) AS maint_done`;
 
 // In-app notification for a task's (new) assignee, unless they assigned it to themselves.
 async function notifyAssignee(req: Request, task: any) {
@@ -40,7 +45,7 @@ router.get("/:projectId", async (req: Request, res: Response) => {
   try {
     const { projectId } = req.params;
     const result = await pool.query(
-      "SELECT * FROM tasks WHERE project_id = $1 ORDER BY created_at DESC",
+      `SELECT tasks.*, ${MAINT_COUNTS} FROM tasks WHERE project_id = $1 ORDER BY created_at DESC`,
       [projectId]
     );
     res.json(result.rows.map(mapRow));
@@ -100,12 +105,45 @@ router.patch("/:projectId/:id", async (req: Request, res: Response) => {
       await taskStatusChanged(id, result.rows[0].status, sessionUserName(req), typeof req.body?.completionNotes === "string" ? req.body.completionNotes : null);
       Object.assign(result.rows[0], (await pool.query("SELECT * FROM tasks WHERE id = $1", [id])).rows[0]);
     }
+    // Completing a maintenance visit ticks off any devices not yet ticked (each resets in CAMS).
+    if (result.rows[0].maintenance_key) {
+      if (result.rows[0].status === "complete" && before?.status !== "complete") await setServiced(id, "all-remaining", true, sessionUserName(req));
+      Object.assign(result.rows[0], (await pool.query(`SELECT ${MAINT_COUNTS} FROM tasks WHERE id = $1`, [id])).rows[0]);
+    }
     res.json(mapRow(result.rows[0]));
     void syncTaskToCalendar(id);
     if (result.rows[0].assignee && result.rows[0].assignee !== before?.assignee) { void notifyTaskAssigned(id, sessionUserName(req)); void notifyAssignee(req, result.rows[0]); }
   } catch (err) {
     console.error("PATCH /tasks/:projectId/:id error:", err);
     res.status(500).json({ error: "Failed to update task" });
+  }
+});
+
+// GET /api/tasks/:projectId/:id/maintenance — a maintenance visit's devices (INT-3).
+router.get("/:projectId/:id/maintenance", async (req: Request, res: Response) => {
+  try {
+    const t = (await pool.query(`SELECT id FROM tasks WHERE id::text = $1 AND project_id = $2 AND maintenance_key IS NOT NULL`, [req.params.id, req.params.projectId])).rows[0];
+    if (!t) return res.status(404).json({ error: "Maintenance visit not found" });
+    res.json(await maintenanceItems(t.id));
+  } catch (err) {
+    console.error("GET /tasks/:projectId/:id/maintenance error:", err);
+    res.status(500).json({ error: "Failed to load the devices" });
+  }
+});
+
+// POST /api/tasks/:projectId/:id/maintenance { itemIds, serviced } — tick devices off (resets
+// each one's Next Service Due in CAMS) or back on.
+router.post("/:projectId/:id/maintenance", async (req: Request, res: Response) => {
+  const itemIds = Array.isArray(req.body?.itemIds) ? req.body.itemIds.map(String).slice(0, 500) : [];
+  if (!itemIds.length) return res.status(400).json({ error: "itemIds is required" });
+  try {
+    const t = (await pool.query(`SELECT id FROM tasks WHERE id::text = $1 AND project_id = $2 AND maintenance_key IS NOT NULL`, [req.params.id, req.params.projectId])).rows[0];
+    if (!t) return res.status(404).json({ error: "Maintenance visit not found" });
+    await setServiced(t.id, itemIds, req.body?.serviced !== false, sessionUserName(req));
+    res.json(await maintenanceItems(t.id));
+  } catch (err) {
+    console.error("POST /tasks/:projectId/:id/maintenance error:", err);
+    res.status(500).json({ error: "Failed to save" });
   }
 });
 

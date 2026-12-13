@@ -93,6 +93,12 @@ export function ClientsPage({ navigate }: { navigate: (p: Page) => void }) {
     } catch (err) { toast.error(apiErrorText(err, "Failed to save client")); }
     finally { setSaving(false); }
   };
+  // INT-3: SLA clients get booked maintenance visits from CAMS Service Due; others get a lead.
+  const setMaintenanceSla = async (maintenanceSla: boolean) => {
+    if (!detail) return;
+    try { await API.clients.update(detail.id, { maintenanceSla }); refresh(); toast.success(maintenanceSla ? "Maintenance SLA on" : "Maintenance SLA off"); }
+    catch (err) { toast.error(apiErrorText(err, "Failed to update client")); }
+  };
   const setArchived = async (archived: boolean) => {
     if (!detail) return;
     try { await API.clients.update(detail.id, { archived }); refresh(); toast.success(archived ? "Client archived" : "Client restored"); }
@@ -188,6 +194,7 @@ export function ClientsPage({ navigate }: { navigate: (p: Page) => void }) {
                   {!tech && <button onClick={() => setDraft({ name: detail.name, code: detail.code || "", contacts: detail.contacts })} className={clsx(btn, "text-white")} style={G.btn}>Edit</button>}
                   {!tech && <button onClick={() => setShowMerge(true)} className={clsx(btn, "text-white")} style={G.btn} title="Fold a duplicate client into this one"><GitMerge className="w-3.5 h-3.5" /> Merge</button>}
                   {!tech && <button onClick={() => setArchived(!detail.archived)} className={clsx(btn, "text-[#8b949e]")} style={G.btn}>{detail.archived ? <><ArchiveRestore className="w-3.5 h-3.5" /> Restore</> : <><Archive className="w-3.5 h-3.5" /> Archive</>}</button>}
+                  {!tech && <label className="flex items-center gap-1.5 text-meta text-[#c9d1d9] cursor-pointer" title="On a maintenance SLA, CAMS Service Due books maintenance visits for this client. Otherwise it makes a sales lead."><input type="checkbox" checked={!!detail.maintenanceSla} onChange={(e) => setMaintenanceSla(e.target.checked)} /> Maintenance SLA</label>}
                 </>)}
               </div>
             </div>

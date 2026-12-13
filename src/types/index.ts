@@ -115,7 +115,9 @@ export type ForecastField = "leadName" | "contactName" | "contactPhone" | "conta
 // A task made from a CAMS service request (F26). syncStatus: closing the request in CAMS after the
 // task is completed here (pending, failed, done), or closed_in_cams when CAMS closed it first.
 export interface TaskCams { requestId: number; srCode: string | null; url: string | null; requester: string | null; camsStatus: string | null; syncStatus: "pending" | "failed" | "done" | "closed_in_cams" | null; syncError: string | null; syncAttempts: number; syncAt: string | null; }
-export interface Task { id: string; projectId: string; title: string; description?: string; assignee?: string; subcontractorId?: string; status: TaskStatus; priority: TaskPriority; dueDate?: string; createdAt: string; updatedAt: string; cams?: TaskCams; completionNotes?: string; }
+export interface Task { id: string; projectId: string; title: string; description?: string; assignee?: string; subcontractorId?: string; status: TaskStatus; priority: TaskPriority; dueDate?: string; createdAt: string; updatedAt: string; cams?: TaskCams; completionNotes?: string; maintenance?: { total: number; serviced: number }; }
+// One device on a maintenance visit booked from CAMS Service Due (INT-3).
+export interface MaintenanceItem { id: string; name: string; zone: string; type: string; dueDate: string | null; servicedAt: string | null; servicedBy: string | null; syncedToCams: boolean; }
 export interface CamsUnmatchedRequest { requestId: number; camsClientId: number | null; camsClientName: string; srCode: string | null; subject: string; status: string | null; receivedAt: string; }
 
 export interface DocumentItem { id: string; projectId: string; filename: string; fileUrl: string; fileType?: string; fileSize?: number; uploadedBy?: string; createdAt: string; sharedWithClient?: boolean; contractorCompanyName?: string; }
@@ -280,7 +282,7 @@ export interface ClientContact { name: string; title?: string; email?: string; p
 export interface ClientSiteRef { id: string; name: string; address: string }
 // Contacts, mainContact and openDealValue are empty/absent for Tech (the server leaves them out).
 export interface ClientSummary {
-  id: string; name: string; code?: string; archived: boolean; isDemo?: boolean; contacts: ClientContact[]; mainContact?: ClientContact; sites: ClientSiteRef[];
+  id: string; name: string; code?: string; archived: boolean; isDemo?: boolean; maintenanceSla?: boolean; contacts: ClientContact[]; mainContact?: ClientContact; sites: ClientSiteRef[];
   projectCount: number; activeProjects: number; openDeals: number; openDealValue?: number; lastActivity: string | null;
 }
 export interface ClientInstalledDevice { id: string; name: string; type: string; serialNumber?: string; projectId: string; projectName: string }
