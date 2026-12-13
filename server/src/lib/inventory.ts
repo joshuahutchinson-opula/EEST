@@ -259,13 +259,17 @@ export function mapTransaction(row: any) {
     destination: row.destination || undefined,
     holderName: row.holder_name || undefined,
     batchId: row.batch_id || undefined,
+    // The order this stock was received on (EEST-001): "Received on PO <number>" links back to it.
+    purchaseOrderId: row.purchase_order_id || undefined,
+    purchaseOrderLabel: row.purchase_order_id ? (row.po_number ? `PO ${row.po_number}` : `${row.po_supplier || "Supplier"} order`) : undefined,
     createdAt: row.created_at,
   };
 }
 
 export const TRANSACTION_SELECT = `
-  SELECT it.*, ii.name AS item_name, p.name AS project_name, l.name AS location_name
+  SELECT it.*, ii.name AS item_name, p.name AS project_name, l.name AS location_name, po.po_number AS po_number, po.supplier AS po_supplier
   FROM inventory_transactions it
   JOIN inventory_items ii ON ii.id = it.item_id
   LEFT JOIN projects p ON p.id = it.project_id
-  LEFT JOIN inventory_locations l ON l.id = it.location_id`;
+  LEFT JOIN inventory_locations l ON l.id = it.location_id
+  LEFT JOIN purchase_orders po ON po.id = it.purchase_order_id`;

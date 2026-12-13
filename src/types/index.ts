@@ -18,7 +18,7 @@ export type Role = "admin" | "tech";
 // name, shown in the user menu.
 export interface SessionUserInfo { name: string; email: string; displayName?: string }
 
-export type Page = "login" | "ops-dashboard" | "pipeline" | "project-detail" | "workbook" | "install-tracker" | "device-library" | "clients" | "inventory";
+export type Page = "login" | "ops-dashboard" | "pipeline" | "project-detail" | "workbook" | "install-tracker" | "procurement" | "device-library" | "clients" | "inventory";
 
 export type Stage = "lead" | "opportunity" | "assessment-scheduled" | "assessment-completed" | "proposal" | "negotiation" | "win" | "lose";
 
@@ -95,12 +95,17 @@ export type PoStage = "ordered" | "shipped" | "arrived_jamaica" | "received" | "
 export interface PurchaseOrderItem { id?: string; description: string; quantity: number; unitCost?: number | null; deviceId?: string; deviceName?: string; receivedAt?: string; }
 export interface PurchaseOrderEvent { id: string; stage: PoStage; occurredAt: string; location?: string; note?: string; loggedBy?: string; }
 export interface PurchaseOrder {
-  id: string; projectId: string; projectName: string; client: string; supplier: string; poNumber: string; carrier: string; carrierUrl: string;
+  // projectId null: a stock order for the warehouse (EEST-001).
+  id: string; projectId: string | null; projectName: string | null; client: string; supplier: string; poNumber: string; carrier: string; carrierUrl: string;
   trackingNumber: string; trackingUrl: string | null; orderedDate: string | null; expectedArrival: string | null; stage: PoStage; late: boolean; notes: string;
   receivedAt?: string; items: PurchaseOrderItem[]; events: PurchaseOrderEvent[]; isDemo?: boolean; createdAt: string; updatedAt: string;
   shippingCost?: number | null; otherCosts?: number | null; total?: number;
 }
-export type PurchaseOrderInput = Partial<Pick<PurchaseOrder, "supplier" | "poNumber" | "carrier" | "carrierUrl" | "trackingNumber" | "orderedDate" | "expectedArrival" | "notes" | "shippingCost" | "otherCosts">> & { items?: PurchaseOrderItem[] };
+export type PurchaseOrderInput = Partial<Pick<PurchaseOrder, "supplier" | "poNumber" | "carrier" | "carrierUrl" | "trackingNumber" | "orderedDate" | "expectedArrival" | "notes" | "shippingCost" | "otherCosts">> & { items?: PurchaseOrderItem[]; projectId?: string | null };
+// Receiving an order (EEST-001): where each line will go, what it created, and its documents.
+export interface ReceivePreviewLine { itemId: string; description: string; quantity: number; kind: "unit" | "bulk"; deviceName?: string; match: { id: string; name: string } | null }
+export interface OrderInventoryItem { id: string; name: string; kind: "unit" | "bulk"; serialNumber?: string; quantity: number }
+export interface OrderDocument { id: string; filename: string; fileUrl: string; fileType?: string; fileSize?: number; uploadedBy?: string; createdAt: string }
 // Portal access (F25).
 export interface ContractorCompany { id: string; name: string; emailDomains: string[]; archived: boolean; isDemo?: boolean; activeUsers?: number; projects?: { id: string; name: string }[] }
 export interface PortalUser { id: string; email: string; name: string; role: "client" | "contractor"; active: boolean; showDemo: boolean; invitedBy?: string; invitedAt?: string; lastLogin?: string }
@@ -322,7 +327,7 @@ export interface InventoryItem {
   myCheckedOut?: number;
   createdAt: string; updatedAt: string;
 }
-export interface InventoryTransaction { id: string; itemId: string; itemName?: string; userName: string; action: InventoryAction | string; quantity: number; quantityAfter?: number; statusAfter?: UnitStatus; purpose?: string; notes?: string; projectId?: string; projectName?: string; locationName?: string; destination?: string; holderName?: string; batchId?: string;
+export interface InventoryTransaction { id: string; itemId: string; itemName?: string; userName: string; action: InventoryAction | string; quantity: number; quantityAfter?: number; statusAfter?: UnitStatus; purpose?: string; notes?: string; projectId?: string; projectName?: string; locationName?: string; destination?: string; holderName?: string; batchId?: string; purchaseOrderId?: string; purchaseOrderLabel?: string;
   // The other items in the same batch check-out / check-in (item detail only).
   batchItems?: { id: string; name: string; serialNumber?: string; quantity: number }[]; createdAt: string; }
 export interface InventoryItemDetail extends InventoryItem { transactions: InventoryTransaction[] }

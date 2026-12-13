@@ -14,6 +14,7 @@ export const NAV_ITEMS: { id: Page; label: string }[] = [
   { id: "clients", label: "Clients" },
   { id: "workbook", label: "Workbook" },
   { id: "install-tracker", label: "Installation" },
+  { id: "procurement", label: "Procurement" },
   { id: "inventory", label: "Inventory" },
   { id: "device-library", label: "Device Library" },
 ];

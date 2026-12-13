@@ -10,17 +10,19 @@ import { fmtDay } from "../lib/utils";
 import { CARRIERS, PO_STAGES, PO_STAGE_LABELS, stageIndex } from "../../server/src/lib/procurementMath";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { EmptyState } from "./EmptyState";
-import type { CatalogDevice, PoStage, PurchaseOrder, PurchaseOrderInput, PurchaseOrderItem } from "../types";
+import type { CatalogDevice, InventoryLocation, PoStage, Project, PurchaseOrder, PurchaseOrderInput, PurchaseOrderItem, ReceivePreviewLine } from "../types";
 
 // Procurement tracking (F27): a shipment-style card per order, the stage log, and the admin order
-// form. Used by Project Detail's Procurement tab and Inventory's Procurement view. Costs only ever
+// form. Used by Project Detail's Procurement tab and the Procurement page (EEST-001). Costs only ever
 // arrive for admins (the server leaves them out for Tech).
 
-const STAGE_COLOR: Record<PoStage, string> = { ordered: "#8b949e", shipped: "#3b82f6", arrived_jamaica: "#8b5cf6", received: "#10b981", on_site: "#14b8a6" };
+export const orderProjectLabel = (o: PurchaseOrder) => o.projectId ? (o.projectName || "Project") : "Stock (no project)";
+
+export const STAGE_COLOR: Record<PoStage, string> = { ordered: "#8b949e", shipped: "#3b82f6", arrived_jamaica: "#8b5cf6", received: "#10b981", on_site: "#14b8a6" };
 const selectStyle = { ...G.input, background: "#0d1117", color: "#e6edf3" };
 const fieldCls = "mt-1 w-full h-9 rounded-lg px-3 text-[13px] text-white";
 
-function Overlay({ children, onClose, wide }: { children: React.ReactNode; onClose: () => void; wide?: boolean }) {
+export function Overlay({ children, onClose, wide }: { children: React.ReactNode; onClose: () => void; wide?: boolean }) {
   return (
     <div className="fixed inset-0 z-[400] flex items-center justify-center p-4" onClick={onClose}>
       <div className="absolute inset-0" style={{ background: "rgba(0,0,0,0.65)", backdropFilter: "blur(8px)" }} />
@@ -31,19 +33,50 @@ function Overlay({ children, onClose, wide }: { children: React.ReactNode; onClo
   );
 }
 
+// Where the items will go when they're received (EEST-001): a "Receive into" location, and for each
+// line the tracked units it becomes or the bulk item it adds to (or a new item).
+export function ReceiveInto({ orderId, onLocation, onlyItemId }: { orderId: string; onLocation: (id: string) => void; onlyItemId?: string }) {
+  const [locations, setLocations] = useState<InventoryLocation[]>([]);
+  const [location, setLocation] = useState("");
+  const [preview, setPreview] = useState<ReceivePreviewLine[] | null>(null);
+  useEffect(() => {
+    API.inventory.locations().then((ls) => { const open = ls.filter((l) => !l.archived); setLocations(open); const d = open.find((l) => l.isDefault) ?? open[0]; if (d) { setLocation(d.id); onLocation(d.id); } }).catch(() => setLocations([]));
+    API.procurement.receivePreview(orderId).then(setPreview).catch(() => setPreview([]));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [orderId]);
+  const lines = (preview ?? []).filter((l) => !onlyItemId || l.itemId === onlyItemId);
+  return (
+    <div className="space-y-2">
+      {locations.length > 0 && (
+        <label className="block text-[#a3acb9] text-[12px] font-bold">Receive into
+          <select value={location} onChange={(e) => { setLocation(e.target.value); onLocation(e.target.value); }} className={fieldCls} style={selectStyle}>{locations.map((l) => <option key={l.id} value={l.id}>{l.name}{l.isDefault ? " (default)" : ""}</option>)}</select>
+        </label>
+      )}
+      {preview === null ? <p className="text-[#a3acb9] text-[12px]">Checking the items…</p> : lines.length > 0 && (
+        <div className="rounded-lg p-2.5 space-y-1" style={G.subtle}>
+          {lines.map((l) => (
+            <p key={l.itemId} className="text-[12px] text-[#c9d1d9]">{l.quantity} × {l.description} <span className="text-[#a3acb9]">→ {l.kind === "unit" ? `${l.quantity} tracked unit${l.quantity === 1 ? "" : "s"}${l.deviceName ? ` of ${l.deviceName}` : ""}` : l.match ? <>adds to <span className="text-white font-bold">{l.match.name}</span></> : <span className="text-amber-300 font-bold">new item</span>}</span></p>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 // Log a stage: forward for anyone, back only for an admin (the server checks too).
-function StageModal({ order, admin, onClose, onSaved }: { order: PurchaseOrder; admin: boolean; onClose: () => void; onSaved: (o: PurchaseOrder) => void }) {
+export function StageModal({ order, admin, onClose, onSaved }: { order: PurchaseOrder; admin: boolean; onClose: () => void; onSaved: (o: PurchaseOrder) => void }) {
   const next = PO_STAGES[Math.min(stageIndex(order.stage) + 1, PO_STAGES.length - 1)];
   const [stage, setStage] = useState<PoStage>(next);
   const [when, setWhen] = useState(() => { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 16); });
   const [location, setLocation] = useState("");
   const [note, setNote] = useState("");
   const [saving, setSaving] = useState(false);
+  const [receiveAt, setReceiveAt] = useState("");
   const choices = PO_STAGES.filter((s) => admin ? s !== order.stage : stageIndex(s) > stageIndex(order.stage));
   const back = stageIndex(stage) < stageIndex(order.stage);
   const save = async () => {
     setSaving(true);
-    try { onSaved(await API.procurement.logStage(order.id, { stage, occurredAt: new Date(when).toISOString(), location, note })); toast.success(`Logged: ${PO_STAGE_LABELS[stage]}`); }
+    try { onSaved(await API.procurement.logStage(order.id, { stage, occurredAt: new Date(when).toISOString(), location, note, locationId: receiveAt || undefined })); toast.success(`Logged: ${PO_STAGE_LABELS[stage]}`); }
     catch { toast.error("Failed to log the stage"); setSaving(false); }
   };
   return (
@@ -53,7 +86,10 @@ function StageModal({ order, admin, onClose, onSaved }: { order: PurchaseOrder; 
         <select value={stage} onChange={(e) => setStage(e.target.value as PoStage)} className={fieldCls} style={selectStyle}>{choices.map((s) => <option key={s} value={s}>{PO_STAGE_LABELS[s]}{stageIndex(s) < stageIndex(order.stage) ? " (correction)" : ""}</option>)}</select>
       </label>
       {back && <p className="text-amber-400 text-[12px]">This moves the order back from {PO_STAGE_LABELS[order.stage]}. Stock already received stays in inventory.</p>}
-      {(stage === "received" || stage === "on_site") && !order.receivedAt && <p className="text-emerald-400 text-[12px]">The items go into inventory, reserved to {order.projectName}.</p>}
+      {(stage === "received" || stage === "on_site") && order.items.some((i) => !i.receivedAt) && <>
+        <p className="text-emerald-400 text-[12px]">{order.items.some((i) => i.receivedAt) ? "The items not yet received" : "The items"} go into inventory, {order.projectId ? `reserved to ${order.projectName}` : "as available stock"}.</p>
+        <ReceiveInto orderId={order.id} onLocation={setReceiveAt} />
+      </>}
       <label className="block text-[#8b949e] text-[11px] font-bold">Date and time<input type="datetime-local" value={when} onChange={(e) => setWhen(e.target.value)} className={fieldCls} style={{ ...G.input, colorScheme: "dark" }} /></label>
       <label className="block text-[#8b949e] text-[11px] font-bold">Location<input value={location} onChange={(e) => setLocation(e.target.value)} placeholder="e.g. Miami, Kingston Wharves" className={fieldCls} style={G.input} /></label>
       <label className="block text-[#8b949e] text-[11px] font-bold">Note<textarea value={note} onChange={(e) => setNote(e.target.value)} rows={2} className="mt-1 w-full rounded-lg px-3 py-2 text-[13px] text-white" style={G.input} /></label>
@@ -65,8 +101,12 @@ function StageModal({ order, admin, onClose, onSaved }: { order: PurchaseOrder; 
   );
 }
 
-// New / edit order (admin). Amounts are entered in USD.
-function OrderFormModal({ projectId, order, onClose, onSaved }: { projectId: string; order?: PurchaseOrder; onClose: () => void; onSaved: (o: PurchaseOrder) => void }) {
+// New / edit order (admin). Amounts are entered in USD. pickProject (the Procurement page): choose the
+// project, or "Stock (no project)" for warehouse stock.
+export function OrderFormModal({ projectId, order, onClose, onSaved, pickProject }: { projectId: string | null; order?: PurchaseOrder; onClose: () => void; onSaved: (o: PurchaseOrder) => void; pickProject?: boolean }) {
+  const [projects, setProjects] = useState<Project[]>([]);
+  const [chosenProject, setChosenProject] = useState<string>(projectId ?? "");
+  useEffect(() => { if (pickProject && !order) API.projects.list().then((ps) => setProjects(ps.filter((p) => p.pipelineType === "project" && p.projectStage !== "complete").sort((a, b) => a.name.localeCompare(b.name)))).catch(() => setProjects([])); }, [pickProject, order]);
   const [f, setF] = useState<PurchaseOrderInput>(() => ({
     supplier: order?.supplier ?? "", poNumber: order?.poNumber ?? "", carrier: order?.carrier ?? "", carrierUrl: order?.carrierUrl ?? "", trackingNumber: order?.trackingNumber ?? "",
     orderedDate: order?.orderedDate ?? new Date().toISOString().slice(0, 10), expectedArrival: order?.expectedArrival ?? "", notes: order?.notes ?? "",
@@ -84,7 +124,7 @@ function OrderFormModal({ projectId, order, onClose, onSaved }: { projectId: str
     const body: PurchaseOrderInput = { ...f, ...(itemsLocked ? {} : { items: items.filter((i) => i.description.trim()).map((i) => ({ description: i.description, quantity: Number(i.quantity) || 1, unitCost: i.unitCost ?? null, deviceId: i.deviceId || undefined })) }) };
     if (!itemsLocked && !body.items?.length) { toast.error("Add at least one item"); return; }
     setSaving(true);
-    try { onSaved(order ? await API.procurement.update(order.id, body) : await API.procurement.create(projectId, body)); toast.success(order ? "Order saved" : "Order added"); }
+    try { onSaved(order ? await API.procurement.update(order.id, body) : await API.procurement.create(pickProject ? (chosenProject || null) : projectId, body)); toast.success(order ? "Order saved" : "Order added"); }
     catch (e) { toast.error(e instanceof Error && e.message.includes("409") ? "Items already in inventory can't change" : "Failed to save the order"); setSaving(false); }
   };
   const input = (k: keyof PurchaseOrderInput, label: string, props: React.InputHTMLAttributes<HTMLInputElement> = {}) => (
@@ -95,6 +135,14 @@ function OrderFormModal({ projectId, order, onClose, onSaved }: { projectId: str
   return (
     <Overlay onClose={onClose} wide>
       <div className="flex items-center justify-between"><h3 className="text-white text-[16px] font-extrabold">{order ? "Edit order" : "New order"}</h3><button onClick={onClose} className="w-8 h-8 rounded-xl flex items-center justify-center hover:bg-white/[0.08] cursor-pointer"><X className="w-4 h-4 text-[#8b949e]" /></button></div>
+      {pickProject && !order && (
+        <label className="block text-[#a3acb9] text-[12px] font-bold">Project
+          <select value={chosenProject} onChange={(e) => setChosenProject(e.target.value)} className={fieldCls} style={selectStyle}>
+            <option value="">Stock (no project)</option>
+            {projects.map((p) => <option key={p.id} value={p.id}>{p.name} · {p.client}</option>)}
+          </select>
+        </label>
+      )}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         {input("supplier", "Supplier", { placeholder: "e.g. ADI Global" })}
         {input("poNumber", "PO number")}
@@ -159,7 +207,7 @@ export function OrderCard({ order, showProject, onChanged, onDeleted }: { order:
             {order.poNumber && <span className="text-[#8b949e] text-[13px]">PO {order.poNumber}</span>}
             {order.late && <span className="flex items-center gap-1 px-2 h-5 rounded-full text-[11px] font-extrabold text-white" style={{ background: "#f43f5e" }}><AlertTriangle className="w-3 h-3" /> Late</span>}
           </div>
-          {showProject && <p className="text-[#8b949e] text-[12px] mt-0.5">{order.projectName} · {order.client}</p>}
+          {showProject && <p className="text-[#8b949e] text-[12px] mt-0.5">{order.projectId ? `${order.projectName} · ${order.client}` : "Stock (no project)"}</p>}
           <p className="text-[12px] mt-1" style={{ color: order.late ? "#fb7185" : "#8b949e" }}>
             {order.orderedDate && <>Ordered {fmtDay(order.orderedDate, { year: true })} · </>}
             {order.expectedArrival ? <>ETA {fmtDay(order.expectedArrival, { year: true })}</> : "No ETA"}
@@ -233,34 +281,6 @@ export function ProcurementTab({ projectId }: { projectId: string }) {
       </div>
       {orders && orders.length === 0 && <EmptyState icon={Truck} title="No orders yet" description={admin ? "Add an order to track it from the supplier to site." : "An admin adds orders here."} />}
       {orders?.map((o) => <OrderCard key={o.id} order={o} onChanged={changed} onDeleted={(id) => setOrders((p) => (p ?? []).filter((x) => x.id !== id))} />)}
-    </div>
-  );
-}
-
-// Inventory → Procurement: every order across projects.
-export function ProcurementBoard() {
-  const [orders, setOrders] = useState<PurchaseOrder[] | null>(null);
-  // A dashboard click can open the board filtered once (F31): { stage } or { late: true }.
-  const [handoff] = useState<{ stage?: string; late?: boolean }>(() => { try { return JSON.parse(localStorage.getItem("procurement_filter_once") || "{}"); } catch { return {}; } finally { localStorage.removeItem("procurement_filter_once"); } });
-  const [stage, setStage] = useState(handoff.stage ?? "");
-  const [project, setProject] = useState("");
-  const [lateOnly, setLateOnly] = useState(!!handoff.late);
-  useEffect(() => { API.procurement.list().then(setOrders).catch(() => { setOrders([]); toast.error("Failed to load orders"); }); }, []);
-  const all = orders ?? [];
-  const projects = [...new Map(all.map((o) => [o.projectId, o.projectName])).entries()].sort((a, b) => a[1].localeCompare(b[1]));
-  const shown = all.filter((o) => (!stage || o.stage === stage) && (!project || o.projectId === project) && (!lateOnly || o.late));
-  const changed = (o: PurchaseOrder) => setOrders((p) => (p ?? []).map((x) => (x.id === o.id ? o : x)));
-  return (
-    <div className="space-y-3">
-      <div className="flex items-center gap-2 flex-wrap">
-        <select value={stage} onChange={(e) => setStage(e.target.value)} className="h-8 rounded-xl px-2 text-[13px] cursor-pointer" style={selectStyle}><option value="">All stages</option>{PO_STAGES.map((s) => <option key={s} value={s}>{PO_STAGE_LABELS[s]}</option>)}</select>
-        <select value={project} onChange={(e) => setProject(e.target.value)} className="h-8 rounded-xl px-2 text-[13px] cursor-pointer max-w-[260px]" style={selectStyle}><option value="">All projects</option>{projects.map(([id, name]) => <option key={id} value={id}>{name}</option>)}</select>
-        <button onClick={() => setLateOnly((v) => !v)} className={clsx("flex items-center gap-1 h-8 px-3 rounded-xl text-[13px] font-bold cursor-pointer", lateOnly ? "text-white" : "text-[#8b949e]")} style={lateOnly ? { background: "#f43f5e" } : G.btn}><AlertTriangle className="w-3.5 h-3.5" /> Late ({all.filter((o) => o.late).length})</button>
-        <span className="text-[#8b949e] text-[13px]">{shown.length} of {all.length} orders</span>
-      </div>
-      {orders === null ? <p className="text-[#8b949e] text-[13px]">Loading…</p>
-        : shown.length === 0 ? <EmptyState icon={Truck} title={all.length ? "Nothing matches" : "No orders yet"} description={all.length ? "Try other filters." : "Orders are added on a project's Procurement tab."} />
-        : <div className="grid grid-cols-1 xl:grid-cols-2 gap-3">{shown.map((o) => <OrderCard key={o.id} order={o} showProject onChanged={changed} onDeleted={(id) => setOrders((p) => (p ?? []).filter((x) => x.id !== id))} />)}</div>}
     </div>
   );
 }

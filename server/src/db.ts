@@ -766,6 +766,9 @@ export async function initDB() {
     await client.query(`ALTER TABLE inventory_transactions ADD COLUMN IF NOT EXISTS purchase_order_id UUID REFERENCES purchase_orders(id) ON DELETE SET NULL`);
     await client.query(`ALTER TABLE inventory_transactions ADD COLUMN IF NOT EXISTS purchase_order_item_id UUID REFERENCES purchase_order_items(id) ON DELETE SET NULL`);
     await moveLegacyProcurementTables(client);
+    // EEST-001: stock orders have no project; order documents (PO, invoice, shipping papers).
+    await client.query(`ALTER TABLE purchase_orders ALTER COLUMN project_id DROP NOT NULL`);
+    await client.query(`ALTER TABLE documents ADD COLUMN IF NOT EXISTS purchase_order_id UUID REFERENCES purchase_orders(id) ON DELETE CASCADE`);
 
     // Client and contractor portal (F25). External accounts sign in with an emailed code; each
     // belongs to one client or one contractor company, and only an address at one of that company's

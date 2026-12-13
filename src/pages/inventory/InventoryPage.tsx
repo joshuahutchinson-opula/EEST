@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ProcurementBoard } from "../../components/Procurement";
 import { ArrowDown, ArrowUp, Boxes, ChevronDown, ChevronRight, Download, FileUp, LogIn, LogOut, MapPin, Package, PackageOpen, Plus, Search, Tags, X } from "lucide-react";
 import { clsx } from "clsx";
 import { API, fileHref } from "../../api";
@@ -76,7 +75,7 @@ function compare(a: InventoryItem, b: InventoryItem, key: SortKey): number {
 
 type Row = { type: "item"; item: InventoryItem } | { type: "group"; key: string; units: InventoryItem[] };
 
-export function InventoryPage({ navigate: _navigate }: { navigate: (p: Page) => void }) {
+export function InventoryPage({ navigate }: { navigate: (p: Page) => void }) {
   const tech = isTechRole(useRole());
   const me = useSessionUser();
   useAutoTutorial("inventory", INVENTORY_STEPS);
@@ -266,10 +265,13 @@ export function InventoryPage({ navigate: _navigate }: { navigate: (p: Page) => 
     </button>
   );
 
-  // All items | My items | Procurement (F27: every order across projects).
+  // All items | My items. Procurement moved to its own page (EEST-001): a link stays here for a while.
   const viewToggle = (
+    <div className="inline-flex items-center gap-2 flex-wrap">
     <div className="inline-flex h-8 rounded-xl overflow-hidden" style={G.btn}>
-      {(["all", "mine", "procurement"] as const).map((v) => <button key={v} onClick={() => setView(v)} className={clsx("px-3 text-[13px] font-bold cursor-pointer", view === v ? "text-white bg-white/[0.10]" : "text-[#8b949e]")}>{v === "all" ? "All items" : v === "mine" ? `My items (${mineCount})` : "Procurement"}</button>)}
+      {(["all", "mine"] as const).map((v) => <button key={v} onClick={() => setView(v)} className={clsx("px-3 text-[13px] font-bold cursor-pointer", view === v ? "text-white bg-white/[0.10]" : "text-[#8b949e]")}>{v === "all" ? "All items" : `My items (${mineCount})`}</button>)}
+    </div>
+    <button onClick={() => navigate("procurement")} className="h-8 px-3 rounded-xl text-[13px] font-bold text-blue-400 hover:text-blue-300 cursor-pointer" title="Orders are now on the Procurement page">Procurement has moved →</button>
     </div>
   );
 
@@ -297,7 +299,7 @@ export function InventoryPage({ navigate: _navigate }: { navigate: (p: Page) => 
         </div>
       </div>
 
-      {view === "procurement" ? <><div className="mb-4">{viewToggle}</div><ProcurementBoard /></> : <>
+      {view === "procurement" ? <ProcurementMoved navigate={navigate} /> : <>
       <div data-tour="inv-counts" className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2 md:gap-3 mb-4">
         {COUNTS.map((c) => countCard(c.status, counts[c.status], c.label, UNIT_STATUS_META[c.status].color, statusFilter === c.status, () => pickStatus(c.status)))}
         {countCard("low_stock", lowStockCount, "Low stock", "#fbbf24", attention === "low_stock", () => pickAttention("low_stock"))}
@@ -373,6 +375,17 @@ export function InventoryPage({ navigate: _navigate }: { navigate: (p: Page) => 
           <button onClick={() => setSelected(new Set())} className="w-9 h-9 rounded-xl flex items-center justify-center cursor-pointer" style={G.btn} aria-label="Clear selection"><X className="w-4 h-4 text-[#8b949e]" /></button>
         </div>
       )}
+    </div>
+  );
+}
+
+// An old Inventory → Procurement handoff: orders now live on the Procurement page (EEST-001).
+function ProcurementMoved({ navigate }: { navigate: (p: Page) => void }) {
+  return (
+    <div className="rounded-2xl p-6 text-center" style={G.card}>
+      <p className="text-white text-[16px] font-extrabold mb-1">Procurement has moved</p>
+      <p className="text-[#a3acb9] text-[14px] mb-4">Every order is now on the Procurement page, in the main menu.</p>
+      <button onClick={() => navigate("procurement")} className="h-10 px-4 rounded-xl text-white text-[14px] font-bold cursor-pointer" style={{ background: "#3b82f6" }}>Open Procurement</button>
     </div>
   );
 }

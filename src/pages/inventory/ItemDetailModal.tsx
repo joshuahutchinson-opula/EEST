@@ -7,6 +7,7 @@ import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { G } from "../../lib/constants";
 import { isTechRole, useCurrency, useRole } from "../../lib/contexts";
 import { fmtDay } from "../../lib/utils";
+import { goTo } from "../../lib/router";
 import type { InventoryAction, InventoryCategory, InventoryItemDetail, InventoryLocation, Project } from "../../types";
 import { ItemFormModal } from "./ItemFormModal";
 import {
@@ -118,6 +119,7 @@ export function ItemDetailModal({ itemId, locations, categories, onClose, onChan
             <div key={k}><p className="text-[#8b949e] text-[11px] font-bold">{k}</p><p className="text-[#e6edf3] text-[13px] break-words">{v || "—"}</p></div>
           ))}
         </div>
+        {(() => { const r = item.transactions.find((t) => t.purchaseOrderId); return r ? <button onClick={() => { onClose(); goTo(`/procurement/${r.purchaseOrderId}`); }} className="text-[13px] font-bold text-blue-400 hover:underline cursor-pointer">Received on {r.purchaseOrderLabel} →</button> : null; })()}
         {item.notes && <p className="text-[#c9d1d9] text-[13px] whitespace-pre-wrap rounded-xl p-3" style={G.subtle}>{item.notes}</p>}
         {photos.length > 1 && (
           <div className="flex gap-2 flex-wrap">{photos.map((p, i) => <a key={p + i} href={fileHref(p)} target="_blank" rel="noreferrer"><img src={fileHref(p)} alt="" className="w-16 h-16 rounded-lg object-cover" style={{ border: "1px solid rgba(255,255,255,0.12)" }} /></a>)}</div>

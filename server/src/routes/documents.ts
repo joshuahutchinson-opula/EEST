@@ -26,7 +26,7 @@ router.get("/:projectId", async (req: Request, res: Response) => {
     const { projectId } = req.params;
     const result = await pool.query(
       // The Files tab: photos (kind = 'photo') live on their devices, assets and checklist items instead.
-      "SELECT d.*, k.name AS contractor_company_name FROM documents d LEFT JOIN contractor_companies k ON k.id = d.contractor_company_id WHERE d.project_id = $1 AND d.kind <> 'photo' ORDER BY d.created_at DESC",
+      "SELECT d.*, k.name AS contractor_company_name FROM documents d LEFT JOIN contractor_companies k ON k.id = d.contractor_company_id WHERE d.project_id = $1 AND d.kind NOT IN ('photo', 'order') ORDER BY d.created_at DESC",
       [projectId]
     );
     res.json(result.rows.map(row => ({

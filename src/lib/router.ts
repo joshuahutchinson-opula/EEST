@@ -34,6 +34,8 @@ export function readLocation(pathname = window.location.pathname, search = windo
   if ((m = new RegExp(`^/clients/(${UUID})$`, "i").exec(path))) { localStorage.setItem("active_client_id", m[1]); return { page: "clients" }; }
   if (path === "/install") return { page: "install-tracker" };
   if (path === "/inventory") return { page: "inventory" };
+  if (path === "/procurement") { localStorage.removeItem("procurement_open_order"); return { page: "procurement" }; }
+  if ((m = new RegExp(`^/procurement/(${UUID})$`, "i").exec(path))) { localStorage.setItem("procurement_open_order", m[1]); return { page: "procurement" }; }
   if (path === "/devices") return { page: "device-library" };
   if (path === "/workbook") return { page: "workbook" };
   if ((m = new RegExp(`^/workbook/(${UUID})$`, "i").exec(path))) { localStorage.setItem("wb_last_project", m[1]); return { page: "workbook" }; }
@@ -55,6 +57,7 @@ export function pathFor(page: Page): string {
     case "clients": { const id = localStorage.getItem("active_client_id"); return id ? `/clients/${id}` : "/clients"; }
     case "install-tracker": return "/install";
     case "inventory": return "/inventory";
+    case "procurement": { const id = localStorage.getItem("procurement_open_order"); return id ? `/procurement/${id}` : "/procurement"; }
     case "device-library": return "/devices";
     case "workbook": { const id = localStorage.getItem("wb_last_project"); return id ? `/workbook/${id}` : "/workbook"; }
     case "project-detail": return projectPath(localStorage.getItem("active_project_id") || "", localStorage.getItem("pd_tab") || "overview");
@@ -109,4 +112,11 @@ export async function copyLink(path: string) {
   const url = window.location.origin + path;
   try { await navigator.clipboard.writeText(url); toast.success("Link copied"); }
   catch { window.prompt("Copy this link", url); }
+}
+
+// Opens an EEST address from anywhere (components without navigate): a history step, then the app
+// reads it as it does Back/Forward.
+export function goTo(path: string) {
+  window.history.pushState({}, "", path);
+  window.dispatchEvent(new PopStateEvent("popstate"));
 }

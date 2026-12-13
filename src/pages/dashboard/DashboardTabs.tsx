@@ -67,7 +67,8 @@ const openForecast = (navigate: Nav, year: number, systemType?: string) => {
   if (systemType) localStorage.setItem(FORECAST_FILTER_KEY, JSON.stringify({ systemType }));
   navigate("pipeline");
 };
-const openProcurement = (navigate: Nav, filter: { late?: boolean } = {}) => { localStorage.setItem("inventory_view_once", "procurement"); localStorage.setItem("procurement_filter_once", JSON.stringify(filter)); navigate("inventory"); };
+// The Procurement page (EEST-001), filtered once (e.g. late only).
+const openProcurement = (navigate: Nav, filter: { late?: boolean } = {}) => { localStorage.removeItem("procurement_open_order"); localStorage.setItem("procurement_filter_once", JSON.stringify(filter)); navigate("procurement"); };
 
 // Fills the widget body; charts size to it.
 const Fill = ({ children }: { children: ReactNode }) => <div className="absolute inset-0">{children}</div>;

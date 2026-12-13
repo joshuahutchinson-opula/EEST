@@ -1,4 +1,4 @@
-import type { AsBuilt, AuditLogEntry, CatalogDevice, ChangeOrder, CommissioningItem, DocumentItem, InstallDevice, InstallStatus, InstallZone, InventoryActionInput, InventoryBatchAction, InventoryCategory, InventoryImportCheck, ProjectInventory, InventoryItem, InventoryItemDetail, InventoryLocation, InventoryTransaction, NotificationItem, Project, ProjectAsset, Quote, QuoteLineItem, Subcontractor, SynthesisOverride, Task, WorkbookAuditEntry, WorkbookSettings, AuditTarget, CalendarEvent, TeamMemberInfo, ClientContact, ClientDetail, ClientMergePreview, ClientSite, ClientSummary, SearchResults, CamsPlan, CamsSendResult, CamsUnmatchedRequest, ExportInfo, DashboardCharts, OpsDashboardData, ForecastField, ForecastRow, PoStage, PurchaseOrder, PurchaseOrderInput, ContractorCompany, PortalAccess, PortalUser } from "../types";
+import type { AsBuilt, AuditLogEntry, CatalogDevice, ChangeOrder, CommissioningItem, DocumentItem, InstallDevice, InstallStatus, InstallZone, InventoryActionInput, InventoryBatchAction, InventoryCategory, InventoryImportCheck, ProjectInventory, InventoryItem, InventoryItemDetail, InventoryLocation, InventoryTransaction, NotificationItem, Project, ProjectAsset, Quote, QuoteLineItem, Subcontractor, SynthesisOverride, Task, WorkbookAuditEntry, WorkbookSettings, AuditTarget, CalendarEvent, TeamMemberInfo, ClientContact, ClientDetail, ClientMergePreview, ClientSite, ClientSummary, SearchResults, CamsPlan, CamsSendResult, CamsUnmatchedRequest, ExportInfo, DashboardCharts, OpsDashboardData, ForecastField, ForecastRow, PoStage, PurchaseOrder, PurchaseOrderInput, ReceivePreviewLine, OrderInventoryItem, OrderDocument, ContractorCompany, PortalAccess, PortalUser } from "../types";
 
 export const API_BASE = import.meta.env.VITE_API_URL || "/api";
 
@@ -207,10 +207,19 @@ export const API = {
   procurement: {
     list: (q: { projectId?: string; stage?: string; late?: boolean } = {}) => apiFetch<PurchaseOrder[]>(`/procurement?${new URLSearchParams({ ...(q.projectId ? { projectId: q.projectId } : {}), ...(q.stage ? { stage: q.stage } : {}), ...(q.late ? { late: "1" } : {}) })}`),
     forProject: (projectId: string) => apiFetch<PurchaseOrder[]>(`/procurement/project/${projectId}`),
-    create: (projectId: string, data: PurchaseOrderInput) => apiFetch<PurchaseOrder>(`/procurement/project/${projectId}`, { method: "POST", body: JSON.stringify(data) }),
+    create: (projectId: string | null, data: PurchaseOrderInput) => projectId
+      ? apiFetch<PurchaseOrder>(`/procurement/project/${projectId}`, { method: "POST", body: JSON.stringify(data) })
+      : apiFetch<PurchaseOrder>(`/procurement`, { method: "POST", body: JSON.stringify(data) }),
+    get: (id: string) => apiFetch<PurchaseOrder>(`/procurement/${id}`),
+    receivePreview: (id: string) => apiFetch<ReceivePreviewLine[]>(`/procurement/${id}/receive-preview`),
+    receiveItem: (id: string, itemId: string, locationId?: string) => apiFetch<PurchaseOrder>(`/procurement/${id}/items/${itemId}/receive`, { method: "POST", body: JSON.stringify({ locationId }) }),
+    inventory: (id: string) => apiFetch<OrderInventoryItem[]>(`/procurement/${id}/inventory`),
+    documents: (id: string) => apiFetch<OrderDocument[]>(`/procurement/${id}/documents`),
+    uploadDocument: (id: string, file: File) => { const fd = new FormData(); fd.append("file", file); return apiFetch<OrderDocument>(`/procurement/${id}/documents`, { method: "POST", body: fd }); },
+    deleteDocument: (id: string, docId: string) => apiFetch<void>(`/procurement/${id}/documents/${docId}`, { method: "DELETE" }),
     update: (id: string, data: PurchaseOrderInput) => apiFetch<PurchaseOrder>(`/procurement/${id}`, { method: "PATCH", body: JSON.stringify(data) }),
     delete: (id: string) => apiFetch<void>(`/procurement/${id}`, { method: "DELETE" }),
-    logStage: (id: string, data: { stage: PoStage; occurredAt?: string; location?: string; note?: string }) => apiFetch<PurchaseOrder>(`/procurement/${id}/stage`, { method: "POST", body: JSON.stringify(data) }),
+    logStage: (id: string, data: { stage: PoStage; occurredAt?: string; location?: string; note?: string; locationId?: string }) => apiFetch<PurchaseOrder>(`/procurement/${id}/stage`, { method: "POST", body: JSON.stringify(data) }),
   },
   audit: {
     list: (projectId: string) => apiFetch<AuditLogEntry[]>(`/audit/${projectId}`),

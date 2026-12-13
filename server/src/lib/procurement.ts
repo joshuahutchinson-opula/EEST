@@ -19,7 +19,8 @@ export const ORDER_SELECT = `
     COALESCE((SELECT json_agg(json_build_object('id', e.id, 'stage', e.stage, 'occurredAt', e.occurred_at, 'location', e.location, 'note', e.note, 'loggedBy', e.logged_by)
         ORDER BY e.occurred_at, e.created_at)
       FROM purchase_order_events e WHERE e.order_id = po.id), '[]') AS events
-  FROM purchase_orders po JOIN projects p ON p.id = po.project_id`;
+  FROM purchase_orders po LEFT JOIN projects p ON p.id = po.project_id`;
+// A stock order (EEST-001) has no project: its items go into inventory as available stock.
 
 // One order for the API. Tech gets no costs: no unit costs, shipping, other costs or totals (left
 // out, not nulled).
@@ -32,8 +33,8 @@ export function mapOrder(row: any, tech: boolean) {
   const stage = row.stage as PoStage;
   const order: Record<string, unknown> = {
     id: row.id,
-    projectId: row.project_id,
-    projectName: row.project_name,
+    projectId: row.project_id || null,
+    projectName: row.project_name || null,
     client: row.project_client || "",
     supplier: row.supplier || "",
     poNumber: row.po_number || "",
@@ -62,21 +63,52 @@ export function mapOrder(row: any, tech: boolean) {
   return order;
 }
 
-// Puts an order's items into inventory, reserved to its project, inside the caller's transaction.
-// Items linked to a Device Library model become tracked units, created as reserved (one per unit);
-// the rest are bulk stock: added to the bulk item of the same name (made if missing), then reserved.
-// Every inventory log row carries the order and line. An item already received is skipped, so
-// receiving twice never adds stock twice. Returns how many lines went in.
-export async function receiveOrder(client: PoolClient, orderId: string, actor: Actor): Promise<number> {
+// Bulk stock matches an order line by name ignoring case, spacing and punctuation (EEST-001), so
+// "Cat6 Cable" and "CAT-6 cable" land on the same item instead of making a near-duplicate.
+const NORMALISED = (expr: string) => `regexp_replace(lower(${expr}), '[^a-z0-9]+', '', 'g')`;
+export async function matchBulkItem(db: { query: PoolClient["query"] }, description: string, isDemo: boolean): Promise<{ id: string; name: string } | null> {
+  return (await db.query(
+    `SELECT id, name FROM inventory_items WHERE kind = 'bulk' AND device_id IS NULL AND ${NORMALISED("name")} = ${NORMALISED("$1")} AND is_demo = $2 ORDER BY created_at LIMIT 1`,
+    [description, isDemo]
+  )).rows[0] ?? null;
+}
+
+// Where each not-yet-received line would go, shown to the admin before confirming Received.
+export async function receivePreview(db: { query: PoolClient["query"] }, orderId: string) {
+  const order = (await db.query(`SELECT COALESCE(p.is_demo, FALSE) AS is_demo FROM purchase_orders po LEFT JOIN projects p ON p.id = po.project_id WHERE po.id = $1`, [orderId])).rows[0];
+  if (!order) return [];
+  const items = (await db.query(
+    `SELECT i.id, i.description, i.quantity, i.device_id, NULLIF(concat_ws(' ', d.manufacturer, d.model), '') AS device_name
+     FROM purchase_order_items i LEFT JOIN devices d ON d.id = i.device_id WHERE i.order_id = $1 AND i.received_at IS NULL ORDER BY i.sort_order`, [orderId]
+  )).rows;
+  const out = [];
+  for (const it of items) {
+    out.push(it.device_id
+      ? { itemId: it.id, description: it.description, quantity: Number(it.quantity), kind: "unit" as const, deviceName: it.device_name || undefined, match: null }
+      : { itemId: it.id, description: it.description, quantity: Number(it.quantity), kind: "bulk" as const, match: await matchBulkItem(db, it.description, order.is_demo) });
+  }
+  return out;
+}
+
+// Puts an order's items into inventory inside the caller's transaction: reserved to its project, or
+// as available stock for a stock order with no project. Items linked to a Device Library model
+// become tracked units (one per unit); the rest are bulk stock, added to the matching bulk item (made
+// if missing). opts.itemIds receives just those lines (a part delivery); opts.locationId is where it
+// lands (default location otherwise). Every inventory log row carries the order and line. A line
+// already received is skipped, so receiving twice never adds stock twice. Returns how many lines went in.
+export async function receiveOrder(client: PoolClient, orderId: string, actor: Actor, opts: { itemIds?: string[]; locationId?: string | null } = {}): Promise<number> {
   const order = (await client.query(
-    `SELECT po.*, p.is_demo FROM purchase_orders po JOIN projects p ON p.id = po.project_id WHERE po.id = $1 FOR UPDATE OF po`, [orderId]
+    `SELECT po.*, COALESCE(p.is_demo, FALSE) AS is_demo FROM purchase_orders po LEFT JOIN projects p ON p.id = po.project_id WHERE po.id = $1 FOR UPDATE OF po`, [orderId]
   )).rows[0];
   if (!order) return 0;
   const items = (await client.query(
     `SELECT i.*, d.manufacturer, d.model, d.category AS device_category FROM purchase_order_items i LEFT JOIN devices d ON d.id = i.device_id
-     WHERE i.order_id = $1 AND i.received_at IS NULL ORDER BY i.sort_order FOR UPDATE OF i`, [orderId]
+     WHERE i.order_id = $1 AND i.received_at IS NULL ${opts.itemIds ? "AND i.id::text = ANY($2::text[])" : ""} ORDER BY i.sort_order FOR UPDATE OF i`,
+    opts.itemIds ? [orderId, opts.itemIds] : [orderId]
   )).rows;
-  const locationId = await defaultLocationId(client);
+  const chosen = opts.locationId ? (await client.query(`SELECT id FROM inventory_locations WHERE id::text = $1`, [opts.locationId])).rows[0]?.id : null;
+  const locationId = chosen ?? await defaultLocationId(client);
+  const forProject = !!order.project_id;
   const ref = order.po_number ? `PO ${order.po_number}` : `the ${order.supplier || "supplier"} order`;
   const note = `Received on ${ref}`;
   for (const it of items) {
@@ -88,20 +120,17 @@ export async function receiveOrder(client: PoolClient, orderId: string, actor: A
       for (let n = 0; n < it.quantity; n++) {
         const created = await client.query(
           `INSERT INTO inventory_items (kind, status, name, quantity_on_hand, device_id, category_id, supplier, purchase_date, purchase_cost, location_id, project_id, is_demo)
-           VALUES ('unit', 'reserved', $1, 1, $2, $3, $4, CURRENT_DATE, $5, $6, $7, $8) RETURNING id`,
-          [name, it.device_id, categoryId, order.supplier, it.unit_cost, locationId, order.project_id, order.is_demo]
+           VALUES ('unit', $9, $1, 1, $2, $3, $4, CURRENT_DATE, $5, $6, $7, $8) RETURNING id`,
+          [name, it.device_id, categoryId, order.supplier, it.unit_cost, locationId, order.project_id, order.is_demo, forProject ? "reserved" : "in_storage"]
         );
         await client.query(
           `INSERT INTO inventory_transactions (item_id, user_name, user_email, action, quantity, project_id, location_id, status_after, quantity_after, notes, purchase_order_id, purchase_order_item_id, created_at)
-           VALUES ($1, $2, $3, 'received', 1, $4, $5, 'reserved', 1, $6, $7, $8, clock_timestamp())`,
-          [created.rows[0].id, actor.name, actor.email, order.project_id, locationId, note, orderId, it.id]
+           VALUES ($1, $2, $3, 'received', 1, $4, $5, $9, 1, $6, $7, $8, clock_timestamp())`,
+          [created.rows[0].id, actor.name, actor.email, order.project_id, locationId, note, orderId, it.id, forProject ? "reserved" : "in_storage"]
         );
       }
     } else {
-      let bulkId = (await client.query(
-        `SELECT id FROM inventory_items WHERE kind = 'bulk' AND device_id IS NULL AND lower(trim(name)) = lower(trim($1)) AND is_demo = $2 ORDER BY created_at LIMIT 1`,
-        [it.description, order.is_demo]
-      )).rows[0]?.id;
+      let bulkId: string = (await matchBulkItem(client, it.description, order.is_demo))?.id ?? "";
       if (!bulkId) {
         bulkId = (await client.query(
           `INSERT INTO inventory_items (kind, name, quantity_on_hand, supplier, purchase_date, purchase_cost, location_id, photos, is_demo)
@@ -109,15 +138,15 @@ export async function receiveOrder(client: PoolClient, orderId: string, actor: A
           [it.description, order.supplier, it.unit_cost, locationId, order.is_demo]
         )).rows[0].id;
       }
-      const logIds = [
-        await applyAction(client, bulkId, { action: "received", quantity: it.quantity, locationId, notes: note }, actor),
-        await applyAction(client, bulkId, { action: "reserve", quantity: it.quantity, projectId: order.project_id, notes: note }, actor),
-      ];
+      const logIds = [await applyAction(client, bulkId, { action: "received", quantity: it.quantity, locationId, notes: note }, actor)];
+      if (forProject) logIds.push(await applyAction(client, bulkId, { action: "reserve", quantity: it.quantity, projectId: order.project_id, notes: note }, actor));
       await client.query(`UPDATE inventory_transactions SET purchase_order_id = $2, purchase_order_item_id = $3 WHERE id = ANY($1::uuid[])`, [logIds, orderId, it.id]);
     }
     await client.query(`UPDATE purchase_order_items SET received_at = NOW() WHERE id = $1`, [it.id]);
   }
-  if (!order.received_at) await client.query(`UPDATE purchase_orders SET received_at = NOW() WHERE id = $1`, [orderId]);
+  // The order counts as received once every line is in.
+  const left = (await client.query(`SELECT 1 FROM purchase_order_items WHERE order_id = $1 AND received_at IS NULL LIMIT 1`, [orderId])).rows.length;
+  if (!order.received_at && !left) await client.query(`UPDATE purchase_orders SET received_at = NOW() WHERE id = $1`, [orderId]);
   return items.length;
 }
 

@@ -17,6 +17,7 @@ import { TechDashboard } from "./pages/dashboard/TechDashboard";
 import { DeviceLibrary } from "./pages/device-library/DeviceLibrary";
 import { InstallTracker } from "./pages/install/InstallTracker";
 import { InventoryPage } from "./pages/inventory/InventoryPage";
+import { ProcurementPage } from "./pages/procurement/ProcurementPage";
 import { Dashboard } from "./pages/pipeline/Dashboard";
 import { ProjectDetail } from "./pages/project-detail/ProjectDetail";
 import { PortalApp, PortalMoved } from "./portal/PortalApp";
@@ -187,6 +188,7 @@ export function AuthenticatedApp() {
                 {page === "workbook" && (canWorkbook ? <Workbook navigate={navigate} /> : <NoAccess navigate={navigate} title="You don't have access to the Workbook" message={isTechRole(role) ? "The Workbook is for admins." : "The Workbook is turned off."} />)}
                 {page === "clients" && <ClientsPage navigate={navigate} />}
                 {page === "install-tracker" && <InstallTracker navigate={navigate} />}
+                {page === "procurement" && <ProcurementPage navigate={navigate} />}
                 {page === "inventory" && <InventoryPage navigate={navigate} />}
                 {page === "device-library" && <DeviceLibrary navigate={navigate} />}
               </motion.div>
