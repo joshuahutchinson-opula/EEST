@@ -23,7 +23,10 @@ export function portalUrl(): string {
 }
 
 // Where a client goes to approve or decline what's waiting for them (EEST-007 reminders).
-export function clientApprovalLink(email: string): string {
+// A client linked to CAMS decides in the CAMS client portal (INT-5), which is its portal now.
+export function clientApprovalLink(email: string, camsLinked = false): string {
+  const cams = (process.env.CAMS_APP_URL || process.env.CAMS_API_URL || "").replace(/\/+$/, "").replace(/\/api$/, "");
+  if (camsLinked && cams) return `${cams}/`;
   return `${portalUrl()}/portal/login?email=${encodeURIComponent(email)}`;
 }
 

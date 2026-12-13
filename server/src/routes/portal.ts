@@ -1,15 +1,11 @@
 import { Router, Request, Response, NextFunction } from "express";
-import { changeOrderLink } from "../lib/links";
 import pool from "../db";
 import { storeUpload } from "../lib/storage";
 import { taskStatusChanged } from "../lib/camsRequests";
 import { documentUpload } from "./documents";
-import { notifyClientApproval } from "../lib/alerts";
-import { notifyAdmins } from "../lib/notify";
 import { SET_INSTALL_STATUS } from "../lib/installStatus";
+import { DecisionError, approvalInputError, clientProcurement, decideChangeOrder, progressFor } from "../lib/clientProjects";
 import { PortalError, companyFor, isEmail, portalUrl, requestCode, teamCard, verifyCode } from "../lib/portal";
-import { PO_STAGE_LABELS, isLate, type PoStage } from "../lib/procurementMath";
-import { todayISO } from "../lib/procurement";
 import { signFileUrl, signFileUrls } from "../lib/uploads";
 
 // /api/portal/* (F25): the only routes client and contractor accounts reach (middleware/auth.ts).
@@ -17,7 +13,6 @@ import { signFileUrl, signFileUrls } from "../lib/uploads";
 // or site contacts, or anything belonging to another company.
 
 const router = Router();
-const MAX_SIGNATURE_LENGTH = 400_000;
 
 type PortalUser = { email: string; name: string; role: "client" | "contractor"; extUserId: string; companyId: string; showDemo: boolean };
 const who = (req: Request) => (req as any).user as PortalUser;
@@ -74,28 +69,6 @@ router.get("/me", async (req: Request, res: Response) => {
 const demoFilter = (u: PortalUser) => (u.showDemo ? "" : " AND NOT p.is_demo");
 const ACTIVE = `p.deleted_at IS NULL AND p.pipeline_type = 'project' AND COALESCE(p.project_stage, 'planning') <> 'complete'`;
 
-// Installed (status complete) and commissioned (checklist pass) per zone, and the percentage:
-// installed plus commissioned over twice the device count.
-async function progressFor(projectIds: string[]) {
-  if (!projectIds.length) return new Map<string, { zones: { name: string; devices: number; installed: number; commissioned: number }[]; percent: number }>();
-  const rows = (await pool.query(
-    `SELECT z.project_id, z.name, z.sort_order, COUNT(d.id)::int AS devices,
-            COUNT(d.id) FILTER (WHERE d.status = 'complete')::int AS installed,
-            COUNT(d.id) FILTER (WHERE EXISTS (SELECT 1 FROM commissioning_checklists cc WHERE cc.device_id = d.id::text AND cc.status = 'pass'))::int AS commissioned
-     FROM install_zones z LEFT JOIN install_devices d ON d.zone_id = z.id
-     WHERE z.project_id = ANY($1::uuid[]) GROUP BY z.id ORDER BY z.sort_order NULLS LAST, z.name`,
-    [projectIds]
-  )).rows;
-  const out = new Map<string, { zones: { name: string; devices: number; installed: number; commissioned: number }[]; percent: number }>();
-  for (const id of projectIds) {
-    const zones = rows.filter((r) => r.project_id === id && r.devices > 0).map((r) => ({ name: r.name, devices: r.devices, installed: r.installed, commissioned: r.commissioned }));
-    const total = zones.reduce((s, z) => s + z.devices, 0);
-    const done = zones.reduce((s, z) => s + z.installed + z.commissioned, 0);
-    out.set(id, { zones, percent: total ? Math.round((done / (2 * total)) * 100) : 0 });
-  }
-  return out;
-}
-
 // ── Client ─────────────────────────────────────────────────────────────────
 // GET /api/portal/client/projects — the company's active projects and its Support item.
 router.get("/client/projects", onlyRole("client"), async (req: Request, res: Response) => {
@@ -136,11 +109,7 @@ router.get("/client/projects/:id", onlyRole("client"), async (req: Request, res:
         `SELECT co.id, co.title, co.description, co.status, co.created_at, co.updated_at, co.client_decision_note, a.signer_name, a.approved_at
          FROM change_orders co LEFT JOIN approvals a ON a.target_type = 'change_order' AND a.target_id = co.id
          WHERE co.project_id = $1 AND co.status <> 'draft' ORDER BY co.created_at DESC`, [p.id]),
-      pool.query(
-        `SELECT po.id, po.stage, po.expected_arrival,
-           COALESCE((SELECT json_agg(json_build_object('description', i.description, 'quantity', i.quantity) ORDER BY i.sort_order) FROM purchase_order_items i WHERE i.order_id = po.id), '[]') AS items,
-           COALESCE((SELECT json_agg(json_build_object('stage', e.stage, 'occurredAt', e.occurred_at) ORDER BY e.occurred_at, e.created_at) FROM purchase_order_events e WHERE e.order_id = po.id), '[]') AS events
-         FROM purchase_orders po WHERE po.project_id = $1 ORDER BY po.created_at`, [p.id]),
+      clientProcurement([p.id]),
       p.project_stage === "support"
         ? pool.query(`SELECT id, title, status, due_date, created_at, completed_at, cams_requester FROM tasks WHERE project_id = $1 ORDER BY (status = 'complete'), created_at DESC`, [p.id])
         : Promise.resolve({ rows: [] as any[] }),
@@ -153,10 +122,7 @@ router.get("/client/projects/:id", onlyRole("client"), async (req: Request, res:
       photos: photos.rows.flatMap((d) => signFileUrls(d.installed_photos).map((url) => ({ url, device: d.name, zone: d.zone, at: d.completed_at }))).slice(0, 60),
       documents: docs.rows.map((d) => ({ id: d.id, filename: d.filename, fileUrl: signFileUrl(d.file_url), fileType: d.file_type, fileSize: d.file_size, createdAt: d.created_at })),
       changeOrders: cos.rows.map((c) => ({ id: c.id, title: c.title, description: c.description || "", status: c.status, createdAt: c.created_at, decidedAt: c.status === "submitted" ? null : c.approved_at || c.updated_at, signerName: c.signer_name || undefined, note: c.client_decision_note || undefined })),
-      procurement: orders.rows.map((o) => ({
-        id: o.id, stage: o.stage, stageLabel: PO_STAGE_LABELS[o.stage as PoStage], expectedArrival: day(o.expected_arrival),
-        late: isLate({ stage: o.stage, expectedArrival: day(o.expected_arrival) }, todayISO()), items: o.items, events: o.events,
-      })),
+      procurement: orders.map(({ projectId: _p, ...o }) => o),
       supportTasks: tasks.rows.map((t) => ({ id: t.id, title: t.title, status: t.status, dueDate: t.due_date, createdAt: t.created_at, completedAt: t.completed_at, requestedBy: t.cams_requester || null })),
       team,
     });
@@ -171,41 +137,18 @@ router.post("/client/projects/:id/change-orders/:coId/:decision(approve|decline)
   const approve = req.params.decision === "approve";
   const { signerName, signature, note } = req.body || {};
   if (approve) {
-    if (typeof signerName !== "string" || !signerName.trim() || signerName.length > 120) return res.status(400).json({ error: "Type your full name to approve" });
-    if (typeof signature !== "string" || !/^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(signature) || signature.length > MAX_SIGNATURE_LENGTH) return res.status(400).json({ error: "A drawn signature is required" });
+    const bad = approvalInputError(signerName, signature);
+    if (bad) return res.status(400).json({ error: bad });
   }
-  const client = await pool.connect();
   try {
     const p = await clientProject(req, res);
     if (!p) return;
     const u = who(req);
-    await client.query("BEGIN");
-    const co = (await client.query(`SELECT id, status, title FROM change_orders WHERE id::text = $1 AND project_id = $2 FOR UPDATE`, [req.params.coId, p.id])).rows[0];
-    if (!co) { await client.query("ROLLBACK"); return res.status(404).json({ error: "Change order not found" }); }
-    if (co.status !== "submitted") { await client.query("ROLLBACK"); return res.status(409).json({ error: "This change order isn't waiting for a decision" }); }
-    const by = approve ? signerName.trim() : u.name;
-    if (approve) {
-      await client.query(
-        `INSERT INTO approvals (project_id, target_type, target_id, signer_name, signature, ip_address, user_agent) VALUES ($1, 'change_order', $2, $3, $4, $5, $6)`,
-        [p.id, co.id, by, signature, ipOf(req), String(req.headers["user-agent"] || "").slice(0, 300)]
-      );
-    }
-    const noteText = typeof note === "string" && note.trim() ? note.trim().slice(0, 2000) : null;
-    await client.query(`UPDATE change_orders SET status = $2, client_decision_note = $3, updated_at = NOW() WHERE id = $1`, [co.id, approve ? "approved" : "rejected", noteText]);
-    const details = `${by} (${u.email}) ${approve ? "approved" : "declined"} change order "${co.title}" for ${p.name} on the portal.${noteText ? ` Note: ${noteText}` : ""}`;
-    await client.query(`INSERT INTO audit_logs (project_id, event, details, user_name, user_email, notification_type, action_url) VALUES ($1, $2, $3, $4, $5, 'client-approval', $6)`,
-      [p.id, approve ? "Client Approval" : "Client Declined", details, by, u.email, changeOrderLink(p.id, co.id)]);
-    await client.query("COMMIT");
+    await decideChangeOrder({ project: p, coId: req.params.coId, approve, signerName, signature, note, name: u.name, email: u.email, ip: ipOf(req), userAgent: String(req.headers["user-agent"] || ""), via: "portal" });
     res.json({ success: true });
-    if (!p.is_demo) {
-      if (approve) void notifyClientApproval({ projectName: p.name, what: `change order "${co.title}"`, signerName: by, projectId: p.id, changeOrderId: co.id });
-      void notifyAdmins({ type: "client-approval", title: approve ? "Client approval" : "Change order declined", details, projectId: p.id, link: changeOrderLink(p.id, co.id) });
-    }
   } catch (err) {
-    await client.query("ROLLBACK").catch(() => {});
+    if (err instanceof DecisionError) return res.status(err.status).json({ error: err.message });
     sendError(res, err, "Failed to record your decision", "POST /portal/client/.../change-orders");
-  } finally {
-    client.release();
   }
 });
 

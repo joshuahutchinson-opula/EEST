@@ -27,15 +27,15 @@ export async function sendClientReminders(): Promise<number> {
     for (const co of due) {
       const seventh = co.days >= 7 && !co.reminder_7_sent_at;
       const contacts = co.client_id && !co.client_reminders_off
-        ? (await pool.query(`SELECT u.email, u.name FROM external_users u JOIN clients c ON c.id = u.client_id WHERE u.role = 'client' AND u.active AND NOT c.archived AND u.client_id = $1`, [co.client_id])).rows
+        ? (await pool.query(`SELECT u.email, u.name, c.cams_client_id FROM external_users u JOIN clients c ON c.id = u.client_id WHERE u.role = 'client' AND u.active AND NOT c.archived AND u.client_id = $1`, [co.client_id])).rows
         : [];
       const sentTo: string[] = [];
       for (const u of contacts) {
         const html = brandedEmail(`Your approval is needed: ${co.title}`, [
           `Hello${u.name ? ` ${u.name}` : ""},`,
           `E-Tech Systems sent you a change order for ${co.project_name} on ${dateText(co.submitted_at)}: "${co.title}". It has been waiting for your decision for ${co.days} days.`,
-          "Open the portal to review it and approve or decline it.",
-        ], "", { label: "Review the change order", href: clientApprovalLink(u.email) });
+          `Open ${u.cams_client_id ? "CAMS" : "the portal"} to review it and approve or decline it.`,
+        ], "", { label: "Review the change order", href: clientApprovalLink(u.email, !!u.cams_client_id) });
         if (await sendExternalMail(u.email, `Your approval is needed: ${co.title}`, html)) { sentTo.push(u.email); emailed++; }
       }
       if (seventh) {

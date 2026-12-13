@@ -112,6 +112,20 @@ the same key CAMS uses to call EEST) and `X-Acting-User` (who did it, URI-encode
 activity log as "<name> (via EEST)"). No CAMS login is used. Send to CAMS calls `GET /clients`,
 `GET /zones?client_id=`, `GET /zones/discover?client_id=` and `POST /assets`.
 
+**One client portal (INT-5).** CAMS is the client portal: a client's CAMS logins see its EEST
+projects there (a Projects section and a new client dashboard), and the EEST portal stays for
+contractors. CAMS's server calls, with the shared key and after checking the user belongs to the
+linked client:
+`GET /api/integrations/cams/client/:clientId/projects` (projects, change orders waiting, booked
+maintenance visits, equipment arriving), `GET .../projects/:projectId` (stage timeline from the
+stage history, change orders, installation by area, equipment orders, what's next, shared
+documents, team), `POST .../projects/:projectId/change-orders/:coId/decision` (recorded exactly as
+the EEST portal records it: typed name and drawn signature to approve, optional reason to decline,
+audited as "<name> (via CAMS)") and `GET .../projects/:projectId/documents/:docId` (a short-lived
+signed link). No prices, costs, quotes, suppliers, PO numbers, tracking or internal notes; the
+portal and these routes share `lib/clientProjects.ts`. Change order reminders to a client linked to
+CAMS link to CAMS (`CAMS_APP_URL`, else `CAMS_API_URL`).
+
 **Monthly report sections (INT-6).** CAMS's monthly client report calls
 `GET /api/integrations/cams/client-summary?client=<eest id>&month=YYYY-MM` for a linked client and
 adds Projects (stage, % of devices installed, change orders waiting on the client, projects
