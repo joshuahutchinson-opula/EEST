@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { PENDING_PATH_KEY } from "../../lib/router";
 import { motion } from "motion/react";
 import { BarChart3, Camera, ChevronDown, Loader2 } from "lucide-react";
 import { clsx } from "clsx";
@@ -37,7 +38,10 @@ export function LoginPage() {
       const { token } = await res.json();
       localStorage.setItem("auth_token", token);
       localStorage.setItem("app_logged_in", "true");
-      window.location.href = "/";
+      // Land on the address opened while signed out (EEST-004).
+      const pending = localStorage.getItem(PENDING_PATH_KEY);
+      localStorage.removeItem(PENDING_PATH_KEY);
+      window.location.href = pending && pending.startsWith("/") && !pending.startsWith("//") ? pending : "/";
     } catch {
       setDemoError("Something went wrong signing you in. Please try again.");
     } finally {

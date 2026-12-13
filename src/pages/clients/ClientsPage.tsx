@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { setUrl } from "../../lib/router";
 import { toast } from "sonner";
 import { Activity, Archive, ArchiveRestore, Briefcase, Building2, CheckCircle2, ChevronRight, Cpu, DollarSign, FolderKanban, GitMerge, History, LifeBuoy, Loader2, Plus, Search, Trash2, TrendingUp, Users } from "lucide-react";
 import { clsx } from "clsx";
@@ -56,8 +57,10 @@ export function ClientsPage({ navigate }: { navigate: (p: Page) => void }) {
   useEffect(() => { loadList(); }, [loadList]);
   const loadDetail = useCallback((id: string) => API.clients.get(id).then(setDetail).catch(() => { setDetail(null); setSelectedId(null); localStorage.removeItem("active_client_id"); }), []);
   useEffect(() => {
-    if (!selectedId) { setDetail(null); return; }
+    // Each client has its own address, /clients/<id> (EEST-004).
+    if (!selectedId) { setDetail(null); localStorage.removeItem("active_client_id"); setUrl("/clients"); return; }
     localStorage.setItem("active_client_id", selectedId);
+    setUrl(`/clients/${selectedId}`);
     setDraft(null); setSelectedSiteId(null);
     loadDetail(selectedId);
   }, [selectedId, loadDetail]);

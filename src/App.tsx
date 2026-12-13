@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { toast, Toaster } from "sonner";
 import { AnimatePresence, motion } from "motion/react";
 import { BarChart3, FileText, Layers, Loader2, Sparkles, Zap } from "lucide-react";
@@ -7,7 +7,9 @@ import { AppTopbar } from "./components/AppTopbar";
 import { SpotlightTour } from "./components/SpotlightTour";
 import { G } from "./lib/constants";
 import { appIntroSteps, CurrencyContext, QuoteContext, RoleContext, SessionUserContext, TutorialContext, WorkbookEnabledContext, isTechRole, useTutorialState } from "./lib/contexts";
-import { makeFmt, PENDING_PROJECT_KEY, projectIdFromLink } from "./lib/utils";
+import { makeFmt } from "./lib/utils";
+import { PENDING_PATH_KEY, pathFor, readLocation, setUrl } from "./lib/router";
+import { NoAccess } from "./components/NoAccess";
 import { LoginPage } from "./pages/auth/LoginPage";
 import { ClientsPage } from "./pages/clients/ClientsPage";
 import { OpsDashboard } from "./pages/dashboard/OpsDashboard";
@@ -30,14 +32,6 @@ export default function App() {
   if (/^\/portal\/(project|subcontractor)\//.test(path)) return <PortalMoved />;
   if ((PORTAL_HOST && window.location.host === PORTAL_HOST) || path === "/portal" || path.startsWith("/portal/")) return <PortalApp />;
 
-  // A project link (/project/<id>) opens that project's Project Detail once signed in. The id is kept
-  // across the sign-in redirect (which always returns to "/"), and the address bar goes back to "/".
-  const linkedProjectId = projectIdFromLink(window.location.pathname);
-  if (linkedProjectId) {
-    localStorage.setItem(PENDING_PROJECT_KEY, linkedProjectId);
-    window.history.replaceState({}, "", "/" + window.location.search + window.location.hash);
-  }
-
   // Completes the Microsoft OAuth redirect: the server hands the session token back
   // in the URL fragment (never sent to a server on the next request) rather than a
   // query param, so pick it up here before AuthenticatedApp's initial state reads localStorage.
@@ -45,30 +39,43 @@ export default function App() {
     const token = decodeURIComponent(window.location.hash.slice("#auth_token=".length));
     localStorage.setItem("auth_token", token);
     localStorage.setItem("app_logged_in", "true");
-    // A fresh login always lands on the Dashboard, regardless of whatever page was open
-    // last session — in-session navigation is unaffected since that's persisted separately,
-    // after this point, by AuthenticatedApp's own page-change effect.
-    localStorage.setItem("app_page", "ops-dashboard");
-    window.history.replaceState({}, "", window.location.pathname + window.location.search);
+    // Sign-in returns to "/": land on the address that was opened while signed out (EEST-004), or the Dashboard.
+    const pending = localStorage.getItem(PENDING_PATH_KEY);
+    localStorage.removeItem(PENDING_PATH_KEY);
+    window.history.replaceState({}, "", pending && pending.startsWith("/") && !pending.startsWith("//") ? pending : "/");
   }
 
   return <AuthenticatedApp />;
 }
 
 export function AuthenticatedApp() {
+  // The page comes from the address (EEST-004): refresh reopens it, Back/Forward move through it.
   const [page, setPage] = useState<Page>(() => {
-    // Retired pages: the Calendar now lives on the Dashboard, and projects are found on the Pipeline.
-    const stored = localStorage.getItem("app_page");
-    const saved = stored === "calendar" ? "ops-dashboard" : stored === "projects" ? "pipeline" : stored;
+    localStorage.removeItem("app_page"); // retired: the address now remembers the page
     const loggedIn = localStorage.getItem("auth_token") || localStorage.getItem("app_logged_in");
-    const linkedProject = localStorage.getItem(PENDING_PROJECT_KEY);
-    if (loggedIn && linkedProject) {
-      localStorage.removeItem(PENDING_PROJECT_KEY);
-      localStorage.setItem("active_project_id", linkedProject);
-      return "project-detail";
-    }
-    return loggedIn ? ((saved as Page) || "ops-dashboard") : "login";
+    if (!loggedIn) { rememberAddress(); return "login"; }
+    const loc = readLocation();
+    if (loc.redirect) window.history.replaceState({}, "", loc.redirect);
+    if (!loc.page) { window.history.replaceState({}, "", "/"); return readLocation("/", "").page!; }
+    return loc.page;
   });
+  // Bumped on Back/Forward so the page remounts and re-reads its address.
+  const [routeKey, setRouteKey] = useState(0);
+  const navigate = useCallback((p: Page) => {
+    if (p !== "login") setUrl(pathFor(p));
+    setPage(p);
+    window.scrollTo({ top: 0 });
+  }, []);
+  useEffect(() => {
+    const onPop = () => {
+      const loc = readLocation();
+      if (loc.redirect) window.history.replaceState({}, "", loc.redirect);
+      setPage((cur) => (cur === "login" ? cur : loc.page || "ops-dashboard"));
+      setRouteKey((k) => k + 1);
+    };
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, []);
   // A token in localStorage only means a previous session logged in — it may since have expired
   // or been revoked server-side. Render nothing but a boot spinner until API.auth.me() confirms
   // it's still valid, so authenticated-only children (NotificationBell's polling, etc.) never
@@ -84,7 +91,7 @@ export function AuthenticatedApp() {
 
   useEffect(() => {
     setUnauthorizedHandler(() => {
-      localStorage.removeItem("app_page");
+      rememberAddress();
       setPage("login");
     });
     return () => setUnauthorizedHandler(null);
@@ -111,18 +118,16 @@ export function AuthenticatedApp() {
         }
         localStorage.removeItem("auth_token");
         localStorage.removeItem("app_logged_in");
-        localStorage.removeItem("app_page");
+        rememberAddress();
         setPage("login");
         setAuthChecking(false);
       });
     return () => { cancelled = true; };
   }, [authChecking]);
 
-  useEffect(() => { if (page !== "login") localStorage.setItem("app_page", page); }, [page]);
   useEffect(() => { if (page !== "login" && !authChecking) API.auth.me().then((u) => { setRole(u.role); setWorkbookEnabled(u.workbookEnabled === true); setSessionUser({ name: u.name, email: u.email, displayName: u.displayName }); }).catch(() => {}); }, [page, authChecking]);
-  // A saved last page of "workbook" opens the Dashboard while the Workbook is off (or for Tech).
+  // A Workbook address while the Workbook is off (or for Tech) shows the no-access page.
   const canWorkbook = workbookEnabled && !isTechRole(role);
-  useEffect(() => { if (!authChecking && !canWorkbook && page === "workbook") setPage("ops-dashboard"); }, [canWorkbook, page, authChecking]);
 
   const currencyCtx: CurrencyCtx = useMemo(() => ({ fmt: makeFmt(), fmtCents: makeFmt(2) }), []);
 
@@ -172,18 +177,18 @@ export function AuthenticatedApp() {
       <TutorialContext.Provider value={tutorialState}>
         <div className="min-h-screen bg-background">
           <Toaster position="bottom-right" theme="dark" toastOptions={{ style: { background: "rgba(7,12,26,0.95)", border: "1px solid rgba(255,255,255,0.12)", color: "#e6edf3", backdropFilter: "blur(20px)" } }} />
-          <AppTopbar page={page} navigate={setPage} breadcrumb={breadcrumb} />
+          <AppTopbar page={page} navigate={navigate} breadcrumb={breadcrumb} />
           <div className="pt-14">
             <AnimatePresence mode="wait">
-              <motion.div key={page} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} transition={{ duration: 0.2, ease: "easeOut" }}>
-                {page === "ops-dashboard" && (isTechRole(role) ? <TechDashboard navigate={setPage} /> : <OpsDashboard navigate={setPage} />)}
-                {page === "pipeline" && <Dashboard navigate={setPage} />}
-                {page === "project-detail" && <ProjectDetail navigate={setPage} />}
-                {page === "workbook" && canWorkbook && <Workbook navigate={setPage} />}
-                {page === "clients" && <ClientsPage navigate={setPage} />}
-                {page === "install-tracker" && <InstallTracker navigate={setPage} />}
-                {page === "inventory" && <InventoryPage navigate={setPage} />}
-                {page === "device-library" && <DeviceLibrary navigate={setPage} />}
+              <motion.div key={`${page}:${routeKey}`} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} transition={{ duration: 0.2, ease: "easeOut" }}>
+                {page === "ops-dashboard" && (isTechRole(role) ? <TechDashboard navigate={navigate} /> : <OpsDashboard navigate={navigate} />)}
+                {page === "pipeline" && <Dashboard navigate={navigate} />}
+                {page === "project-detail" && <ProjectDetail navigate={navigate} />}
+                {page === "workbook" && (canWorkbook ? <Workbook navigate={navigate} /> : <NoAccess navigate={navigate} title="You don't have access to the Workbook" message={isTechRole(role) ? "The Workbook is for admins." : "The Workbook is turned off."} />)}
+                {page === "clients" && <ClientsPage navigate={navigate} />}
+                {page === "install-tracker" && <InstallTracker navigate={navigate} />}
+                {page === "inventory" && <InventoryPage navigate={navigate} />}
+                {page === "device-library" && <DeviceLibrary navigate={navigate} />}
               </motion.div>
             </AnimatePresence>
           </div>
@@ -222,4 +227,10 @@ export function AuthenticatedApp() {
     </WorkbookEnabledContext.Provider>
     </RoleContext.Provider>
   );
+}
+
+// Keeps the address a signed-out visitor opened, to land on it after sign-in.
+function rememberAddress() {
+  const here = window.location.pathname + window.location.search;
+  if (here !== "/" && !here.startsWith("/?auth_error")) localStorage.setItem(PENDING_PATH_KEY, here);
 }

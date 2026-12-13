@@ -1,4 +1,5 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { setUrl } from "../../lib/router";
 import { toast } from "sonner";
 import { Building2, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, DollarSign, FileDown, History, Loader2, AlertTriangle, Share2 } from "lucide-react";
 import { clsx } from "clsx";
@@ -128,6 +129,7 @@ export function Workbook({ navigate }: { navigate: (p: Page) => void }) {
   useEffect(() => {
     if (selectedProjectId) {
       localStorage.setItem("wb_last_project", selectedProjectId);
+      setUrl(`/workbook/${selectedProjectId}`, "replace");
       API.projectAssets.list(selectedProjectId).then(setProjectAssets).catch(() => setProjectAssets([]));
       API.workbook.getAudit(selectedProjectId).then(setWorkbookAudit).catch(() => setWorkbookAudit([]));
     }

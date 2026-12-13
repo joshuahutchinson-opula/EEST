@@ -80,7 +80,7 @@ export function DealModal({ project, column, onClose, navigate, onUpdate, onDele
   };
 
   const copyProjectLink = () => {
-    const url = `${window.location.origin}/project/${project.id}`;
+    const url = `${window.location.origin}/projects/${project.id}`;
     navigator.clipboard.writeText(url).then(() => toast.success("Link copied")).catch(() => toast.error("Failed to copy"));
   };
 

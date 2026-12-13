@@ -24,6 +24,9 @@ import { ProjectTeamCard } from "./ProjectTeamCard";
 import { SubcontractorTab } from "./SubcontractorTab";
 import type { AuditLogEntry, ChangeOrder, InstallZone, Page, Project, ProjectAsset, Quote, SynthesisOverride, TutorialStep } from "../../types";
 import { SELECTION_CHANGED } from "../../components/GlobalSearch";
+import { NoAccess } from "../../components/NoAccess";
+import { copyLink, projectPath, setUrl } from "../../lib/router";
+import { Link2 } from "lucide-react";
 
 export const PD_OVERVIEW_STEPS: TutorialStep[] = [
   { target: "pd-stats", title: "Key Stats", description: "Value, live camera and device counts (pulled straight from the Assets tab), due date, and install progress." },
@@ -31,7 +34,7 @@ export const PD_OVERVIEW_STEPS: TutorialStep[] = [
   { target: "pd-scope", title: "Project Scope", description: "A written summary of what this project covers." },
   { target: "pd-team", title: "Team", description: "Everyone assigned to this project and their role." },
   { target: "pd-timeline", title: "Stage Timeline", description: "The full history of stage changes this project has gone through, with dates." },
-  { target: "pd-quick-actions", title: "Quick Actions", description: "Jump straight to the Assets tab, the Installation page for this project. Clients follow progress on the E-Tech portal." },
+  { target: "pd-quick-actions", title: "Quick Actions", description: "Jump straight to the Assets tab or the Installation page for this project, or copy a link to the tab you're on to share it. Clients follow progress on the E-Tech portal." },
 ];
 
 export function ProjectDetail({ navigate }: { navigate: (p: Page) => void }) {
@@ -39,6 +42,8 @@ export function ProjectDetail({ navigate }: { navigate: (p: Page) => void }) {
   const tech = isTechRole(useRole());
   const [project, setProject] = useState<Project | null>(null);
   const [loading, setLoading] = useState(true);
+  // The address named a project this person can't see (or that was removed): EEST-004.
+  const [unavailable, setUnavailable] = useState(false);
   const [activeTab, setActiveTab] = useState(() => localStorage.getItem("pd_tab") || "overview");
   useAutoTutorial("project-detail", PD_OVERVIEW_STEPS, activeTab === "overview");
   const [auditLog, setAuditLog] = useState<AuditLogEntry[]>([]);
@@ -65,13 +70,16 @@ export function ProjectDetail({ navigate }: { navigate: (p: Page) => void }) {
   };
 
   useEffect(() => { localStorage.setItem("pd_tab", activeTab); }, [activeTab]);
+  // Each tab has its own address (/projects/<id>/<tab>); a tab change is a Back step.
+  useEffect(() => { if (project) setUrl(projectPath(project.id, activeTab), "push", { keepQuery: true }); }, [activeTab, project]);
 
   const fetchProject = useCallback(async () => {
     setLoading(true);
     try {
       const data = await API.projects.list();
       const activeProjectId = localStorage.getItem("active_project_id");
-      const proj = data.find(p => p.id === activeProjectId) || data[0];
+      const proj = activeProjectId ? data.find(p => p.id === activeProjectId) : data[0];
+      setUnavailable(!!activeProjectId && !proj);
       setProject(proj || null);
     } catch { setProject(null); } finally { setLoading(false); }
   }, []);
@@ -101,6 +109,7 @@ export function ProjectDetail({ navigate }: { navigate: (p: Page) => void }) {
 
 
   if (loading) return (<div className="px-3 md:px-5 py-4 md:py-6 space-y-4"><Skeleton className="h-8 w-64" /><div className="grid grid-cols-2 md:grid-cols-5 gap-2 md:gap-3">{[1,2,3,4,5].map(i => <Skeleton key={i} className="h-24 rounded-2xl" />)}</div><Skeleton className="h-64 rounded-2xl" /></div>);
+  if (unavailable) return <NoAccess navigate={navigate} title="You don't have access to this project" message="It may be in a pipeline you can't see, or it may have been removed." back={{ label: "Go to the Pipeline", page: "pipeline" }} />;
   if (!project) return <EmptyState icon={Building2} title="No project selected" description="Select a project from the Pipeline." />;
 
   const p = project!;
@@ -144,6 +153,7 @@ export function ProjectDetail({ navigate }: { navigate: (p: Page) => void }) {
           {[{ label: "Assets", icon: Package, action: () => setActiveTab("assets") },{ label: "Installation", icon: CheckSquare, action: () => { localStorage.setItem(INSTALL_EXPAND_PROJECT_KEY, p.id); navigate("install-tracker"); } }].map(({ label, icon: Icon, action }) => (
             <button key={label} onClick={action} className="flex items-center gap-1.5 h-9 px-3 md:px-4 rounded-xl text-white text-[13px] md:text-[14px] font-bold hover:bg-white/[0.10] cursor-pointer min-h-[44px]" style={G.btn}><Icon className="w-3.5 h-3.5" /> {label}</button>
           ))}
+          <button onClick={() => copyLink(projectPath(p.id, activeTab))} className="flex items-center gap-1.5 h-9 px-3 rounded-xl text-white text-[13px] font-bold cursor-pointer" style={G.btn} title="Copy a link to this project tab"><Link2 className="w-3.5 h-3.5" /> Copy link</button>
           {sharePoint && <button onClick={() => openSharePoint(p.id)} className="flex items-center gap-1.5 h-9 px-3 rounded-xl text-white text-[13px] font-bold cursor-pointer" style={G.btn} title="The project's folder in SharePoint"><FolderOpen className="w-3.5 h-3.5" /> Open in SharePoint</button>}
           {camsConfigured && isProjPipe && (p.projectStage === "installation" || p.projectStage === "commissioning" || p.projectStage === "complete") && <button onClick={() => setShowCamsSend(true)} className="flex items-center gap-1.5 h-9 px-3 rounded-xl text-white text-[13px] font-bold cursor-pointer" style={G.btn} title="Send this project's completed devices to CAMS"><CloudUpload className="w-3.5 h-3.5" /> Send to CAMS</button>}
           {!tech && isProjPipe && (p.projectStage === "commissioning" || p.projectStage === "complete") && <button onClick={async () => { try { const { blob, filename } = await API.projects.closeoutReport(p.id); downloadBlob(blob, filename); toast.success("Close-out report generated"); } catch { toast.error("Failed to generate close-out report"); } }} className="flex items-center gap-1.5 h-9 px-3 rounded-xl text-white text-[13px] font-bold cursor-pointer" style={G.btn} title="Internal close-out report (Word)"><FileText className="w-3.5 h-3.5" /> Close-out report</button>}

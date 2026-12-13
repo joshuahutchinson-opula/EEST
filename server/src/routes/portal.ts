@@ -193,7 +193,7 @@ router.post("/client/projects/:id/change-orders/:coId/:decision(approve|decline)
     await client.query(`UPDATE change_orders SET status = $2, client_decision_note = $3, updated_at = NOW() WHERE id = $1`, [co.id, approve ? "approved" : "rejected", noteText]);
     const details = `${by} (${u.email}) ${approve ? "approved" : "declined"} change order "${co.title}" for ${p.name} on the portal.${noteText ? ` Note: ${noteText}` : ""}`;
     await client.query(`INSERT INTO audit_logs (project_id, event, details, user_name, user_email, notification_type, action_url) VALUES ($1, $2, $3, $4, $5, 'client-approval', $6)`,
-      [p.id, approve ? "Client Approval" : "Client Declined", details, by, u.email, `/project/${p.id}`]);
+      [p.id, approve ? "Client Approval" : "Client Declined", details, by, u.email, `/projects/${p.id}`]);
     await client.query("COMMIT");
     res.json({ success: true });
     if (!p.is_demo) {

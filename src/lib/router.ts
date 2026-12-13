@@ -1,0 +1,87 @@
+import { toast } from "sonner";
+import type { Page } from "../types";
+
+// Addresses for every page and tab (EEST-004). The address bar is the source of truth: on load and on
+// Back/Forward it is read here into the page plus the item ids the pages already read from
+// localStorage (active_project_id, pd_tab, active_client_id, …), and navigating writes it back.
+// Plain History API: `serve -s` already sends every path to the app. Portal paths (/portal…) are
+// handled before this in App.tsx and never reach here.
+
+// The address a signed-out visitor asked for, restored after Microsoft sign-in (which returns to "/").
+export const PENDING_PATH_KEY = "pending_path";
+
+// Signals a page that its address changed under it without a remount (e.g. a query change).
+export const ROUTE_CHANGED = "route-changed";
+
+const UUID = "[0-9a-f-]{36}";
+
+export interface Location { page: Page | null; redirect?: string }
+
+// Reads an address into a page, storing the ids it names where the pages look for them.
+// page null = an address that isn't an EEST page.
+export function readLocation(pathname = window.location.pathname, search = window.location.search): Location {
+  const path = pathname.replace(/\/+$/, "") || "/";
+  const q = new URLSearchParams(search);
+  let m: RegExpExecArray | null;
+  if (path === "/") {
+    const t = q.get("tab");
+    if (t === "sales" || t === "projects" || t === "support") { localStorage.setItem("dashboard_tab", t); if (t !== "sales") localStorage.setItem("tech_dashboard_tab", t); }
+    else { localStorage.setItem("dashboard_tab", "sales"); localStorage.setItem("tech_dashboard_tab", "projects"); }
+    return { page: "ops-dashboard" };
+  }
+  if (path === "/pipeline") return { page: "pipeline" };
+  if (path === "/clients") { localStorage.removeItem("active_client_id"); return { page: "clients" }; }
+  if ((m = new RegExp(`^/clients/(${UUID})$`, "i").exec(path))) { localStorage.setItem("active_client_id", m[1]); return { page: "clients" }; }
+  if (path === "/install") return { page: "install-tracker" };
+  if (path === "/inventory") return { page: "inventory" };
+  if (path === "/devices") return { page: "device-library" };
+  if (path === "/workbook") return { page: "workbook" };
+  if ((m = new RegExp(`^/workbook/(${UUID})$`, "i").exec(path))) { localStorage.setItem("wb_last_project", m[1]); return { page: "workbook" }; }
+  // Old project links (/project/<id>) keep working.
+  if ((m = new RegExp(`^/project/(${UUID})$`, "i").exec(path))) { localStorage.setItem("active_project_id", m[1]); localStorage.setItem("pd_tab", "overview"); return { page: "project-detail", redirect: `/projects/${m[1]}${search}` }; }
+  if ((m = new RegExp(`^/projects/(${UUID})(?:/([a-z-]+))?(?:/([a-z-]+))?$`, "i").exec(path))) {
+    localStorage.setItem("active_project_id", m[1]);
+    localStorage.setItem("pd_tab", m[3] ? `${m[2]}/${m[3]}` : (m[2] || "overview"));
+    return { page: "project-detail" };
+  }
+  return { page: null };
+}
+
+// The address of a page, from the ids the pages keep in localStorage.
+export function pathFor(page: Page): string {
+  switch (page) {
+    case "ops-dashboard": return "/";
+    case "pipeline": return "/pipeline";
+    case "clients": { const id = localStorage.getItem("active_client_id"); return id ? `/clients/${id}` : "/clients"; }
+    case "install-tracker": return "/install";
+    case "inventory": return "/inventory";
+    case "device-library": return "/devices";
+    case "workbook": { const id = localStorage.getItem("wb_last_project"); return id ? `/workbook/${id}` : "/workbook"; }
+    case "project-detail": return projectPath(localStorage.getItem("active_project_id") || "", localStorage.getItem("pd_tab") || "overview");
+    default: return "/";
+  }
+}
+
+export const projectPath = (projectId: string, tab = "overview") => `/projects/${projectId}${tab && tab !== "overview" ? `/${tab}` : ""}`;
+// A task, opened: its project's Tasks tab with ?task=<id>.
+export const taskPath = (projectId: string, taskId: string) => `${projectPath(projectId, "tasks")}?task=${taskId}`;
+
+// Puts an address in the bar. keepQuery: when only the path is given and it already matches, keep the
+// current query (e.g. ?task=…) rather than adding a history step.
+export function setUrl(path: string, mode: "push" | "replace" = "push", opts: { keepQuery?: boolean } = {}) {
+  const current = window.location.pathname + window.location.search;
+  if (current === path) return;
+  if (opts.keepQuery && !path.includes("?") && window.location.pathname === path) return;
+  if (mode === "push") window.history.pushState({}, "", path);
+  else window.history.replaceState({}, "", path);
+}
+
+// The current address's query value, e.g. queryParam("task").
+export const queryParam = (name: string) => new URLSearchParams(window.location.search).get(name);
+
+// Copies a full link to an EEST address.
+export async function copyLink(path: string) {
+  const url = window.location.origin + path;
+  try { await navigator.clipboard.writeText(url); toast.success("Link copied"); }
+  catch { window.prompt("Copy this link", url); }
+}

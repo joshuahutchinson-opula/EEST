@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { AnimatePresence, motion } from "motion/react";
-import { CheckCircle2, ExternalLink, LifeBuoy, Plus, Trash2, Users } from "lucide-react";
+import { CheckCircle2, ExternalLink, LifeBuoy, Link2, Plus, Trash2, Users } from "lucide-react";
+import { copyLink, queryParam, taskPath } from "../lib/router";
 import { clsx } from "clsx";
 import { API } from "../api";
 import { ConfirmDialog } from "./ConfirmDialog";
@@ -50,6 +51,15 @@ export function TaskList({ projectId }: { projectId: string }) {
 
   const fetchTasks = useCallback(async () => { setLoading(true); try { const data = await API.tasks.list(projectId); setTasks(data); } catch { setTasks([]); } finally { setLoading(false); } }, [projectId]);
   useEffect(() => { fetchTasks(); }, [fetchTasks]);
+  // A task link (?task=<id>) opens that task once the list loads (EEST-004).
+  const [linkedTask, setLinkedTask] = useState(() => queryParam("task"));
+  useEffect(() => {
+    if (!linkedTask || loading) return;
+    const t = tasks.find((x) => x.id === linkedTask);
+    if (t) { setStatusFilter("all"); setEditingTask(t); setTimeout(() => document.getElementById(`task-${t.id}`)?.scrollIntoView({ block: "center", behavior: "smooth" }), 50); }
+    else if (tasks.length || !loading) toast.error("That task is no longer available");
+    setLinkedTask(null);
+  }, [linkedTask, loading, tasks]);
   useEffect(() => { API.subcontractors.list(projectId).then(setSubcontractors).catch(() => setSubcontractors([])); }, [projectId]);
 
   useEffect(() => {
@@ -170,7 +180,7 @@ export function TaskList({ projectId }: { projectId: string }) {
               const assignee = TEAM.find(t => t.name === task.assignee);
               const subcontractor = subcontractors.find(s => s.id === task.subcontractorId);
               return (
-                <motion.div key={task.id} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, x: -20 }} onClick={() => setEditingTask(task)} className="flex items-center gap-3 px-3 py-2.5 rounded-xl group hover:bg-white/[0.03] cursor-pointer" style={G.subtle}>
+                <motion.div key={task.id} id={`task-${task.id}`} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, x: -20 }} onClick={() => setEditingTask(task)} className="flex items-center gap-3 px-3 py-2.5 rounded-xl group hover:bg-white/[0.03] cursor-pointer" style={G.subtle}>
                   <button onClick={(e) => { e.stopPropagation(); handleStatusChange(task.id, task.status === "complete" ? "todo" : task.status === "todo" ? "in-progress" : task.status === "in-progress" ? "review" : "complete"); }} className={clsx("w-5 h-5 rounded-full border-2 flex items-center justify-center flex-shrink-0 cursor-pointer", task.status === "complete" ? "bg-emerald-500 border-emerald-500" : "border-[#484f58] hover:border-white/50")}>{task.status === "complete" && <CheckCircle2 className="w-3 h-3 text-white" />}</button>
                   <div className="flex-1 min-w-0">
                     <p className={clsx("text-[13px] font-bold", task.status === "complete" ? "text-[#484f58] line-through" : "text-white")}>{task.title}</p>
@@ -183,6 +193,7 @@ export function TaskList({ projectId }: { projectId: string }) {
                     </div>
                     {task.cams && <div className="mt-1"><CamsBadge task={task} admin={admin} onRetry={() => retryCams(task.id)} /></div>}
                   </div>
+                  <button onClick={(e) => { e.stopPropagation(); copyLink(taskPath(projectId, task.id)); }} title="Copy a link to this task" className="opacity-0 group-hover:opacity-100 w-6 h-6 rounded-lg hover:bg-white/[0.06] flex items-center justify-center cursor-pointer"><Link2 className="w-3 h-3 text-[#8b949e]" /></button>
                   <button onClick={(e) => { e.stopPropagation(); setConfirmDelete(task.id); }} className="opacity-0 group-hover:opacity-100 w-6 h-6 rounded-lg hover:bg-rose-500/10 flex items-center justify-center cursor-pointer"><Trash2 className="w-3 h-3 text-rose-400" /></button>
                 </motion.div>
               );

@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { setUrl } from "../../lib/router";
 import { clsx } from "clsx";
 import { API } from "../../api";
 import { G } from "../../lib/constants";
@@ -18,7 +19,8 @@ export function TechDashboard({ navigate }: { navigate: (p: Page) => void }) {
   const { name: myName, email: myEmail } = useSessionUser();
   const { data, animate } = useDashboardCharts();
   const [tab, setTab] = useState<DashTab>(() => (localStorage.getItem("tech_dashboard_tab") === "support" ? "support" : "projects"));
-  useEffect(() => { localStorage.setItem("tech_dashboard_tab", tab); }, [tab]);
+  const firstTab = useRef(true);
+  useEffect(() => { localStorage.setItem("tech_dashboard_tab", tab); setUrl(tab === "projects" ? "/" : `/?tab=${tab}`, firstTab.current ? "replace" : "push"); firstTab.current = false; }, [tab]);
   const [myTasks, setMyTasks] = useState<(Task & { projectName: string })[] | null>(null);
   const [mySubTasks, setMySubTasks] = useState<(Task & { projectName: string })[]>([]);
   const [showAll, setShowAll] = useState<null | "tasks" | "sub">(null);

@@ -1,5 +1,6 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useAutoTutorial } from "../../lib/contexts";
+import { setUrl } from "../../lib/router";
 import { type DashTab, DashTabs, ProjectsTab, SalesTab, SupportTab, useDashboardCharts } from "./DashboardTabs";
 import type { Page, TutorialStep } from "../../types";
 
@@ -14,8 +15,9 @@ const TAB_KEY = "dashboard_tab";
 
 export function OpsDashboard({ navigate }: { navigate: (p: Page) => void }) {
   useAutoTutorial("ops-dashboard", OPS_DASHBOARD_STEPS);
+  const first = useRef(true);
   const [tab, setTab] = useState<DashTab>(() => { const t = localStorage.getItem(TAB_KEY); return t === "projects" || t === "support" ? t : "sales"; });
-  useEffect(() => { localStorage.setItem(TAB_KEY, tab); }, [tab]);
+  useEffect(() => { localStorage.setItem(TAB_KEY, tab); setUrl(tab === "sales" ? "/" : `/?tab=${tab}`, first.current ? "replace" : "push"); first.current = false; }, [tab]);
   const { data, failed, animate } = useDashboardCharts();
 
   return (

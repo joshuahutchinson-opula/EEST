@@ -16,7 +16,7 @@ export interface NotificationInput {
 
 export const adminEmails = () => teamDirectory().filter((m) => getRoleForEmail(m.email) === "admin").map((m) => m.email);
 
-const projectLink = (projectId?: string | null) => (projectId ? `/project/${projectId}` : null);
+const projectLink = (projectId?: string | null) => (projectId ? `/projects/${projectId}` : null);
 
 export async function notifyEmails(emails: (string | null | undefined)[], n: NotificationInput, opts: { exceptEmail?: string | null } = {}): Promise<void> {
   try {
