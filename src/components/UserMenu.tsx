@@ -22,8 +22,8 @@ export function UserMenu() {
           <div className="fixed inset-0 z-50" onClick={() => setOpen(false)} />
           <motion.div initial={{ opacity: 0, scale: 0.95, y: -8 }} animate={{ opacity: 1, scale: 1, y: 0 }} exit={{ opacity: 0, scale: 0.95, y: -8 }} transition={{ type: "spring", damping: 26, stiffness: 360 }} className="absolute right-0 top-full mt-2 z-[60] w-56 rounded-2xl overflow-hidden" style={{ background: "rgba(7,12,26,0.97)", border: "1px solid rgba(255,255,255,0.12)", boxShadow: "0 8px 32px rgba(0,0,0,0.8)", backdropFilter: "blur(20px)" }}>
             <div className="px-4 py-3 flex items-center gap-3" style={{ borderBottom: "1px solid rgba(255,255,255,0.07)" }}>
-              <div className="w-8 h-8 rounded-full flex items-center justify-center text-white text-[13px] font-extrabold flex-shrink-0" style={{ background: "linear-gradient(135deg, #3b82f6, #8b5cf6)", boxShadow: "0 0 12px rgba(139,92,246,0.5)" }}>{me.initials}</div>
-              <div><p className="text-white text-[14px] font-bold">{session.displayName || session.name || me.name}</p><p className="text-[#484f58] text-[12px]">{isTechRole(role) ? "Technician" : "Administrator"}</p></div>
+              <div className="w-8 h-8 rounded-full flex items-center justify-center text-white text-body font-extrabold flex-shrink-0" style={{ background: "linear-gradient(135deg, #3b82f6, #8b5cf6)", boxShadow: "0 0 12px rgba(139,92,246,0.5)" }}>{me.initials}</div>
+              <div><p className="text-white text-[14px] font-bold">{session.displayName || session.name || me.name}</p><p className="text-[#8b949e] text-meta">{isTechRole(role) ? "Technician" : "Administrator"}</p></div>
             </div>
             <div className="py-1">
               {/* Per browser; the page reloads so every list is fetched again with or without demo rows. */}

@@ -86,12 +86,12 @@ function LoadBars({ rows, me, onRow, base = "#338ced", strong = "#f43f5e", stron
     <Rows>
       {rows.map((r) => (
         <ListRow key={r.name} highlight={!!me && r.name === me} onClick={onRow ? () => onRow(r.name) : undefined} className="h-[26px]">
-          <span className="w-20 sm:w-24 truncate text-[12px] text-[#e6edf3] flex-shrink-0" title={r.name}>{r.name}</span>
+          <span className="w-20 sm:w-24 truncate text-meta text-[#e6edf3] flex-shrink-0" title={r.name}>{r.name}</span>
           <span className="flex-1 h-2.5 rounded-full overflow-hidden flex" style={{ background: "rgba(255,255,255,0.05)" }} title={`${r.open} open · ${r.overdue} ${strongLabel}`}>
             <span className="h-full rounded-l-full" style={{ width: `${(r.overdue / max) * 100}%`, background: strong }} />
             <span className={clsx("h-full", r.overdue ? "" : "rounded-l-full", "rounded-r-full")} style={{ width: `${((r.open - r.overdue) / max) * 100}%`, background: base }} />
           </span>
-          <span className="w-14 text-right text-[12px] tabular-nums text-[#e6edf3] flex-shrink-0">{r.open}{r.overdue > 0 && <span className="text-rose-300"> · {r.overdue}</span>}</span>
+          <span className="w-14 text-right text-meta tabular-nums text-[#e6edf3] flex-shrink-0">{r.open}{r.overdue > 0 && <span className="text-rose-300"> · {r.overdue}</span>}</span>
         </ListRow>
       ))}
     </Rows>
@@ -161,10 +161,10 @@ export function SalesTab({ data, navigate, animate }: { data: Data; navigate: Na
                 <button onClick={() => openSalesStage(navigate, f.stage)} title={`${SALES_LABEL[f.stage]}: ${f.count} deals · ${usdFull(f.value) || "no value"}`}
                   className="h-[22px] rounded-md flex items-center justify-between gap-1 px-2 cursor-pointer hover:brightness-125 min-w-0"
                   style={{ width: `${100 - (i * 50) / Math.max(1, funnelMax - 1)}%`, background: `${SALES_COLOR[f.stage]}33`, boxShadow: `inset 3px 0 0 ${SALES_COLOR[f.stage]}` }}>
-                  <span className="text-[11px] font-bold text-[#e6edf3] truncate">{SALES_LABEL[f.stage]}</span>
-                  <span className="text-[11px] tabular-nums text-white whitespace-nowrap">{f.count}<span className="text-[#8b949e]">{f.value ? ` · ${usd(f.value)}` : ""}</span></span>
+                  <span className="text-meta font-bold text-[#e6edf3] truncate">{SALES_LABEL[f.stage]}</span>
+                  <span className="text-meta tabular-nums text-white whitespace-nowrap">{f.count}<span className="text-[#8b949e]">{f.value ? ` · ${usd(f.value)}` : ""}</span></span>
                 </button>
-                {i < funnelMax - 1 && <span className="text-[10px] leading-[12px] text-[#8b949e] tabular-nums" title="Reached the next stage, deals from the last 12 months">{f.conversion == null ? "" : `↓ ${pct(f.conversion)}`}</span>}
+                {i < funnelMax - 1 && <span className="text-meta leading-[12px] text-[#8b949e] tabular-nums" title="Reached the next stage, deals from the last 12 months">{f.conversion == null ? "" : `↓ ${pct(f.conversion)}`}</span>}
               </div>
             ))}
           </div>
@@ -176,18 +176,18 @@ export function SalesTab({ data, navigate, animate }: { data: Data; navigate: Na
               {pn.map((x) => (
                 <div key={x.stage} role="button" tabIndex={0} onClick={() => openSalesStage(navigate, x.stage)} onKeyDown={(e) => { if (e.key === "Enter") openSalesStage(navigate, x.stage); }}
                   className="rounded-lg p-2 min-w-0 cursor-pointer hover:bg-white/[0.05]" style={G.subtle}>
-                  <p className="flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wide text-[#8b949e] min-w-0">
+                  <p className="flex items-center gap-1.5 text-label font-extrabold uppercase tracking-wide text-[#8b949e] min-w-0">
                     <span className="w-2 h-2 rounded-full flex-shrink-0" style={{ background: SALES_COLOR[x.stage] }} /><span className="truncate">{SALES_LABEL[x.stage]}</span>
                     <span className="flex-1" />
                     {x.stale.length > 0 && (
                       <button onClick={(e) => { e.stopPropagation(); openSalesStage(navigate, x.stage, x.stale, `${x.stale.length} stale in ${SALES_LABEL[x.stage]}`); }}
-                        className="h-[18px] px-1.5 rounded-full text-[10px] font-bold normal-case tracking-normal text-amber-300 cursor-pointer hover:brightness-125 whitespace-nowrap" style={{ background: "rgba(245,158,11,0.16)" }} title={`In this stage over ${STALE_DAYS} days`}>{x.stale.length} stale</button>
+                        className="h-[18px] px-1.5 rounded-full text-meta font-bold normal-case tracking-normal text-amber-300 cursor-pointer hover:brightness-125 whitespace-nowrap" style={{ background: "rgba(245,158,11,0.16)" }} title={`In this stage over ${STALE_DAYS} days`}>{x.stale.length} stale</button>
                     )}
                   </p>
                   <p className="text-white text-[15px] font-black tabular-nums leading-tight mt-1 truncate" title={usdFull(x.value)}>
-                    {x.count} · {usd(x.value) || "$0"}{x.withoutValue > 0 && <span className="text-[#8b949e] text-[11px] font-bold"> · {x.withoutValue} without value</span>}
+                    {x.count} · {usd(x.value) || "$0"}{x.withoutValue > 0 && <span className="text-[#8b949e] text-meta font-bold"> · {x.withoutValue} without value</span>}
                   </p>
-                  <p className="text-[#8b949e] text-[11px] tabular-nums truncate"><span className="text-[#e6edf3]">{usd(x.weighted)}</span> weighted · {x.avgDays ?? 0}d avg</p>
+                  <p className="text-[#8b949e] text-meta tabular-nums truncate"><span className="text-[#e6edf3]">{usd(x.weighted)}</span> weighted · {x.avgDays ?? 0}d avg</p>
                   {/* Aging: one dot per deal by days in the stage, sized by value. */}
                   <div className="relative h-5 mt-1.5" aria-label="Days in stage">
                     <span className="absolute left-0 right-0 top-1/2 h-px" style={{ background: "rgba(255,255,255,0.1)" }} />
@@ -198,7 +198,7 @@ export function SalesTab({ data, navigate, animate }: { data: Data; navigate: Na
                         className="absolute top-1/2 rounded-full ring-1 ring-[#0d1117]" style={{ width: size, height: size, left: `calc(${(Math.min(d.days, pnDays) / pnDays) * 100}% - ${size / 2}px)`, transform: "translateY(-50%)", background: SALES_COLOR[x.stage], opacity: 0.85 }} />;
                     })}
                   </div>
-                  <div className="flex justify-between text-[9px] text-[#6e7681] tabular-nums -mt-0.5"><span>0d</span><span>30d</span><span>60d+</span></div>
+                  <div className="flex justify-between text-[9px] text-[#8b949e] tabular-nums -mt-0.5"><span>0d</span><span>30d</span><span>60d+</span></div>
                 </div>
               ))}
             </div>
@@ -206,10 +206,10 @@ export function SalesTab({ data, navigate, animate }: { data: Data; navigate: Na
               {(s?.topDeals ?? []).map((d) => (
                 <ListRow key={d.id} onClick={() => openSalesStage(navigate, d.stage, [d.id], d.client)} className="h-[24px]">
                   <span className="w-2 h-2 rounded-full flex-shrink-0" style={{ background: SALES_COLOR[d.stage] }} />
-                  <span className="flex-1 min-w-0 truncate text-[12px]"><span className="text-white font-bold">{d.client}</span> <span className="text-[#8b949e]">· {d.name}</span></span>
-                  <span className="text-[12px] tabular-nums text-white" title={usdFull(d.value)}>{usd(d.value)}</span>
+                  <span className="flex-1 min-w-0 truncate text-meta"><span className="text-white font-bold">{d.client}</span> <span className="text-[#8b949e]">· {d.name}</span></span>
+                  <span className="text-meta tabular-nums text-white" title={usdFull(d.value)}>{usd(d.value)}</span>
                   <ChancePill chance={d.chance} />
-                  <span className="w-8 text-right text-[11px] tabular-nums text-[#8b949e]">{d.days}d</span>
+                  <span className="w-8 text-right text-meta tabular-nums text-[#8b949e]">{d.days}d</span>
                 </ListRow>
               ))}
             </Rows>
@@ -228,15 +228,15 @@ export function SalesTab({ data, navigate, animate }: { data: Data; navigate: Na
                   <Tooltip {...tooltipProps} formatter={(v, n) => [`${usdFull(Number(v))} (${pct(systemsTotal ? Number(v) / systemsTotal : 0)})`, String(n)]} />
                 </PieChart>
               </ResponsiveContainer>
-              <span className="absolute inset-0 flex items-center justify-center pointer-events-none text-white text-[13px] font-black tabular-nums" title={usdFull(systemsTotal)}>{usd(systemsTotal)}</span>
+              <span className="absolute inset-0 flex items-center justify-center pointer-events-none text-white text-body font-black tabular-nums" title={usdFull(systemsTotal)}>{usd(systemsTotal)}</span>
             </div>
             <Rows>
               {systems.map((x) => (
                 <ListRow key={x.label} onClick={() => pickSystem(x)} className="h-[20px]">
                   <span className="w-2 h-2 rounded-sm flex-shrink-0" style={{ background: x.color }} />
-                  <span className="flex-1 min-w-0 truncate text-[12px] text-[#e6edf3]" title={x.label}>{x.label}</span>
-                  <span className="text-[12px] tabular-nums text-white" title={usdFull(x.weighted)}>{usd(x.weighted)}</span>
-                  <span className="w-8 text-right text-[11px] tabular-nums text-[#8b949e]">{pct(x.share)}</span>
+                  <span className="flex-1 min-w-0 truncate text-meta text-[#e6edf3]" title={x.label}>{x.label}</span>
+                  <span className="text-meta tabular-nums text-white" title={usdFull(x.weighted)}>{usd(x.weighted)}</span>
+                  <span className="w-8 text-right text-meta tabular-nums text-[#8b949e]">{pct(x.share)}</span>
                 </ListRow>
               ))}
             </Rows>
@@ -250,7 +250,7 @@ export function SalesTab({ data, navigate, animate }: { data: Data; navigate: Na
               <ListRow key={o.name} onClick={forecast} className="h-[30px]">
                 <Avatar name={o.name} />
                 <span className="flex-1 min-w-0 flex flex-col gap-1">
-                  <span className="flex justify-between text-[11px] min-w-0"><span className="truncate text-[#e6edf3]">{o.name || "No owner"}</span><span className="tabular-nums text-white" title={`${usdFull(o.weighted)} weighted · ${usdFull(o.won)} won`}>{usd(o.weighted)}</span></span>
+                  <span className="flex justify-between text-meta min-w-0"><span className="truncate text-[#e6edf3]">{o.name || "No owner"}</span><span className="tabular-nums text-white" title={`${usdFull(o.weighted)} weighted · ${usdFull(o.won)} won`}>{usd(o.weighted)}</span></span>
                   <span className="relative h-2 rounded-full" style={{ background: "rgba(255,255,255,0.05)" }}>
                     <span className="absolute inset-y-0 left-0 rounded-full" style={{ width: `${(o.weighted / ownerMax) * 100}%`, background: CHART.series1 }} />
                     {o.won > 0 && <span className="absolute -top-0.5 -bottom-0.5 w-[3px] rounded-full" style={{ left: `calc(${(o.won / ownerMax) * 100}% - 1.5px)`, background: CHART.won }} />}
@@ -267,9 +267,9 @@ export function SalesTab({ data, navigate, animate }: { data: Data; navigate: Na
           <Rows>
             {(s?.closing.rows ?? []).map((d) => (
               <ListRow key={d.id} onClick={() => openSalesStage(navigate, "all", [d.id], d.client)} className="h-[30px]">
-                <span className="w-8 text-[11px] font-bold uppercase text-[#8b949e] flex-shrink-0">{MONTHS[d.month - 1]}</span>
-                <span className="flex-1 min-w-0 truncate text-[12px]"><span className="text-white font-bold">{d.client}</span> <span className="text-[#8b949e]">· {d.name}</span></span>
-                <span className="text-[12px] tabular-nums text-white" title={usdFull(d.value)}>{usd(d.value)}</span>
+                <span className="w-8 text-label font-bold uppercase text-[#8b949e] flex-shrink-0">{MONTHS[d.month - 1]}</span>
+                <span className="flex-1 min-w-0 truncate text-meta"><span className="text-white font-bold">{d.client}</span> <span className="text-[#8b949e]">· {d.name}</span></span>
+                <span className="text-meta tabular-nums text-white" title={usdFull(d.value)}>{usd(d.value)}</span>
                 <ChancePill chance={d.chance} />
                 <Avatar name={d.owner} initials={d.initials} color={d.color} />
               </ListRow>
@@ -305,7 +305,7 @@ function attentionChip(a: DashAttention): [string, "red" | "amber"] {
   if (a.kind === "arriving") return [a.days === 0 ? "Today" : `in ${-a.days}d`, "amber"];
   return [`${a.days}d late`, "red"];
 }
-const chipClass = (tone: "red" | "amber" | "green") => clsx("text-[11px] font-bold tabular-nums whitespace-nowrap px-1.5 rounded-full",
+const chipClass = (tone: "red" | "amber" | "green") => clsx("text-meta font-bold tabular-nums whitespace-nowrap px-1.5 rounded-full",
   tone === "red" ? "text-rose-300 bg-rose-500/15" : tone === "amber" ? "text-amber-300 bg-amber-500/15" : "text-emerald-300 bg-emerald-500/15");
 
 function DueChip({ due }: { due: string | null }) {
@@ -343,19 +343,19 @@ export function ProjectsTab({ data, navigate, animate, calendar, me }: { data: D
 
       {/* Stage ribbon: active projects by stage. */}
       <section className="h-[56px] rounded-xl px-[14px] flex items-center gap-3 min-w-0" style={G.card}>
-        <button onClick={pipeline} className="text-[#8b949e] text-[12px] font-extrabold uppercase tracking-wide hover:text-white cursor-pointer whitespace-nowrap hidden sm:block">By stage</button>
+        <button onClick={pipeline} className="text-[#8b949e] text-label font-extrabold uppercase tracking-wide hover:text-white cursor-pointer whitespace-nowrap hidden sm:block">By stage</button>
         {loading ? <span className="flex-1 h-7 rounded-md animate-pulse" style={{ background: "rgba(255,255,255,0.04)" }} />
-          : ribbonTotal === 0 ? <span className="flex-1 text-center text-[#8b949e] text-[13px]">No active projects</span>
+          : ribbonTotal === 0 ? <span className="flex-1 text-center text-[#8b949e] text-body">No active projects</span>
           : <div className="flex-1 flex h-7 gap-[2px] min-w-0">
               {p!.byStage.filter((x) => x.count > 0).map((x) => (
                 <button key={x.stage} onClick={pipeline} title={`${PROJECT_LABEL[x.stage]}: ${x.count}`} style={{ flexGrow: x.count, flexBasis: 0, background: `${PROJECT_COLOR[x.stage]}38`, boxShadow: `inset 0 -2px 0 ${PROJECT_COLOR[x.stage]}` }}
                   className="h-full min-w-[28px] rounded-md px-2 flex items-center justify-center gap-1.5 cursor-pointer hover:brightness-125 overflow-hidden">
-                  <span className="text-white text-[13px] font-black tabular-nums">{x.count}</span>
-                  <span className="text-[#e6edf3] text-[11px] font-bold truncate hidden md:inline">{PROJECT_LABEL[x.stage]}</span>
+                  <span className="text-white text-body font-black tabular-nums">{x.count}</span>
+                  <span className="text-[#e6edf3] text-meta font-bold truncate hidden md:inline">{PROJECT_LABEL[x.stage]}</span>
                 </button>
               ))}
             </div>}
-        {!loading && <span className="text-white text-[13px] font-bold tabular-nums whitespace-nowrap">{ribbonTotal}</span>}
+        {!loading && <span className="text-white text-body font-bold tabular-nums whitespace-nowrap">{ribbonTotal}</span>}
       </section>
 
       <BentoGrid>
@@ -368,13 +368,13 @@ export function ProjectsTab({ data, navigate, animate, calendar, me }: { data: D
               return (
                 <ListRow key={x.id} onClick={() => openProject(navigate, x.id)} className="h-[34px]">
                   <span className="w-2 h-2 rounded-full flex-shrink-0" style={{ background: PROJECT_COLOR[x.stage] }} title={PROJECT_LABEL[x.stage]} />
-                  <span className="flex-1 min-w-0 truncate text-[12px]"><span className="text-white font-bold">{x.name}</span> <span className="text-[#8b949e] hidden sm:inline">· {x.client}</span></span>
-                  {done == null ? <span className="text-[#6e7681] text-[11px] w-[5.5rem] sm:w-[8.5rem] text-right flex-shrink-0">No devices</span> : <>
+                  <span className="flex-1 min-w-0 truncate text-meta"><span className="text-white font-bold">{x.name}</span> <span className="text-[#8b949e] hidden sm:inline">· {x.client}</span></span>
+                  {done == null ? <span className="text-[#8b949e] text-meta w-[5.5rem] sm:w-[8.5rem] text-right flex-shrink-0">No devices</span> : <>
                     <span className="w-12 sm:w-24 h-2 rounded-full relative flex-shrink-0 overflow-hidden" style={{ background: "rgba(255,255,255,0.06)" }} title={`${x.installed}/${x.devices} installed · ${x.commissioned} commissioned`}>
                       <span className="absolute inset-y-0 left-0 rounded-full" style={{ width: `${(x.installed / x.devices) * 100}%`, background: PROJECT_COLOR.installation }} />
                       <span className="absolute inset-y-0 left-0 rounded-full" style={{ width: `${(x.commissioned / x.devices) * 100}%`, background: PROJECT_COLOR.commissioning }} />
                     </span>
-                    <span className="w-9 text-right text-[12px] font-bold tabular-nums text-[#e6edf3] flex-shrink-0">{Math.round(done * 100)}%</span>
+                    <span className="w-9 text-right text-meta font-bold tabular-nums text-[#e6edf3] flex-shrink-0">{Math.round(done * 100)}%</span>
                   </>}
                   <DueChip due={x.due} />
                 </ListRow>
@@ -397,21 +397,21 @@ export function ProjectsTab({ data, navigate, animate, calendar, me }: { data: D
                 const n = p?.procurement.stages.find((x) => x.stage === stage)?.count ?? 0;
                 return (
                   <button key={stage} onClick={() => openProcurement(navigate)} className="relative flex flex-col items-center gap-1 cursor-pointer group w-12 min-w-0">
-                    <span className={clsx("w-9 h-9 rounded-full flex items-center justify-center text-[13px] font-black tabular-nums group-hover:brightness-125", n ? "text-white" : "text-[#6e7681]")}
+                    <span className={clsx("w-9 h-9 rounded-full flex items-center justify-center text-body font-black tabular-nums group-hover:brightness-125", n ? "text-white" : "text-[#8b949e]")}
                       style={{ background: n ? "#1f3a5f" : "#161b22", border: `2px solid ${n ? CHART.series1 : "rgba(255,255,255,0.1)"}` }}>{n}</span>
-                    <span className="text-[10px] text-[#8b949e] text-center leading-tight">{label}</span>
+                    <span className="text-meta text-[#8b949e] text-center leading-tight">{label}</span>
                   </button>
                 );
               })}
             </div>
             <div className="grid grid-cols-2 gap-2">
               <button onClick={() => openProcurement(navigate, { late: true })} className="rounded-lg px-2.5 py-2 text-left cursor-pointer hover:bg-white/[0.05]" style={G.subtle}>
-                <span className="block text-[10px] font-extrabold uppercase tracking-wide text-[#8b949e]">Late</span>
-                <span className={clsx("block text-[18px] font-black tabular-nums leading-tight", p?.procurement.late ? "text-rose-400" : "text-[#6e7681]")}>{p?.procurement.late ?? 0}</span>
+                <span className="block text-label font-extrabold uppercase tracking-wide text-[#8b949e]">Late</span>
+                <span className={clsx("block text-[18px] font-black tabular-nums leading-tight", p?.procurement.late ? "text-rose-400" : "text-[#8b949e]")}>{p?.procurement.late ?? 0}</span>
               </button>
               <div className="rounded-lg px-2.5 py-2" style={G.subtle}>
-                <span className="block text-[10px] font-extrabold uppercase tracking-wide text-[#8b949e]">Next arrival</span>
-                <span className="block text-[18px] font-black tabular-nums leading-tight text-white">{p?.procurement.nextArrival ? shortDay(p.procurement.nextArrival) : <span className="text-[#6e7681]">None</span>}</span>
+                <span className="block text-label font-extrabold uppercase tracking-wide text-[#8b949e]">Next arrival</span>
+                <span className="block text-[18px] font-black tabular-nums leading-tight text-white">{p?.procurement.nextArrival ? shortDay(p.procurement.nextArrival) : <span className="text-[#8b949e]">None</span>}</span>
               </div>
             </div>
           </div>
@@ -441,11 +441,11 @@ function DeadlineList({ rows, navigate }: { rows: NonNullable<Data>["projects"][
     <Rows>
       {rows.map((d) => (
         <ListRow key={d.id} onClick={() => openProject(navigate, d.id)} className="h-[34px]">
-          <span className="flex-1 min-w-0 truncate text-[12px]" title={`${d.name} · ${d.client} · due ${shortDay(d.due)} · ${d.installedPct === null ? "no devices" : `${d.installedPct}% installed, ${d.timeUsedPct}% of the time used`}`}>
+          <span className="flex-1 min-w-0 truncate text-meta" title={`${d.name} · ${d.client} · due ${shortDay(d.due)} · ${d.installedPct === null ? "no devices" : `${d.installedPct}% installed, ${d.timeUsedPct}% of the time used`}`}>
             <span className="text-white font-bold">{d.name}</span> <span className="text-[#8b949e]">· {d.client}</span>
           </span>
-          <span className="text-[11px] text-[#a3acb9] tabular-nums whitespace-nowrap">{d.daysLeft < 0 ? `${-d.daysLeft} day${d.daysLeft === -1 ? "" : "s"} overdue` : d.daysLeft === 0 ? "today" : `in ${d.daysLeft} day${d.daysLeft === 1 ? "" : "s"}`}</span>
-          <span className="text-[11px] text-[#c9d1d9] tabular-nums whitespace-nowrap w-[64px] text-right">{d.installedPct === null ? "No devices" : `${d.installedPct}%`}</span>
+          <span className="text-meta text-[#a3acb9] tabular-nums whitespace-nowrap">{d.daysLeft < 0 ? `${-d.daysLeft} day${d.daysLeft === -1 ? "" : "s"} overdue` : d.daysLeft === 0 ? "today" : `in ${d.daysLeft} day${d.daysLeft === 1 ? "" : "s"}`}</span>
+          <span className="text-meta text-[#c9d1d9] tabular-nums whitespace-nowrap w-[72px] text-right">{d.installedPct === null ? "No devices" : `${d.installedPct}%`}</span>
           <span className={chipClass(DEADLINE_TONE[d.status])}>{DEADLINE_LABEL[d.status]}</span>
         </ListRow>
       ))}
@@ -462,8 +462,8 @@ function AttentionList({ rows, navigate, me }: { rows: DashAttention[]; navigate
         return (
           <ListRow key={`${a.kind}-${a.id}-${a.projectId}`} highlight={!!me && a.assignee === me} onClick={() => openProject(navigate, a.projectId, a.kind === "task" ? "tasks" : a.kind === "low-stock" ? "inventory" : "procurement")} className="h-[34px]">
             <Icon className={clsx("w-3.5 h-3.5 flex-shrink-0", tone === "red" ? "text-rose-400" : "text-amber-300")} />
-            <span className="flex-1 min-w-0 truncate text-[12px]" title={`${a.label} · ${a.project}`}><span className="text-white font-bold">{a.label}</span> <span className="text-[#8b949e]">· {a.project}</span></span>
-            {me && a.assignee === me && <span className="text-[10px] font-bold text-[#58a6ff]">You</span>}
+            <span className="flex-1 min-w-0 truncate text-meta" title={`${a.label} · ${a.project}`}><span className="text-white font-bold">{a.label}</span> <span className="text-[#8b949e]">· {a.project}</span></span>
+            {me && a.assignee === me && <span className="text-meta font-bold text-[#58a6ff]">You</span>}
             <span className={chipClass(tone)}>{text}</span>
           </ListRow>
         );
@@ -489,13 +489,13 @@ export function SupportTab({ data, navigate, animate, me }: { data: Data; naviga
   return (
     <div className="space-y-3">
       {cams.length > 0 && (
-        <div className="rounded-xl text-[13px]" style={{ background: "rgba(245,158,11,0.12)", border: "1px solid rgba(245,158,11,0.3)" }}>
+        <div className="rounded-xl text-body" style={{ background: "rgba(245,158,11,0.12)", border: "1px solid rgba(245,158,11,0.3)" }}>
           <button onClick={() => (cams.length === 1 ? openTask(cams[0].projectId) : setCamsOpen(!camsOpen))} className="w-full text-left px-3 h-9 flex items-center gap-2 text-amber-300 font-bold cursor-pointer hover:underline">
             <AlertTriangle className="w-4 h-4 flex-shrink-0" /><span className="truncate">{cams.length} support task{cams.length === 1 ? "" : "s"} didn't sync with CAMS</span>
           </button>
           {camsOpen && <ul className="px-2 pb-2">{cams.map((t) => (
             <ListRow key={t.id} onClick={() => openTask(t.projectId)} className="h-[28px]">
-              <LifeBuoy className="w-3.5 h-3.5 text-amber-300 flex-shrink-0" /><span className="min-w-0 flex-1 truncate text-[12px]"><span className="text-white font-bold">{t.title}</span> <span className="text-[#8b949e]">· {t.project}</span></span>
+              <LifeBuoy className="w-3.5 h-3.5 text-amber-300 flex-shrink-0" /><span className="min-w-0 flex-1 truncate text-meta"><span className="text-white font-bold">{t.title}</span> <span className="text-[#8b949e]">· {t.project}</span></span>
             </ListRow>
           ))}</ul>}
         </div>
@@ -561,7 +561,7 @@ export function SupportTab({ data, navigate, animate, me }: { data: Data; naviga
           <Rows>
             {(s?.attention ?? []).map((t) => (
               <ListRow key={t.id} highlight={!!me && t.assignee === me} onClick={() => openTask(t.projectId)} className="h-[30px]">
-                <span className="flex-1 min-w-0 truncate text-[12px]" title={`${t.client} · ${t.title}`}><span className="text-white font-bold">{t.client}</span> <span className="text-[#8b949e]">· {t.title}</span></span>
+                <span className="flex-1 min-w-0 truncate text-meta" title={`${t.client} · ${t.title}`}><span className="text-white font-bold">{t.client}</span> <span className="text-[#8b949e]">· {t.title}</span></span>
                 <span className={chipClass(t.overdue ? "red" : "amber")} title={t.overdue ? `Overdue, opened ${t.age} days ago` : `Opened ${t.age} days ago`}>{t.age}d</span>
                 <Avatar name={t.assignee} highlight={!!me && t.assignee === me} />
               </ListRow>
@@ -576,7 +576,7 @@ export function SupportTab({ data, navigate, animate, me }: { data: Data; naviga
 export function DashTabs({ tabs, value, onChange }: { tabs: DashTab[]; value: DashTab; onChange: (t: DashTab) => void }) {
   return (
     <div className="flex h-8 rounded-lg overflow-hidden w-fit" style={G.btn} role="tablist">
-      {tabs.map((t) => <button key={t} role="tab" aria-selected={value === t} onClick={() => onChange(t)} className={clsx("px-3.5 text-[13px] font-bold cursor-pointer", value === t ? "text-white bg-white/[0.12]" : "text-[#8b949e]")}>{t === "sales" ? "Sales" : t === "projects" ? "Projects" : "Support"}</button>)}
+      {tabs.map((t) => <button key={t} role="tab" aria-selected={value === t} onClick={() => onChange(t)} className={clsx("px-3.5 text-body font-bold cursor-pointer", value === t ? "text-white bg-white/[0.12]" : "text-[#8b949e]")}>{t === "sales" ? "Sales" : t === "projects" ? "Projects" : "Support"}</button>)}
     </div>
   );
 }

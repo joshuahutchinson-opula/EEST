@@ -162,22 +162,22 @@ export function ProjectDetail({ navigate }: { navigate: (p: Page) => void }) {
       <div className="flex flex-col md:flex-row md:items-start justify-between mb-4 md:mb-6 gap-4">
         <div className="min-w-0">
           <div className="flex items-center gap-2 mb-2 flex-wrap">
-            <span className={clsx("text-[12px] font-extrabold px-2 py-0.5 rounded-full", badge.cls)}>{badge.label}</span>
-            {!isProjPipe && ls && <span className="text-[12px] font-extrabold px-2 py-0.5 rounded-full" style={{ background: ls.bg, color: ls.text }}>{p.leadSource}</span>}
-            {!isProjPipe && <span className="text-rose-400 text-[12px] font-extrabold px-2 py-0.5 rounded-full bg-rose-500/12">{p.risk.toUpperCase()} RISK</span>}
-            {isProjPipe && p.supportType && <span className="text-[12px] font-extrabold px-2 py-0.5 rounded-full" style={{ background: "rgba(139,92,246,0.15)", color: "#a78bfa" }}>{SUPPORT_TYPE_LABELS[p.supportType]}</span>}
+            <span className={clsx("text-meta font-extrabold px-2 py-0.5 rounded-full", badge.cls)}>{badge.label}</span>
+            {!isProjPipe && ls && <span className="text-meta font-extrabold px-2 py-0.5 rounded-full" style={{ background: ls.bg, color: ls.text }}>{p.leadSource}</span>}
+            {!isProjPipe && <span className="text-rose-400 text-meta font-extrabold px-2 py-0.5 rounded-full bg-rose-500/12">{p.risk.toUpperCase()} RISK</span>}
+            {isProjPipe && p.supportType && <span className="text-meta font-extrabold px-2 py-0.5 rounded-full" style={{ background: "rgba(139,92,246,0.15)", color: "#a78bfa" }}>{SUPPORT_TYPE_LABELS[p.supportType]}</span>}
           </div>
           <h1 className="text-white font-extrabold text-3xl md:text-4xl tracking-tight mb-1 flex items-center gap-3 flex-wrap">{p.name}<DemoChip show={!!p.isDemo} /></h1>
           <p className="text-[#8b949e] text-[14px] md:text-[15px] flex items-center gap-1.5"><Building2 className="w-3.5 h-3.5" /> {p.clientId ? <button onClick={() => { localStorage.setItem("active_client_id", p.clientId!); navigate("clients"); }} className="hover:text-white underline-offset-2 hover:underline cursor-pointer">{p.client}</button> : p.client} · <MapPin className="w-3.5 h-3.5 ml-1" /> {p.location}</p>
         </div>
         <div data-tour="pd-quick-actions" className="flex items-center gap-2 flex-shrink-0 flex-wrap">
           {[{ label: "Assets", icon: Package, action: () => setActiveTab("assets") },{ label: "Installation", icon: CheckSquare, action: () => { localStorage.setItem(INSTALL_EXPAND_PROJECT_KEY, p.id); navigate("install-tracker"); } }].map(({ label, icon: Icon, action }) => (
-            <button key={label} onClick={action} className="flex items-center gap-1.5 h-9 px-3 md:px-4 rounded-xl text-white text-[13px] md:text-[14px] font-bold hover:bg-white/[0.10] cursor-pointer min-h-[44px]" style={G.btn}><Icon className="w-3.5 h-3.5" /> {label}</button>
+            <button key={label} onClick={action} className="flex items-center gap-1.5 h-9 px-3 md:px-4 rounded-xl text-white text-body md:text-[14px] font-bold hover:bg-white/[0.10] cursor-pointer min-h-[44px]" style={G.btn}><Icon className="w-3.5 h-3.5" /> {label}</button>
           ))}
-          <button onClick={() => copyLink(projectPath(p.id, activeTab))} className="flex items-center gap-1.5 h-9 px-3 rounded-xl text-white text-[13px] font-bold cursor-pointer" style={G.btn} title="Copy a link to this project tab"><Link2 className="w-3.5 h-3.5" /> Copy link</button>
-          {sharePoint && <button onClick={() => openSharePoint(p.id)} className="flex items-center gap-1.5 h-9 px-3 rounded-xl text-white text-[13px] font-bold cursor-pointer" style={G.btn} title="The project's folder in SharePoint"><FolderOpen className="w-3.5 h-3.5" /> Open in SharePoint</button>}
-          {camsConfigured && isProjPipe && (p.projectStage === "installation" || p.projectStage === "commissioning" || p.projectStage === "complete") && <button onClick={() => setShowCamsSend(true)} className="flex items-center gap-1.5 h-9 px-3 rounded-xl text-white text-[13px] font-bold cursor-pointer" style={G.btn} title="Send this project's completed devices to CAMS"><CloudUpload className="w-3.5 h-3.5" /> Send to CAMS</button>}
-          {!tech && isProjPipe && (p.projectStage === "commissioning" || p.projectStage === "complete") && <button onClick={async () => { try { const { blob, filename } = await API.projects.closeoutReport(p.id); downloadBlob(blob, filename); toast.success("Close-out report generated"); } catch { toast.error("Failed to generate close-out report"); } }} className="flex items-center gap-1.5 h-9 px-3 rounded-xl text-white text-[13px] font-bold cursor-pointer" style={G.btn} title="Internal close-out report (Word)"><FileText className="w-3.5 h-3.5" /> Close-out report</button>}
+          <button onClick={() => copyLink(projectPath(p.id, activeTab))} className="flex items-center gap-1.5 h-9 px-3 rounded-xl text-white text-body font-bold cursor-pointer" style={G.btn} title="Copy a link to this project tab"><Link2 className="w-3.5 h-3.5" /> Copy link</button>
+          {sharePoint && <button onClick={() => openSharePoint(p.id)} className="flex items-center gap-1.5 h-9 px-3 rounded-xl text-white text-body font-bold cursor-pointer" style={G.btn} title="The project's folder in SharePoint"><FolderOpen className="w-3.5 h-3.5" /> Open in SharePoint</button>}
+          {camsConfigured && isProjPipe && (p.projectStage === "installation" || p.projectStage === "commissioning" || p.projectStage === "complete") && <button onClick={() => setShowCamsSend(true)} className="flex items-center gap-1.5 h-9 px-3 rounded-xl text-white text-body font-bold cursor-pointer" style={G.btn} title="Send this project's completed devices to CAMS"><CloudUpload className="w-3.5 h-3.5" /> Send to CAMS</button>}
+          {!tech && isProjPipe && (p.projectStage === "commissioning" || p.projectStage === "complete") && <button onClick={async () => { try { const { blob, filename } = await API.projects.closeoutReport(p.id); downloadBlob(blob, filename); toast.success("Close-out report generated"); } catch { toast.error("Failed to generate close-out report"); } }} className="flex items-center gap-1.5 h-9 px-3 rounded-xl text-white text-body font-bold cursor-pointer" style={G.btn} title="Internal close-out report (Word)"><FileText className="w-3.5 h-3.5" /> Close-out report</button>}
         </div>
       </div>
       <div data-tour="pd-stats" className="grid grid-cols-2 md:grid-cols-5 gap-2 md:gap-3 mb-4 md:mb-6">
@@ -189,9 +189,9 @@ export function ProjectDetail({ navigate }: { navigate: (p: Page) => void }) {
           { label: "Progress", value: `${liveProgress}%`, icon: Activity, color: "#10b981" },
         ].map((s) => (
           <div key={s.label} className="rounded-2xl p-3 md:p-4" style={G.card}>
-            <div className="flex items-center justify-between mb-2 md:mb-3"><span className="text-[#8b949e] text-[11px] md:text-[12px] font-extrabold uppercase">{s.label}</span><div className="w-6 h-6 md:w-7 md:h-7 rounded-xl flex items-center justify-center" style={{ background: `${s.color}18` }}><s.icon className="w-3 h-3" style={{ color: s.color }} /></div></div>
+            <div className="flex items-center justify-between mb-2 md:mb-3"><span className="text-[#8b949e] text-label md:text-label font-extrabold uppercase">{s.label}</span><div className="w-6 h-6 md:w-7 md:h-7 rounded-xl flex items-center justify-center" style={{ background: `${s.color}18` }}><s.icon className="w-3 h-3" style={{ color: s.color }} /></div></div>
             <p className="text-white text-2xl md:text-3xl font-extrabold">{s.value}</p>
-            {"sub" in s && s.sub && <p className="text-[#8b949e] text-[12px] font-bold mt-0.5">{s.sub}</p>}
+            {"sub" in s && s.sub && <p className="text-[#8b949e] text-meta font-bold mt-0.5">{s.sub}</p>}
           </div>
         ))}
       </div>
@@ -203,7 +203,7 @@ export function ProjectDetail({ navigate }: { navigate: (p: Page) => void }) {
       {activeGroup.subs.length > 1 && (
         <div data-tour="pd-subtabs" className="inline-flex items-center gap-0.5 p-0.5 rounded-xl mb-4 max-w-full overflow-x-auto" style={{ background: "rgba(255,255,255,0.04)", border: "1px solid rgba(255,255,255,0.07)", scrollbarWidth: "none" }}>
           {activeGroup.subs.map((sub) => (
-            <button key={sub.id} onClick={() => setActiveTab(sub.id)} className={clsx("h-8 px-3 rounded-lg text-[13px] font-bold whitespace-nowrap cursor-pointer flex items-center", activeTab === sub.id ? "text-white bg-white/[0.10]" : "text-[#a3acb9] hover:text-white")}>{sub.label}{subBadge[sub.id] && <Badge b={subBadge[sub.id]} />}</button>
+            <button key={sub.id} onClick={() => setActiveTab(sub.id)} className={clsx("h-8 px-3 rounded-lg text-body font-bold whitespace-nowrap cursor-pointer flex items-center", activeTab === sub.id ? "text-white bg-white/[0.10]" : "text-[#a3acb9] hover:text-white")}>{sub.label}{subBadge[sub.id] && <Badge b={subBadge[sub.id]} />}</button>
           ))}
         </div>
       )}
@@ -222,19 +222,19 @@ export function ProjectDetail({ navigate }: { navigate: (p: Page) => void }) {
                   return (
                     <div key={i} className="flex items-center gap-3">
                       <div className={clsx("w-5 h-5 rounded-full flex items-center justify-center flex-shrink-0", isLast ? "bg-blue-500/20 ring-2 ring-blue-500/40" : "bg-emerald-500/20")}>{isLast ? <Clock className="w-3 h-3 text-blue-400" /> : <CheckCircle2 className="w-3 h-3 text-emerald-400" />}</div>
-                      <div className="flex-1 flex items-center justify-between"><span className={clsx("text-[13px] font-bold", isLast ? "text-white" : "text-[#8b949e]")}>{typeof entry.stage === "string" ? entry.stage.replace(/-/g, " ").replace(/\b\w/g, c => c.toUpperCase()) : entry.stage}</span><span className="text-[#8b949e] text-[12px]">{fmtDay(entry.date, { year: true })}</span></div>
+                      <div className="flex-1 flex items-center justify-between"><span className={clsx("text-body font-bold", isLast ? "text-white" : "text-[#8b949e]")}>{typeof entry.stage === "string" ? entry.stage.replace(/-/g, " ").replace(/\b\w/g, c => c.toUpperCase()) : entry.stage}</span><span className="text-[#8b949e] text-meta">{fmtDay(entry.date, { year: true })}</span></div>
                     </div>
                   );
                 })}
               </div>
               {priorPipelineHistory.length > 0 && (
                 <div className="mt-4 pt-4" style={{ borderTop: "1px solid rgba(255,255,255,0.07)" }}>
-                  <p className="text-[#8b949e] text-[11px] font-extrabold uppercase tracking-widest mb-2">Sales History</p>
+                  <p className="text-[#8b949e] text-label font-extrabold uppercase tracking-widest mb-2">Sales History</p>
                   <div className="space-y-2">
                     {priorPipelineHistory.map((entry, i) => (
                       <div key={i} className="flex items-center gap-3">
                         <div className="w-5 h-5 rounded-full flex items-center justify-center flex-shrink-0 bg-white/[0.06]"><CheckCircle2 className="w-3 h-3 text-[#8b949e]" /></div>
-                        <div className="flex-1 flex items-center justify-between"><span className="text-[13px] font-bold text-[#8b949e]">{typeof entry.stage === "string" ? entry.stage.replace(/-/g, " ").replace(/\b\w/g, c => c.toUpperCase()) : entry.stage}</span><span className="text-[#8b949e] text-[12px]">{fmtDay(entry.date, { year: true })}</span></div>
+                        <div className="flex-1 flex items-center justify-between"><span className="text-body font-bold text-[#8b949e]">{typeof entry.stage === "string" ? entry.stage.replace(/-/g, " ").replace(/\b\w/g, c => c.toUpperCase()) : entry.stage}</span><span className="text-[#8b949e] text-meta">{fmtDay(entry.date, { year: true })}</span></div>
                       </div>
                     ))}
                   </div>
@@ -248,7 +248,7 @@ export function ProjectDetail({ navigate }: { navigate: (p: Page) => void }) {
       {activeTab === "documents" && <DocumentList projectId={p.id} />}
       {activeTab === "change-orders" && (
         <div>
-          <div className="flex items-center justify-between mb-3"><p className="text-[#8b949e] text-[13px]">{changeOrders.length} change orders</p><button onClick={() => setShowNewCO(true)} className="flex items-center gap-1.5 h-8 px-3 rounded-xl text-white text-[13px] font-extrabold cursor-pointer" style={{ background: "#3b82f6" }}><Plus className="w-3 h-3" /> New Change Order</button></div>
+          <div className="flex items-center justify-between mb-3"><p className="text-[#8b949e] text-body">{changeOrders.length} change orders</p><button onClick={() => setShowNewCO(true)} className="flex items-center gap-1.5 h-8 px-3 rounded-xl text-white text-body font-extrabold cursor-pointer" style={{ background: "#3b82f6" }}><Plus className="w-3 h-3" /> New Change Order</button></div>
           {showNewCO && (
             <div className="rounded-2xl p-4 mb-3" style={G.card}>
               <div className="space-y-2">
@@ -260,14 +260,14 @@ export function ProjectDetail({ navigate }: { navigate: (p: Page) => void }) {
             </div>
           )}
           {changeOrders.length === 0 && !showNewCO ? <EmptyState icon={AlertTriangle} title="No change orders" description="Create one to track scope changes." /> : (
-            <div className="space-y-2">{changeOrders.map((co) => (<div key={co.id} id={`co-${co.id}`} className="rounded-2xl p-4" style={{ ...G.card, ...(co.id === linkedCO ? { border: "1px solid rgba(59,130,246,0.7)" } : {}) }}><div className="flex items-center justify-between"><div><p className="text-white text-[15px] font-bold">{co.title}</p>{co.description && <p className="text-[#8b949e] text-[13px] mt-0.5">{co.description}</p>}</div><span className={clsx("text-[12px] font-extrabold px-2 py-0.5 rounded-full", co.status === "approved" ? "bg-emerald-500/12 text-emerald-400" : co.status === "submitted" ? "bg-blue-500/12 text-blue-400" : co.status === "rejected" ? "bg-rose-500/12 text-rose-400" : "bg-amber-500/12 text-amber-400")}>{co.status}</span></div><div className="flex items-center justify-between mt-2"><span className="text-[#8b949e] text-[12px]">{co.createdBy} · {fmtDateFull(co.createdAt)}</span><div className="flex items-center gap-2">{!tech && co.costImpact !== 0 && <span className="text-white text-[14px] font-extrabold">{fmt(co.costImpact)}</span>}{!tech && <button onClick={async () => { try { const { blob, filename } = await API.changeOrders.generateDocx(p.id, co.id); downloadBlob(blob, filename); } catch { toast.error("Failed to generate document"); } }} className="w-7 h-7 rounded-lg flex items-center justify-center hover:bg-white/[0.08] cursor-pointer" title="Download Change Order document"><FileDown className="w-3.5 h-3.5 text-[#8b949e]" /></button>}</div></div></div>))}</div>
+            <div className="space-y-2">{changeOrders.map((co) => (<div key={co.id} id={`co-${co.id}`} className="rounded-2xl p-4" style={{ ...G.card, ...(co.id === linkedCO ? { border: "1px solid rgba(59,130,246,0.7)" } : {}) }}><div className="flex items-center justify-between"><div><p className="text-white text-[15px] font-bold">{co.title}</p>{co.description && <p className="text-[#8b949e] text-body mt-0.5">{co.description}</p>}</div><span className={clsx("text-meta font-extrabold px-2 py-0.5 rounded-full", co.status === "approved" ? "bg-emerald-500/12 text-emerald-400" : co.status === "submitted" ? "bg-blue-500/12 text-blue-400" : co.status === "rejected" ? "bg-rose-500/12 text-rose-400" : "bg-amber-500/12 text-amber-400")}>{co.status}</span></div><div className="flex items-center justify-between mt-2"><span className="text-[#8b949e] text-meta">{co.createdBy} · {fmtDateFull(co.createdAt)}</span><div className="flex items-center gap-2">{!tech && co.costImpact !== 0 && <span className="text-white text-[14px] font-extrabold">{fmt(co.costImpact)}</span>}{!tech && <button onClick={async () => { try { const { blob, filename } = await API.changeOrders.generateDocx(p.id, co.id); downloadBlob(blob, filename); } catch { toast.error("Failed to generate document"); } }} className="w-7 h-7 rounded-lg flex items-center justify-center hover:bg-white/[0.08] cursor-pointer" title="Download Change Order document"><FileDown className="w-3.5 h-3.5 text-[#8b949e]" /></button>}</div></div></div>))}</div>
           )}
         </div>
       )}
       {activeTab === "audit-log" && (
         <div>
           {auditLog.length === 0 ? <EmptyState icon={History} title="No audit entries" description="Activity will appear here automatically." /> : (
-            <div className="space-y-1">{auditLog.map((entry) => (<div key={entry.id} className="flex items-center gap-3 px-3 py-2.5 rounded-xl hover:bg-white/[0.02]" style={{ borderBottom: "1px solid rgba(255,255,255,0.03)" }}><div className="w-7 h-7 rounded-full flex items-center justify-center text-[11px] font-extrabold text-white flex-shrink-0" style={{ background: TEAM.find(t => t.name === entry.user)?.color || "#3b82f6" }}>{(TEAM.find(t => t.name === entry.user)?.initials || "??")}</div><div className="flex-1 min-w-0"><p className="text-white text-[13px] font-bold">{entry.event}<span className="text-[#484f58] text-[11px] font-semibold ml-1.5">{entry.user}</span></p>{entry.field && entry.oldValue !== undefined && entry.newValue !== undefined ? (<div className="flex items-center gap-1.5 mt-0.5 text-[12px]"><span className="text-[#484f58] font-mono">{entry.field}:</span><span className="text-rose-400 line-through">{entry.oldValue}</span><ChevronRight className="w-3 h-3 text-[#484f58]" /><span className="text-emerald-400">{entry.newValue}</span></div>) : (<p className="text-[#8b949e] text-[12px]">{entry.details}</p>)}</div><span className="text-[#8b949e] text-[12px] flex-shrink-0">{new Date(entry.timestamp).toLocaleString()}</span></div>))}</div>
+            <div className="space-y-1">{auditLog.map((entry) => (<div key={entry.id} className="flex items-center gap-3 px-3 py-2.5 rounded-xl hover:bg-white/[0.02]" style={{ borderBottom: "1px solid rgba(255,255,255,0.03)" }}><div className="w-7 h-7 rounded-full flex items-center justify-center text-meta font-extrabold text-white flex-shrink-0" style={{ background: TEAM.find(t => t.name === entry.user)?.color || "#3b82f6" }}>{(TEAM.find(t => t.name === entry.user)?.initials || "??")}</div><div className="flex-1 min-w-0"><p className="text-white text-body font-bold">{entry.event}<span className="text-[#8b949e] text-meta font-semibold ml-1.5">{entry.user}</span></p>{entry.field && entry.oldValue !== undefined && entry.newValue !== undefined ? (<div className="flex items-center gap-1.5 mt-0.5 text-meta"><span className="text-[#8b949e] font-mono">{entry.field}:</span><span className="text-rose-400 line-through">{entry.oldValue}</span><ChevronRight className="w-3 h-3 text-[#8b949e]" /><span className="text-emerald-400">{entry.newValue}</span></div>) : (<p className="text-[#8b949e] text-meta">{entry.details}</p>)}</div><span className="text-[#8b949e] text-meta flex-shrink-0">{new Date(entry.timestamp).toLocaleString()}</span></div>))}</div>
           )}
         </div>
       )}

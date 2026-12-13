@@ -26,7 +26,7 @@ export function OpsDashboard({ navigate }: { navigate: (p: Page) => void }) {
         <h1 className="text-white font-extrabold text-xl md:text-2xl tracking-tight">Dashboard</h1>
         <div data-tour="ops-tabs"><DashTabs tabs={["sales", "projects", "support"]} value={tab} onChange={setTab} /></div>
       </div>
-      {failed && <p className="text-rose-400 text-[13px]">The dashboard couldn't load. It will try again in a minute.</p>}
+      {failed && <p className="text-rose-400 text-body">The dashboard couldn't load. It will try again in a minute.</p>}
       {tab === "sales" && <SalesTab data={data} navigate={navigate} animate={animate} />}
       {tab === "projects" && <ProjectsTab data={data} navigate={navigate} animate={animate} calendar />}
       {tab === "support" && <SupportTab data={data} navigate={navigate} animate={animate} />}

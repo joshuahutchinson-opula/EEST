@@ -85,23 +85,23 @@ export function CamsSendModal({ projectId, projectName, onClose, onSent }: { pro
       <div className="absolute inset-0" style={{ background: "rgba(0,0,0,0.65)", backdropFilter: "blur(8px)" }} />
       <motion.div initial={{ opacity: 0, scale: 0.93 }} animate={{ opacity: 1, scale: 1 }} onClick={(e) => e.stopPropagation()} className="relative z-10 w-full max-w-[560px] max-h-[90vh] overflow-y-auto rounded-2xl p-6 space-y-4" style={G.liquidGlass}>
         <div className="flex items-center justify-between">
-          <div><h3 className="text-white text-[16px] font-extrabold">Send to CAMS</h3><p className="text-[#8b949e] text-[12px]">{projectName}</p></div>
+          <div><h3 className="text-white text-[16px] font-extrabold">Send to CAMS</h3><p className="text-[#8b949e] text-meta">{projectName}</p></div>
           <button onClick={onClose} className="w-8 h-8 rounded-xl flex items-center justify-center hover:bg-white/[0.08] cursor-pointer"><X className="w-4 h-4 text-[#8b949e]" /></button>
         </div>
         <datalist id="cams-zone-options">{camsZones.map((z) => <option key={z} value={z} />)}</datalist>
 
-        {loading ? <div className="flex items-center gap-2 text-[#8b949e] text-[13px]"><Loader2 className="w-4 h-4 animate-spin" /> Connecting to CAMS…</div> : result ? (
+        {loading ? <div className="flex items-center gap-2 text-[#8b949e] text-body"><Loader2 className="w-4 h-4 animate-spin" /> Connecting to CAMS…</div> : result ? (
           <div className="space-y-2">
             <p className="text-white text-[14px] font-extrabold">CAMS imported {result.total} device{result.total === 1 ? "" : "s"}</p>
-            {(Object.keys(TYPE_LABEL) as CamsImportType[]).filter((t) => result.imported[t] !== undefined).map((t) => <p key={t} className="text-[#8b949e] text-[13px]">{TYPE_LABEL[t]}: {result.imported[t]}</p>)}
-            {result.createdZones.length > 0 && <p className="text-[#8b949e] text-[12px]">New CAMS zones: {result.createdZones.join(", ")}</p>}
-            {result.errors.map((e) => <p key={e.type} className="text-rose-400 text-[13px]">{TYPE_LABEL[e.type]}: {e.error}</p>)}
+            {(Object.keys(TYPE_LABEL) as CamsImportType[]).filter((t) => result.imported[t] !== undefined).map((t) => <p key={t} className="text-[#8b949e] text-body">{TYPE_LABEL[t]}: {result.imported[t]}</p>)}
+            {result.createdZones.length > 0 && <p className="text-[#8b949e] text-meta">New CAMS zones: {result.createdZones.join(", ")}</p>}
+            {result.errors.map((e) => <p key={e.type} className="text-rose-400 text-body">{TYPE_LABEL[e.type]}: {e.error}</p>)}
             <button onClick={onClose} className="w-full h-10 rounded-xl text-white text-[14px] font-extrabold cursor-pointer" style={{ background: "#3b82f6" }}>Done</button>
           </div>
         ) : (
           <>
-            <label className="block text-[#8b949e] text-[11px] font-bold">CAMS client
-              <select value={clientId ?? ""} onChange={(e) => setClientId(e.target.value ? Number(e.target.value) : null)} className="mt-1 w-full h-9 rounded-lg px-2 text-[13px] cursor-pointer" style={{ ...G.input, background: "#0d1117", color: "#e6edf3" }}>
+            <label className="block text-[#8b949e] text-meta font-bold">CAMS client
+              <select value={clientId ?? ""} onChange={(e) => setClientId(e.target.value ? Number(e.target.value) : null)} className="mt-1 w-full h-9 rounded-lg px-2 text-body cursor-pointer" style={{ ...G.input, background: "#0d1117", color: "#e6edf3" }}>
                 <option value="">Select a client…</option>
                 {(clients || []).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
               </select>
@@ -111,40 +111,40 @@ export function CamsSendModal({ projectId, projectName, onClose, onSent }: { pro
               <>
                 {sendable.length > 0 && (
                   <div className="space-y-2">
-                    <p className="text-[#8b949e] text-[11px] font-bold">Zones — pick a CAMS zone, or type a new name to create it</p>
+                    <p className="text-[#8b949e] text-meta font-bold">Zones — pick a CAMS zone, or type a new name to create it</p>
                     {sendable.map((z) => (
                       <div key={z.id} className="grid grid-cols-[1fr_1.3fr] gap-2 items-center">
-                        <span className="text-white text-[13px] font-bold truncate">{z.name} <span className="text-[#8b949e] font-normal">· {z.devices.length}</span></span>
+                        <span className="text-white text-body font-bold truncate">{z.name} <span className="text-[#8b949e] font-normal">· {z.devices.length}</span></span>
                         <div className="relative">
-                          <input list="cams-zone-options" value={zoneByZoneId[z.id] ?? ""} onChange={(e) => setZoneByZoneId({ ...zoneByZoneId, [z.id]: e.target.value })} className="w-full h-8 rounded-lg px-2 text-[13px] text-white" style={G.input} />
-                          {isNewZone(zoneByZoneId[z.id] ?? "") && <span className="absolute right-2 top-1/2 -translate-y-1/2 text-[10px] font-extrabold text-amber-400">NEW</span>}
+                          <input list="cams-zone-options" value={zoneByZoneId[z.id] ?? ""} onChange={(e) => setZoneByZoneId({ ...zoneByZoneId, [z.id]: e.target.value })} className="w-full h-8 rounded-lg px-2 text-body text-white" style={G.input} />
+                          {isNewZone(zoneByZoneId[z.id] ?? "") && <span className="absolute right-2 top-1/2 -translate-y-1/2 text-meta font-extrabold text-amber-400">NEW</span>}
                         </div>
                       </div>
                     ))}
-                    <button onClick={() => setShowDevices((v) => !v)} className="flex items-center gap-1 text-[12px] text-blue-400 font-bold cursor-pointer">{showDevices ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />} Change the zone for individual devices</button>
+                    <button onClick={() => setShowDevices((v) => !v)} className="flex items-center gap-1 text-meta text-blue-400 font-bold cursor-pointer">{showDevices ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />} Change the zone for individual devices</button>
                     {showDevices && sendable.flatMap((z) => z.devices.map((d) => (
                       <div key={d.id} className="grid grid-cols-[1fr_1.3fr] gap-2 items-center pl-3">
-                        <span className="text-[#c9d1d9] text-[12px] truncate">{d.name}</span>
-                        <input list="cams-zone-options" value={zoneByDeviceId[d.id] ?? ""} placeholder={zoneByZoneId[z.id] || z.name} onChange={(e) => setZoneByDeviceId({ ...zoneByDeviceId, [d.id]: e.target.value })} className="w-full h-7 rounded-lg px-2 text-[12px] text-white" style={G.input} />
+                        <span className="text-[#c9d1d9] text-meta truncate">{d.name}</span>
+                        <input list="cams-zone-options" value={zoneByDeviceId[d.id] ?? ""} placeholder={zoneByZoneId[z.id] || z.name} onChange={(e) => setZoneByDeviceId({ ...zoneByDeviceId, [d.id]: e.target.value })} className="w-full h-7 rounded-lg px-2 text-meta text-white" style={G.input} />
                       </div>
                     )))}
                   </div>
                 )}
 
                 <div className="rounded-xl p-3 space-y-1.5" style={G.subtle}>
-                  <p className="text-white text-[13px] font-extrabold">Preview</p>
-                  {preview.total === 0 ? <p className="text-[#8b949e] text-[12px]">Nothing to send.</p> : (Object.keys(TYPE_LABEL) as CamsImportType[]).filter((t) => preview.counts[t]).map((t) => <p key={t} className="text-[#c9d1d9] text-[12px]">{TYPE_LABEL[t]}: {preview.counts[t]}</p>)}
-                  {preview.alreadySent > 0 && <p className="text-[#8b949e] text-[12px]">{preview.alreadySent} already sent — skipped</p>}
-                  {preview.notComplete > 0 && <p className="text-[#8b949e] text-[12px]">{preview.notComplete} not complete yet — skipped</p>}
+                  <p className="text-white text-body font-extrabold">Preview</p>
+                  {preview.total === 0 ? <p className="text-[#8b949e] text-meta">Nothing to send.</p> : (Object.keys(TYPE_LABEL) as CamsImportType[]).filter((t) => preview.counts[t]).map((t) => <p key={t} className="text-[#c9d1d9] text-meta">{TYPE_LABEL[t]}: {preview.counts[t]}</p>)}
+                  {preview.alreadySent > 0 && <p className="text-[#8b949e] text-meta">{preview.alreadySent} already sent — skipped</p>}
+                  {preview.notComplete > 0 && <p className="text-[#8b949e] text-meta">{preview.notComplete} not complete yet — skipped</p>}
                   {preview.skipped.length > 0 && (
                     <div className="pt-1">
-                      <p className="text-[#8b949e] text-[12px] font-bold">Skipped ({preview.skipped.length})</p>
-                      {preview.skipped.map((s, i) => <p key={i} className="text-[#8b949e] text-[11px]">{s.name} — {s.reason}</p>)}
+                      <p className="text-[#8b949e] text-meta font-bold">Skipped ({preview.skipped.length})</p>
+                      {preview.skipped.map((s, i) => <p key={i} className="text-[#8b949e] text-meta">{s.name} — {s.reason}</p>)}
                     </div>
                   )}
                 </div>
 
-                <label className="flex items-start gap-2 text-[12px] text-[#c9d1d9] cursor-pointer">
+                <label className="flex items-start gap-2 text-meta text-[#c9d1d9] cursor-pointer">
                   <input type="checkbox" checked={resendAll} onChange={(e) => setResendAll(e.target.checked)} className="mt-0.5" />
                   <span>Resend all{resendAll && <span className="flex items-center gap-1 text-amber-400 mt-1"><AlertTriangle className="w-3 h-3 flex-shrink-0" /> CAMS adds a new row every time, so devices already sent will be duplicated there.</span>}</span>
                 </label>

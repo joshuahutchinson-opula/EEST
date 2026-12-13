@@ -113,7 +113,7 @@ export function ForecastTab() {
     if (c.key === "weighted") { const w = weightedForecast(r); return w == null ? "" : num(w); }
     const key = c.key;
     if (editing && editing.id === r.id && editing.key === key) {
-      const common = { autoFocus: true, value: draft, onBlur: () => save(r, key, draft), className: "w-full min-w-[6rem] h-7 rounded-md px-1.5 text-[13px] text-white outline-none border border-blue-500", style: { background: "#0d1117", colorScheme: "dark" as const } };
+      const common = { autoFocus: true, value: draft, onBlur: () => save(r, key, draft), className: "w-full min-w-[6rem] h-7 rounded-md px-1.5 text-body text-white outline-none border border-blue-500", style: { background: "#0d1117", colorScheme: "dark" as const } };
       if (key === "closeMonth") return <select {...common} onChange={(e) => { setDraft(e.target.value); save(r, key, e.target.value); }}><option value="">—</option>{MONTHS.map((m, i) => <option key={m} value={i + 1}>{m}</option>)}</select>;
       if (key === "leadOwner") return <select {...common} onChange={(e) => { setDraft(e.target.value); save(r, key, e.target.value); }}><option value="">—</option>{TEAM.map((t) => <option key={t.name} value={t.name}>{t.name}</option>)}{r.leadOwner && !TEAM.some((t) => t.name === r.leadOwner) && <option value={r.leadOwner} disabled>{r.leadOwner}</option>}</select>;
       return <input {...common} inputMode={key === "value" || key === "chance" ? "decimal" : undefined} placeholder={key === "value" ? "USD" : key === "chance" ? "%" : undefined} onChange={(e) => setDraft(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); if (e.key === "Escape") setEditing(null); }} />;
@@ -126,28 +126,28 @@ export function ForecastTab() {
   };
   const tooltip = (r: ForecastRow, c: Col) => (c.key === "weighted" ? "Chance of Sale × Potential Opportunity" : c.truncate ? String(r[c.key as ForecastField] ?? "") || "Click to edit" : "Click to edit");
 
-  const selectCls = "h-8 rounded-xl px-2 text-[13px] cursor-pointer";
+  const selectCls = "h-8 rounded-xl px-2 text-body cursor-pointer";
   const selectStyle = { ...G.input, background: "#0d1117", color: "#e6edf3" };
-  const th = "px-2 py-2.5 align-bottom text-[11px] leading-tight font-extrabold uppercase tracking-wide text-[#8b949e] cursor-help sticky top-14 z-10";
+  const th = "px-2 py-2.5 align-bottom text-label leading-tight font-extrabold uppercase tracking-wide text-[#8b949e] cursor-help sticky top-14 z-10";
   const align = (c: Col) => (c.align === "right" ? "text-right" : c.align === "center" ? "text-center" : "text-left");
   return (
     <div className="px-3 md:px-5 py-4 md:py-5 space-y-3">
       <div className="flex items-center gap-2 flex-wrap">
         <select value={year} onChange={(e) => setYear(Number(e.target.value))} title="Forecast year" className={selectCls} style={selectStyle}>{[...new Set([...years, thisYear - 1, thisYear, thisYear + 1, year])].sort().map((y) => <option key={y} value={y}>{y}</option>)}</select>
-        <div className="relative"><Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3 h-3 text-[#484f58]" /><input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search leads…" className="h-8 rounded-xl pl-7 pr-3 text-[13px] text-[#e6edf3] focus:outline-none w-44 md:w-56" style={G.input} /></div>
+        <div className="relative"><Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3 h-3 text-[#8b949e]" /><input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search leads…" className="h-8 rounded-xl pl-7 pr-3 text-body text-[#e6edf3] focus:outline-none w-44 md:w-56" style={G.input} /></div>
         <select value={owner} onChange={(e) => setOwner(e.target.value)} title="Lead Owner" className={selectCls} style={selectStyle}><option value="">All owners</option>{owners.map((o) => <option key={o} value={o}>{o}</option>)}</select>
         <select value={systemType} onChange={(e) => setSystemType(e.target.value)} title="System Type" className={selectCls} style={selectStyle}><option value="">All system types</option>{systemTypes.map((o) => <option key={o} value={o}>{o}</option>)}</select>
         <select value={month} onChange={(e) => setMonth(e.target.value)} title="Forecast Close" className={selectCls} style={selectStyle}><option value="">All months</option>{MONTHS.map((m, i) => <option key={m} value={i + 1}>{m}</option>)}<option value="none">No close month</option></select>
-        <span className="text-[#8b949e] text-[13px]">{visible.length} of {rows.length} leads · USD</span>
-        <span className="h-6 px-2 rounded-full text-[11px] font-extrabold uppercase tracking-wide text-[#8b949e] flex items-center" style={G.subtle}>Confidential</span>
+        <span className="text-[#8b949e] text-body">{visible.length} of {rows.length} leads · USD</span>
+        <span className="h-6 px-2 rounded-full text-label font-extrabold uppercase tracking-wide text-[#8b949e] flex items-center" style={G.subtle}>Confidential</span>
         <div className="flex-1" />
-        <button onClick={addLead} className="flex items-center gap-1.5 h-8 px-3 rounded-xl text-white text-[13px] font-extrabold cursor-pointer" style={{ background: "#3b82f6" }}><Plus className="w-3.5 h-3.5" /> Add lead</button>
-        <button onClick={download} className="flex items-center gap-1.5 h-8 px-3 rounded-xl text-[#e6edf3] text-[13px] font-bold cursor-pointer" style={G.btn}><Download className="w-3.5 h-3.5" /> Download as Excel</button>
+        <button onClick={addLead} className="flex items-center gap-1.5 h-8 px-3 rounded-xl text-white text-body font-extrabold cursor-pointer" style={{ background: "#3b82f6" }}><Plus className="w-3.5 h-3.5" /> Add lead</button>
+        <button onClick={download} className="flex items-center gap-1.5 h-8 px-3 rounded-xl text-[#e6edf3] text-body font-bold cursor-pointer" style={G.btn}><Download className="w-3.5 h-3.5" /> Download as Excel</button>
       </div>
 
       {/* Below lg the table scrolls sideways inside its card; from lg up it fits the page and the header sticks. */}
       <div className="rounded-2xl overflow-x-auto xl:overflow-x-visible" style={G.card}>
-        <table className="w-full min-w-[1100px] xl:min-w-0 text-[13px]">
+        <table className="w-full min-w-[1100px] xl:min-w-0 text-body">
           <thead>
             <tr>
               {COLS.map((c, i) => (
@@ -187,8 +187,8 @@ export function ForecastTab() {
       <div className="grid grid-cols-2 md:grid-cols-4 gap-2 md:gap-3">
         {SUMMARY.map((b) => (
           <div key={b.key} title={b.hint} className="rounded-2xl p-3 md:p-4 min-w-0" style={{ ...G.card, borderLeft: "3px solid #f59e0b" }}>
-            <p className="text-amber-300 text-[11px] md:text-[12px] font-extrabold uppercase tracking-wide truncate">{b.label}</p>
-            <p className="text-white text-[1.2rem] md:text-[1.5rem] font-black tracking-tight leading-tight mt-1 truncate">{num(summary[b.key])} <span className="text-[#8b949e] text-[12px] font-bold">USD</span></p>
+            <p className="text-amber-300 text-label md:text-label font-extrabold uppercase tracking-wide truncate">{b.label}</p>
+            <p className="text-white text-[1.2rem] md:text-[1.5rem] font-black tracking-tight leading-tight mt-1 truncate">{num(summary[b.key])} <span className="text-[#8b949e] text-meta font-bold">USD</span></p>
           </div>
         ))}
       </div>

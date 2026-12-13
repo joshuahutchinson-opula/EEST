@@ -50,17 +50,17 @@ export function KanbanCard({ project, column, dragging, onDragStart, onDragEnd, 
               )}
             </div>
           </div>
-          <div className="flex items-center gap-1.5 mb-1"><Building2 className="w-3 h-3 text-[#8b949e] flex-shrink-0" /><span className="text-[#8b949e] text-[12px] md:text-[13px] font-bold truncate">{project.client}</span></div>
+          <div className="flex items-center gap-1.5 mb-1"><Building2 className="w-3 h-3 text-[#8b949e] flex-shrink-0" /><span className="text-[#8b949e] text-meta md:text-body font-bold truncate">{project.client}</span></div>
           <div className="flex items-center flex-wrap gap-1.5 mb-2">
             {isProjectPipeline ? (
               <>
-                {psBadge && <span className={clsx("text-[12px] font-extrabold px-1.5 py-0.5 rounded-full", psBadge.cls)}>{psBadge.label}</span>}
-                {project.supportType && <span className="text-[12px] font-extrabold px-1.5 py-0.5 rounded-full" style={{ background: "rgba(139,92,246,0.15)", color: "#a78bfa" }}>{SUPPORT_TYPE_LABELS[project.supportType]}</span>}
+                {psBadge && <span className={clsx("text-meta font-extrabold px-1.5 py-0.5 rounded-full", psBadge.cls)}>{psBadge.label}</span>}
+                {project.supportType && <span className="text-meta font-extrabold px-1.5 py-0.5 rounded-full" style={{ background: "rgba(139,92,246,0.15)", color: "#a78bfa" }}>{SUPPORT_TYPE_LABELS[project.supportType]}</span>}
               </>
             ) : (
               <>
-                {ls && <span className="text-[12px] font-extrabold px-1.5 py-0.5 rounded-full" style={{ background: ls.bg, color: ls.text }}>{project.leadSource}</span>}
-                <span className={clsx("text-[10px] md:text-[11px] font-bold px-1.5 py-0.5 rounded-full uppercase tracking-wide", project.risk === "high" ? "bg-rose-500/20 text-rose-400" : project.risk === "medium" ? "bg-amber-500/20 text-amber-400" : "bg-emerald-500/20 text-emerald-400")}>{project.risk}</span>
+                {ls && <span className="text-meta font-extrabold px-1.5 py-0.5 rounded-full" style={{ background: ls.bg, color: ls.text }}>{project.leadSource}</span>}
+                <span className={clsx("text-label md:text-label font-bold px-1.5 py-0.5 rounded-full uppercase tracking-wide", project.risk === "high" ? "bg-rose-500/20 text-rose-400" : project.risk === "medium" ? "bg-amber-500/20 text-amber-400" : "bg-emerald-500/20 text-emerald-400")}>{project.risk}</span>
               </>
             )}
           </div>
@@ -71,8 +71,8 @@ export function KanbanCard({ project, column, dragging, onDragStart, onDragEnd, 
           </div>
           {project.notes && (
             <div className="relative mb-2">
-              <button onClick={(e) => { e.stopPropagation(); setShowNotes(!showNotes); }} className="text-[13px] text-[#8b949e] hover:text-[#e6edf3] font-extrabold cursor-pointer flex items-center gap-1"><StickyNote className="w-3 h-3" /> Notes</button>
-              {showNotes && <div className="absolute top-full left-0 mt-1 w-48 rounded-xl p-2 z-30 text-[13px] text-[#8b949e]" style={{ background: "rgba(7,12,26,0.97)", border: "1px solid rgba(255,255,255,0.10)", boxShadow: "0 4px 16px rgba(0,0,0,0.6)" }}>{project.notes}</div>}
+              <button onClick={(e) => { e.stopPropagation(); setShowNotes(!showNotes); }} className="text-body text-[#8b949e] hover:text-[#e6edf3] font-extrabold cursor-pointer flex items-center gap-1"><StickyNote className="w-3 h-3" /> Notes</button>
+              {showNotes && <div className="absolute top-full left-0 mt-1 w-48 rounded-xl p-2 z-30 text-body text-[#8b949e]" style={{ background: "rgba(7,12,26,0.97)", border: "1px solid rgba(255,255,255,0.10)", boxShadow: "0 4px 16px rgba(0,0,0,0.6)" }}>{project.notes}</div>}
             </div>
           )}
           <div className="flex items-center justify-between pt-2.5" style={{ borderTop: "1px solid rgba(255,255,255,0.06)" }}>
@@ -84,14 +84,14 @@ export function KanbanCard({ project, column, dragging, onDragStart, onDragEnd, 
                   {allCollaborators.slice(0, 3).map((c, i) => (
                     <div key={i} className="w-4 h-4 rounded-full flex items-center justify-center text-[9px] font-extrabold text-white ring-1 ring-black/30" style={{ background: c.color }} title={c.name}>{c.initials}</div>
                   ))}
-                  {allCollaborators.length > 3 && <span className="text-[#8b949e] text-[10px] ml-1">+{allCollaborators.length - 3}</span>}
+                  {allCollaborators.length > 3 && <span className="text-[#8b949e] text-meta ml-1">+{allCollaborators.length - 3}</span>}
                 </div>
               )}
             </div>
-            <span className={clsx("flex items-center gap-1 text-[14px] md:text-[15px] font-bold", isOverdue ? "text-rose-400" : isDueSoon ? "text-amber-400" : "text-[#484f58]")}><Calendar className="w-3 h-3" />{fmtDay(project.dueDate)}</span>
+            <span className={clsx("flex items-center gap-1 text-[14px] md:text-[15px] font-bold", isOverdue ? "text-rose-400" : isDueSoon ? "text-amber-400" : "text-[#8b949e]")}><Calendar className="w-3 h-3" />{fmtDay(project.dueDate)}</span>
           </div>
           {project.stage === "win" && !isProjectPipeline && onMoveToProjects && (
-            <button onClick={(e) => { e.stopPropagation(); onMoveToProjects(project.id); }} className="mt-2 w-full h-7 rounded-lg text-[12px] font-extrabold text-white cursor-pointer" style={{ background: "#8b5cf6" }}>Move to Projects</button>
+            <button onClick={(e) => { e.stopPropagation(); onMoveToProjects(project.id); }} className="mt-2 w-full h-7 rounded-lg text-meta font-extrabold text-white cursor-pointer" style={{ background: "#8b5cf6" }}>Move to Projects</button>
           )}
         </div>
       </motion.div>

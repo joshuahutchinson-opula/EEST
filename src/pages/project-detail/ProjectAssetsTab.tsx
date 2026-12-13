@@ -192,28 +192,28 @@ export function ProjectAssetsTab({ projectId, projectName, clientName }: { proje
   return (
     <div className="space-y-4">
       <div className="flex items-center gap-2 flex-wrap">
-        <button data-tour="assets-add" onClick={openAddForm} className="flex items-center gap-1.5 h-9 px-3 rounded-xl text-white text-[13px] font-extrabold cursor-pointer" style={{ background: "#3b82f6" }}><Plus className="w-3.5 h-3.5" /> Add Asset</button>
-        <div data-tour="assets-search" className="relative"><Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3 h-3 text-[#484f58]" /><input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search assets…" className="h-9 rounded-xl pl-7 pr-3 text-[13px] text-[#e6edf3] focus:outline-none w-48" style={G.input} /></div>
-        <select value={categoryFilter} onChange={e => setCategoryFilter(e.target.value as AssetCategory | "all")} className="h-9 rounded-xl px-2 text-[13px] cursor-pointer" style={{ ...G.input, background: "#0d1117", color: "#e6edf3" }}>
+        <button data-tour="assets-add" onClick={openAddForm} className="flex items-center gap-1.5 h-9 px-3 rounded-xl text-white text-body font-extrabold cursor-pointer" style={{ background: "#3b82f6" }}><Plus className="w-3.5 h-3.5" /> Add Asset</button>
+        <div data-tour="assets-search" className="relative"><Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3 h-3 text-[#8b949e]" /><input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search assets…" className="h-9 rounded-xl pl-7 pr-3 text-body text-[#e6edf3] focus:outline-none w-48" style={G.input} /></div>
+        <select value={categoryFilter} onChange={e => setCategoryFilter(e.target.value as AssetCategory | "all")} className="h-9 rounded-xl px-2 text-body cursor-pointer" style={{ ...G.input, background: "#0d1117", color: "#e6edf3" }}>
           <option value="all">All Categories</option>
           {(Object.keys(ASSET_CATEGORY_LABELS) as AssetCategory[]).map(c => <option key={c} value={c}>{ASSET_CATEGORY_LABELS[c]}</option>)}
         </select>
         <div className="flex-1" />
-        <span className="text-[#8b949e] text-[13px]">{filtered.length} assets</span>
+        <span className="text-[#8b949e] text-body">{filtered.length} assets</span>
         <div data-tour="assets-export" className="flex items-center gap-2">
-          <button onClick={exportCsv} className="flex items-center gap-1.5 h-9 px-3 rounded-xl text-[#8b949e] hover:text-white text-[13px] font-bold cursor-pointer" style={G.btn}><Download className="w-3.5 h-3.5" /> CSV</button>
-          <button onClick={exportEquipmentSummary} className="flex items-center gap-1.5 h-9 px-3 rounded-xl text-[#8b949e] hover:text-white text-[13px] font-bold cursor-pointer" style={G.btn}><FileDown className="w-3.5 h-3.5" /> Equipment Summary</button>
+          <button onClick={exportCsv} className="flex items-center gap-1.5 h-9 px-3 rounded-xl text-[#8b949e] hover:text-white text-body font-bold cursor-pointer" style={G.btn}><Download className="w-3.5 h-3.5" /> CSV</button>
+          <button onClick={exportEquipmentSummary} className="flex items-center gap-1.5 h-9 px-3 rounded-xl text-[#8b949e] hover:text-white text-body font-bold cursor-pointer" style={G.btn}><FileDown className="w-3.5 h-3.5" /> Equipment Summary</button>
         </div>
       </div>
 
       <div className="rounded-2xl p-4" style={G.card}>
-        <div className="flex items-center gap-2 mb-3"><MapPin className="w-3.5 h-3.5 text-blue-400" /><h3 className="text-white text-[14px] font-extrabold">Install Zones</h3><span className="text-[#8b949e] text-[12px]">Each asset unit becomes a device in its zone on the Installation page</span></div>
+        <div className="flex items-center gap-2 mb-3"><MapPin className="w-3.5 h-3.5 text-blue-400" /><h3 className="text-white text-[14px] font-extrabold">Install Zones</h3><span className="text-[#8b949e] text-meta">Each asset unit becomes a device in its zone on the Installation page</span></div>
         <div className="space-y-1.5">
           {zones.map((zone, i) => (
             <div key={zone.id} className="flex items-center gap-2 rounded-xl px-3 py-1.5" style={G.subtle}>
               {renamingZone?.id === zone.id
-                ? <input autoFocus value={renamingZone.name} onChange={e => setRenamingZone({ id: zone.id, name: e.target.value })} onKeyDown={e => { if (e.key === "Enter") renameZone(); if (e.key === "Escape") setRenamingZone(null); }} onBlur={renameZone} className="flex-1 h-7 rounded-lg px-2 text-[13px] text-white focus:outline-none" style={G.input} />
-                : <span className="flex-1 text-white text-[13px] font-bold">{zone.name} <span className="text-[#8b949e] font-semibold">· {zone.devices.length} device{zone.devices.length === 1 ? "" : "s"}</span></span>}
+                ? <input autoFocus value={renamingZone.name} onChange={e => setRenamingZone({ id: zone.id, name: e.target.value })} onKeyDown={e => { if (e.key === "Enter") renameZone(); if (e.key === "Escape") setRenamingZone(null); }} onBlur={renameZone} className="flex-1 h-7 rounded-lg px-2 text-body text-white focus:outline-none" style={G.input} />
+                : <span className="flex-1 text-white text-body font-bold">{zone.name} <span className="text-[#8b949e] font-semibold">· {zone.devices.length} device{zone.devices.length === 1 ? "" : "s"}</span></span>}
               <button onClick={() => moveZone(i, -1)} disabled={i === 0} className="w-7 h-7 rounded-lg flex items-center justify-center hover:bg-white/[0.06] cursor-pointer disabled:opacity-30 disabled:cursor-default" title="Move up"><ArrowUp className="w-3 h-3 text-[#8b949e]" /></button>
               <button onClick={() => moveZone(i, 1)} disabled={i === zones.length - 1} className="w-7 h-7 rounded-lg flex items-center justify-center hover:bg-white/[0.06] cursor-pointer disabled:opacity-30 disabled:cursor-default" title="Move down"><ArrowDown className="w-3 h-3 text-[#8b949e]" /></button>
               <button onClick={() => setRenamingZone({ id: zone.id, name: zone.name })} className="w-7 h-7 rounded-lg flex items-center justify-center hover:bg-white/[0.06] cursor-pointer" title="Rename"><Pencil className="w-3 h-3 text-[#8b949e]" /></button>
@@ -221,8 +221,8 @@ export function ProjectAssetsTab({ projectId, projectName, clientName }: { proje
             </div>
           ))}
           <form onSubmit={async e => { e.preventDefault(); if (await createZone(newZoneName)) setNewZoneName(""); }} className="flex items-center gap-2 pt-1">
-            <input value={newZoneName} onChange={e => setNewZoneName(e.target.value)} placeholder="New zone, e.g. Main Lobby" className="flex-1 h-8 rounded-lg px-2 text-[13px] text-white focus:outline-none" style={G.input} />
-            <button type="submit" disabled={!newZoneName.trim()} className="flex items-center gap-1 h-8 px-3 rounded-lg text-white text-[12px] font-extrabold cursor-pointer disabled:opacity-40" style={{ background: "#3b82f6" }}><Plus className="w-3 h-3" /> Add Zone</button>
+            <input value={newZoneName} onChange={e => setNewZoneName(e.target.value)} placeholder="New zone, e.g. Main Lobby" className="flex-1 h-8 rounded-lg px-2 text-body text-white focus:outline-none" style={G.input} />
+            <button type="submit" disabled={!newZoneName.trim()} className="flex items-center gap-1 h-8 px-3 rounded-lg text-white text-meta font-extrabold cursor-pointer disabled:opacity-40" style={{ background: "#3b82f6" }}><Plus className="w-3 h-3" /> Add Zone</button>
           </form>
         </div>
       </div>
@@ -248,16 +248,16 @@ export function ProjectAssetsTab({ projectId, projectName, clientName }: { proje
       ) : (
         Array.from(grouped.entries()).map(([cat, items]) => (
           <div key={cat} className="rounded-2xl overflow-hidden" style={G.card}>
-            <div className="px-4 py-3 flex items-center gap-2" style={{ borderBottom: "1px solid rgba(255,255,255,0.06)", background: "rgba(255,255,255,0.02)" }}><h3 className="text-white text-[14px] font-extrabold">{ASSET_CATEGORY_LABELS[cat]}</h3><span className="text-[#8b949e] text-[12px]">({items.length})</span></div>
+            <div className="px-4 py-3 flex items-center gap-2" style={{ borderBottom: "1px solid rgba(255,255,255,0.06)", background: "rgba(255,255,255,0.02)" }}><h3 className="text-white text-[14px] font-extrabold">{ASSET_CATEGORY_LABELS[cat]}</h3><span className="text-[#8b949e] text-meta">({items.length})</span></div>
             <div className="divide-y" style={{ borderColor: "rgba(255,255,255,0.04)" }}>
               {items.map(asset => (
                 <div key={asset.id} data-tour="assets-row" onClick={() => openEditForm(asset)} className="px-4 py-3 flex items-start justify-between gap-3 cursor-pointer hover:bg-white/[0.02]" title="Click to edit asset">
                   <div className="flex-1 min-w-0">
-                    <p className="text-white text-[13px] font-bold">{describeAsset(asset, storeDevices)} <span className="text-[#8b949e] font-semibold">×{asset.quantity}</span></p>
-                    <p className="text-[#8b949e] text-[12px] mt-0.5">{asset.location || "No location set"}{asset.purpose ? ` · ${asset.purpose}` : ""}</p>
-                    {(asset.linkedQuantity ?? 0) > 0 && <p className="text-emerald-400 text-[12px] font-bold mt-0.5">{asset.linkedQuantity === asset.quantity ? "Reserved from Inventory" : `${asset.linkedQuantity} of ${asset.quantity} reserved from Inventory`}</p>}
+                    <p className="text-white text-body font-bold">{describeAsset(asset, storeDevices)} <span className="text-[#8b949e] font-semibold">×{asset.quantity}</span></p>
+                    <p className="text-[#8b949e] text-meta mt-0.5">{asset.location || "No location set"}{asset.purpose ? ` · ${asset.purpose}` : ""}</p>
+                    {(asset.linkedQuantity ?? 0) > 0 && <p className="text-emerald-400 text-meta font-bold mt-0.5">{asset.linkedQuantity === asset.quantity ? "Reserved from Inventory" : `${asset.linkedQuantity} of ${asset.quantity} reserved from Inventory`}</p>}
                     {asset.deviceStoreRef && (asset.linkedQuantity ?? 0) < asset.quantity && (
-                      <p className="text-[12px] mt-0.5 flex items-center gap-2 flex-wrap" onClick={e => e.stopPropagation()}>
+                      <p className="text-meta mt-0.5 flex items-center gap-2 flex-wrap" onClick={e => e.stopPropagation()}>
                         <span className="text-amber-300 font-bold">Not in stock</span>
                         {(asset.availableInStock ?? 0) > 0 && <span className="text-[#a3acb9]">{asset.availableInStock} available in Inventory</span>}
                         {!tech && (asset.availableInStock ?? 0) > 0 && <button onClick={() => takeStock(asset)} className="text-blue-400 font-bold hover:underline cursor-pointer">Take {Math.min(asset.quantity - (asset.linkedQuantity ?? 0), asset.availableInStock ?? 0)} from Inventory</button>}
@@ -265,13 +265,13 @@ export function ProjectAssetsTab({ projectId, projectName, clientName }: { proje
                     )}
                     {!tech && (
                       <div className="flex items-center gap-1.5 mt-1.5" onClick={e => e.stopPropagation()}>
-                        <span className="text-[#484f58] text-[11px] font-extrabold uppercase tracking-widest">Unit Price</span>
+                        <span className="text-[#8b949e] text-label font-extrabold uppercase tracking-widest">Unit Price</span>
                         <InlineEditCell type="number" value={assetUnitCost(asset, storeDevices)} onChange={(val) => handlePriceUpdate(asset, parseFloat(val) || 0)} />
-                        <span className="text-[#484f58] text-[11px]">· Total {fmt(assetUnitCost(asset, storeDevices) * asset.quantity)}</span>
+                        <span className="text-[#8b949e] text-meta">· Total {fmt(assetUnitCost(asset, storeDevices) * asset.quantity)}</span>
                       </div>
                     )}
-                    {INSTALL_DEVICE_TYPE_FOR_ASSET(asset, storeDevices) && <p className="text-[#484f58] text-[11px] mt-0.5">Zone: {(asset.zoneId && zones.find(z => z.id === asset.zoneId)?.name) || "Unassigned"} · {asset.quantity} install device{asset.quantity === 1 ? "" : "s"}</p>}
-                    {asset.notes && <p className="text-[#484f58] text-[11px] mt-0.5 italic">{asset.notes}</p>}
+                    {INSTALL_DEVICE_TYPE_FOR_ASSET(asset, storeDevices) && <p className="text-[#8b949e] text-meta mt-0.5">Zone: {(asset.zoneId && zones.find(z => z.id === asset.zoneId)?.name) || "Unassigned"} · {asset.quantity} install device{asset.quantity === 1 ? "" : "s"}</p>}
+                    {asset.notes && <p className="text-[#8b949e] text-meta mt-0.5 italic">{asset.notes}</p>}
                     {asset.category === "camera" && asset.coveragePhotos && asset.coveragePhotos.length > 0 && (
                       <div className="flex gap-2 mt-2 flex-wrap">
                         {asset.coveragePhotos.map((p, i) => (
@@ -282,7 +282,7 @@ export function ProjectAssetsTab({ projectId, projectName, clientName }: { proje
                         ))}
                       </div>
                     )}
-                    {asset.category === "camera" && <label onClick={e => e.stopPropagation()} className="inline-flex items-center gap-1 mt-2 text-[11px] text-blue-400 cursor-pointer">{uploadingPhoto === asset.id ? <Loader2 className="w-3 h-3 animate-spin" /> : <Upload className="w-3 h-3" />} {uploadingPhoto === asset.id ? "Uploading…" : "Add coverage photo"}<input type="file" accept="image/*" className="hidden" onChange={e => handlePhotoUpload(asset, e)} disabled={uploadingPhoto === asset.id} /></label>}
+                    {asset.category === "camera" && <label onClick={e => e.stopPropagation()} className="inline-flex items-center gap-1 mt-2 text-meta text-blue-400 cursor-pointer">{uploadingPhoto === asset.id ? <Loader2 className="w-3 h-3 animate-spin" /> : <Upload className="w-3 h-3" />} {uploadingPhoto === asset.id ? "Uploading…" : "Add coverage photo"}<input type="file" accept="image/*" className="hidden" onChange={e => handlePhotoUpload(asset, e)} disabled={uploadingPhoto === asset.id} /></label>}
                   </div>
                   <button onClick={(e) => { e.stopPropagation(); handleDelete(asset); }} className="w-8 h-8 rounded-lg flex items-center justify-center hover:bg-rose-500/10 cursor-pointer flex-shrink-0"><Trash2 className="w-3.5 h-3.5 text-rose-400" /></button>
                 </div>

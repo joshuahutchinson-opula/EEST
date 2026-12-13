@@ -218,27 +218,27 @@ export function InstallTracker({ navigate: _navigate }: { navigate: (p: Page) =>
       {removeFor && <RemoveDeviceModal device={removeFor.device} busy={removing} onConfirm={removeDevice} onClose={() => setRemoveFor(null)} />}
       {asBuiltFor && <AsBuiltModal deviceName={asBuiltFor.device.name} value={asBuiltFor.device.asBuilt} onClose={() => setAsBuiltFor(null)} onSave={(v) => saveAsBuilt(asBuiltFor.zoneId, asBuiltFor.device.id, v)} />}
       <div className="mb-4 md:mb-6 flex items-center justify-between">
-        <div><h1 className="text-white font-extrabold text-2xl md:text-3xl tracking-tight">Installation</h1><p className="text-[#8b949e] text-[13px] mt-0.5">{projects.length} project{projects.length === 1 ? "" : "s"} · {total} devices across {listedZones.length} zones</p></div>
+        <div><h1 className="text-white font-extrabold text-2xl md:text-3xl tracking-tight">Installation</h1><p className="text-[#8b949e] text-body mt-0.5">{projects.length} project{projects.length === 1 ? "" : "s"} · {total} devices across {listedZones.length} zones</p></div>
       </div>
       {projects.length === 0 ? <EmptyState icon={CheckSquare} title="No active installs" description="Projects in the Installation and Commissioning stages will appear here." /> : (
         <>
           <div data-tour="it-progress" className="rounded-2xl p-4 md:p-5 mb-4" style={G.card}>
             <div className="flex flex-col md:flex-row md:items-center justify-between mb-4 gap-3">
-              <div><p className="text-white text-[1.8rem] md:text-[2.2rem] font-extrabold">{pct}%</p><p className="text-[#8b949e] text-[12px]">{complete} of {total} complete</p></div>
+              <div><p className="text-white text-[1.8rem] md:text-[2.2rem] font-extrabold">{pct}%</p><p className="text-[#8b949e] text-meta">{complete} of {total} complete</p></div>
               <div className="grid grid-cols-4 gap-3">
                 {[
                   { label: "Complete", count: complete, color: "text-emerald-400" },
                   { label: "In Progress", count: allDevices.filter(d=>d.status==="in-progress").length, color: "text-blue-400" },
                   { label: "Failed", count: allDevices.filter(d=>d.status==="failed").length, color: "text-rose-400" },
                   { label: "Pending", count: allDevices.filter(d=>d.status==="pending").length, color: "text-[#8b949e]" },
-                ].map((s) => (<div key={s.label}><p className={clsx("text-[1.3rem] font-extrabold", s.color)}>{s.count}</p><p className="text-[#8b949e] text-[11px]">{s.label}</p></div>))}
+                ].map((s) => (<div key={s.label}><p className={clsx("text-[1.3rem] font-extrabold", s.color)}>{s.count}</p><p className="text-[#8b949e] text-meta">{s.label}</p></div>))}
               </div>
             </div>
             <div className="relative w-full h-3 rounded-full overflow-hidden" style={{ background: "rgba(255,255,255,0.07)" }}><div className="absolute left-0 top-0 h-full bg-gradient-to-r from-blue-600 to-emerald-500 rounded-full" style={{ width: `${pct}%` }} /></div>
           </div>
           <div data-tour="it-filter" className="flex items-center gap-1 mb-3">
             {(["all","pending","in-progress","complete","failed"] as const).map(s => (
-              <button key={s} onClick={() => setStatusFilter(s)} className={clsx("h-7 px-2.5 rounded-lg text-[12px] font-bold cursor-pointer", statusFilter === s ? "text-white" : "text-[#8b949e]")} style={statusFilter === s ? { background: "rgba(255,255,255,0.10)" } : G.btn}>{s === "all" ? "All" : s === "in-progress" ? "In Progress" : s.charAt(0).toUpperCase() + s.slice(1)}</button>
+              <button key={s} onClick={() => setStatusFilter(s)} className={clsx("h-7 px-2.5 rounded-lg text-meta font-bold cursor-pointer", statusFilter === s ? "text-white" : "text-[#8b949e]")} style={statusFilter === s ? { background: "rgba(255,255,255,0.10)" } : G.btn}>{s === "all" ? "All" : s === "in-progress" ? "In Progress" : s.charAt(0).toUpperCase() + s.slice(1)}</button>
             ))}
           </div>
           <div className="space-y-5">
@@ -247,7 +247,7 @@ export function InstallTracker({ navigate: _navigate }: { navigate: (p: Page) =>
               if (stageProjects.length === 0) return null;
               return (
               <div key={stage.id}>
-              <h2 className="text-[#8b949e] text-[12px] font-extrabold uppercase tracking-widest mb-2">{stage.label} <span className="normal-case tracking-normal font-semibold">· {stageProjects.length} project{stageProjects.length === 1 ? "" : "s"}</span></h2>
+              <h2 className="text-[#8b949e] text-label font-extrabold uppercase tracking-widest mb-2">{stage.label} <span className="normal-case tracking-normal font-semibold">· {stageProjects.length} project{stageProjects.length === 1 ? "" : "s"}</span></h2>
               <div className="space-y-3">
             {stageProjects.map((project) => {
               const projectZones = zones.filter((z) => z.projectId === project.id);
@@ -257,21 +257,21 @@ export function InstallTracker({ navigate: _navigate }: { navigate: (p: Page) =>
                 <div key={project.id} data-tour="it-project-row" className="rounded-2xl overflow-hidden" style={G.card}>
                   <div className="w-full flex items-center gap-3 px-4 py-3">
                     <button onClick={() => setExpandedProject(isExpanded ? null : project.id)} className="flex-1 min-w-0 flex items-center gap-3 cursor-pointer min-h-[44px]">
-                      <div className="flex-1 min-w-0 text-left"><p className="text-white text-[14px] font-extrabold">{project.name}</p><p className="text-[#8b949e] text-[12px]">{projectDevices.length} devices</p></div>
+                      <div className="flex-1 min-w-0 text-left"><p className="text-white text-[14px] font-extrabold">{project.name}</p><p className="text-[#8b949e] text-meta">{projectDevices.length} devices</p></div>
                       {isExpanded ? <ChevronUp className="w-4 h-4 text-[#8b949e]" /> : <ChevronDown className="w-4 h-4 text-[#8b949e]" />}
                     </button>
-                    {camsConfigured && <button onClick={() => setCamsProject(project)} className="flex items-center gap-1 h-7 px-2.5 rounded-lg text-[12px] font-extrabold text-[#c9d1d9] hover:text-white cursor-pointer flex-shrink-0" style={G.btn} title="Send this project's completed devices to CAMS"><CloudUpload className="w-3 h-3" /> Send to CAMS</button>}
-                    <button onClick={() => setAddTaskProjectId(addTaskProjectId === project.id ? null : project.id)} className="flex items-center gap-1 h-7 px-2.5 rounded-lg text-[12px] font-extrabold text-white cursor-pointer flex-shrink-0" style={{ background: "#3b82f6" }}><Plus className="w-3 h-3" /> Task</button>
+                    {camsConfigured && <button onClick={() => setCamsProject(project)} className="flex items-center gap-1 h-7 px-2.5 rounded-lg text-meta font-extrabold text-[#c9d1d9] hover:text-white cursor-pointer flex-shrink-0" style={G.btn} title="Send this project's completed devices to CAMS"><CloudUpload className="w-3 h-3" /> Send to CAMS</button>}
+                    <button onClick={() => setAddTaskProjectId(addTaskProjectId === project.id ? null : project.id)} className="flex items-center gap-1 h-7 px-2.5 rounded-lg text-meta font-extrabold text-white cursor-pointer flex-shrink-0" style={{ background: "#3b82f6" }}><Plus className="w-3 h-3" /> Task</button>
                   </div>
                   {addTaskProjectId === project.id && (
                     <div className="px-4 pb-3 space-y-2" style={{ borderTop: "1px solid rgba(255,255,255,0.04)" }}>
-                      <input value={taskTitle} onChange={e => setTaskTitle(e.target.value)} placeholder="Task title…" className="w-full h-8 rounded-lg px-2 text-[13px] text-white mt-3" style={G.input} />
+                      <input value={taskTitle} onChange={e => setTaskTitle(e.target.value)} placeholder="Task title…" className="w-full h-8 rounded-lg px-2 text-body text-white mt-3" style={G.input} />
                       <div className="flex gap-2 flex-wrap">
-                        <select value={taskPriority} onChange={e => setTaskPriority(e.target.value as TaskPriority)} className="h-8 rounded-lg px-2 text-[12px] cursor-pointer" style={{ ...G.input, background: "#0d1117", color: "#e6edf3" }}>
+                        <select value={taskPriority} onChange={e => setTaskPriority(e.target.value as TaskPriority)} className="h-8 rounded-lg px-2 text-meta cursor-pointer" style={{ ...G.input, background: "#0d1117", color: "#e6edf3" }}>
                           <option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option>
                         </select>
-                        <input type="date" value={taskDueDate} onChange={e => setTaskDueDate(e.target.value)} className="h-8 rounded-lg px-2 text-[12px]" style={{ ...G.input, colorScheme: "dark", background: "#0d1117", color: "#e6edf3" }} />
-                        <button onClick={() => handleAddTask(project.id)} className="h-8 px-3 rounded-lg text-[12px] font-extrabold text-white cursor-pointer" style={{ background: "#10b981" }}>Add to Project</button>
+                        <input type="date" value={taskDueDate} onChange={e => setTaskDueDate(e.target.value)} className="h-8 rounded-lg px-2 text-meta" style={{ ...G.input, colorScheme: "dark", background: "#0d1117", color: "#e6edf3" }} />
+                        <button onClick={() => handleAddTask(project.id)} className="h-8 px-3 rounded-lg text-meta font-extrabold text-white cursor-pointer" style={{ background: "#10b981" }}>Add to Project</button>
                       </div>
                     </div>
                   )}
@@ -281,16 +281,16 @@ export function InstallTracker({ navigate: _navigate }: { navigate: (p: Page) =>
                     return (
                       <div key={zone.id}>
                         <div className="flex items-center gap-2 px-4 py-2" style={{ borderTop: "1px solid rgba(255,255,255,0.06)", background: "rgba(255,255,255,0.02)" }}>
-                          <span className="flex-1 text-[#c9d1d9] text-[12px] font-extrabold uppercase tracking-widest">{zone.name} <span className="text-[#8b949e] normal-case tracking-normal font-semibold">· {zone.devices.length} device{zone.devices.length === 1 ? "" : "s"}</span></span>
+                          <span className="flex-1 text-[#c9d1d9] text-label font-extrabold uppercase tracking-widest">{zone.name} <span className="text-[#8b949e] normal-case tracking-normal font-semibold">· {zone.devices.length} device{zone.devices.length === 1 ? "" : "s"}</span></span>
                           {zone.devices.length > 0 && (
-                            <select value="" onChange={(e) => { if (e.target.value) assignZone(zone, e.target.value === "__none" ? "" : e.target.value); }} className="h-7 rounded-lg px-2 text-[12px] font-bold cursor-pointer" style={{ ...G.input, background: "#0d1117", color: "#e6edf3" }} title="Assign every device in this zone">
+                            <select value="" onChange={(e) => { if (e.target.value) assignZone(zone, e.target.value === "__none" ? "" : e.target.value); }} className="h-7 rounded-lg px-2 text-meta font-bold cursor-pointer" style={{ ...G.input, background: "#0d1117", color: "#e6edf3" }} title="Assign every device in this zone">
                               <option value="">Assign whole zone…</option>
                               {TEAM_ALPHABETICAL.map((t) => <option key={t.name} value={t.name}>{t.name}</option>)}
                               <option value="__none">Nobody (unassign)</option>
                             </select>
                           )}
                         </div>
-                        {zoneDevices.length === 0 && <p className="px-4 py-2 text-[#484f58] text-[12px]">No devices in this zone.</p>}
+                        {zoneDevices.length === 0 && <p className="px-4 py-2 text-[#8b949e] text-meta">No devices in this zone.</p>}
                   {zoneDevices.map((device) => {
                     const meta = STATUS_META[device.status];
                     const TypeIcon = typeIcons[device.type] ?? Camera;
@@ -298,34 +298,34 @@ export function InstallTracker({ navigate: _navigate }: { navigate: (p: Page) =>
                       <div key={device.id} id={`device-${device.id}`} data-tour="it-device-row" style={{ borderTop: "1px solid rgba(255,255,255,0.04)", ...(device.id === focusDevice ? { background: "rgba(59,130,246,0.12)" } : {}) }}>
                         <div className="grid gap-2 px-3 py-3 items-center" style={{ gridTemplateColumns: "36px 2fr 1fr 120px" }}>
                           <div className="w-7 h-7 rounded-xl flex items-center justify-center" style={{ background: "rgba(255,255,255,0.04)" }}><TypeIcon className="w-3.5 h-3.5 text-[#8b949e]" /></div>
-                          <div className="min-w-0"><p className="text-white text-[13px] font-bold truncate">{device.name}</p><p className="text-[#8b949e] text-[11px]">{device.location}</p></div>
-                          <select value={device.assignee || ""} onChange={(e) => assignDevice(zone.id, device, e.target.value)} className="w-full h-7 rounded-xl px-2 text-[12px] font-bold cursor-pointer truncate" style={{ ...G.input, background: "#0d1117", color: device.assignee ? "#e6edf3" : "#8b949e" }} title="Assigned to">
+                          <div className="min-w-0"><p className="text-white text-body font-bold truncate">{device.name}</p><p className="text-[#8b949e] text-meta">{device.location}</p></div>
+                          <select value={device.assignee || ""} onChange={(e) => assignDevice(zone.id, device, e.target.value)} className="w-full h-7 rounded-xl px-2 text-meta font-bold cursor-pointer truncate" style={{ ...G.input, background: "#0d1117", color: device.assignee ? "#e6edf3" : "#8b949e" }} title="Assigned to">
                             <option value="">Unassigned</option>
                             {device.assignee && !TEAM_ALPHABETICAL.some((t) => t.name === device.assignee) && <option value={device.assignee}>{device.assignee}</option>}
                             {TEAM_ALPHABETICAL.map((t) => <option key={t.name} value={t.name}>{t.name}</option>)}
                           </select>
                           {!tech && (projectSubs[project.id]?.length ?? 0) > 0 && (
-                            <select value={device.subcontractorId || ""} onChange={(e) => assignContractor(zone.id, device, e.target.value)} className="w-full h-7 rounded-xl px-2 text-[12px] font-bold cursor-pointer truncate" style={{ ...G.input, background: "#0d1117", color: device.subcontractorId ? "#e6edf3" : "#8b949e" }} title="Contractor (sees this device on the portal)">
+                            <select value={device.subcontractorId || ""} onChange={(e) => assignContractor(zone.id, device, e.target.value)} className="w-full h-7 rounded-xl px-2 text-meta font-bold cursor-pointer truncate" style={{ ...G.input, background: "#0d1117", color: device.subcontractorId ? "#e6edf3" : "#8b949e" }} title="Contractor (sees this device on the portal)">
                               <option value="">No contractor</option>
                               {projectSubs[project.id].map((s) => <option key={s.id} value={s.id}>{s.contractorCompanyName || s.name}</option>)}
                             </select>
                           )}
-                          <select value={device.status} onChange={(e) => { const z = projectZones.find(z => z.devices.some(d => d.id === device.id)); if (z) updateStatus(z.id, device, e.target.value as InstallStatus); }} className={clsx("w-full h-7 rounded-xl border px-2 text-[12px] font-extrabold appearance-none cursor-pointer", meta.bg, meta.color)} style={{ background: "#0d1117" }}>
+                          <select value={device.status} onChange={(e) => { const z = projectZones.find(z => z.devices.some(d => d.id === device.id)); if (z) updateStatus(z.id, device, e.target.value as InstallStatus); }} className={clsx("w-full h-7 rounded-xl border px-2 text-meta font-extrabold appearance-none cursor-pointer", meta.bg, meta.color)} style={{ background: "#0d1117" }}>
                             {Object.entries(STATUS_META).map(([val, m]) => (<option key={val} value={val} style={{ background: "#0d1117", color: "#e6edf3" }}>{m.label}</option>))}
                           </select>
                         </div>
                         <div className="px-3 pb-3 pl-[52px] flex items-center gap-2 flex-wrap" data-tour="it-device-photo">
                           {(device.installedPhotos || []).map((p, i) => <img key={i} src={fileHref(p)} alt="" className="w-12 h-12 rounded-lg object-cover" style={{ border: "1px solid rgba(255,255,255,0.10)" }} />)}
-                          <button onClick={() => { const z = projectZones.find(z => z.devices.some(d => d.id === device.id)); if (z) setAsBuiltFor({ zoneId: z.id, device }); }} className="inline-flex items-center gap-1 text-[11px] text-violet-400 cursor-pointer" title={device.asBuilt?.serialNumber ? `S/N ${device.asBuilt.serialNumber}` : "Record serial, MAC, IP, firmware and warranty"}>
+                          <button onClick={() => { const z = projectZones.find(z => z.devices.some(d => d.id === device.id)); if (z) setAsBuiltFor({ zoneId: z.id, device }); }} className="inline-flex items-center gap-1 text-meta text-violet-400 cursor-pointer" title={device.asBuilt?.serialNumber ? `S/N ${device.asBuilt.serialNumber}` : "Record serial, MAC, IP, firmware and warranty"}>
                             <ClipboardList className="w-3 h-3" /> {device.asBuilt?.serialNumber ? `S/N ${device.asBuilt.serialNumber}` : "As-built details"}
                           </button>
-                          {device.inventoryUnitId ? <span className="inline-flex items-center gap-1 text-[11px] text-emerald-400" title="An inventory unit is installed as this device"><Package className="w-3 h-3" /> From inventory</span>
-                            : device.status === "complete" && <button onClick={() => { const z = projectZones.find(z => z.devices.some(d => d.id === device.id)); if (z) offerUnits(z.id, device, true); }} className="inline-flex items-center gap-1 text-[11px] text-emerald-400 cursor-pointer"><Package className="w-3 h-3" /> Pick inventory unit</button>}
-                          <label className="inline-flex items-center gap-1 text-[11px] text-blue-400 cursor-pointer">
+                          {device.inventoryUnitId ? <span className="inline-flex items-center gap-1 text-meta text-emerald-400" title="An inventory unit is installed as this device"><Package className="w-3 h-3" /> From inventory</span>
+                            : device.status === "complete" && <button onClick={() => { const z = projectZones.find(z => z.devices.some(d => d.id === device.id)); if (z) offerUnits(z.id, device, true); }} className="inline-flex items-center gap-1 text-meta text-emerald-400 cursor-pointer"><Package className="w-3 h-3" /> Pick inventory unit</button>}
+                          <label className="inline-flex items-center gap-1 text-meta text-blue-400 cursor-pointer">
                             {uploadingDevicePhoto === device.id ? <Loader2 className="w-3 h-3 animate-spin" /> : <Upload className="w-3 h-3" />} {uploadingDevicePhoto === device.id ? "Uploading…" : "Add as-installed photo"}
                             <input type="file" accept="image/*" className="hidden" onChange={(e) => { const z = projectZones.find(z => z.devices.some(d => d.id === device.id)); if (z) handleDevicePhotoUpload(project.id, z.id, device.id, e); }} disabled={uploadingDevicePhoto === device.id} />
                           </label>
-                          <button onClick={() => { const z = projectZones.find(z => z.devices.some(d => d.id === device.id)); if (z) setRemoveFor({ zoneId: z.id, device }); }} className="inline-flex items-center gap-1 text-[11px] text-rose-400 cursor-pointer ml-auto"><Trash2 className="w-3 h-3" /> Remove</button>
+                          <button onClick={() => { const z = projectZones.find(z => z.devices.some(d => d.id === device.id)); if (z) setRemoveFor({ zoneId: z.id, device }); }} className="inline-flex items-center gap-1 text-meta text-rose-400 cursor-pointer ml-auto"><Trash2 className="w-3 h-3" /> Remove</button>
                         </div>
                       </div>
                     );

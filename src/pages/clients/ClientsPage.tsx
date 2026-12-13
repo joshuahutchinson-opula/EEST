@@ -99,8 +99,8 @@ export function ClientsPage({ navigate }: { navigate: (p: Page) => void }) {
     catch (err) { toast.error(apiErrorText(err, "Failed to update client")); }
   };
 
-  const input = "w-full h-8 rounded-lg px-2 text-[13px] text-white";
-  const btn = "flex items-center gap-1.5 h-8 px-3 rounded-lg text-[13px] font-bold cursor-pointer";
+  const input = "w-full h-8 rounded-lg px-2 text-body text-white";
+  const btn = "flex items-center gap-1.5 h-8 px-3 rounded-lg text-body font-bold cursor-pointer";
   const s = detail?.summary;
   const cards = s ? [
     ...(!tech ? [
@@ -114,7 +114,7 @@ export function ClientsPage({ navigate }: { navigate: (p: Page) => void }) {
 
   const viewToggle = !tech && (
     <div className="flex h-8 rounded-xl overflow-hidden w-fit" style={G.btn}>
-      {(["clients", "contractors", "cams"] as const).map((v) => <button key={v} onClick={() => setView(v)} className={clsx("px-3 text-[13px] font-bold cursor-pointer", view === v ? "text-white bg-white/[0.10]" : "text-[#8b949e]")}>{v === "clients" ? "Clients" : v === "contractors" ? "Contractors" : "CAMS requests"}</button>)}
+      {(["clients", "contractors", "cams"] as const).map((v) => <button key={v} onClick={() => setView(v)} className={clsx("px-3 text-body font-bold cursor-pointer", view === v ? "text-white bg-white/[0.10]" : "text-[#8b949e]")}>{v === "clients" ? "Clients" : v === "contractors" ? "Contractors" : "CAMS requests"}</button>)}
     </div>
   );
   if (!tech && view === "contractors") return <div><div className="px-3 md:px-5 pt-4">{viewToggle}</div><ContractorCompaniesPanel /></div>;
@@ -129,12 +129,12 @@ export function ClientsPage({ navigate }: { navigate: (p: Page) => void }) {
         <div className="flex items-center justify-between">
           <h1 className="text-white font-extrabold text-2xl md:text-3xl tracking-tight">Clients</h1>
           <div className="flex items-center gap-2">
-          {!tech && <button onClick={() => setShowAdd(true)} className="flex items-center gap-1 h-8 px-3 rounded-xl text-white text-[13px] font-bold cursor-pointer" style={{ background: "#3b82f6" }}><Plus className="w-3.5 h-3.5" /> Add client</button>}</div>
+          {!tech && <button onClick={() => setShowAdd(true)} className="flex items-center gap-1 h-8 px-3 rounded-xl text-white text-body font-bold cursor-pointer" style={{ background: "#3b82f6" }}><Plus className="w-3.5 h-3.5" /> Add client</button>}</div>
         </div>
-        <div className="flex items-center gap-2 h-9 px-3 rounded-xl" style={G.input}><Search className="w-3.5 h-3.5 text-[#8b949e]" /><input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search by name or code" className="flex-1 bg-transparent text-white text-[13px] focus:outline-none" /></div>
-        <div className="flex items-center gap-3 flex-wrap text-[12px]">
+        <div className="flex items-center gap-2 h-9 px-3 rounded-xl" style={G.input}><Search className="w-3.5 h-3.5 text-[#8b949e]" /><input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search by name or code" className="flex-1 bg-transparent text-white text-body focus:outline-none" /></div>
+        <div className="flex items-center gap-3 flex-wrap text-meta">
           <label className="flex items-center gap-1.5 text-[#8b949e]">Sort
-            <select value={sort} onChange={(e) => setSort(e.target.value as SortKey)} className="h-7 rounded-lg px-1.5 text-white text-[12px] cursor-pointer" style={{ ...G.input, background: "#0d1117" }}>
+            <select value={sort} onChange={(e) => setSort(e.target.value as SortKey)} className="h-7 rounded-lg px-1.5 text-white text-meta cursor-pointer" style={{ ...G.input, background: "#0d1117" }}>
               <option value="name">Name</option>
               <option value="activity">Last activity</option>
               {!tech && <option value="value">Open value</option>}
@@ -145,15 +145,15 @@ export function ClientsPage({ navigate }: { navigate: (p: Page) => void }) {
         </div>
         <div className="rounded-2xl overflow-hidden" style={G.card}>
           {loading ? <div className="p-3 space-y-2">{[1, 2, 3].map((i) => <Skeleton key={i} className="h-12 rounded-xl" />)}</div>
-            : shown.length === 0 ? <p className="text-[#8b949e] text-[13px] p-4 text-center">{activeOnly ? "No active clients. Untick Active only to see all." : "No clients"}</p>
+            : shown.length === 0 ? <p className="text-[#8b949e] text-body p-4 text-center">{activeOnly ? "No active clients. Untick Active only to see all." : "No clients"}</p>
             : shown.map((c) => (
               <button key={c.id} onClick={() => setSelectedId(c.id)} className={clsx("w-full px-4 py-2.5 text-left cursor-pointer hover:bg-white/[0.04]", selectedId === c.id && "bg-white/[0.06]")} style={{ borderBottom: "1px solid rgba(255,255,255,0.04)" }}>
                 <div className="flex items-center justify-between gap-2">
                   <span className={clsx("text-[14px] font-bold truncate", c.archived ? "text-[#8b949e]" : "text-white")}>{clientLabel(c)}{c.archived && <span className="font-normal"> · archived</span>}</span>
                   <DemoChip show={!!c.isDemo} />
-                  {!tech && (c.openDealValue ?? 0) > 0 && <span className="text-emerald-400 text-[12px] font-bold flex-shrink-0">{fmt(c.openDealValue ?? 0, true)} open</span>}
+                  {!tech && (c.openDealValue ?? 0) > 0 && <span className="text-emerald-400 text-meta font-bold flex-shrink-0">{fmt(c.openDealValue ?? 0, true)} open</span>}
                 </div>
-                <div className="flex items-center gap-1.5 text-[#8b949e] text-[12px] min-w-0">
+                <div className="flex items-center gap-1.5 text-[#8b949e] text-meta min-w-0">
                   <span className="flex-shrink-0">{c.activeProjects} active</span>
                   <span>·</span>
                   <span className="flex-shrink-0">{c.lastActivity ? fmtDateFull(c.lastActivity) : "No activity"}</span>
@@ -176,7 +176,7 @@ export function ClientsPage({ navigate }: { navigate: (p: Page) => void }) {
                   <input value={draft.code} onChange={(e) => setDraft({ ...draft, code: e.target.value.toUpperCase() })} placeholder="Code" className="h-10 rounded-lg px-3 text-[16px] font-extrabold text-white" style={G.input} />
                 </div>
               ) : (
-                <h2 className="text-white text-[1.5rem] font-extrabold flex items-center gap-2 flex-wrap">{clientLabel(detail)}<DemoChip show={!!detail.isDemo} />{detail.archived && <span className="text-[11px] font-extrabold px-2 py-0.5 rounded-full bg-white/[0.08] text-[#8b949e]">ARCHIVED</span>}</h2>
+                <h2 className="text-white text-[1.5rem] font-extrabold flex items-center gap-2 flex-wrap">{clientLabel(detail)}<DemoChip show={!!detail.isDemo} />{detail.archived && <span className="text-meta font-extrabold px-2 py-0.5 rounded-full bg-white/[0.08] text-[#8b949e]">ARCHIVED</span>}</h2>
               )}
               <div className="flex items-center gap-2 flex-wrap">
                 {draft ? (<>
@@ -191,12 +191,12 @@ export function ClientsPage({ navigate }: { navigate: (p: Page) => void }) {
                 </>)}
               </div>
             </div>
-            {selectedSiteId && !draft && <p className="text-[#8b949e] text-[12px] -mt-2">New deal / New project will use the site <b className="text-white">{detail.siteRecords.find((x) => x.id === selectedSiteId)?.name}</b>.</p>}
+            {selectedSiteId && !draft && <p className="text-[#8b949e] text-meta -mt-2">New deal / New project will use the site <b className="text-white">{detail.siteRecords.find((x) => x.id === selectedSiteId)?.name}</b>.</p>}
 
             <div className={clsx("grid grid-cols-2 gap-2 md:gap-3", tech ? "md:grid-cols-3" : "md:grid-cols-5")}>
               {cards.map((c) => (
                 <div key={c.label} className="rounded-2xl p-3 md:p-4" style={G.card}>
-                  <div className="flex items-center justify-between mb-2"><span className="text-[#8b949e] text-[11px] font-extrabold uppercase">{c.label}</span><div className="w-6 h-6 rounded-lg flex items-center justify-center" style={{ background: `${c.color}18` }}><c.icon className="w-3 h-3" style={{ color: c.color }} /></div></div>
+                  <div className="flex items-center justify-between mb-2"><span className="text-[#8b949e] text-label font-extrabold uppercase">{c.label}</span><div className="w-6 h-6 rounded-lg flex items-center justify-center" style={{ background: `${c.color}18` }}><c.icon className="w-3 h-3" style={{ color: c.color }} /></div></div>
                   <p className="text-white text-xl md:text-2xl font-extrabold">{c.value}</p>
                 </div>
               ))}
@@ -211,13 +211,13 @@ export function ClientsPage({ navigate }: { navigate: (p: Page) => void }) {
                       {draft.contacts.map((c, i) => (
                         <div key={i} className="grid grid-cols-2 gap-1.5 p-2 rounded-lg" style={{ background: "rgba(255,255,255,0.03)" }}>
                           {(["name", "title", "email", "phone"] as const).map((k) => <input key={k} value={c[k] || ""} placeholder={k[0].toUpperCase() + k.slice(1)} onChange={(e) => setDraft({ ...draft, contacts: draft.contacts.map((x, j) => (j === i ? { ...x, [k]: e.target.value } : x)) })} className={input} style={G.input} />)}
-                          <button onClick={() => setDraft({ ...draft, contacts: draft.contacts.filter((_, j) => j !== i) })} className="col-span-2 text-left text-rose-400 text-[11px] cursor-pointer flex items-center gap-1"><Trash2 className="w-3 h-3" /> Remove</button>
+                          <button onClick={() => setDraft({ ...draft, contacts: draft.contacts.filter((_, j) => j !== i) })} className="col-span-2 text-left text-rose-400 text-meta cursor-pointer flex items-center gap-1"><Trash2 className="w-3 h-3" /> Remove</button>
                         </div>
                       ))}
-                      <button onClick={() => setDraft({ ...draft, contacts: [...draft.contacts, { name: "", title: "", email: "", phone: "" }] })} className="text-blue-400 text-[12px] font-bold cursor-pointer flex items-center gap-1"><Plus className="w-3 h-3" /> Add contact</button>
+                      <button onClick={() => setDraft({ ...draft, contacts: [...draft.contacts, { name: "", title: "", email: "", phone: "" }] })} className="text-blue-400 text-meta font-bold cursor-pointer flex items-center gap-1"><Plus className="w-3 h-3" /> Add contact</button>
                     </div>
-                  ) : detail.contacts.length === 0 ? <p className="text-[#8b949e] text-[13px]">No contacts</p> : detail.contacts.map((c, i) => (
-                    <div key={i} className="mb-2"><p className="text-white text-[13px] font-bold">{c.name}{c.title ? <span className="text-[#8b949e] font-normal"> · {c.title}</span> : null}</p><ContactLinks email={c.email} phone={c.phone} /></div>
+                  ) : detail.contacts.length === 0 ? <p className="text-[#8b949e] text-body">No contacts</p> : detail.contacts.map((c, i) => (
+                    <div key={i} className="mb-2"><p className="text-white text-body font-bold">{c.name}{c.title ? <span className="text-[#8b949e] font-normal"> · {c.title}</span> : null}</p><ContactLinks email={c.email} phone={c.phone} /></div>
                   ))}
                 </div>
               )}
@@ -227,19 +227,19 @@ export function ClientsPage({ navigate }: { navigate: (p: Page) => void }) {
 
             <div className="rounded-2xl overflow-hidden" style={G.card}>
               <p className="px-5 py-3 text-white text-[15px] font-extrabold" style={{ borderBottom: "1px solid rgba(255,255,255,0.06)" }}>Projects ({detail.projects.length})</p>
-              {detail.projects.length === 0 ? <p className="text-[#8b949e] text-[13px] p-5">No projects yet.</p> : detail.projects.map((p) => {
+              {detail.projects.length === 0 ? <p className="text-[#8b949e] text-body p-5">No projects yet.</p> : detail.projects.map((p) => {
                 const badge = p.pipelineType === "project" ? projectStageBadge(p.projectStage || "planning") : stageBadge(p.stage);
                 const site = detail.siteRecords.find((x) => x.id === p.siteId);
                 return (
                   <button key={p.id} onClick={() => openProject(p.id)} className="w-full flex items-center justify-between gap-3 px-5 py-3 text-left cursor-pointer hover:bg-white/[0.04]" style={{ borderBottom: "1px solid rgba(255,255,255,0.04)" }}>
                     <div className="min-w-0">
                       <p className="text-white text-[14px] font-bold truncate flex items-center gap-2">{p.name}<DemoChip show={!!p.isDemo} /></p>
-                      <p className="text-[#8b949e] text-[12px] truncate">{p.pipelineType === "project" ? "Projects" : "Sales"}{site ? ` · ${site.name}` : p.location ? ` · ${p.location}` : ""}{p.assigneeName ? ` · ${p.assigneeName}` : ""}</p>
+                      <p className="text-[#8b949e] text-meta truncate">{p.pipelineType === "project" ? "Projects" : "Sales"}{site ? ` · ${site.name}` : p.location ? ` · ${p.location}` : ""}{p.assigneeName ? ` · ${p.assigneeName}` : ""}</p>
                     </div>
                     <div className="flex items-center gap-2 flex-shrink-0">
-                      {!tech && p.value != null && p.value > 0 && <span className="text-[#8b949e] text-[12px] font-bold">{fmt(p.value)}</span>}
-                      <span className={clsx("text-[11px] font-extrabold px-2 py-0.5 rounded-full", badge.cls)}>{badge.label}</span>
-                      <ChevronRight className="w-3.5 h-3.5 text-[#484f58]" />
+                      {!tech && p.value != null && p.value > 0 && <span className="text-[#8b949e] text-meta font-bold">{fmt(p.value)}</span>}
+                      <span className={clsx("text-meta font-extrabold px-2 py-0.5 rounded-full", badge.cls)}>{badge.label}</span>
+                      <ChevronRight className="w-3.5 h-3.5 text-[#8b949e]" />
                     </div>
                   </button>
                 );
@@ -248,14 +248,14 @@ export function ClientsPage({ navigate }: { navigate: (p: Page) => void }) {
 
             <div className="rounded-2xl overflow-hidden" style={G.card}>
               <p className="px-5 py-3 text-white text-[15px] font-extrabold flex items-center gap-1.5" style={{ borderBottom: "1px solid rgba(255,255,255,0.06)" }}><Activity className="w-4 h-4 text-[#8b949e]" /> Recent activity</p>
-              {detail.activity.length === 0 ? <p className="text-[#8b949e] text-[13px] p-5">No activity yet.</p> : detail.activity.map((a) => (
+              {detail.activity.length === 0 ? <p className="text-[#8b949e] text-body p-5">No activity yet.</p> : detail.activity.map((a) => (
                 <button key={`${a.kind}-${a.id}`} onClick={() => openProject(a.projectId)} className="w-full flex items-start gap-3 px-5 py-2.5 text-left cursor-pointer hover:bg-white/[0.04]" style={{ borderBottom: "1px solid rgba(255,255,255,0.04)" }}>
                   {a.kind === "task" ? <CheckCircle2 className="w-4 h-4 text-emerald-400 flex-shrink-0 mt-0.5" /> : <History className="w-4 h-4 text-blue-400 flex-shrink-0 mt-0.5" />}
                   <div className="min-w-0 flex-1">
-                    <p className="text-white text-[13px] font-bold truncate">{a.title}{a.details && <span className="text-[#8b949e] font-normal"> · {a.details}</span>}</p>
-                    <p className="text-[#8b949e] text-[12px] truncate"><span className="text-blue-300">{a.projectName}</span>{a.user ? ` · ${a.user}` : ""}</p>
+                    <p className="text-white text-body font-bold truncate">{a.title}{a.details && <span className="text-[#8b949e] font-normal"> · {a.details}</span>}</p>
+                    <p className="text-[#8b949e] text-meta truncate"><span className="text-blue-300">{a.projectName}</span>{a.user ? ` · ${a.user}` : ""}</p>
                   </div>
-                  <span className="text-[#8b949e] text-[12px] flex-shrink-0">{fmtDateFull(a.at)}</span>
+                  <span className="text-[#8b949e] text-meta flex-shrink-0">{fmtDateFull(a.at)}</span>
                 </button>
               ))}
             </div>

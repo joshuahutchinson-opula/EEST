@@ -15,9 +15,9 @@ export function RemoveDeviceModal({ device, busy, onConfirm, onClose }: { device
         <div className="flex items-center gap-3 mb-4"><div className="w-10 h-10 rounded-xl flex items-center justify-center" style={{ background: "rgba(244,63,94,0.15)" }}><AlertTriangle className="w-5 h-5 text-rose-400" /></div><h3 className="text-white text-[16px] font-extrabold">Remove {device.name}?</h3></div>
         <p className="text-[#8b949e] text-[14px] mb-4">This removes the device and its as-built details from the project.</p>
         {device.inventoryUnitId && (
-          <label className="flex items-start gap-2 mb-5 text-[#e6edf3] text-[13px] cursor-pointer">
+          <label className="flex items-start gap-2 mb-5 text-[#e6edf3] text-body cursor-pointer">
             <input type="checkbox" checked={returnUnit} onChange={(e) => setReturnUnit(e.target.checked)} className="mt-0.5" />
-            <span>Return its inventory unit to the Storage Unit<span className="block text-[#8b949e] text-[12px]">Untick to leave the unit marked “To be returned”.</span></span>
+            <span>Return its inventory unit to the Storage Unit<span className="block text-[#8b949e] text-meta">Untick to leave the unit marked “To be returned”.</span></span>
           </label>
         )}
         <div className="flex gap-2">

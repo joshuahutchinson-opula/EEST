@@ -26,8 +26,8 @@ export function ProjectInventoryTab({ projectId, tech }: { projectId: string; te
     <div className="space-y-3">
       {reserving && <ReserveModal projectId={projectId} onClose={() => setReserving(false)} onDone={() => { setReserving(false); load(); }} />}
       <div className="flex items-center justify-between">
-        <p className="text-[#8b949e] text-[13px]">{data.units.length} unit{data.units.length === 1 ? "" : "s"} · {data.bulk.length} bulk item{data.bulk.length === 1 ? "" : "s"}</p>
-        {!tech && <button onClick={() => setReserving(true)} className="flex items-center gap-1.5 h-8 px-3 rounded-xl text-white text-[13px] font-extrabold cursor-pointer" style={{ background: "#8b5cf6" }}><Plus className="w-3 h-3" /> Reserve</button>}
+        <p className="text-[#8b949e] text-body">{data.units.length} unit{data.units.length === 1 ? "" : "s"} · {data.bulk.length} bulk item{data.bulk.length === 1 ? "" : "s"}</p>
+        {!tech && <button onClick={() => setReserving(true)} className="flex items-center gap-1.5 h-8 px-3 rounded-xl text-white text-body font-extrabold cursor-pointer" style={{ background: "#8b5cf6" }}><Plus className="w-3 h-3" /> Reserve</button>}
       </div>
       {empty ? <EmptyState icon={PackageOpen} title="Nothing linked yet" description={tech ? "Units reserved, checked out or installed for this project show here." : "Reserve units or stock from storage, or check items out for this project from Inventory."} /> : (
         <div className="rounded-2xl overflow-hidden" style={G.card}>
@@ -37,11 +37,11 @@ export function ProjectInventoryTab({ projectId, tech }: { projectId: string; te
               <div key={u.id} className="flex items-center gap-3 px-4 py-2.5" style={{ borderBottom: "1px solid rgba(255,255,255,0.04)" }}>
                 <Package className="w-4 h-4 text-[#8b949e] flex-shrink-0" />
                 <div className="min-w-0 flex-1">
-                  <p className="text-white text-[13px] font-bold truncate">{itemTitle(u)} <span className="text-[#8b949e] font-mono font-normal">{u.serialNumber}</span></p>
-                  <p className="text-[#8b949e] text-[12px] truncate">{latestText(u.latest)}{u.status === "checked_out" && u.holderName ? ` · with ${u.holderName}` : ""}</p>
-                  {u.assetLabel && <p className="text-blue-300 text-[12px] truncate">For asset: {u.assetLabel}</p>}
+                  <p className="text-white text-body font-bold truncate">{itemTitle(u)} <span className="text-[#8b949e] font-mono font-normal">{u.serialNumber}</span></p>
+                  <p className="text-[#8b949e] text-meta truncate">{latestText(u.latest)}{u.status === "checked_out" && u.holderName ? ` · with ${u.holderName}` : ""}</p>
+                  {u.assetLabel && <p className="text-blue-300 text-meta truncate">For asset: {u.assetLabel}</p>}
                 </div>
-                {meta && <span className="px-2 py-0.5 rounded-lg text-[11px] font-extrabold whitespace-nowrap" style={{ background: meta.bg, color: meta.color }}>{meta.label}</span>}
+                {meta && <span className="px-2 py-0.5 rounded-lg text-meta font-extrabold whitespace-nowrap" style={{ background: meta.bg, color: meta.color }}>{meta.label}</span>}
               </div>
             );
           })}
@@ -49,11 +49,11 @@ export function ProjectInventoryTab({ projectId, tech }: { projectId: string; te
             <div key={b.id} className="flex items-center gap-3 px-4 py-2.5" style={{ borderBottom: "1px solid rgba(255,255,255,0.04)" }}>
               <Boxes className="w-4 h-4 text-[#8b949e] flex-shrink-0" />
               <div className="min-w-0 flex-1">
-                <p className="text-white text-[13px] font-bold truncate">{b.name}</p>
-                <p className="text-[#8b949e] text-[12px] truncate">{latestText(b.latest)}</p>
-                {b.assetLabel && <p className="text-blue-300 text-[12px] truncate">For asset: {b.assetLabel}</p>}
+                <p className="text-white text-body font-bold truncate">{b.name}</p>
+                <p className="text-[#8b949e] text-meta truncate">{latestText(b.latest)}</p>
+                {b.assetLabel && <p className="text-blue-300 text-meta truncate">For asset: {b.assetLabel}</p>}
               </div>
-              <span className="text-[#c9d1d9] text-[12px] font-bold whitespace-nowrap">{[b.reserved && `${b.reserved} reserved`, b.checkedOut && `${b.checkedOut} checked out`, b.installed && `${b.installed} installed`].filter(Boolean).join(" · ")}</span>
+              <span className="text-[#c9d1d9] text-meta font-bold whitespace-nowrap">{[b.reserved && `${b.reserved} reserved`, b.checkedOut && `${b.checkedOut} checked out`, b.installed && `${b.installed} installed`].filter(Boolean).join(" · ")}</span>
             </div>
           ))}
         </div>
@@ -93,11 +93,11 @@ function ReserveModal({ projectId, onClose, onDone }: { projectId: string; onClo
         <div className="flex items-center justify-between"><h3 className="text-white text-[17px] font-extrabold">Reserve for this project</h3><button onClick={onClose} className="w-8 h-8 rounded-xl flex items-center justify-center hover:bg-white/[0.08] cursor-pointer"><X className="w-4 h-4 text-[#8b949e]" /></button></div>
         <div className="relative"><Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[#8b949e]" /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search in-storage units and stock" className="h-9 rounded-xl pl-9 w-full text-[14px] text-white focus:outline-none" style={G.input} autoFocus /></div>
         <div className="flex-1 overflow-y-auto rounded-xl min-h-[200px]" style={G.subtle}>
-          {!items ? <div className="flex justify-center py-8"><Loader2 className="w-5 h-5 text-blue-400 animate-spin" /></div> : shown.length === 0 ? <p className="text-[#8b949e] text-[13px] p-3">Nothing in storage matches.</p> : shown.map((i) => (
+          {!items ? <div className="flex justify-center py-8"><Loader2 className="w-5 h-5 text-blue-400 animate-spin" /></div> : shown.length === 0 ? <p className="text-[#8b949e] text-body p-3">Nothing in storage matches.</p> : shown.map((i) => (
             <label key={i.id} className="flex items-center gap-3 px-3 py-2 cursor-pointer hover:bg-white/[0.04]" style={{ borderBottom: "1px solid rgba(255,255,255,0.04)" }}>
               <input type="checkbox" checked={picked[i.id] !== undefined} onChange={() => toggle(i)} className="w-4 h-4 accent-violet-500" />
-              <span className="min-w-0 flex-1"><span className="block text-white text-[13px] font-bold truncate">{itemTitle(i)}</span><span className="block text-[#8b949e] text-[11px] font-mono truncate">{i.kind === "unit" ? i.serialNumber || "No serial" : `${i.quantityOnHand} on hand`}</span></span>
-              {i.kind === "bulk" && picked[i.id] !== undefined && <input type="number" min={1} max={i.quantityOnHand} value={picked[i.id]} onChange={(e) => setPicked({ ...picked, [i.id]: e.target.value })} className="w-20 h-8 rounded-lg px-2 text-[13px] text-white text-right" style={G.input} aria-label={`Quantity of ${itemTitle(i)}`} />}
+              <span className="min-w-0 flex-1"><span className="block text-white text-body font-bold truncate">{itemTitle(i)}</span><span className="block text-[#8b949e] text-meta font-mono truncate">{i.kind === "unit" ? i.serialNumber || "No serial" : `${i.quantityOnHand} on hand`}</span></span>
+              {i.kind === "bulk" && picked[i.id] !== undefined && <input type="number" min={1} max={i.quantityOnHand} value={picked[i.id]} onChange={(e) => setPicked({ ...picked, [i.id]: e.target.value })} className="w-20 h-8 rounded-lg px-2 text-body text-white text-right" style={G.input} aria-label={`Quantity of ${itemTitle(i)}`} />}
             </label>
           ))}
         </div>

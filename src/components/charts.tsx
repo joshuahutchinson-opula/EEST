@@ -61,18 +61,18 @@ export function Widget({ span, size, title, onTitle, figure, figureTitle, legend
     <section className={clsx("rounded-xl p-[14px] min-w-0 flex flex-col overflow-hidden", SPAN[span], HEIGHT[size], className)} style={G.card}>
       <header className="h-5 flex items-center gap-2 min-w-0 flex-shrink-0">
         {onTitle
-          ? <button onClick={onTitle} className="text-[#8b949e] text-[12px] font-extrabold uppercase tracking-wide truncate hover:text-white cursor-pointer text-left">{title}</button>
-          : <h3 className="text-[#8b949e] text-[12px] font-extrabold uppercase tracking-wide truncate">{title}</h3>}
+          ? <button onClick={onTitle} className="text-[#8b949e] text-label font-extrabold uppercase tracking-wide truncate hover:text-white cursor-pointer text-left">{title}</button>
+          : <h3 className="text-[#8b949e] text-label font-extrabold uppercase tracking-wide truncate">{title}</h3>}
         {legend && !loading && <div className="hidden sm:flex items-center gap-2.5 min-w-0 overflow-hidden">{legend}</div>}
         <span className="flex-1" />
         {viewAll && !loading && viewAll.count > 0 && (
-          <button onClick={viewAll.onClick} className="text-[#58a6ff] text-[12px] font-bold hover:underline cursor-pointer whitespace-nowrap">{viewAll.open ? "Show fewer" : `View all (${viewAll.count})`}</button>
+          <button onClick={viewAll.onClick} className="text-[#58a6ff] text-meta font-bold hover:underline cursor-pointer whitespace-nowrap">{viewAll.open ? "Show fewer" : `View all (${viewAll.count})`}</button>
         )}
-        {figure != null && figure !== "" && !loading && <span className="text-white text-[13px] font-bold tabular-nums whitespace-nowrap" title={figureTitle}>{figure}</span>}
+        {figure != null && figure !== "" && !loading && <span className="text-white text-body font-bold tabular-nums whitespace-nowrap" title={figureTitle}>{figure}</span>}
       </header>
       <div className="flex-1 min-h-0 mt-2 relative">
         {loading ? <Skeleton className="absolute inset-0 rounded-lg" />
-          : empty ? <div className="absolute inset-0 flex items-center justify-center text-[#8b949e] text-[13px]">{emptyText ?? "Nothing yet"}</div>
+          : empty ? <div className="absolute inset-0 flex items-center justify-center text-[#8b949e] text-body">{emptyText ?? "Nothing yet"}</div>
           : children}
       </div>
     </section>
@@ -81,7 +81,7 @@ export function Widget({ span, size, title, onTitle, figure, figureTitle, legend
 
 export function LegendDot({ color, label, line }: { color: string; label: string; line?: boolean }) {
   return (
-    <span className="flex items-center gap-1 text-[11px] text-[#8b949e] whitespace-nowrap">
+    <span className="flex items-center gap-1 text-meta text-[#8b949e] whitespace-nowrap">
       <span className={line ? "w-3 h-[2px] rounded-full" : "w-2 h-2 rounded-sm"} style={{ background: color }} />{label}
     </span>
   );
@@ -118,20 +118,20 @@ export function KpiTile({ label, value, valueTitle, sub, kpi, deltaFormat, lower
     <button onClick={onClick} disabled={!onClick || loading}
       className="h-[92px] rounded-xl p-[14px] text-left min-w-0 flex flex-col justify-between enabled:cursor-pointer enabled:hover:bg-white/[0.04]" style={G.card}>
       <span className="flex items-center gap-1.5 min-w-0 w-full">
-        <span className="text-[#8b949e] text-[11px] font-extrabold uppercase tracking-wide truncate flex-1 min-w-0">{label}</span>
+        <span className="text-[#8b949e] text-label font-extrabold uppercase tracking-wide truncate flex-1 min-w-0">{label}</span>
         {!loading && delta != null && (
-          <span title={`vs last ${period}`} className={clsx("text-[11px] font-bold tabular-nums whitespace-nowrap px-1.5 rounded-full", flat ? "text-[#8b949e] bg-white/[0.06]" : good ? "text-emerald-300 bg-emerald-500/15" : "text-rose-300 bg-rose-500/15")}>
+          <span title={`vs last ${period}`} className={clsx("text-meta font-bold tabular-nums whitespace-nowrap px-1.5 rounded-full", flat ? "text-[#8b949e] bg-white/[0.06]" : good ? "text-emerald-300 bg-emerald-500/15" : "text-rose-300 bg-rose-500/15")}>
             {flat ? "±0" : `${delta > 0 ? "▲" : "▼"} ${deltaFormat ? deltaFormat(Math.abs(delta)) : Math.abs(delta).toLocaleString()}`}
           </span>
         )}
       </span>
       {loading ? <Skeleton className="h-7 w-full rounded-lg" /> : (
         <span className="flex items-end justify-between gap-2 min-w-0 w-full">
-          <span title={valueTitle} className={clsx("text-[24px] leading-none font-black tabular-nums tracking-tight truncate", muted ? "text-[#6e7681]" : "text-white")}>{value || "—"}</span>
+          <span title={valueTitle} className={clsx("text-[24px] leading-none font-black tabular-nums tracking-tight truncate", muted ? "text-[#8b949e]" : "text-white")}>{value || "—"}</span>
           {kpi && <Sparkline points={kpi.spark} color={muted ? "#6e7681" : undefined} />}
         </span>
       )}
-      <span className="text-[#8b949e] text-[11px] truncate w-full h-[14px] leading-[14px]">{!loading && sub}</span>
+      <span className="text-[#8b949e] text-meta truncate w-full h-[16px] leading-[16px]">{!loading && sub}</span>
     </button>
   );
 }
@@ -141,7 +141,7 @@ export function KpiTile({ label, value, valueTitle, sub, kpi, deltaFormat, lower
 export function ChancePill({ chance }: { chance: number | null }) {
   if (chance == null) return <span className="w-10 flex-shrink-0" />;
   const c = chance >= 0.75 ? "#10b981" : chance >= 0.4 ? "#f59e0b" : "#8b949e";
-  return <span className="w-10 text-center flex-shrink-0 text-[11px] font-bold tabular-nums rounded-full py-px" style={{ color: c, background: `${c}22` }}>{Math.round(chance * 100)}%</span>;
+  return <span className="w-10 text-center flex-shrink-0 text-meta font-bold tabular-nums rounded-full py-px" style={{ color: c, background: `${c}22` }}>{Math.round(chance * 100)}%</span>;
 }
 
 export function Avatar({ name, initials, color, highlight }: { name: string; initials?: string; color?: string; highlight?: boolean }) {

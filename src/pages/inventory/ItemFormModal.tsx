@@ -11,8 +11,8 @@ type Draft = Record<string, string>;
 const FIELD_KEYS = ["name", "deviceId", "categoryId", "partNumber", "sizeSpec", "compatibleWith", "supplier", "notes", "lowStockLevel", "serialNumber", "macAddress",
   "purchaseDate", "warrantyExpiry", "purchaseCost", "locationId", "storageSpot"] as const;
 
-const inputCls = "mt-1 w-full h-9 rounded-lg px-3 text-[13px] text-white";
-const labelCls = "block text-[#8b949e] text-[11px] font-bold";
+const inputCls = "mt-1 w-full h-9 rounded-lg px-3 text-body text-white";
+const labelCls = "block text-[#8b949e] text-meta font-bold";
 
 // Add or edit (admin only) a tracked unit or a bulk item.
 export function ItemFormModal({ kind, item, locations, categories, onClose, onSaved }: { kind: InventoryKind; item?: InventoryItem; locations: InventoryLocation[]; categories: InventoryCategory[]; onClose: () => void; onSaved: (item: InventoryItem, created?: number) => void }) {
@@ -97,7 +97,7 @@ export function ItemFormModal({ kind, item, locations, categories, onClose, onSa
       <div className="absolute inset-0" style={{ background: "rgba(0,0,0,0.65)", backdropFilter: "blur(8px)" }} />
       <motion.div initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }} onClick={(e) => e.stopPropagation()} className="relative z-10 w-full max-w-[620px] max-h-[90vh] overflow-y-auto rounded-2xl p-6 space-y-4" style={G.liquidGlass}>
         <div className="flex items-center justify-between">
-          <div><h3 className="text-white text-[17px] font-extrabold">{item ? "Edit" : "Add"} {unit ? "tracked unit" : "bulk item"}</h3><p className="text-[#8b949e] text-[12px]">{unit ? "One record per physical, serial-numbered unit." : "Counted by quantity. Each type or variant is its own item."}</p></div>
+          <div><h3 className="text-white text-[17px] font-extrabold">{item ? "Edit" : "Add"} {unit ? "tracked unit" : "bulk item"}</h3><p className="text-[#8b949e] text-meta">{unit ? "One record per physical, serial-numbered unit." : "Counted by quantity. Each type or variant is its own item."}</p></div>
           <button onClick={onClose} className="w-8 h-8 rounded-xl flex items-center justify-center hover:bg-white/[0.08] cursor-pointer"><X className="w-4 h-4 text-[#8b949e]" /></button>
         </div>
 
@@ -105,24 +105,24 @@ export function ItemFormModal({ kind, item, locations, categories, onClose, onSa
           <div className={labelCls}>Device Library model (optional)
             {linked ? (
               <div className="mt-1 flex items-center justify-between h-9 rounded-lg px-3" style={G.input}>
-                <span className="text-white text-[13px] truncate">{linked.manufacturer} {linked.model}</span>
-                <button onClick={() => set("deviceId", "")} className="text-[#8b949e] hover:text-white text-[12px] cursor-pointer">Unlink</button>
+                <span className="text-white text-body truncate">{linked.manufacturer} {linked.model}</span>
+                <button onClick={() => set("deviceId", "")} className="text-[#8b949e] hover:text-white text-meta cursor-pointer">Unlink</button>
               </div>
             ) : draft.deviceId ? (
-              <div className="mt-1 flex items-center justify-between h-9 rounded-lg px-3" style={G.input}><span className="text-[#8b949e] text-[13px]">{item?.manufacturer} {item?.model}</span><button onClick={() => set("deviceId", "")} className="text-[#8b949e] hover:text-white text-[12px] cursor-pointer">Unlink</button></div>
+              <div className="mt-1 flex items-center justify-between h-9 rounded-lg px-3" style={G.input}><span className="text-[#8b949e] text-body">{item?.manufacturer} {item?.model}</span><button onClick={() => set("deviceId", "")} className="text-[#8b949e] hover:text-white text-meta cursor-pointer">Unlink</button></div>
             ) : (
               <div className="relative">
                 <input value={deviceSearch} onChange={(e) => setDeviceSearch(e.target.value)} placeholder="Search model or SKU…" className={inputCls} style={G.input} />
                 {deviceMatches.length > 0 && (
                   <div className="absolute z-10 left-0 right-0 mt-1 rounded-lg overflow-hidden" style={{ background: "#0d1117", border: "1px solid rgba(255,255,255,0.12)" }}>
                     {deviceMatches.map((d) => (
-                      <button key={d.id} onClick={() => { set("deviceId", d.id); setDeviceSearch(""); }} className="w-full text-left px-3 py-2 text-[13px] text-[#e6edf3] hover:bg-white/[0.06] cursor-pointer">{d.manufacturer} {d.model} <span className="text-[#8b949e] text-[11px]">{d.sku}</span></button>
+                      <button key={d.id} onClick={() => { set("deviceId", d.id); setDeviceSearch(""); }} className="w-full text-left px-3 py-2 text-body text-[#e6edf3] hover:bg-white/[0.06] cursor-pointer">{d.manufacturer} {d.model} <span className="text-[#8b949e] text-meta">{d.sku}</span></button>
                     ))}
                   </div>
                 )}
               </div>
             )}
-            <span className="block mt-1 font-normal text-[11px]">Fills make, model and the default photo.</span>
+            <span className="block mt-1 font-normal text-meta">Fills make, model and the default photo.</span>
           </div>
         )}
 
@@ -156,14 +156,14 @@ export function ItemFormModal({ kind, item, locations, categories, onClose, onSa
 
         {addingUnits && (
           <label className={labelCls}>Serial numbers — one per line{serialLines.length > 0 ? ` (${serialLines.length} unit${serialLines.length === 1 ? "" : "s"})` : ""}
-            <textarea value={serialsText} onChange={(e) => { setSerialsText(e.target.value); setDuplicates([]); }} rows={6} placeholder={"Scan or type, one per line\nSN12345\nSN12346, AA:BB:CC:DD:EE:FF"} className="mt-1 w-full rounded-lg px-3 py-2 text-[13px] text-white font-mono" style={G.input} />
-            <span className="block mt-1 font-normal text-[11px]">Every unit gets the same model, supplier, dates, cost and location. Add a MAC after a comma.</span>
-            {duplicates.length > 0 && <span className="block mt-1 text-rose-400 text-[12px] font-bold">Duplicate serials: {duplicates.join(", ")}</span>}
+            <textarea value={serialsText} onChange={(e) => { setSerialsText(e.target.value); setDuplicates([]); }} rows={6} placeholder={"Scan or type, one per line\nSN12345\nSN12346, AA:BB:CC:DD:EE:FF"} className="mt-1 w-full rounded-lg px-3 py-2 text-body text-white font-mono" style={G.input} />
+            <span className="block mt-1 font-normal text-meta">Every unit gets the same model, supplier, dates, cost and location. Add a MAC after a comma.</span>
+            {duplicates.length > 0 && <span className="block mt-1 text-rose-400 text-meta font-bold">Duplicate serials: {duplicates.join(", ")}</span>}
           </label>
         )}
 
         <label className={labelCls}>Notes
-          <textarea value={draft.notes} onChange={(e) => set("notes", e.target.value)} rows={3} className="mt-1 w-full rounded-lg px-3 py-2 text-[13px] text-white" style={G.input} />
+          <textarea value={draft.notes} onChange={(e) => set("notes", e.target.value)} rows={3} className="mt-1 w-full rounded-lg px-3 py-2 text-body text-white" style={G.input} />
         </label>
 
         <div>
@@ -175,7 +175,7 @@ export function ItemFormModal({ kind, item, locations, categories, onClose, onSa
                 <button onClick={() => setPhotos((ps) => ps.filter((_, j) => j !== i))} className="absolute top-0.5 right-0.5 w-5 h-5 rounded-md flex items-center justify-center cursor-pointer" style={{ background: "rgba(0,0,0,0.6)" }}><X className="w-3 h-3 text-white" /></button>
               </div>
             ))}
-            <label className="w-16 h-16 rounded-lg flex flex-col items-center justify-center gap-0.5 text-[#8b949e] hover:text-white text-[10px] font-bold cursor-pointer" style={G.btn}>
+            <label className="w-16 h-16 rounded-lg flex flex-col items-center justify-center gap-0.5 text-[#8b949e] hover:text-white text-meta font-bold cursor-pointer" style={G.btn}>
               {uploading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Upload className="w-4 h-4" />}{uploading ? "" : "Add"}
               <input type="file" accept="image/*" multiple className="hidden" onChange={uploadPhotos} disabled={uploading} />
             </label>

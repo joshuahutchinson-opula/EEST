@@ -13,11 +13,11 @@ export function KanbanColumn({ column, projects, totalValue, dragging, isOver, o
         <div className="flex items-center justify-between mb-1">
           <div className="flex items-center gap-2 min-w-0">
             <div className="w-2 h-2 rounded-full flex-shrink-0" style={{ background: column.color, boxShadow: `0 0 10px ${column.color}88` }} />
-            <span className="text-white text-[13px] md:text-[14px] font-extrabold truncate leading-tight">{column.label}</span>
+            <span className="text-white text-body md:text-[14px] font-extrabold truncate leading-tight">{column.label}</span>
           </div>
-          <span className="text-[#8b949e] text-[13px] md:text-[14px] px-1.5 py-0.5 rounded-full font-extrabold" style={{ background: "rgba(255,255,255,0.08)" }}>{projects.length}</span>
+          <span className="text-[#8b949e] text-body md:text-[14px] px-1.5 py-0.5 rounded-full font-extrabold" style={{ background: "rgba(255,255,255,0.08)" }}>{projects.length}</span>
         </div>
-        {!isProjectColumn && totalValue != null && <p className="text-[#484f58] text-[14px] md:text-[15px] font-extrabold ml-4">{fmt(totalValue, true)}</p>}
+        {!isProjectColumn && totalValue != null && <p className="text-[#8b949e] text-[14px] md:text-[15px] font-extrabold ml-4">{fmt(totalValue, true)}</p>}
       </div>
       <div className="flex-1 p-2 space-y-2 overflow-y-auto" style={{ scrollbarWidth: "none", scrollBehavior: "smooth", WebkitOverflowScrolling: "touch", minHeight: "120px", maxHeight: "calc(100vh - 250px)" }}>
         <AnimatePresence mode="popLayout">
@@ -26,7 +26,7 @@ export function KanbanColumn({ column, projects, totalValue, dragging, isOver, o
           ))}
         </AnimatePresence>
         {isOver && <div className="h-14 rounded-xl border-2 border-dashed border-blue-500/35 bg-blue-500/[0.04] flex items-center justify-center"><p className="text-blue-400/60 text-[14px] font-extrabold">Drop here</p></div>}
-        {projects.length === 0 && !isOver && <div className="h-14 rounded-xl border border-dashed border-white/[0.04] flex items-center justify-center"><p className="text-[#484f58] text-[14px] font-semibold">No projects</p></div>}
+        {projects.length === 0 && !isOver && <div className="h-14 rounded-xl border border-dashed border-white/[0.04] flex items-center justify-center"><p className="text-[#8b949e] text-[14px] font-semibold">No projects</p></div>}
       </div>
     </div>
   );

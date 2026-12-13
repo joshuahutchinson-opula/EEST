@@ -56,21 +56,21 @@ export function TechDashboard({ navigate }: { navigate: (p: Page) => void }) {
     return (
       <section className="rounded-xl p-[14px]" style={G.card}>
         <header className="h-5 flex items-center gap-2">
-          <h3 className="text-[#8b949e] text-[12px] font-extrabold uppercase tracking-wide">{title}</h3>
+          <h3 className="text-[#8b949e] text-label font-extrabold uppercase tracking-wide">{title}</h3>
           <span className="flex-1" />
-          {sorted.length > MY_ROWS && <button onClick={() => setShowAll(showAll === key ? null : key)} className="text-[#58a6ff] text-[12px] font-bold hover:underline cursor-pointer">{showAll === key ? "Show fewer" : `View all (${sorted.length})`}</button>}
-          <span className="text-white text-[13px] font-bold tabular-nums">{open} open</span>
+          {sorted.length > MY_ROWS && <button onClick={() => setShowAll(showAll === key ? null : key)} className="text-[#58a6ff] text-meta font-bold hover:underline cursor-pointer">{showAll === key ? "Show fewer" : `View all (${sorted.length})`}</button>}
+          <span className="text-white text-body font-bold tabular-nums">{open} open</span>
         </header>
-        {sorted.length === 0 ? <p className="text-[#8b949e] text-[13px] text-center py-4">No tasks assigned to you right now</p> : (
+        {sorted.length === 0 ? <p className="text-[#8b949e] text-body text-center py-4">No tasks assigned to you right now</p> : (
           <ul className="mt-2 flex flex-col gap-0.5">
             {shown.map((t) => {
               const overdue = t.status !== "complete" && t.dueDate && daysUntil(t.dueDate) < 0;
               return (
                 <li key={t.id}>
                   <button onClick={() => openTask(t)} className="w-full h-[34px] px-1.5 rounded-md flex items-center gap-2 text-left hover:bg-white/[0.04] cursor-pointer min-w-0">
-                    <span className="text-[11px] font-extrabold px-1.5 rounded-full flex-shrink-0 w-[5.5rem] text-center" style={{ background: `${TASK_STATUS_COLORS[t.status]}20`, color: TASK_STATUS_COLORS[t.status] }}>{TASK_STATUS_LABELS[t.status]}</span>
-                    <span className="flex-1 min-w-0 truncate text-[12px]"><span className="text-white font-bold">{t.title}</span> <span className="text-[#8b949e]">· {t.projectName}</span></span>
-                    {t.dueDate && <span className={clsx("text-[11px] tabular-nums whitespace-nowrap", overdue ? "text-rose-400 font-extrabold" : "text-[#8b949e]")}>{fmtDay(t.dueDate)}</span>}
+                    <span className="text-meta font-extrabold px-1.5 rounded-full flex-shrink-0 w-[5.5rem] text-center" style={{ background: `${TASK_STATUS_COLORS[t.status]}20`, color: TASK_STATUS_COLORS[t.status] }}>{TASK_STATUS_LABELS[t.status]}</span>
+                    <span className="flex-1 min-w-0 truncate text-meta"><span className="text-white font-bold">{t.title}</span> <span className="text-[#8b949e]">· {t.projectName}</span></span>
+                    {t.dueDate && <span className={clsx("text-meta tabular-nums whitespace-nowrap", overdue ? "text-rose-400 font-extrabold" : "text-[#8b949e]")}>{fmtDay(t.dueDate)}</span>}
                   </button>
                 </li>
               );

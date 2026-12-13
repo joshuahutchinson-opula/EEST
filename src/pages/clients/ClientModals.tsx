@@ -9,8 +9,8 @@ import type { ClientMergePreview, ClientSummary } from "../../types";
 
 export const apiErrorText = (err: unknown, fallback: string) => (err instanceof ApiError ? (err.body as { error?: string } | null)?.error : null) || fallback;
 
-export const inputCls = "w-full h-9 rounded-xl px-3 text-[14px] text-white placeholder:text-[#484f58] focus:outline-none";
-const labelCls = "block text-[#8b949e] text-[11px] font-extrabold uppercase tracking-widest mb-1";
+export const inputCls = "w-full h-9 rounded-xl px-3 text-[14px] text-white placeholder:text-[#8b949e] focus:outline-none";
+const labelCls = "block text-[#8b949e] text-label font-extrabold uppercase tracking-widest mb-1";
 
 export function Modal({ title, onClose, children, width = 480 }: { title: string; onClose: () => void; children: React.ReactNode; width?: number }) {
   return (
@@ -55,11 +55,11 @@ export function AddClientModal({ onClose, onAdded }: { onClose: () => void; onAd
       <form onSubmit={submit} className="space-y-4">
         <div className="grid grid-cols-[1fr_120px] gap-3">{field("name", "Name *", "e.g. Kingston Wharves Limited")}{field("code", "Code", "e.g. KWL")}</div>
         <div>
-          <p className="text-white text-[13px] font-extrabold mb-2">First contact</p>
+          <p className="text-white text-body font-extrabold mb-2">First contact</p>
           <div className="grid grid-cols-2 gap-2">{field("contactName", "Name")}{field("contactTitle", "Title")}{field("contactEmail", "Email", "", "email")}{field("contactPhone", "Phone")}</div>
         </div>
         <div>
-          <p className="text-white text-[13px] font-extrabold mb-2">First site</p>
+          <p className="text-white text-body font-extrabold mb-2">First site</p>
           <div className="grid grid-cols-2 gap-2">{field("siteName", "Site name", "e.g. Head Office")}{field("siteAddress", "Address")}</div>
         </div>
         <div className="flex gap-2 pt-1">
@@ -97,23 +97,23 @@ export function MergeClientModal({ client, onClose, onMerged }: { client: Client
     <Modal title={`Merge into ${clientLabel(client)}`} onClose={onClose} width={520}>
       {!preview ? (
         <div className="space-y-2">
-          <p className="text-[#8b949e] text-[13px]">Pick the duplicate client to fold into this one.</p>
+          <p className="text-[#8b949e] text-body">Pick the duplicate client to fold into this one.</p>
           <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search by name or code" className={inputCls} style={G.input} autoFocus />
           <div className="max-h-72 overflow-y-auto rounded-xl" style={G.subtle}>
-            {matches.length === 0 ? <p className="text-[#8b949e] text-[13px] p-3">No other clients</p> : matches.map((c) => (
+            {matches.length === 0 ? <p className="text-[#8b949e] text-body p-3">No other clients</p> : matches.map((c) => (
               <button key={c.id} onClick={() => setFromId(c.id)} className="w-full flex items-center justify-between px-3 py-2 text-left hover:bg-white/[0.05] cursor-pointer" style={{ borderBottom: "1px solid rgba(255,255,255,0.04)" }}>
-                <span className="text-white text-[13px] font-bold truncate">{clientLabel(c)}{c.archived && <span className="text-[#8b949e] font-normal"> · archived</span>}</span>
-                <span className="text-[#8b949e] text-[12px] flex-shrink-0">{c.projectCount} project{c.projectCount === 1 ? "" : "s"}</span>
+                <span className="text-white text-body font-bold truncate">{clientLabel(c)}{c.archived && <span className="text-[#8b949e] font-normal"> · archived</span>}</span>
+                <span className="text-[#8b949e] text-meta flex-shrink-0">{c.projectCount} project{c.projectCount === 1 ? "" : "s"}</span>
               </button>
             ))}
           </div>
-          {fromId && <p className="text-[#8b949e] text-[12px] flex items-center gap-1.5"><Loader2 className="w-3 h-3 animate-spin" /> Checking what will move…</p>}
+          {fromId && <p className="text-[#8b949e] text-meta flex items-center gap-1.5"><Loader2 className="w-3 h-3 animate-spin" /> Checking what will move…</p>}
         </div>
       ) : (
         <div className="space-y-3">
           <div className="rounded-xl p-3 flex gap-2" style={{ background: "rgba(245,158,11,0.10)", border: "1px solid rgba(245,158,11,0.25)" }}>
             <AlertTriangle className="w-4 h-4 text-amber-400 flex-shrink-0 mt-0.5" />
-            <p className="text-amber-200 text-[13px]"><b>{clientLabel(preview.from)}</b> will be deleted and everything below moves to <b>{clientLabel(client)}</b>. This can't be undone.</p>
+            <p className="text-amber-200 text-body"><b>{clientLabel(preview.from)}</b> will be deleted and everything below moves to <b>{clientLabel(client)}</b>. This can't be undone.</p>
           </div>
           <MoveList title="Projects" items={preview.projects.map((p) => p.name)} />
           <MoveList title="Sites" items={preview.sites.map((s) => (s.mergesInto ? `${s.name} → joins ${s.mergesInto}` : s.name))} />
@@ -131,8 +131,8 @@ export function MergeClientModal({ client, onClose, onMerged }: { client: Client
 function MoveList({ title, items }: { title: string; items: string[] }) {
   return (
     <div>
-      <p className="text-[#8b949e] text-[11px] font-extrabold uppercase tracking-widest mb-1">{title} ({items.length})</p>
-      {items.length === 0 ? <p className="text-[#484f58] text-[13px]">None</p> : <ul className="text-white text-[13px] space-y-0.5 max-h-32 overflow-y-auto">{items.map((t, i) => <li key={i}>· {t}</li>)}</ul>}
+      <p className="text-[#8b949e] text-label font-extrabold uppercase tracking-widest mb-1">{title} ({items.length})</p>
+      {items.length === 0 ? <p className="text-[#8b949e] text-body">None</p> : <ul className="text-white text-body space-y-0.5 max-h-32 overflow-y-auto">{items.map((t, i) => <li key={i}>· {t}</li>)}</ul>}
     </div>
   );
 }

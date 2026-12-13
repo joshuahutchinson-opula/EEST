@@ -40,20 +40,20 @@ export function AssetListTab({ quoteCategories, fmt, systemFilter, onSystemFilte
     downloadCSV(`${exportName.replace(/\s+/g, "-")}-${systemFilter}-client-asset-list.csv`, rows);
   };
 
-  const th = "px-3 py-2.5 text-[#8b949e] text-[11px] font-extrabold uppercase tracking-widest";
+  const th = "px-3 py-2.5 text-[#8b949e] text-label font-extrabold uppercase tracking-widest";
   return (
     <div className="space-y-4">
       <div data-tour="wb-al-filter" className="flex items-center gap-2">
         {(["VSS","EAC","Intercom"] as SystemType[]).map(s => (
-          <button key={s} onClick={() => onSystemFilterChange(s)} className={clsx("h-9 md:h-7 px-3 rounded-lg text-[12px] font-extrabold cursor-pointer", systemFilter === s ? "text-white" : "text-[#8b949e]")} style={systemFilter === s ? { background: s === "VSS" ? "#3b82f6" : s === "EAC" ? "#8b5cf6" : "#14b8a6" } : G.btn}>{s}</button>
+          <button key={s} onClick={() => onSystemFilterChange(s)} className={clsx("h-9 md:h-7 px-3 rounded-lg text-meta font-extrabold cursor-pointer", systemFilter === s ? "text-white" : "text-[#8b949e]")} style={systemFilter === s ? { background: s === "VSS" ? "#3b82f6" : s === "EAC" ? "#8b5cf6" : "#14b8a6" } : G.btn}>{s}</button>
         ))}
       </div>
       <div data-tour="wb-al-toggle" className="flex items-center gap-2 mb-2">
-        <button onClick={() => setClientExportMode(!clientExportMode)} className={clsx("flex items-center h-9 md:h-7 px-3 rounded-lg text-[12px] font-bold cursor-pointer", clientExportMode ? "text-white" : "text-[#8b949e]")} style={clientExportMode ? { background: "rgba(16,185,129,0.15)", border: "1px solid rgba(16,185,129,0.30)" } : G.btn}><EyeOff className="w-3 h-3 mr-1" />{clientExportMode ? "Client View" : "Internal View"}</button>
-        {clientExportMode && <button onClick={exportClientView} disabled={items.length === 0} className="flex items-center gap-1 h-9 md:h-7 px-3 rounded-lg text-[12px] font-bold text-[#8b949e] hover:text-white cursor-pointer disabled:opacity-50" style={G.btn}><Download className="w-3 h-3" /> Export CSV</button>}
+        <button onClick={() => setClientExportMode(!clientExportMode)} className={clsx("flex items-center h-9 md:h-7 px-3 rounded-lg text-meta font-bold cursor-pointer", clientExportMode ? "text-white" : "text-[#8b949e]")} style={clientExportMode ? { background: "rgba(16,185,129,0.15)", border: "1px solid rgba(16,185,129,0.30)" } : G.btn}><EyeOff className="w-3 h-3 mr-1" />{clientExportMode ? "Client View" : "Internal View"}</button>
+        {clientExportMode && <button onClick={exportClientView} disabled={items.length === 0} className="flex items-center gap-1 h-9 md:h-7 px-3 rounded-lg text-meta font-bold text-[#8b949e] hover:text-white cursor-pointer disabled:opacity-50" style={G.btn}><Download className="w-3 h-3" /> Export CSV</button>}
       </div>
       <div data-tour="wb-al-assets-table" className="rounded-2xl overflow-hidden" style={G.card}>
-        <div className="w-full px-4 py-3 flex items-center justify-between" style={{ borderBottom: "1px solid rgba(255,255,255,0.06)", background: "rgba(255,255,255,0.02)" }}><div className="flex items-center gap-2"><h3 className="text-white text-[15px] font-extrabold">Line Items</h3><span className="text-[#8b949e] text-[12px]">({items.length} · {assetCount} from assets, {items.length - assetCount} manual)</span></div></div>
+        <div className="w-full px-4 py-3 flex items-center justify-between" style={{ borderBottom: "1px solid rgba(255,255,255,0.06)", background: "rgba(255,255,255,0.02)" }}><div className="flex items-center gap-2"><h3 className="text-white text-[15px] font-extrabold">Line Items</h3><span className="text-[#8b949e] text-meta">({items.length} · {assetCount} from assets, {items.length - assetCount} manual)</span></div></div>
         <div className="overflow-x-auto">
           <table className="w-full" style={{ minWidth: clientExportMode ? "400px" : "860px" }}>
             <thead><tr style={{ borderBottom: "1px solid rgba(255,255,255,0.06)" }}>
@@ -68,17 +68,17 @@ export function AssetListTab({ quoteCategories, fmt, systemFilter, onSystemFilte
             </tr></thead>
             <tbody>
               {items.length === 0 ? (
-                <tr><td colSpan={clientExportMode ? 4 : 9} className="px-3 py-4 text-[#8b949e] text-[13px] text-center">No line items for this system yet</td></tr>
+                <tr><td colSpan={clientExportMode ? 4 : 9} className="px-3 py-4 text-[#8b949e] text-body text-center">No line items for this system yet</td></tr>
               ) : items.map(item => (
                 <tr key={item.id} style={{ borderBottom: "1px solid rgba(255,255,255,0.03)" }}>
-                  <td className="px-3 py-2.5 text-white text-[13px] font-bold">{item.item}<span className="block text-[#484f58] text-[11px] font-normal">{item.sourceCategory}</span></td>
-                  {!clientExportMode && <td className="px-3 py-2.5"><span className={clsx("text-[11px] font-extrabold px-2 py-0.5 rounded-full", item.isProjectAsset ? "bg-blue-500/12 text-blue-400" : "bg-white/[0.06] text-[#8b949e]")}>{item.isProjectAsset ? "Asset" : "Manual"}</span></td>}
-                  <td className="px-3 py-2.5 text-white text-[13px] text-center">{item.qty}</td>
-                  {!clientExportMode && <><td className="px-3 py-2.5 text-[#8b949e] text-[13px] text-right">{fmt(item.cost)}</td><td className="px-3 py-2.5 text-[#8b949e] text-[13px] text-right">{(item.markupPercent * 100).toFixed(0)}%</td></>}
-                  <td className="px-3 py-2.5 text-white text-[13px] font-extrabold text-right">{fmt(item.sell)}</td>
-                  {!clientExportMode && <td className="px-3 py-2.5 text-[#8b949e] text-[13px] text-right">{fmt(item.costTotal)}</td>}
-                  <td className="px-3 py-2.5 text-white text-[13px] font-extrabold text-right">{fmt(item.total)}</td>
-                  {!clientExportMode && <td className="px-3 py-2.5 text-[12px] font-extrabold text-right" style={{ color: item.profit >= 0 ? "#34d399" : "#f87171" }}>{fmt(item.profit)}</td>}
+                  <td className="px-3 py-2.5 text-white text-body font-bold">{item.item}<span className="block text-[#8b949e] text-meta font-normal">{item.sourceCategory}</span></td>
+                  {!clientExportMode && <td className="px-3 py-2.5"><span className={clsx("text-meta font-extrabold px-2 py-0.5 rounded-full", item.isProjectAsset ? "bg-blue-500/12 text-blue-400" : "bg-white/[0.06] text-[#8b949e]")}>{item.isProjectAsset ? "Asset" : "Manual"}</span></td>}
+                  <td className="px-3 py-2.5 text-white text-body text-center">{item.qty}</td>
+                  {!clientExportMode && <><td className="px-3 py-2.5 text-[#8b949e] text-body text-right">{fmt(item.cost)}</td><td className="px-3 py-2.5 text-[#8b949e] text-body text-right">{(item.markupPercent * 100).toFixed(0)}%</td></>}
+                  <td className="px-3 py-2.5 text-white text-body font-extrabold text-right">{fmt(item.sell)}</td>
+                  {!clientExportMode && <td className="px-3 py-2.5 text-[#8b949e] text-body text-right">{fmt(item.costTotal)}</td>}
+                  <td className="px-3 py-2.5 text-white text-body font-extrabold text-right">{fmt(item.total)}</td>
+                  {!clientExportMode && <td className="px-3 py-2.5 text-meta font-extrabold text-right" style={{ color: item.profit >= 0 ? "#34d399" : "#f87171" }}>{fmt(item.profit)}</td>}
                 </tr>
               ))}
             </tbody>

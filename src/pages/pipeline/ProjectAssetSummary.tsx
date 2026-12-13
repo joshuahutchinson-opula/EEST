@@ -23,7 +23,7 @@ export function ProjectAssetSummary({ projectId }: { projectId: string }) {
     return () => { alive = false; };
   }, [projectId]);
 
-  if (assets === null) return <div className="w-full h-full flex items-center justify-center"><Loader2 className="w-4 h-4 text-[#484f58] animate-spin" /></div>;
+  if (assets === null) return <div className="w-full h-full flex items-center justify-center"><Loader2 className="w-4 h-4 text-[#8b949e] animate-spin" /></div>;
 
   const groups = (Object.keys(ASSET_CATEGORY_LABELS) as AssetCategory[])
     .map((cat) => {
@@ -34,7 +34,7 @@ export function ProjectAssetSummary({ projectId }: { projectId: string }) {
     })
     .filter((g): g is { cat: AssetCategory; count: number; suffix: string } => g !== null);
 
-  if (groups.length === 0) return <div className="w-full h-full flex flex-col items-center justify-center rounded-lg border border-dashed" style={{ background: "rgba(255,255,255,0.03)", borderColor: "rgba(255,255,255,0.09)" }}><Package className="w-5 h-5 text-[#484f58] mb-1.5" /><p className="text-[#8b949e] text-[12px] font-bold">No assets yet</p></div>;
+  if (groups.length === 0) return <div className="w-full h-full flex flex-col items-center justify-center rounded-lg border border-dashed" style={{ background: "rgba(255,255,255,0.03)", borderColor: "rgba(255,255,255,0.09)" }}><Package className="w-5 h-5 text-[#8b949e] mb-1.5" /><p className="text-[#8b949e] text-meta font-bold">No assets yet</p></div>;
 
   return (
     <div className="w-full h-full flex items-center justify-center px-3">
@@ -44,7 +44,7 @@ export function ProjectAssetSummary({ projectId }: { projectId: string }) {
           return (
             <div key={g.cat} title={ASSET_CATEGORY_LABELS[g.cat]} className="flex items-center gap-1.5 rounded-lg px-2 py-1.5" style={{ background: "rgba(255,255,255,0.03)", border: "1px solid rgba(255,255,255,0.06)" }}>
               <Icon className="w-3.5 h-3.5 text-[#8b949e] flex-shrink-0" />
-              <span className="text-white text-[12px] font-bold">{g.count}{g.suffix}</span>
+              <span className="text-white text-meta font-bold">{g.count}{g.suffix}</span>
             </div>
           );
         })}

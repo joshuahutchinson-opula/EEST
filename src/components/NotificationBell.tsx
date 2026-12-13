@@ -69,25 +69,25 @@ export function NotificationBell({ navigate }: { navigate: (p: Page) => void }) 
             <div className="px-4 py-3 flex items-center justify-between" style={{ borderBottom: "1px solid rgba(255,255,255,0.07)" }}>
               <p className="text-white text-[14px] font-extrabold">Notifications</p>
               <div className="flex items-center gap-2">
-                {unreadCount > 0 && <button onClick={handleMarkAllRead} className="text-[12px] text-blue-400 font-bold hover:text-blue-300 cursor-pointer">Mark all read</button>}
-                <button onClick={() => setFilter(filter === "all" ? "unread" : "all")} className="text-[12px] text-[#8b949e] font-bold cursor-pointer">{filter === "all" ? "Unread" : "All"}</button>
+                {unreadCount > 0 && <button onClick={handleMarkAllRead} className="text-meta text-blue-400 font-bold hover:text-blue-300 cursor-pointer">Mark all read</button>}
+                <button onClick={() => setFilter(filter === "all" ? "unread" : "all")} className="text-meta text-[#8b949e] font-bold cursor-pointer">{filter === "all" ? "Unread" : "All"}</button>
               </div>
             </div>
             <div className="max-h-[360px] overflow-y-auto" style={{ scrollbarWidth: "none" }}>
               {filtered.length === 0 ? (
-                <div className="px-4 py-10 text-center"><Bell className="w-8 h-8 text-[#484f58] mx-auto mb-2" /><p className="text-[#484f58] text-[13px]">No notifications</p></div>
+                <div className="px-4 py-10 text-center"><Bell className="w-8 h-8 text-[#8b949e] mx-auto mb-2" /><p className="text-[#8b949e] text-body">No notifications</p></div>
               ) : (
                 grouped.map(group => (
                   <div key={group.label}>
-                    <div className="px-4 py-2 text-[#484f58] text-[11px] font-extrabold uppercase tracking-widest" style={{ background: "rgba(255,255,255,0.02)" }}>{group.label}</div>
+                    <div className="px-4 py-2 text-[#8b949e] text-label font-extrabold uppercase tracking-widest" style={{ background: "rgba(255,255,255,0.02)" }}>{group.label}</div>
                     {group.items.map(n => (
                       <div key={n.id} className={clsx("px-4 py-3 hover:bg-white/[0.03] transition-colors cursor-pointer", !n.isRead && "bg-white/[0.02]")} style={{ borderBottom: "1px solid rgba(255,255,255,0.03)" }} onClick={() => handleNotificationClick(n)}>
                         <div className="flex items-start gap-2">
                           <div className={clsx("w-1.5 h-1.5 rounded-full mt-1.5 flex-shrink-0", !n.isRead ? "bg-blue-400" : "bg-transparent")} />
                           <div className="flex-1 min-w-0">
-                            <p className="text-white text-[13px] font-bold">{n.event}</p>
-                            {n.details && <p className="text-[#8b949e] text-[12px] mt-0.5">{n.details}</p>}
-                            <p className="text-[#484f58] text-[11px] mt-1">{new Date(n.timestamp).toLocaleString()}</p>
+                            <p className="text-white text-body font-bold">{n.event}</p>
+                            {n.details && <p className="text-[#8b949e] text-meta mt-0.5">{n.details}</p>}
+                            <p className="text-[#8b949e] text-meta mt-1">{new Date(n.timestamp).toLocaleString()}</p>
                           </div>
                         </div>
                       </div>

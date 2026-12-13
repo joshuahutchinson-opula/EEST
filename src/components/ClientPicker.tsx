@@ -50,13 +50,13 @@ export function ClientPicker({ value, onPick, className, style, placeholder = "S
           {matches.map((c) => (
             <button key={c.id} type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => pick(c.name, c)} className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-left hover:bg-white/[0.06] cursor-pointer">
               <Building2 className="w-3 h-3 text-blue-400 flex-shrink-0" />
-              <span className="flex-1 min-w-0 text-white text-[13px] font-bold truncate">{clientLabel(c)}</span>
-              {c.sites.length > 0 && <span className="text-[#8b949e] text-[11px]">{c.sites.length} site{c.sites.length === 1 ? "" : "s"}</span>}
+              <span className="flex-1 min-w-0 text-white text-body font-bold truncate">{clientLabel(c)}</span>
+              {c.sites.length > 0 && <span className="text-[#8b949e] text-meta">{c.sites.length} site{c.sites.length === 1 ? "" : "s"}</span>}
             </button>
           ))}
           {q && !exact && (
             <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => pick(query.trim(), null)} className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-left hover:bg-white/[0.06] cursor-pointer">
-              <Plus className="w-3 h-3 text-emerald-400 flex-shrink-0" /><span className="text-emerald-400 text-[13px] font-bold truncate">New client "{query.trim()}"</span>
+              <Plus className="w-3 h-3 text-emerald-400 flex-shrink-0" /><span className="text-emerald-400 text-body font-bold truncate">New client "{query.trim()}"</span>
             </button>
           )}
         </div>
@@ -71,12 +71,12 @@ export function ClientContactsOffer({ contacts, existing, onAdd }: { contacts: C
   if (available.length === 0) return null;
   return (
     <div className="rounded-xl p-2.5 space-y-1" style={G.subtle}>
-      <p className="text-[#8b949e] text-[11px] font-extrabold uppercase tracking-widest">Client contacts</p>
+      <p className="text-[#8b949e] text-label font-extrabold uppercase tracking-widest">Client contacts</p>
       {available.map((c) => (
         <button key={c.name} type="button" onClick={() => onAdd(c)} className="w-full flex items-center gap-2 text-left px-1.5 py-1 rounded-lg hover:bg-white/[0.05] cursor-pointer">
           <Plus className="w-3 h-3 text-blue-400 flex-shrink-0" />
-          <span className="text-white text-[13px] font-bold">{c.name}</span>
-          <span className="text-[#8b949e] text-[12px] truncate">{[c.title, c.email, c.phone].filter(Boolean).join(" · ")}</span>
+          <span className="text-white text-body font-bold">{c.name}</span>
+          <span className="text-[#8b949e] text-meta truncate">{[c.title, c.email, c.phone].filter(Boolean).join(" · ")}</span>
         </button>
       ))}
     </div>

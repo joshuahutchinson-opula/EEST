@@ -199,9 +199,9 @@ export function InventoryPage({ navigate }: { navigate: (p: Page) => void }) {
     );
   };
   const subtitle = (i: InventoryItem) => (i.kind === "unit" ? [i.manufacturer, i.model].filter(Boolean).join(" ") || "Tracked unit" : [i.category, i.partNumber, i.sizeSpec].filter(Boolean).join(" · ") || "Bulk stock");
-  const statusBadge = (i: InventoryItem) => { const meta = i.status ? UNIT_STATUS_META[i.status] : null; return meta ? <span className="inline-block px-2 py-0.5 rounded-lg text-[11px] font-extrabold whitespace-nowrap" style={{ background: meta.bg, color: meta.color }}>{meta.label}</span> : <span className="text-[#8b949e] text-[12px]">—</span>; };
-  const qtyCell = (i: InventoryItem) => i.kind === "unit" ? <span className="text-[#c9d1d9] text-[12px] font-mono">{i.serialNumber || "—"}</span> : (
-    <span className="inline-flex items-center gap-1.5 flex-wrap"><span className="text-white text-[13px] font-extrabold">{i.quantityOnHand}</span>{isLowStock(i) && <span className="px-1.5 py-0.5 rounded-md text-[10px] font-extrabold uppercase" style={{ background: "rgba(245,158,11,0.15)", color: "#fbbf24" }}>Low stock</span>}{(i.myCheckedOut ?? 0) > 0 && <span className="text-[#60a5fa] text-[11px] font-bold">{i.myCheckedOut} with you</span>}</span>
+  const statusBadge = (i: InventoryItem) => { const meta = i.status ? UNIT_STATUS_META[i.status] : null; return meta ? <span className="inline-block px-2 py-0.5 rounded-lg text-meta font-extrabold whitespace-nowrap" style={{ background: meta.bg, color: meta.color }}>{meta.label}</span> : <span className="text-[#8b949e] text-meta">—</span>; };
+  const qtyCell = (i: InventoryItem) => i.kind === "unit" ? <span className="text-[#c9d1d9] text-meta font-mono">{i.serialNumber || "—"}</span> : (
+    <span className="inline-flex items-center gap-1.5 flex-wrap"><span className="text-white text-body font-extrabold">{i.quantityOnHand}</span>{isLowStock(i) && <span className="px-1.5 py-0.5 rounded-md text-label font-extrabold uppercase" style={{ background: "rgba(245,158,11,0.15)", color: "#fbbf24" }}>Low stock</span>}{(i.myCheckedOut ?? 0) > 0 && <span className="text-[#60a5fa] text-meta font-bold">{i.myCheckedOut} with you</span>}</span>
   );
   const holderText = (i: InventoryItem) => (i.status === "checked_out" ? i.holderName || "—" : "—");
   const statusSummary = (units: InventoryItem[]) => {
@@ -220,11 +220,11 @@ export function InventoryPage({ navigate }: { navigate: (p: Page) => void }) {
     <tr key={i.id} data-tour="inv-row" onClick={() => setOpenItemId(i.id)} className={clsx("cursor-pointer hover:bg-white/[0.03]", selected.has(i.id) && "bg-blue-500/[0.06]")} style={{ borderBottom: "1px solid rgba(255,255,255,0.04)" }}>
       <td className="pl-3 py-2 w-[36px]">{checkbox([i.id], `Select ${itemTitle(i)}`)}</td>
       <td className={clsx("py-2 w-[56px]", indent ? "pl-8 pr-3" : "px-3")}>{thumb(i)}</td>
-      <td className="px-3 py-2 min-w-0"><p className="text-white text-[13px] font-bold truncate max-w-[320px]">{itemTitle(i)} <DemoChip show={!!i.isDemo} /></p><p className="text-[#8b949e] text-[11px] truncate max-w-[320px]">{subtitle(i)}</p></td>
+      <td className="px-3 py-2 min-w-0"><p className="text-white text-body font-bold truncate max-w-[320px]">{itemTitle(i)} <DemoChip show={!!i.isDemo} /></p><p className="text-[#8b949e] text-meta truncate max-w-[320px]">{subtitle(i)}</p></td>
       <td className="px-3 py-2">{qtyCell(i)}</td>
       <td className="px-3 py-2">{statusBadge(i)}</td>
-      <td className="px-3 py-2 text-[#c9d1d9] text-[12px]">{whereLabel(i)}</td>
-      <td className="px-3 py-2 text-[#c9d1d9] text-[12px]">{holderText(i)}</td>
+      <td className="px-3 py-2 text-[#c9d1d9] text-meta">{whereLabel(i)}</td>
+      <td className="px-3 py-2 text-[#c9d1d9] text-meta">{holderText(i)}</td>
     </tr>
   );
   const card = (i: InventoryItem, indent = false) => (
@@ -233,9 +233,9 @@ export function InventoryPage({ navigate }: { navigate: (p: Page) => void }) {
       {thumb(i, "w-12 h-12")}
       <div className="min-w-0 flex-1">
         <p className="text-white text-[14px] font-bold truncate">{itemTitle(i)} <DemoChip show={!!i.isDemo} /></p>
-        <p className="text-[#8b949e] text-[12px] truncate">{subtitle(i)}</p>
+        <p className="text-[#8b949e] text-meta truncate">{subtitle(i)}</p>
         <div className="flex items-center gap-2 mt-1 flex-wrap">{statusBadge(i)}{qtyCell(i)}</div>
-        <p className="text-[#8b949e] text-[12px] mt-1 truncate">{whereLabel(i)}{i.status === "checked_out" && i.holderName ? ` · with ${i.holderName}` : ""}</p>
+        <p className="text-[#8b949e] text-meta mt-1 truncate">{whereLabel(i)}{i.status === "checked_out" && i.holderName ? ` · with ${i.holderName}` : ""}</p>
       </div>
     </div>
   );
@@ -249,7 +249,7 @@ export function InventoryPage({ navigate }: { navigate: (p: Page) => void }) {
         {thumb(first, asCard ? "w-12 h-12" : "w-10 h-10")}
         <div className="min-w-0 flex-1">
           <p className="text-white text-[14px] font-extrabold truncate">{modelTitle(first)} <span className="text-[#8b949e] font-bold">× {units.length}</span> <DemoChip show={units.some((u) => u.isDemo)} /></p>
-          <p className="text-[#8b949e] text-[12px] truncate">{statusSummary(units)}</p>
+          <p className="text-[#8b949e] text-meta truncate">{statusSummary(units)}</p>
         </div>
       </>
     );
@@ -261,7 +261,7 @@ export function InventoryPage({ navigate }: { navigate: (p: Page) => void }) {
   const countCard = (key: string, value: number, label: string, color: string, active: boolean, onClick: () => void) => (
     <button key={key} onClick={onClick} className="rounded-2xl p-3 md:p-4 text-left cursor-pointer transition-all" style={{ ...G.card, ...(active ? { border: `1px solid ${color}` } : {}) }}>
       <p className="text-[1.5rem] md:text-[1.8rem] font-extrabold leading-none" style={{ color }}>{value}</p>
-      <p className="text-[#8b949e] text-[12px] mt-1">{label}</p>
+      <p className="text-[#8b949e] text-meta mt-1">{label}</p>
     </button>
   );
 
@@ -269,9 +269,9 @@ export function InventoryPage({ navigate }: { navigate: (p: Page) => void }) {
   const viewToggle = (
     <div className="inline-flex items-center gap-2 flex-wrap">
     <div className="inline-flex h-8 rounded-xl overflow-hidden" style={G.btn}>
-      {(["all", "mine"] as const).map((v) => <button key={v} onClick={() => setView(v)} className={clsx("px-3 text-[13px] font-bold cursor-pointer", view === v ? "text-white bg-white/[0.10]" : "text-[#8b949e]")}>{v === "all" ? "All items" : `My items (${mineCount})`}</button>)}
+      {(["all", "mine"] as const).map((v) => <button key={v} onClick={() => setView(v)} className={clsx("px-3 text-body font-bold cursor-pointer", view === v ? "text-white bg-white/[0.10]" : "text-[#8b949e]")}>{v === "all" ? "All items" : `My items (${mineCount})`}</button>)}
     </div>
-    <button onClick={() => navigate("procurement")} className="h-8 px-3 rounded-xl text-[13px] font-bold text-blue-400 hover:text-blue-300 cursor-pointer" title="Orders are now on the Procurement page">Procurement has moved →</button>
+    <button onClick={() => navigate("procurement")} className="h-8 px-3 rounded-xl text-body font-bold text-blue-400 hover:text-blue-300 cursor-pointer" title="Orders are now on the Procurement page">Procurement has moved →</button>
     </div>
   );
 
@@ -285,15 +285,15 @@ export function InventoryPage({ navigate }: { navigate: (p: Page) => void }) {
       {managing === "categories" && <ListManagerModal title="Categories" noun="Category" placeholder="New category" entries={categories} create={API.inventory.createCategory} update={API.inventory.updateCategory} onClose={() => setManaging(null)} onChanged={fetchAll} />}
 
       <div className="flex items-center justify-between gap-3 mb-4 md:mb-6 flex-wrap">
-        <div><h1 className="text-white font-extrabold text-2xl md:text-3xl tracking-tight">Inventory</h1><p className="text-[#8b949e] text-[13px] mt-0.5">{items.filter((i) => i.kind === "unit").length} tracked units · {items.filter((i) => i.kind === "bulk").length} bulk items</p></div>
+        <div><h1 className="text-white font-extrabold text-2xl md:text-3xl tracking-tight">Inventory</h1><p className="text-[#8b949e] text-body mt-0.5">{items.filter((i) => i.kind === "unit").length} tracked units · {items.filter((i) => i.kind === "bulk").length} bulk items</p></div>
         <div className="flex items-center gap-2 flex-wrap">
         {!tech && (
           <div className="flex items-center gap-2 flex-wrap">
-            <button onClick={() => setManaging("categories")} className="flex items-center gap-1.5 h-8 px-3 rounded-xl text-[#c9d1d9] hover:text-white text-[13px] font-bold cursor-pointer" style={G.btn}><Tags className="w-3.5 h-3.5" /> Categories</button>
-            <button onClick={() => setManaging("locations")} className="flex items-center gap-1.5 h-8 px-3 rounded-xl text-[#c9d1d9] hover:text-white text-[13px] font-bold cursor-pointer" style={G.btn}><MapPin className="w-3.5 h-3.5" /> Locations</button>
-            <button onClick={() => setImporting(true)} className="flex items-center gap-1.5 h-8 px-3 rounded-xl text-[#c9d1d9] hover:text-white text-[13px] font-bold cursor-pointer" style={G.btn}><FileUp className="w-3.5 h-3.5" /> Import CSV</button>
-            <button onClick={() => setAdding("bulk")} className="flex items-center gap-1.5 h-8 px-3 rounded-xl text-white text-[13px] font-extrabold cursor-pointer" style={{ background: "#8b5cf6" }}><Plus className="w-3.5 h-3.5" /> Bulk item</button>
-            <button onClick={() => setAdding("unit")} className="flex items-center gap-1.5 h-8 px-3 rounded-xl text-white text-[13px] font-extrabold cursor-pointer" style={{ background: "#3b82f6" }}><Plus className="w-3.5 h-3.5" /> Tracked unit</button>
+            <button onClick={() => setManaging("categories")} className="flex items-center gap-1.5 h-8 px-3 rounded-xl text-[#c9d1d9] hover:text-white text-body font-bold cursor-pointer" style={G.btn}><Tags className="w-3.5 h-3.5" /> Categories</button>
+            <button onClick={() => setManaging("locations")} className="flex items-center gap-1.5 h-8 px-3 rounded-xl text-[#c9d1d9] hover:text-white text-body font-bold cursor-pointer" style={G.btn}><MapPin className="w-3.5 h-3.5" /> Locations</button>
+            <button onClick={() => setImporting(true)} className="flex items-center gap-1.5 h-8 px-3 rounded-xl text-[#c9d1d9] hover:text-white text-body font-bold cursor-pointer" style={G.btn}><FileUp className="w-3.5 h-3.5" /> Import CSV</button>
+            <button onClick={() => setAdding("bulk")} className="flex items-center gap-1.5 h-8 px-3 rounded-xl text-white text-body font-extrabold cursor-pointer" style={{ background: "#8b5cf6" }}><Plus className="w-3.5 h-3.5" /> Bulk item</button>
+            <button onClick={() => setAdding("unit")} className="flex items-center gap-1.5 h-8 px-3 rounded-xl text-white text-body font-extrabold cursor-pointer" style={{ background: "#3b82f6" }}><Plus className="w-3.5 h-3.5" /> Tracked unit</button>
           </div>
         )}
         </div>
@@ -309,29 +309,29 @@ export function InventoryPage({ navigate }: { navigate: (p: Page) => void }) {
       <div data-tour="inv-filters" className="mb-4 flex items-center gap-2 flex-wrap">
         {viewToggle}
         <div className="relative flex-1 min-w-[180px] max-w-sm"><Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[#8b949e]" /><input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search name, serial, MAC, part #…" className="h-9 rounded-xl pl-9 w-full text-[14px] text-[#e6edf3] focus:outline-none" style={G.input} /></div>
-        <select value={kindFilter} onChange={(e) => setKindFilter(e.target.value as InventoryKind | "all")} className="h-8 rounded-xl px-2 text-[13px] cursor-pointer" style={selectStyle}>
+        <select value={kindFilter} onChange={(e) => setKindFilter(e.target.value as InventoryKind | "all")} className="h-8 rounded-xl px-2 text-body cursor-pointer" style={selectStyle}>
           <option value="all">All kinds</option><option value="unit">Tracked units</option><option value="bulk">Bulk stock</option>
         </select>
-        <select value={statusFilter} onChange={(e) => { setAttention(null); setStatusFilter(e.target.value as UnitStatus | "all"); }} className="h-8 rounded-xl px-2 text-[13px] cursor-pointer" style={selectStyle}>
+        <select value={statusFilter} onChange={(e) => { setAttention(null); setStatusFilter(e.target.value as UnitStatus | "all"); }} className="h-8 rounded-xl px-2 text-body cursor-pointer" style={selectStyle}>
           <option value="all">All statuses</option>
           {(Object.keys(UNIT_STATUS_META) as UnitStatus[]).map((s) => <option key={s} value={s}>{UNIT_STATUS_META[s].label}</option>)}
         </select>
-        <select value={categoryFilter} onChange={(e) => setCategoryFilter(e.target.value)} className="h-8 rounded-xl px-2 text-[13px] cursor-pointer" style={selectStyle}>
+        <select value={categoryFilter} onChange={(e) => setCategoryFilter(e.target.value)} className="h-8 rounded-xl px-2 text-body cursor-pointer" style={selectStyle}>
           <option value="all">All categories</option>
           {categories.map((c) => <option key={c.id} value={c.id}>{c.name}{c.archived ? " (archived)" : ""}</option>)}
         </select>
-        <select value={locationFilter} onChange={(e) => setLocationFilter(e.target.value)} className="h-8 rounded-xl px-2 text-[13px] cursor-pointer" style={selectStyle}>
+        <select value={locationFilter} onChange={(e) => setLocationFilter(e.target.value)} className="h-8 rounded-xl px-2 text-body cursor-pointer" style={selectStyle}>
           <option value="all">All locations</option>
           {locations.map((l) => <option key={l.id} value={l.id}>{l.name}{l.archived ? " (archived)" : ""}</option>)}
         </select>
         <div className="flex h-8 rounded-xl overflow-hidden" style={G.btn}>
-          <button onClick={() => setGroupByModel(true)} className={clsx("px-3 text-[13px] font-bold cursor-pointer", groupByModel ? "text-white bg-white/[0.10]" : "text-[#8b949e]")}>Group by model</button>
-          <button onClick={() => setGroupByModel(false)} className={clsx("px-3 text-[13px] font-bold cursor-pointer", !groupByModel ? "text-white bg-white/[0.10]" : "text-[#8b949e]")}>All units</button>
+          <button onClick={() => setGroupByModel(true)} className={clsx("px-3 text-body font-bold cursor-pointer", groupByModel ? "text-white bg-white/[0.10]" : "text-[#8b949e]")}>Group by model</button>
+          <button onClick={() => setGroupByModel(false)} className={clsx("px-3 text-body font-bold cursor-pointer", !groupByModel ? "text-white bg-white/[0.10]" : "text-[#8b949e]")}>All units</button>
         </div>
-        <select value={`${sort.key}:${sort.dir}`} onChange={(e) => { const [k, d] = e.target.value.split(":"); setSort({ key: k as SortKey, dir: d === "-1" ? -1 : 1 }); }} className="md:hidden h-8 rounded-xl px-2 text-[13px] cursor-pointer" style={selectStyle} aria-label="Sort">
+        <select value={`${sort.key}:${sort.dir}`} onChange={(e) => { const [k, d] = e.target.value.split(":"); setSort({ key: k as SortKey, dir: d === "-1" ? -1 : 1 }); }} className="md:hidden h-8 rounded-xl px-2 text-body cursor-pointer" style={selectStyle} aria-label="Sort">
           {COLUMNS.flatMap((c) => [<option key={`${c.key}1`} value={`${c.key}:1`}>{c.label} ↑</option>, <option key={`${c.key}-1`} value={`${c.key}:-1`}>{c.label} ↓</option>])}
         </select>
-        <button onClick={exportCsv} disabled={filtered.length === 0} className="flex items-center gap-1.5 h-8 px-3 rounded-xl text-[#c9d1d9] hover:text-white text-[13px] font-bold cursor-pointer disabled:opacity-40" style={G.btn}><Download className="w-3.5 h-3.5" /> Export CSV</button>
+        <button onClick={exportCsv} disabled={filtered.length === 0} className="flex items-center gap-1.5 h-8 px-3 rounded-xl text-[#c9d1d9] hover:text-white text-body font-bold cursor-pointer disabled:opacity-40" style={G.btn}><Download className="w-3.5 h-3.5" /> Export CSV</button>
       </div>
 
       {items.length === 0 ? <EmptyState icon={PackageOpen} title="No inventory yet" description={tech ? "An admin adds units and stock here." : "Add a tracked unit or a bulk item to start tracking stock."} /> :
@@ -339,7 +339,7 @@ export function InventoryPage({ navigate }: { navigate: (p: Page) => void }) {
         <div className="rounded-2xl overflow-hidden" style={G.card}>
           {/* Phones: cards. md and up: the table. */}
           <div className="md:hidden">
-            <div className="flex items-center gap-2 px-3 py-2 text-[#8b949e] text-[12px]" style={{ borderBottom: "1px solid rgba(255,255,255,0.06)" }}>{checkbox(filtered.map((i) => i.id), "Select all shown")} Select all ({filtered.length})</div>
+            <div className="flex items-center gap-2 px-3 py-2 text-[#8b949e] text-meta" style={{ borderBottom: "1px solid rgba(255,255,255,0.06)" }}>{checkbox(filtered.map((i) => i.id), "Select all shown")} Select all ({filtered.length})</div>
             {rows.map((r) => r.type === "item" ? card(r.item) : <div key={r.key}>{groupHeader(r.key, r.units, true)}{expanded.has(r.key) && r.units.map((u) => card(u, true))}</div>)}
           </div>
           <div className="hidden md:block overflow-x-auto">
@@ -350,7 +350,7 @@ export function InventoryPage({ navigate }: { navigate: (p: Page) => void }) {
                   <th className="px-3 py-3" />
                   {COLUMNS.map((c) => (
                     <th key={c.key} className="px-3 py-3 text-left">
-                      <button onClick={() => setSortKey(c.key)} className={clsx("inline-flex items-center gap-1 text-[12px] font-extrabold uppercase tracking-widest cursor-pointer", sort.key === c.key ? "text-white" : "text-[#8b949e] hover:text-white")}>
+                      <button onClick={() => setSortKey(c.key)} className={clsx("inline-flex items-center gap-1 text-label font-extrabold uppercase tracking-widest cursor-pointer", sort.key === c.key ? "text-white" : "text-[#8b949e] hover:text-white")}>
                         {c.label}{sort.key === c.key && (sort.dir === 1 ? <ArrowUp className="w-3 h-3" /> : <ArrowDown className="w-3 h-3" />)}
                       </button>
                     </th>
@@ -369,9 +369,9 @@ export function InventoryPage({ navigate }: { navigate: (p: Page) => void }) {
 
       {selected.size > 0 && view !== "procurement" && (
         <div className="fixed bottom-4 inset-x-3 md:inset-x-auto md:left-1/2 md:-translate-x-1/2 z-[300] flex items-center gap-2 p-2 rounded-2xl" style={{ ...G.liquidGlass, background: "rgba(7,12,26,0.95)" }}>
-          <span className="text-white text-[13px] font-bold px-2 whitespace-nowrap">{selected.size} selected</span>
-          <button onClick={() => setBatch("check_out")} className="flex items-center gap-1.5 h-9 px-3 rounded-xl text-white text-[13px] font-extrabold cursor-pointer" style={{ background: "#3b82f6" }}><LogOut className="w-3.5 h-3.5" /> Check out ({selected.size})</button>
-          <button onClick={() => setBatch("check_in")} className="flex items-center gap-1.5 h-9 px-3 rounded-xl text-white text-[13px] font-extrabold cursor-pointer" style={{ background: "#10b981" }}><LogIn className="w-3.5 h-3.5" /> Check in ({selected.size})</button>
+          <span className="text-white text-body font-bold px-2 whitespace-nowrap">{selected.size} selected</span>
+          <button onClick={() => setBatch("check_out")} className="flex items-center gap-1.5 h-9 px-3 rounded-xl text-white text-body font-extrabold cursor-pointer" style={{ background: "#3b82f6" }}><LogOut className="w-3.5 h-3.5" /> Check out ({selected.size})</button>
+          <button onClick={() => setBatch("check_in")} className="flex items-center gap-1.5 h-9 px-3 rounded-xl text-white text-body font-extrabold cursor-pointer" style={{ background: "#10b981" }}><LogIn className="w-3.5 h-3.5" /> Check in ({selected.size})</button>
           <button onClick={() => setSelected(new Set())} className="w-9 h-9 rounded-xl flex items-center justify-center cursor-pointer" style={G.btn} aria-label="Clear selection"><X className="w-4 h-4 text-[#8b949e]" /></button>
         </div>
       )}

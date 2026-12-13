@@ -102,14 +102,14 @@ export function DealModal({ project, column, onClose, navigate, onUpdate, onDele
             <div className="flex-1 min-w-0">
               <div className="flex flex-wrap items-center gap-1.5 mb-2.5">
                 {isProjectPipeline && psBadge ? (
-                  <span className="inline-flex items-center gap-1.5 text-[12px] font-extrabold uppercase tracking-[0.14em] px-2.5 py-1 rounded-full" style={{ background: `${psBadge.color}22`, color: psBadge.color, border: `1px solid ${psBadge.color}44` }}><span className="w-1.5 h-1.5 rounded-full" style={{ background: psBadge.color }} />{psBadge.label}</span>
+                  <span className="inline-flex items-center gap-1.5 text-label font-extrabold uppercase tracking-[0.14em] px-2.5 py-1 rounded-full" style={{ background: `${psBadge.color}22`, color: psBadge.color, border: `1px solid ${psBadge.color}44` }}><span className="w-1.5 h-1.5 rounded-full" style={{ background: psBadge.color }} />{psBadge.label}</span>
                 ) : (
                   <>
-                    <span className="inline-flex items-center gap-1.5 text-[12px] font-extrabold uppercase tracking-[0.14em] px-2.5 py-1 rounded-full" style={{ background: `${column.color}22`, color: column.color, border: `1px solid ${column.color}44` }}><span className="w-1.5 h-1.5 rounded-full" style={{ background: column.color }} />{column.label}</span>
-                    {ls && <span className="text-[11px] font-extrabold px-2 py-0.5 rounded-full" style={{ background: ls.bg, color: ls.text }}>{project.leadSource}</span>}
+                    <span className="inline-flex items-center gap-1.5 text-label font-extrabold uppercase tracking-[0.14em] px-2.5 py-1 rounded-full" style={{ background: `${column.color}22`, color: column.color, border: `1px solid ${column.color}44` }}><span className="w-1.5 h-1.5 rounded-full" style={{ background: column.color }} />{column.label}</span>
+                    {ls && <span className="text-meta font-extrabold px-2 py-0.5 rounded-full" style={{ background: ls.bg, color: ls.text }}>{project.leadSource}</span>}
                   </>
                 )}
-                {isProjectPipeline && project.supportType && <span className="text-[11px] font-extrabold px-2 py-0.5 rounded-full" style={{ background: "rgba(139,92,246,0.15)", color: "#a78bfa" }}>{SUPPORT_TYPE_LABELS[project.supportType]}</span>}
+                {isProjectPipeline && project.supportType && <span className="text-meta font-extrabold px-2 py-0.5 rounded-full" style={{ background: "rgba(139,92,246,0.15)", color: "#a78bfa" }}>{SUPPORT_TYPE_LABELS[project.supportType]}</span>}
               </div>
               <h2 className="text-white text-[1.2rem] md:text-[1.3rem] font-extrabold leading-snug">{project.name}</h2>
               <p className="text-[#8b949e] text-[14px] md:text-[15px] font-bold mt-1 flex items-center gap-1.5"><Building2 className="w-3.5 h-3.5 flex-shrink-0" />{project.client}</p>
@@ -124,8 +124,8 @@ export function DealModal({ project, column, onClose, navigate, onUpdate, onDele
             <div className="grid grid-cols-2 gap-2 mt-3">
               <input value={editName} onChange={(e) => setEditName(e.target.value)} placeholder="Name" className="w-full h-8 rounded-xl px-2 text-[14px] text-[#e6edf3]" style={G.input} />
               <ClientPicker value={editClient} onPick={(name, record) => { setEditClient(name); setPickedClient(record); setAddedContacts([]); }} placeholder="Client" className="w-full h-8 rounded-xl px-2 text-[14px] text-[#e6edf3]" style={G.input} />
-              <div><input value={editLocation} onChange={(e) => setEditLocation(e.target.value)} placeholder="Location" className="w-full h-8 rounded-xl px-2 text-[14px] text-[#e6edf3]" style={G.input} />{pickedClient && pickedClient.sites.length > 0 && <div className="flex flex-wrap gap-1.5 mt-1.5">{pickedClient.sites.map((s) => <button key={s.id} type="button" onClick={() => setEditLocation(s.name)} className="h-6 px-2 rounded-lg text-[11px] font-bold text-[#c9d1d9] hover:text-white cursor-pointer" style={G.btn} title={s.address || "Use this client site"}>{s.name}</button>)}</div>}</div>
-              {!tech && pickedClient && <div className="col-span-2"><ClientContactsOffer contacts={pickedClient.contacts} existing={[...(project.contacts || []), ...addedContacts]} onAdd={(c) => setAddedContacts((prev) => [...prev, { name: c.name, title: c.title || "", email: c.email || "", phone: c.phone || "" }])} />{addedContacts.length > 0 && <p className="text-emerald-400 text-[12px] font-bold mt-1">Adding {addedContacts.map((c) => c.name).join(", ")} on save</p>}</div>}
+              <div><input value={editLocation} onChange={(e) => setEditLocation(e.target.value)} placeholder="Location" className="w-full h-8 rounded-xl px-2 text-[14px] text-[#e6edf3]" style={G.input} />{pickedClient && pickedClient.sites.length > 0 && <div className="flex flex-wrap gap-1.5 mt-1.5">{pickedClient.sites.map((s) => <button key={s.id} type="button" onClick={() => setEditLocation(s.name)} className="h-6 px-2 rounded-lg text-meta font-bold text-[#c9d1d9] hover:text-white cursor-pointer" style={G.btn} title={s.address || "Use this client site"}>{s.name}</button>)}</div>}</div>
+              {!tech && pickedClient && <div className="col-span-2"><ClientContactsOffer contacts={pickedClient.contacts} existing={[...(project.contacts || []), ...addedContacts]} onAdd={(c) => setAddedContacts((prev) => [...prev, { name: c.name, title: c.title || "", email: c.email || "", phone: c.phone || "" }])} />{addedContacts.length > 0 && <p className="text-emerald-400 text-meta font-bold mt-1">Adding {addedContacts.map((c) => c.name).join(", ")} on save</p>}</div>}
               {!isProjectPipeline && <input type="number" value={editValue} onChange={(e) => setEditValue(e.target.value)} placeholder="Value (USD)" className="w-full h-8 rounded-xl px-2 text-[14px] text-[#e6edf3]" style={G.input} />}
               {!isProjectPipeline && !tech && <>
                 <input value={editSystemType} onChange={(e) => setEditSystemType(e.target.value)} placeholder="System type" className="w-full h-8 rounded-xl px-2 text-[14px] text-[#e6edf3]" style={G.input} />
@@ -147,7 +147,7 @@ export function DealModal({ project, column, onClose, navigate, onUpdate, onDele
         </div>
         <div className="flex items-center gap-0.5 px-5 md:px-7 border-b overflow-x-auto" style={{ borderColor: "rgba(255,255,255,0.07)", scrollbarWidth: "none" }}>
           {tabs.map((tab) => (
-            <button key={tab.id} onClick={() => setActiveTab(tab.id)} className={clsx("flex items-center gap-1.5 h-9 px-3 text-[13px] font-bold border-b-2 -mb-px transition-all whitespace-nowrap cursor-pointer", activeTab === tab.id ? "border-blue-500 text-white" : "border-transparent text-[#8b949e]")}><tab.icon className="w-3 h-3" />{tab.label}</button>
+            <button key={tab.id} onClick={() => setActiveTab(tab.id)} className={clsx("flex items-center gap-1.5 h-9 px-3 text-body font-bold border-b-2 -mb-px transition-all whitespace-nowrap cursor-pointer", activeTab === tab.id ? "border-blue-500 text-white" : "border-transparent text-[#8b949e]")}><tab.icon className="w-3 h-3" />{tab.label}</button>
           ))}
         </div>
         <div className="px-5 md:px-7 py-4">
@@ -166,18 +166,18 @@ export function DealModal({ project, column, onClose, navigate, onUpdate, onDele
                   { label: "Due Date", value: fmtDay(project.dueDate, { year: true }), color: "#f59e0b" },
                 ].map((s) => (
                   <div key={s.label} className="rounded-2xl px-3 py-3 text-center" style={{ background: "rgba(255,255,255,0.04)", border: "1px solid rgba(255,255,255,0.08)" }}>
-                    <p className="text-[12px] font-extrabold uppercase tracking-widest mb-1" style={{ color: "rgba(139,148,158,0.85)" }}>{s.label}</p>
+                    <p className="text-label font-extrabold uppercase tracking-widest mb-1" style={{ color: "rgba(139,148,158,0.85)" }}>{s.label}</p>
                     <p className="text-[1.4rem] font-extrabold tracking-tight leading-none" style={{ color: s.color }}>{s.value}</p>
                   </div>
                 ))}
               </div>
-              {project.summary && <div className="rounded-xl p-3" style={G.subtle}><p className="text-[#8b949e] text-[11px] font-extrabold uppercase tracking-widest mb-1">Scope</p><p className="text-[#8b949e] text-[13px]">{project.summary}</p></div>}
+              {project.summary && <div className="rounded-xl p-3" style={G.subtle}><p className="text-[#8b949e] text-label font-extrabold uppercase tracking-widest mb-1">Scope</p><p className="text-[#8b949e] text-body">{project.summary}</p></div>}
               <div className="space-y-2">
                 {team.map((m) => (
                   <div key={m.name} className="flex items-center gap-2">
-                    <div className="w-7 h-7 rounded-lg flex items-center justify-center text-[12px] font-extrabold text-white" style={{ background: m.color }}>{m.initials}</div>
+                    <div className="w-7 h-7 rounded-lg flex items-center justify-center text-meta font-extrabold text-white" style={{ background: m.color }}>{m.initials}</div>
                     <span className="text-white text-[14px] font-bold">{m.name}</span>
-                    <span className="text-[#8b949e] text-[12px]">· {m.roles.join(", ")}</span>
+                    <span className="text-[#8b949e] text-meta">· {m.roles.join(", ")}</span>
                   </div>
                 ))}
               </div>

@@ -36,9 +36,9 @@ export function ListManagerModal({ title, noun, placeholder, entries, create, up
             const renamed = (names[l.id] ?? l.name).trim();
             return (
               <div key={l.id} className="flex items-center gap-2">
-                <input value={names[l.id] ?? l.name} onChange={(e) => setNames({ ...names, [l.id]: e.target.value })} className="flex-1 h-9 rounded-lg px-3 text-[13px]" style={{ ...G.input, color: l.archived ? "#8b949e" : "#fff" }} />
+                <input value={names[l.id] ?? l.name} onChange={(e) => setNames({ ...names, [l.id]: e.target.value })} className="flex-1 h-9 rounded-lg px-3 text-body" style={{ ...G.input, color: l.archived ? "#8b949e" : "#fff" }} />
                 {renamed && renamed !== l.name && <button onClick={() => run(() => update(l.id, { name: renamed }), `${noun} renamed`, "Failed to rename")} title="Save name" className="w-9 h-9 rounded-lg flex items-center justify-center cursor-pointer" style={{ background: "#10b981" }}><Check className="w-4 h-4 text-white" /></button>}
-                {l.isDefault ? <span className="w-9 text-center text-[10px] font-extrabold uppercase text-[#8b949e]" title="New stock and returned units go here">Default</span> : (
+                {l.isDefault ? <span className="w-9 text-center text-label font-extrabold uppercase text-[#8b949e]" title="New stock and returned units go here">Default</span> : (
                   <button onClick={() => run(() => update(l.id, { archived: !l.archived }), l.archived ? `${noun} restored` : `${noun} archived`, "Failed to update")} title={l.archived ? "Restore" : "Archive"} className="w-9 h-9 rounded-lg flex items-center justify-center cursor-pointer" style={G.btn}>
                     {l.archived ? <ArchiveRestore className="w-4 h-4 text-[#8b949e]" /> : <Archive className="w-4 h-4 text-[#8b949e]" />}
                   </button>
@@ -48,8 +48,8 @@ export function ListManagerModal({ title, noun, placeholder, entries, create, up
           })}
         </div>
         <div className="flex items-center gap-2 pt-2" style={{ borderTop: "1px solid rgba(255,255,255,0.08)" }}>
-          <input value={newName} onChange={(e) => setNewName(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && newName.trim()) { run(() => create(newName.trim()), `${noun} added`, `Failed to add ${noun.toLowerCase()}`); setNewName(""); } }} placeholder={placeholder} className="flex-1 h-9 rounded-lg px-3 text-[13px] text-white mt-2" style={G.input} />
-          <button disabled={!newName.trim()} onClick={() => { run(() => create(newName.trim()), `${noun} added`, `Failed to add ${noun.toLowerCase()}`); setNewName(""); }} className="mt-2 flex items-center gap-1 h-9 px-3 rounded-lg text-white text-[13px] font-extrabold cursor-pointer disabled:opacity-40" style={{ background: "#3b82f6" }}><Plus className="w-3.5 h-3.5" /> Add</button>
+          <input value={newName} onChange={(e) => setNewName(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && newName.trim()) { run(() => create(newName.trim()), `${noun} added`, `Failed to add ${noun.toLowerCase()}`); setNewName(""); } }} placeholder={placeholder} className="flex-1 h-9 rounded-lg px-3 text-body text-white mt-2" style={G.input} />
+          <button disabled={!newName.trim()} onClick={() => { run(() => create(newName.trim()), `${noun} added`, `Failed to add ${noun.toLowerCase()}`); setNewName(""); }} className="mt-2 flex items-center gap-1 h-9 px-3 rounded-lg text-white text-body font-extrabold cursor-pointer disabled:opacity-40" style={{ background: "#3b82f6" }}><Plus className="w-3.5 h-3.5" /> Add</button>
         </div>
       </motion.div>
     </div>

@@ -20,12 +20,12 @@ export function AsBuiltModal({ deviceName, value, onSave, onClose }: { deviceNam
       <div className="absolute inset-0" style={{ background: "rgba(0,0,0,0.65)", backdropFilter: "blur(8px)" }} />
       <motion.div initial={{ opacity: 0, scale: 0.93 }} animate={{ opacity: 1, scale: 1 }} onClick={(e) => e.stopPropagation()} className="relative z-10 w-full max-w-[420px] rounded-2xl p-6 space-y-3" style={G.liquidGlass}>
         <div className="flex items-center justify-between">
-          <div><h3 className="text-white text-[16px] font-extrabold">As-built details</h3><p className="text-[#8b949e] text-[12px]">{deviceName}</p></div>
+          <div><h3 className="text-white text-[16px] font-extrabold">As-built details</h3><p className="text-[#8b949e] text-meta">{deviceName}</p></div>
           <button onClick={onClose} className="w-8 h-8 rounded-xl flex items-center justify-center hover:bg-white/[0.08] cursor-pointer"><X className="w-4 h-4 text-[#8b949e]" /></button>
         </div>
         {FIELDS.map((f) => (
-          <label key={f.key} className="block text-[#8b949e] text-[11px] font-bold">{f.label}
-            <input type={f.type || "text"} value={draft[f.key] ?? ""} placeholder={f.placeholder} onChange={(e) => setDraft({ ...draft, [f.key]: e.target.value })} className="mt-1 w-full h-9 rounded-lg px-3 text-[13px] text-white" style={{ ...G.input, colorScheme: "dark" }} />
+          <label key={f.key} className="block text-[#8b949e] text-meta font-bold">{f.label}
+            <input type={f.type || "text"} value={draft[f.key] ?? ""} placeholder={f.placeholder} onChange={(e) => setDraft({ ...draft, [f.key]: e.target.value })} className="mt-1 w-full h-9 rounded-lg px-3 text-body text-white" style={{ ...G.input, colorScheme: "dark" }} />
           </label>
         ))}
         <div className="flex gap-2 pt-1">

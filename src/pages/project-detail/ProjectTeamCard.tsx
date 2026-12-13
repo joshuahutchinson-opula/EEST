@@ -10,7 +10,7 @@ import type { Project } from "../../types";
 type Collaborator = NonNullable<Project["collaborators"]>[number];
 type Contact = NonNullable<Project["contacts"]>[number];
 
-const inputCls = "h-8 rounded-lg px-2 text-[13px] text-white focus:outline-none";
+const inputCls = "h-8 rounded-lg px-2 text-body text-white focus:outline-none";
 const selectStyle = { ...G.input, background: "#0d1117", color: "#e6edf3" };
 const errorText = (err: unknown, fallback: string) => ((err as { body?: { error?: string } })?.body?.error) || fallback;
 
@@ -57,8 +57,8 @@ export function ProjectTeamCard({ project, tech, onSaved }: { project: Project; 
   );
   const saveRow = (onSave: () => void, onCancel: () => void) => (
     <div className="flex gap-2 pt-2">
-      <button onClick={onCancel} className="flex-1 h-8 rounded-lg text-[#8b949e] text-[13px] font-bold cursor-pointer" style={G.btn}>Cancel</button>
-      <button onClick={onSave} disabled={saving} className="flex-1 h-8 rounded-lg text-white text-[13px] font-extrabold cursor-pointer disabled:opacity-50" style={{ background: "#10b981" }}>{saving ? "Saving…" : "Save"}</button>
+      <button onClick={onCancel} className="flex-1 h-8 rounded-lg text-[#8b949e] text-body font-bold cursor-pointer" style={G.btn}>Cancel</button>
+      <button onClick={onSave} disabled={saving} className="flex-1 h-8 rounded-lg text-white text-body font-extrabold cursor-pointer disabled:opacity-50" style={{ background: "#10b981" }}>{saving ? "Saving…" : "Save"}</button>
     </div>
   );
 
@@ -67,20 +67,20 @@ export function ProjectTeamCard({ project, tech, onSaved }: { project: Project; 
       <div data-tour="pd-team" className="rounded-2xl p-4 md:p-5" style={G.card}>
         <div className="flex items-center justify-between mb-4"><h3 className="text-white text-[15px] md:text-[16px] font-extrabold">Team</h3>{!editingTeam && editButton(startTeamEdit, "Edit team")}</div>
         {!editingTeam ? (
-          <div className="space-y-3">{members.map((m) => (<div key={m.name} className="flex items-center gap-3"><div className="w-8 h-8 rounded-xl flex items-center justify-center text-[13px] font-extrabold text-white" style={{ background: m.color }}>{m.initials}</div><div><p className="text-white text-[14px] font-bold">{m.name}</p><p className="text-[#8b949e] text-[12px]">{m.roles.join(", ")}</p></div></div>))}</div>
+          <div className="space-y-3">{members.map((m) => (<div key={m.name} className="flex items-center gap-3"><div className="w-8 h-8 rounded-xl flex items-center justify-center text-body font-extrabold text-white" style={{ background: m.color }}>{m.initials}</div><div><p className="text-white text-[14px] font-bold">{m.name}</p><p className="text-[#8b949e] text-meta">{m.roles.join(", ")}</p></div></div>))}</div>
         ) : (
           <div className="space-y-2">
-            <label className="block text-[#8b949e] text-[11px] font-extrabold uppercase tracking-widest">Account Owner</label>
-            {tech ? <p className="text-white text-[13px] font-bold">{project.assignee.name || "—"}</p> : (
+            <label className="block text-[#8b949e] text-label font-extrabold uppercase tracking-widest">Account Owner</label>
+            {tech ? <p className="text-white text-body font-bold">{project.assignee.name || "—"}</p> : (
               <select value={owner} onChange={(e) => setOwner(e.target.value)} className={`${inputCls} w-full cursor-pointer`} style={selectStyle}>
                 {!TEAM.some((t) => t.name === owner) && <option value={owner}>{owner || "—"}</option>}
                 {TEAM_ALPHABETICAL.map((t) => <option key={t.name} value={t.name}>{t.name}</option>)}
               </select>
             )}
-            <label className="block text-[#8b949e] text-[11px] font-extrabold uppercase tracking-widest pt-2">Team Members</label>
+            <label className="block text-[#8b949e] text-label font-extrabold uppercase tracking-widest pt-2">Team Members</label>
             {team.map((c, i) => (
               <div key={c.name} className="flex items-center gap-2">
-                <span className="w-24 text-white text-[13px] font-bold truncate">{c.name}</span>
+                <span className="w-24 text-white text-body font-bold truncate">{c.name}</span>
                 <input value={c.role} onChange={(e) => setTeam((prev) => prev.map((x, j) => (j === i ? { ...x, role: e.target.value } : x)))} placeholder="Role" className={`${inputCls} flex-1`} style={G.input} />
                 <button onClick={() => setTeam((prev) => prev.filter((_, j) => j !== i))} className="w-7 h-7 rounded-lg flex items-center justify-center hover:bg-rose-500/10 cursor-pointer" title="Remove"><X className="w-3.5 h-3.5 text-rose-400" /></button>
               </div>
@@ -100,7 +100,7 @@ export function ProjectTeamCard({ project, tech, onSaved }: { project: Project; 
         <div className="rounded-2xl p-4 md:p-5" style={G.card}>
           <div className="flex items-center justify-between mb-4"><h3 className="text-white text-[15px] md:text-[16px] font-extrabold">Contacts</h3>{!editingContacts && editButton(() => { setContacts(project.contacts || []); setEditingContacts(true); }, "Edit contacts")}</div>
           {!editingContacts ? (
-            (project.contacts || []).length === 0 ? <p className="text-[#8b949e] text-[13px]">No contacts yet.</p> : (
+            (project.contacts || []).length === 0 ? <p className="text-[#8b949e] text-body">No contacts yet.</p> : (
               <div className="space-y-2.5">{(project.contacts || []).map((c, i) => (
                 <div key={i}><p className="text-white text-[14px] font-bold">{c.name}{c.title && <span className="text-[#8b949e] font-semibold"> · {c.title}</span>}</p><ContactLinks email={c.email} phone={c.phone} /></div>
               ))}</div>
@@ -115,7 +115,7 @@ export function ProjectTeamCard({ project, tech, onSaved }: { project: Project; 
                   <input value={c.phone} onChange={(e) => setContact(i, { phone: e.target.value })} placeholder="Phone" className={inputCls} style={G.input} />
                 </div>
               ))}
-              <button onClick={() => setContacts((prev) => [...prev, { name: "", title: "", email: "", phone: "" }])} className="flex items-center gap-1.5 h-8 px-3 rounded-lg text-[12px] font-extrabold cursor-pointer" style={{ background: "rgba(59,130,246,0.15)", color: "#60a5fa" }}><Plus className="w-3 h-3" /> Add Contact</button>
+              <button onClick={() => setContacts((prev) => [...prev, { name: "", title: "", email: "", phone: "" }])} className="flex items-center gap-1.5 h-8 px-3 rounded-lg text-meta font-extrabold cursor-pointer" style={{ background: "rgba(59,130,246,0.15)", color: "#60a5fa" }}><Plus className="w-3 h-3" /> Add Contact</button>
               {saveRow(saveContacts, () => setEditingContacts(false))}
             </div>
           )}

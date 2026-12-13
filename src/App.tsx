@@ -210,7 +210,7 @@ export function AuthenticatedApp() {
                 ].map(item => (
                   <div key={item.label} className="flex items-start gap-3 p-3 rounded-xl" style={{ background: "rgba(255,255,255,0.03)" }}>
                     <div className="w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0" style={{ background: `${item.color}20` }}><item.icon className="w-4 h-4" style={{ color: item.color }} /></div>
-                    <div><p className="text-white text-[14px] font-bold">{item.label}</p><p className="text-[#8b949e] text-[12px]">{item.desc}</p></div>
+                    <div><p className="text-white text-[14px] font-bold">{item.label}</p><p className="text-[#8b949e] text-meta">{item.desc}</p></div>
                   </div>
                 ))}
               </div>
