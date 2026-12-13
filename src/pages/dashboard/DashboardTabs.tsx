@@ -56,6 +56,11 @@ export function useDashboardCharts() {
 
 const openProject = (navigate: Nav, id: string, tab?: string) => { localStorage.setItem("active_project_id", id); if (tab) localStorage.setItem("pd_tab", tab); navigate("project-detail"); };
 const openPipeline = (navigate: Nav, type: "sales" | "project") => { localStorage.setItem("pipeline_type", type); localStorage.setItem("pipeline_forecast", "0"); navigate("pipeline"); };
+// The Projects pipeline filtered to some projects (Upcoming deadlines' title).
+const openProjectList = (navigate: Nav, ids: string[], label: string) => {
+  localStorage.setItem(PIPELINE_FILTER_KEY, JSON.stringify({ stage: "all", ids, label, pipelineType: "project" }));
+  openPipeline(navigate, "project");
+};
 const openSalesStage = (navigate: Nav, stage: string, ids?: string[], label?: string) => {
   localStorage.setItem(PIPELINE_FILTER_KEY, JSON.stringify({ stage, ids, label }));
   openPipeline(navigate, "sales");
@@ -319,8 +324,11 @@ export function ProjectsTab({ data, navigate, animate, calendar, me }: { data: D
   const anim = { isAnimationActive: animate, animationDuration: ANIMATION_MS };
   const pctDelta = (n: number) => `${Math.round(n * 100)} pts`;
   const ribbonTotal = (p?.byStage ?? []).reduce((t, x) => t + x.count, 0);
-  const velocity = (p?.velocity ?? []).map((w) => ({ ...w, label: shortDay(w.week) }));
-  const avg = velocity.length ? velocity.reduce((t, w) => t + w.installs, 0) / velocity.length : 0;
+  // Upcoming deadlines (EEST-002); a tech sees only the projects they're on.
+  const [allDeadlines, setAllDeadlines] = useState(false);
+  const deadlines = (p?.deadlines ?? []).filter((d) => !me || d.team.includes(me));
+  const dueSoon = deadlines.filter((d) => d.daysLeft >= 0).length;
+  const behind = deadlines.filter((d) => d.status === "behind").length;
   const attention = p?.attention ?? [];
   return (
     <div className="space-y-3">
@@ -409,20 +417,11 @@ export function ProjectsTab({ data, navigate, animate, calendar, me }: { data: D
           </div>
         </Widget>
 
-        <Widget span={4} size="small" title="Install velocity" onTitle={() => navigate("install-tracker")} figure={`${avg.toFixed(1)}/wk`} figureTitle="Average devices installed per week, last 12 weeks" loading={loading}
-          empty={!velocity.some((w) => w.installs)} emptyText="No installs in the last 12 weeks">
-          <Fill>
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={velocity} margin={{ top: 4, right: 4, bottom: 0, left: 0 }}>
-                <CartesianGrid vertical={false} stroke={CHART.grid} />
-                <XAxis dataKey="label" {...axisProps} interval="preserveStartEnd" />
-                <YAxis {...axisProps} width={24} allowDecimals={false} />
-                <Tooltip {...tooltipProps} labelFormatter={(l) => `Week of ${l}`} formatter={(v) => [v, "Devices installed"]} />
-                <ReferenceLine y={avg} stroke={CHART.series2} strokeDasharray="4 3" />
-                <Bar dataKey="installs" fill={PROJECT_COLOR.installation} barSize={10} radius={[3, 3, 3, 3]} {...anim} />
-              </BarChart>
-            </ResponsiveContainer>
-          </Fill>
+        <Widget span={4} size={allDeadlines ? "auto" : "small"} title="Upcoming deadlines" onTitle={() => openProjectList(navigate, deadlines.map((d) => d.id), "Due in the next 30 days")}
+          figure={p ? `${dueSoon} due${behind ? ` · ${behind} behind` : ""}` : undefined} figureTitle="Projects due in the next 30 days" loading={loading}
+          empty={!deadlines.length} emptyText="Nothing due in the next 30 days"
+          viewAll={deadlines.length > 6 ? { count: deadlines.length, open: allDeadlines, onClick: () => setAllDeadlines(!allDeadlines) } : undefined}>
+          <DeadlineList rows={allDeadlines ? deadlines : deadlines.slice(0, 6)} navigate={navigate} />
         </Widget>
 
         <Widget span={4} size="small" title="Team workload" figure={p ? `${p.workload.reduce((t, x) => t + x.open, 0)} open` : undefined} loading={loading} empty={!p?.workload.length} emptyText="No open tasks"
@@ -432,6 +431,25 @@ export function ProjectsTab({ data, navigate, animate, calendar, me }: { data: D
       </BentoGrid>
       {calendar && <CalendarSection />}
     </div>
+  );
+}
+
+const DEADLINE_TONE = { "on-track": "green", behind: "amber", overdue: "red" } as const;
+const DEADLINE_LABEL = { "on-track": "On track", behind: "Behind", overdue: "Overdue" } as const;
+function DeadlineList({ rows, navigate }: { rows: NonNullable<Data>["projects"]["deadlines"]; navigate: Nav }) {
+  return (
+    <Rows>
+      {rows.map((d) => (
+        <ListRow key={d.id} onClick={() => openProject(navigate, d.id)} className="h-[34px]">
+          <span className="flex-1 min-w-0 truncate text-[12px]" title={`${d.name} · ${d.client} · due ${shortDay(d.due)} · ${d.installedPct === null ? "no devices" : `${d.installedPct}% installed, ${d.timeUsedPct}% of the time used`}`}>
+            <span className="text-white font-bold">{d.name}</span> <span className="text-[#8b949e]">· {d.client}</span>
+          </span>
+          <span className="text-[11px] text-[#a3acb9] tabular-nums whitespace-nowrap">{d.daysLeft < 0 ? `${-d.daysLeft} day${d.daysLeft === -1 ? "" : "s"} overdue` : d.daysLeft === 0 ? "today" : `in ${d.daysLeft} day${d.daysLeft === 1 ? "" : "s"}`}</span>
+          <span className="text-[11px] text-[#c9d1d9] tabular-nums whitespace-nowrap w-[64px] text-right">{d.installedPct === null ? "No devices" : `${d.installedPct}%`}</span>
+          <span className={chipClass(DEADLINE_TONE[d.status])}>{DEADLINE_LABEL[d.status]}</span>
+        </ListRow>
+      ))}
+    </Rows>
   );
 }
 

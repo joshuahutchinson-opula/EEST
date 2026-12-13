@@ -198,8 +198,6 @@ async function projectsData(req: Request) {
      devs AS (SELECT d.status, ${localDate("d.completed_at")} AS done,
                 (SELECT min(${localDate("c.updated_at")}) FROM commissioning_checklists c WHERE c.device_id = d.id::text AND c.status = 'pass') AS comm
               FROM projects p JOIN install_zones z ON z.project_id = p.id JOIN install_devices d ON d.zone_id = z.id WHERE ${ACTIVE}),
-     alldevs AS (SELECT ${localDate("d.completed_at")} AS done FROM projects p JOIN install_zones z ON z.project_id = p.id JOIN install_devices d ON d.zone_id = z.id
-                 WHERE ${PROJ} AND d.status = 'complete' AND d.completed_at IS NOT NULL),
      tk AS (SELECT t.status, ${localDate("t.created_at")} AS created, ${localDate("t.completed_at")} AS done, ${localDate("t.due_date")} AS due
             FROM tasks t JOIN projects p ON p.id = t.project_id WHERE ${WORK}),
      po AS (SELECT po.stage, po.expected_arrival AS eta, ${localDate("po.created_at")} AS created, ${localDate("po.received_at")} AS received
@@ -211,12 +209,11 @@ async function projectsData(req: Request) {
        (SELECT COUNT(*) FROM devs)::int AS devices,
        (SELECT COUNT(*) FROM devs WHERE status = 'complete' AND (done IS NULL OR done <= wk.x))::int AS installed,
        (SELECT COUNT(*) FROM devs WHERE comm <= wk.x)::int AS commissioned,
-       (SELECT COUNT(*) FROM alldevs WHERE done >= wk.w AND done < wk.w + 7)::int AS installs,
        (SELECT COUNT(*) FROM tk WHERE created <= wk.x AND (status <> 'complete' OR done > wk.x) AND due < wk.x)::int AS overdue,
        (SELECT COUNT(*) FROM po WHERE created <= wk.x AND eta < wk.x AND (stage NOT IN ('received', 'on_site') OR received > wk.x))::int AS late,
        (SELECT COUNT(*) FROM po WHERE created <= wk.x AND eta >= wk.x AND eta <= wk.x + 7 AND (stage NOT IN ('received', 'on_site') OR received > wk.x))::int AS arriving
      FROM wk ORDER BY wk.w`, [PROJECT_STAGES]
-  )).rows.map((r) => ({ week: iso(r.w)!, active: r.active as number, devices: r.devices as number, installed: r.installed as number, commissioned: r.commissioned as number, installs: r.installs as number, overdue: r.overdue as number, late: r.late as number, arriving: r.arriving as number }));
+  )).rows.map((r) => ({ week: iso(r.w)!, active: r.active as number, devices: r.devices as number, installed: r.installed as number, commissioned: r.commissioned as number, overdue: r.overdue as number, late: r.late as number, arriving: r.arriving as number }));
   const pct = (n: number, d: number) => (d ? n / d : null);
   const devices = active.reduce((s, p) => s + p.devices, 0);
   const installed = active.reduce((s, p) => s + p.installed, 0);
@@ -256,6 +253,37 @@ async function projectsData(req: Request) {
   )).rows;
   const nextArrival = proc.map((r) => iso(r.next)).filter(Boolean).sort()[0] ?? null;
 
+  // Upcoming deadlines (EEST-002): active projects due in the next 30 days, plus any past due and not
+  // complete, soonest first. On track when the share of devices installed is at least the share of
+  // time used (from the first move into Installation, or creation, to the due date); behind when more
+  // than 15 points under; overdue once past due. Each row carries its team, so a tech's dashboard can
+  // show only their own projects.
+  const deadlines = (await pool.query(
+    `WITH ${histCte(ACTIVE)}
+     SELECT p.id, p.name, p.client, p.due_date, ${LOCAL_TODAY} - p.due_date AS overdue_days,
+       COALESCE((SELECT MIN(h.d) FROM hist h WHERE h.id = p.id AND h.stage = 'installation'), ${localDate("p.created_at")}) AS start_date,
+       p.assignee_name,
+       COALESCE((SELECT jsonb_agg(c->>'name') FROM jsonb_array_elements(CASE WHEN jsonb_typeof(p.collaborators) = 'array' THEN p.collaborators ELSE '[]'::jsonb END) c WHERE c->>'name' IS NOT NULL), '[]'::jsonb) AS collaborators,
+       (SELECT COUNT(*) FROM install_zones z JOIN install_devices d ON d.zone_id = z.id WHERE z.project_id = p.id)::int AS devices,
+       (SELECT COUNT(*) FROM install_zones z JOIN install_devices d ON d.zone_id = z.id WHERE z.project_id = p.id AND d.status = 'complete')::int AS installed
+     FROM projects p
+     WHERE ${ACTIVE} AND p.due_date IS NOT NULL AND p.due_date <= ${LOCAL_TODAY} + 30
+     ORDER BY p.due_date, p.name`
+  )).rows.map((r) => {
+    const due = iso(r.due_date)!;
+    const start = iso(r.start_date) ?? due;
+    const overdueDays = Number(r.overdue_days);
+    const span = Math.max(1, (Date.parse(due) - Date.parse(start)) / 86_400_000);
+    const used = Math.min(1, Math.max(0, (span - Math.max(0, -overdueDays)) / span));
+    const installedShare = r.devices ? r.installed / r.devices : null;
+    const status: "on-track" | "behind" | "overdue" = overdueDays > 0 ? "overdue" : installedShare !== null && installedShare * 100 < used * 100 - 15 ? "behind" : "on-track";
+    return {
+      id: r.id as string, name: r.name as string, client: (r.client || "") as string, due, daysLeft: -overdueDays,
+      devices: r.devices as number, installed: r.installed as number, installedPct: installedShare === null ? null : Math.round(installedShare * 100),
+      timeUsedPct: Math.round(used * 100), status, team: [r.assignee_name, ...(r.collaborators || [])].filter(Boolean) as string[],
+    };
+  });
+
   // Team workload: open and overdue tasks per person, top 6.
   const workload = (await pool.query(
     `SELECT t.assignee AS name, COUNT(*)::int AS open,
@@ -278,7 +306,7 @@ async function projectsData(req: Request) {
     byStage, active: active.slice(0, 6), activeCount: active.length,
     attention, attentionCount: attention.length,
     procurement: { stages: ["ordered", "shipped", "arrived_jamaica", "received", "on_site"].map((stage) => ({ stage, count: proc.find((r) => r.stage === stage)?.n ?? 0 })), late: late.length, nextArrival },
-    velocity: weekly.map((w) => ({ week: w.week, installs: w.installs })),
+    deadlines,
     workload,
   };
 }

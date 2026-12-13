@@ -48,9 +48,9 @@ export function Dashboard({ navigate }: { navigate: (p: Page) => void }) {
   const [progressAnim, setProgressAnim] = useState<{ id: string; stage: string } | null>(null);
   // The dashboard's Proposal & Negotiation cards (F33) leave a one-shot filter: a Sales stage, and
   // optionally the deals to show (the stale ones). It opens the List view, where stages filter.
-  const [handoff] = useState<{ stage: string; ids?: string[]; label?: string } | null>(() => { try { return JSON.parse(localStorage.getItem(PIPELINE_FILTER_KEY) || "null"); } catch { return null; } });
+  const [handoff] = useState<{ stage: string; ids?: string[]; label?: string; pipelineType?: PipelineType } | null>(() => { try { return JSON.parse(localStorage.getItem(PIPELINE_FILTER_KEY) || "null"); } catch { return null; } });
   useEffect(() => { localStorage.removeItem(PIPELINE_FILTER_KEY); }, []);
-  const [pipelineType, setPipelineType] = useState<PipelineType>(() => prefill?.pipelineType || (handoff ? "sales" : (localStorage.getItem("pipeline_type") as PipelineType)) || "sales");
+  const [pipelineType, setPipelineType] = useState<PipelineType>(() => prefill?.pipelineType || (handoff ? (handoff.pipelineType ?? "sales") : (localStorage.getItem("pipeline_type") as PipelineType)) || "sales");
   // Board (Kanban), or the Grid/List views that used to be the Projects page.
   const [viewMode, setViewMode] = useState<"board" | "grid" | "list">(() => { if (handoff) return "list"; const v = localStorage.getItem("pipeline_view"); return v === "grid" || v === "list" ? v : "board"; });
   const [search, setSearch] = useState("");

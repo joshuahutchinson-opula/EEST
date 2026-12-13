@@ -402,7 +402,8 @@ export interface DashboardCharts {
     active: { id: string; name: string; client: string; stage: ProjectStage; due: string | null; devices: number; installed: number; commissioned: number }[];
     activeCount: number; attention: DashAttention[]; attentionCount: number;
     procurement: { stages: { stage: PoStage; count: number }[]; late: number; nextArrival: string | null };
-    velocity: { week: string; installs: number }[];
+    // Upcoming deadlines (EEST-002): due in the next 30 days or overdue, soonest first.
+    deadlines: { id: string; name: string; client: string; due: string; daysLeft: number; devices: number; installed: number; installedPct: number | null; timeUsedPct: number; status: "on-track" | "behind" | "overdue"; team: string[] }[];
     workload: DashLoad[];
   };
   support: {
