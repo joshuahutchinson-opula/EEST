@@ -3,6 +3,7 @@ import pool from "../db";
 import { checkIntegrationKey } from "../lib/integrationKey";
 import { logCamsLink } from "../lib/camsSync";
 import { ingestServiceDue } from "../lib/maintenance";
+import { ingestRenewals } from "../lib/renewals";
 
 // One client list (INT-1), CAMS → EEST: a client or zone created in CAMS. CAMS's server calls these
 // with the shared X-Integration-Key (no user). Each returns the EEST id CAMS stores for the link.
@@ -73,6 +74,20 @@ router.post("/service-due", keyed, async (req: Request, res: Response) => {
   } catch (err) {
     console.error("POST /integrations/cams/service-due error:", err);
     res.status(500).json({ error: "Failed to book maintenance visits" });
+  }
+});
+
+// POST /api/integrations/cams/renewals { window_days, clients: [{ cams_client_id, name, items: [{ key, name,
+// type, label, site, expiry_date }] }] } — CAMS's daily list of warranties and MSAs expiring in the
+// next 90 days (INT-4). One renewal lead per client per quarter.
+router.post("/renewals", keyed, async (req: Request, res: Response) => {
+  const clients = Array.isArray(req.body?.clients) ? req.body.clients : null;
+  if (!clients) return res.status(400).json({ error: "clients must be a list" });
+  try {
+    res.json(await ingestRenewals(clients.filter((c: any) => posInt(c?.cams_client_id)).map((c: any) => ({ cams_client_id: Number(c.cams_client_id), name: c.name, items: Array.isArray(c.items) ? c.items.slice(0, 2000) : [] }))));
+  } catch (err) {
+    console.error("POST /integrations/cams/renewals error:", err);
+    res.status(500).json({ error: "Failed to update renewal leads" });
   }
 });
 

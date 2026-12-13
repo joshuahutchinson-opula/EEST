@@ -112,6 +112,14 @@ the same key CAMS uses to call EEST) and `X-Acting-User` (who did it, URI-encode
 activity log as "<name> (via EEST)"). No CAMS login is used. Send to CAMS calls `GET /clients`,
 `GET /zones?client_id=`, `GET /zones/discover?client_id=` and `POST /assets`.
 
+**Renewal leads (INT-4).** Each day CAMS sends the asset warranties (door controller, reader and lock
+separately) and software MSAs expiring in the next 90 days to `POST /api/integrations/cams/renewals`.
+EEST keeps one renewal lead per client per quarter on the Sales pipeline (stage lead, lead source
+"CAMS renewal") with the items and dates in its notes; items expiring later are added to it. Each
+item (CAMS item and expiry date) is on at most one lead, and a lead that's won, lost or deleted isn't
+recreated that quarter. Value and chance of sale are left for sales. CAMS's expiry emails are
+unchanged.
+
 **Service Due becomes maintenance (INT-3).** CAMS sends the assets due within 21 days (overdue
 included), grouped by client and zone, to `POST /api/integrations/cams/service-due` (hourly, when
 the list changes). For a client with **Maintenance SLA** ticked (Clients page), each site gets one

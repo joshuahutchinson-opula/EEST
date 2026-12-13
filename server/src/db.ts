@@ -907,6 +907,26 @@ export async function initDB() {
     `);
     await client.query(`CREATE TABLE IF NOT EXISTS cams_sla_leads (client_id UUID NOT NULL REFERENCES clients(id) ON DELETE CASCADE, quarter TEXT NOT NULL, project_id UUID REFERENCES projects(id) ON DELETE SET NULL, devices INTEGER, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), PRIMARY KEY (client_id, quarter))`);
 
+    // Renewal leads (INT-4): CAMS's daily list of warranties and MSAs expiring in the next 90 days
+    // becomes one sales lead per client per quarter. Each expiring item is on at most one lead
+    // (keyed by CAMS item and its expiry date, so a renewed warranty can come round again).
+    await client.query(`CREATE TABLE IF NOT EXISTS cams_renewal_leads (client_id UUID NOT NULL REFERENCES clients(id) ON DELETE CASCADE, quarter TEXT NOT NULL, project_id UUID REFERENCES projects(id) ON DELETE SET NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), PRIMARY KEY (client_id, quarter))`);
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS cams_renewal_items (
+        id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+        client_id UUID NOT NULL REFERENCES clients(id) ON DELETE CASCADE,
+        project_id UUID REFERENCES projects(id) ON DELETE SET NULL,
+        item_key TEXT NOT NULL,
+        expiry_date DATE NOT NULL,
+        name TEXT NOT NULL,
+        item_type TEXT,
+        label TEXT,
+        site TEXT,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        UNIQUE (client_id, item_key, expiry_date)
+      )
+    `);
+
     // CAMS service requests (F26). A client's CAMS client id routes its requests to its Support
     // item; it's filled once from the per-project CAMS picks where that's unambiguous (one CAMS
     // client for the client, and no other client using it). Each request is one task.
