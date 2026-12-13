@@ -1,0 +1,133 @@
+import { useCallback, useEffect, useState } from "react";
+import { toast } from "sonner";
+import { AlertTriangle, CheckCircle2, Link2, Loader2, RefreshCw } from "lucide-react";
+import { API, ApiError } from "../../api";
+import { G } from "../../lib/constants";
+import { fmtDateFull } from "../../lib/utils";
+import type { CamsClientLinks, CamsSyncStatus } from "../../types";
+
+// One client list with CAMS (INT-1, admins only). Each CAMS client with the EEST client it's
+// linked to, or a suggested match to confirm or correct; nothing links until an admin confirms.
+// Above it, the CAMS link's sync status (INT-0): last sync, what's waiting, what failed and why.
+
+const errText = (e: unknown, fallback: string) => (e instanceof ApiError ? (e.body as { error?: string } | null)?.error : null) || fallback;
+const KIND_LABEL: Record<string, string> = { client: "Client", site: "Site" };
+
+export function CamsSyncPanel() {
+  const [s, setS] = useState<CamsSyncStatus | null>(null);
+  const [busy, setBusy] = useState(false);
+  const load = useCallback(() => API.cams.syncStatus().then(setS).catch(() => setS(null)), []);
+  useEffect(() => { load(); }, [load]);
+  const retry = async () => {
+    setBusy(true);
+    try { const r = await API.cams.syncRetry(); toast.success(`Retrying ${r.retried} item${r.retried === 1 ? "" : "s"}`); setTimeout(load, 3000); }
+    catch (e) { toast.error(errText(e, "Couldn't retry")); } finally { setBusy(false); }
+  };
+  if (!s) return null;
+  return (
+    <div className="rounded-2xl p-4 space-y-2" style={G.card}>
+      <div className="flex items-center justify-between gap-3 flex-wrap">
+        <p className="text-white text-[14px] font-bold flex items-center gap-2"><Link2 className="w-4 h-4 text-[#8b949e]" />CAMS link</p>
+        <button onClick={load} className="h-7 px-2 rounded-lg text-[#8b949e] hover:text-white cursor-pointer" title="Refresh"><RefreshCw className="w-3.5 h-3.5" /></button>
+      </div>
+      {!s.configured ? <p className="text-[#8b949e] text-body">Not set up: the server needs CAMS_API_URL and CAMS_INTEGRATION_KEY.</p> : (
+        <p className="text-body text-[#c9d1d9]">Last sync: <b className="text-white">{s.lastSync ? fmtDateFull(s.lastSync) + " " + new Date(s.lastSync).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "never"}</b> · {s.pending} waiting · {s.failed} failed{s.failedCloses ? ` · ${s.failedCloses} request close${s.failedCloses === 1 ? "" : "s"} failing` : ""}</p>
+      )}
+      {s.problems.length > 0 && (
+        <>
+          <ul className="space-y-1">{s.problems.map((p) => (
+            <li key={p.id} className="text-meta text-[#c9d1d9] flex gap-2"><AlertTriangle className={p.status === "failed" ? "w-3.5 h-3.5 text-rose-400 flex-shrink-0 mt-0.5" : "w-3.5 h-3.5 text-amber-300 flex-shrink-0 mt-0.5"} />
+              <span><b className="text-white">{KIND_LABEL[p.kind] || p.kind} {p.label}</b> · {p.status === "failed" ? "gave up" : "retrying"} after {p.attempts} tr{p.attempts === 1 ? "y" : "ies"}: <span className="text-[#8b949e]">{p.error}</span></span></li>
+          ))}</ul>
+          <button onClick={retry} disabled={busy} className="h-8 px-3 rounded-lg text-white text-meta font-bold cursor-pointer disabled:opacity-50 flex items-center gap-1.5" style={{ background: "#3b82f6" }}>{busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RefreshCw className="w-3.5 h-3.5" />} Retry now</button>
+        </>
+      )}
+    </div>
+  );
+}
+
+export function CamsClientLinksPanel() {
+  const [data, setData] = useState<CamsClientLinks | null>(null);
+  const [failed, setFailed] = useState<string | null>(null);
+  const [pick, setPick] = useState<Record<number, string>>({});
+  const [busy, setBusy] = useState<number | string | null>(null);
+  const load = useCallback(() => API.cams.clientLinks().then((d) => { setData(d); setFailed(null); }).catch((e) => setFailed(errText(e, "Couldn't load CAMS clients"))), []);
+  useEffect(() => { load(); }, [load]);
+
+  const link = async (camsId: number, clientId: string | null) => {
+    setBusy(camsId);
+    try {
+      const r = await API.cams.setClientLink(camsId, clientId);
+      toast.success(r.linked ? `Linked to ${r.linked.name}${r.sitesLinked ? ` · ${r.sitesLinked} site${r.sitesLinked === 1 ? "" : "s"} matched to zones` : ""}${r.filed ? ` · ${r.filed} request${r.filed === 1 ? "" : "s"} filed` : ""}` : "Unlinked");
+      load();
+    } catch (e) { toast.error(errText(e, "Couldn't save the link")); } finally { setBusy(null); }
+  };
+  const createInCams = async (clientId: string) => {
+    setBusy(clientId);
+    try { await API.cams.createClientInCams(clientId); toast.success("Created in CAMS and linked"); load(); }
+    catch (e) { toast.error(errText(e, "Couldn't create it in CAMS")); } finally { setBusy(null); }
+  };
+
+  if (failed) return <div className="rounded-2xl p-4" style={G.card}><p className="text-[#8b949e] text-body">{failed}</p></div>;
+  if (!data) return <p className="text-[#8b949e] text-body">Loading CAMS clients…</p>;
+  const toMatch = data.camsClients.filter((c) => !c.linked);
+  const linked = data.camsClients.filter((c) => c.linked);
+  const select = "h-8 rounded-lg px-2 text-meta cursor-pointer max-w-[220px]";
+
+  return (
+    <div className="space-y-3">
+      <div>
+        <h2 className="text-white font-bold text-[15px]">Client links</h2>
+        <p className="text-[#8b949e] text-body mt-0.5">A client exists once and appears in both apps. EEST owns the name and sites; renaming here renames it in CAMS, and new clients and sites are created there. Confirm or correct each match below: nothing links until you do.</p>
+      </div>
+      {toMatch.length > 0 && (
+        <div className="rounded-2xl p-4 space-y-2" style={G.card}>
+          <p className="text-white text-[14px] font-bold">{toMatch.length} CAMS client{toMatch.length === 1 ? "" : "s"} to match</p>
+          {toMatch.map((c) => {
+            const value = pick[c.camsId] ?? c.suggestion?.id ?? "";
+            return (
+              <div key={c.camsId} className="flex items-center justify-between gap-3 flex-wrap py-1.5" style={{ borderTop: "1px solid rgba(255,255,255,0.06)" }}>
+                <div className="min-w-0"><p className="text-white text-body font-bold truncate">{c.camsName}</p>
+                  <p className="text-[#8b949e] text-meta">{c.suggestion ? `Suggested: ${c.suggestion.name} (${c.suggestion.reason})` : "No suggestion"}</p></div>
+                <div className="flex items-center gap-2">
+                  <select value={value} onChange={(e) => setPick({ ...pick, [c.camsId]: e.target.value })} className={select} style={{ ...G.input, background: "#0d1117", color: "#e6edf3" }}>
+                    <option value="">Pick a client…</option>
+                    <option value="new">Create "{c.camsName}" in EEST</option>
+                    {data.unlinkedClients.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+                  </select>
+                  <button onClick={() => value && link(c.camsId, value)} disabled={!value || busy === c.camsId} className="h-8 px-3 rounded-lg text-white text-meta font-bold cursor-pointer disabled:opacity-40" style={{ background: "#10b981" }}>{busy === c.camsId ? "Linking…" : "Confirm"}</button>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+      {linked.length > 0 && (
+        <div className="rounded-2xl p-4 space-y-1" style={G.card}>
+          <p className="text-white text-[14px] font-bold mb-1">{linked.length} linked</p>
+          {linked.map((c) => (
+            <div key={c.camsId} className="flex items-center justify-between gap-3 text-body py-1" style={{ borderTop: "1px solid rgba(255,255,255,0.06)" }}>
+              <span className="min-w-0 truncate text-[#c9d1d9]"><CheckCircle2 className="inline w-3.5 h-3.5 text-emerald-400 mr-1.5 -mt-0.5" /><b className="text-white">{c.linked!.name}</b> ↔ CAMS {c.camsName}{c.mismatch && <span className="text-amber-300 text-meta ml-2">CAMS doesn't link back: confirm again</span>}</span>
+              <div className="flex items-center gap-2 flex-shrink-0">
+                {c.mismatch && <button onClick={() => link(c.camsId, c.linked!.id)} disabled={busy === c.camsId} className="h-7 px-2.5 rounded-lg text-white text-meta font-bold cursor-pointer" style={{ background: "#10b981" }}>Confirm</button>}
+                <button onClick={() => { if (confirm(`Unlink ${c.linked!.name} from CAMS client ${c.camsName}?`)) link(c.camsId, null); }} disabled={busy === c.camsId} className="h-7 px-2.5 rounded-lg text-[#8b949e] hover:text-white text-meta font-bold cursor-pointer" style={G.btn}>Unlink</button>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+      {data.unlinkedClients.length > 0 && (
+        <div className="rounded-2xl p-4 space-y-1" style={G.card}>
+          <p className="text-white text-[14px] font-bold">{data.unlinkedClients.length} client{data.unlinkedClients.length === 1 ? "" : "s"} not in CAMS</p>
+          <p className="text-[#8b949e] text-meta mb-1">Match them to a CAMS client above, or create them in CAMS.</p>
+          {data.unlinkedClients.map((c) => (
+            <div key={c.id} className="flex items-center justify-between gap-3 text-body py-1" style={{ borderTop: "1px solid rgba(255,255,255,0.06)" }}>
+              <span className="text-white truncate">{c.name}</span>
+              <button onClick={() => createInCams(c.id)} disabled={busy === c.id} className="h-7 px-2.5 rounded-lg text-white text-meta font-bold cursor-pointer disabled:opacity-40 flex-shrink-0" style={G.btn}>{busy === c.id ? "Creating…" : "Create in CAMS"}</button>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}

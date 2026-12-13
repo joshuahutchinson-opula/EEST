@@ -56,8 +56,8 @@ Server (`server/.env`; see `server/.env.example` for details):
 | `DEMO_USERNAME`, `DEMO_PASSWORD_HASH` | no | Optional demo account (bcrypt hash) |
 | `TEAM_EMAILS` | no | `Name=email` list for the Calendar tab and task events (defaults to firstname@domain) |
 | `MAIL_SENDER` | no | Mailbox email alerts are sent from (task assigned, client approval, overdue tasks); off when unset |
-| `CAMS_API_URL`, `CAMS_USERNAME`, `CAMS_PASSWORD` | no | CAMS origin and a dedicated CAMS admin account for Send to CAMS; the button is hidden when unset |
-| `CAMS_INTEGRATION_KEY` | no | Shared secret for the CAMS mobile app API and CAMS service requests (see CAMS integration); off when unset |
+| `CAMS_API_URL` | no | CAMS origin, for every call to CAMS (Send to CAMS, client sync, closing service requests); off when unset |
+| `CAMS_INTEGRATION_KEY` | no | The one shared secret between EEST and CAMS, sent as `X-Integration-Key` both ways (see CAMS integration); off when unset |
 | `CAMS_APP_URL` | no | CAMS link on support tasks when CAMS doesn't send one (defaults to `CAMS_API_URL`) |
 | `PORTAL_URL` | for the portal | Client and contractor portal origin, e.g. `https://portal.e-techsystemsja.com` (links in invites; allowed by CORS) |
 | `TEAM_PHONES` | no | `Name=phone` list shown on the portal's team card |
@@ -106,10 +106,23 @@ EEST and CAMS (E-Tech's asset management app, repo `joshuahutchinson-opula/E-Tec
 server to server. Browsers and phones never call the other app directly.
 
 **EEST → CAMS (Send to CAMS).** The Installation page's Send to CAMS button pushes a project's
-completed install devices into CAMS. EEST signs in to CAMS with `POST /api/auth/login` using
-`CAMS_USERNAME`/`CAMS_PASSWORD` (a CAMS admin account), then calls `GET /api/clients`,
-`GET /api/zones?client_id=`, `GET /api/zones/discover?client_id=`, `POST /api/zones` and
-`POST /api/import/{cameras|doors|servers|switches|software}` with `Authorization: Bearer <token>`.
+completed install devices into CAMS. Every call EEST makes to CAMS goes to CAMS's
+`/api/integrations/eest/...` routes with the shared `X-Integration-Key` (`CAMS_INTEGRATION_KEY`,
+the same key CAMS uses to call EEST) and `X-Acting-User` (who did it, URI-encoded, for CAMS's
+activity log as "<name> (via EEST)"). No CAMS login is used. Send to CAMS calls `GET /clients`,
+`GET /zones?client_id=`, `GET /zones/discover?client_id=`, `POST /zones/create` and
+`POST /import/{cameras|doors|servers|switches|software}`.
+
+**One client list (INT-1).** EEST owns the client record. `clients.cams_client_id` and
+`client_sites.cams_zone_id` link each client and site to its CAMS client and zone (CAMS stores
+`eest_client_id` and `eest_site_id`). A client created here, a linked client renamed here, and a
+site of a linked client created or renamed here are sent to CAMS (`POST /clients`,
+`PUT /clients/:id`, `POST /zones`) through `cams_outbox`: queued, retried with backoff, and shown
+with any error on Clients › CAMS. CAMS sends clients and zones created there to
+`POST /api/integrations/cams/clients` and `POST /api/integrations/cams/sites`. A name the other app
+already has is never linked automatically: an admin matches existing clients on Clients › CAMS
+(suggested by name or by the projects already sent), which also links same-named sites and zones.
+A project's CAMS client is its client's link; `cams_project_clients` keeps a per-project override.
 Each device is sent once (`install_devices.cams_sent_at`) unless "Resend all" is ticked.
 
 **CAMS → EEST (CAMS mobile app).** The CAMS server calls the endpoints below on behalf of a tech
@@ -237,10 +250,10 @@ CAMS sends it when `EEST_URL` (or `EEST_API_URL`) and `EEST_INTEGRATION_KEY` (or
   `cams_client_id` matches the request's `client_id`.
 - Requests from an unlinked CAMS client wait under Clients → CAMS requests, where an admin links
   the CAMS client to a client. The same page has **Import open CAMS requests**, which pulls every
-  open request once (`GET /api/service-requests` on CAMS).
+  open request once (`GET /api/integrations/eest/service-requests` on CAMS).
 - A request that's Resolved or Retracted in CAMS completes its task. Other CAMS status changes
   leave the task's status alone.
 - Completing the task in EEST closes the request in CAMS: `PUT /api/service-requests/:id` with
-  `{ status: "Resolved", append_note: "Closed in Operations Center by <name>: <notes>" }`, as the
-  `CAMS_USERNAME` account. Failures are retried every 5 minutes, and the task shows the sync state.
+  `{ status: "Resolved", append_note: "Closed in Operations Center by <name>: <notes>" }`, through
+  `PUT /api/integrations/eest/service-requests/:id` with the shared key. Failures are retried every 5 minutes, and the task shows the sync state.
   Demo tasks never call CAMS.

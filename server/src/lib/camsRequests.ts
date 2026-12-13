@@ -135,7 +135,7 @@ export async function assignCamsClient(camsClientId: number, clientId: string): 
 
 // Backfill: every open request in CAMS, once. Returns counts.
 export async function importOpenCamsRequests(): Promise<{ total: number; created: number; updated: number; unmatched: number }> {
-  const rows = await cams<any[]>("GET", "/api/service-requests");
+  const rows = await cams<any[]>("GET", "/service-requests");
   const open = (Array.isArray(rows) ? rows : []).filter((r) => !isClosedInCams(r?.status));
   const counts = { total: open.length, created: 0, updated: 0, unmatched: 0 };
   for (const raw of open) {
@@ -179,7 +179,7 @@ export async function closeInCams(taskId: string): Promise<void> {
   try {
     if (!isCamsConfigured()) throw new CamsError("CAMS isn't configured", 503);
     const note = `Closed in Operations Center by ${task.cams_close_by || "E-Tech"}${task.cams_close_notes ? `: ${task.cams_close_notes}` : "."}`;
-    await cams("PUT", `/api/service-requests/${task.cams_request_id}`, { status: "Resolved", append_note: note });
+    await cams("PUT", `/service-requests/${task.cams_request_id}`, { status: "Resolved", append_note: note }, task.cams_close_by || undefined);
     await pool.query(
       `UPDATE tasks SET cams_sync_status = 'done', cams_sync_error = NULL, cams_sync_attempts = cams_sync_attempts + 1, cams_sync_at = NOW(), cams_status = 'Resolved' WHERE id = $1`,
       [taskId]

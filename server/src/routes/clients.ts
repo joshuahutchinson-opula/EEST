@@ -4,6 +4,7 @@ import { isTech, requireAdmin, sessionUserName } from "../lib/roles";
 import { loadProjectWorkbook } from "../lib/workbookData";
 import { TECH_HIDDEN_AUDIT_EVENTS, TECH_HIDDEN_AUDIT_FIELDS } from "./audit";
 import { demoClause } from "../lib/demo";
+import { queueCams } from "../lib/camsSync";
 
 // Client records: name and short code, contacts, sites, with the client's projects, summary numbers
 // and recent activity. Tech sees only clients they have a project with (Projects pipeline), never
@@ -210,6 +211,9 @@ router.post("/", requireAdmin, async (req: Request, res: Response) => {
       ? (await db.query(`INSERT INTO client_sites (client_id, name, address) VALUES ($1, $2, $3) RETURNING *`, [result.rows[0].id, siteName, text(req.body.site?.address, 500) || null])).rows
       : [];
     await db.query("COMMIT");
+    // A new client is created in CAMS too, linked (INT-1); its site follows once the link exists.
+    queueCams("client", result.rows[0].id, sessionUserName(req));
+    for (const site of sites) queueCams("site", site.id, sessionUserName(req));
     res.status(201).json(mapClient(result.rows[0], false, sites));
   } catch (err: any) {
     await db.query("ROLLBACK").catch(() => {});
@@ -244,6 +248,9 @@ router.patch("/:id", requireAdmin, async (req: Request, res: Response) => {
     if (result.rows.length === 0) { await db.query("ROLLBACK"); return res.status(404).json({ error: "Client not found" }); }
     if (name) await db.query(`UPDATE projects SET client = $2, updated_at = NOW() WHERE client_id = $1`, [result.rows[0].id, name]);
     await db.query("COMMIT");
+    // EEST owns the name: a linked client is renamed in CAMS too (INT-1). An unlinked one isn't sent
+    // (it would make a second client there); it's matched on Clients › CAMS first.
+    if (name && result.rows[0].cams_client_id) queueCams("client", result.rows[0].id, sessionUserName(req));
     res.json(mapClient(result.rows[0], false));
   } catch (err: any) {
     await db.query("ROLLBACK").catch(() => {});
@@ -273,6 +280,8 @@ router.post("/:id/sites", requireAdmin, async (req: Request, res: Response) => {
       `UPDATE projects SET site_id = $1 WHERE site_id IS NULL AND client_id = $2 AND lower(trim(location)) = lower(trim($3))`,
       [result.rows[0].id, result.rows[0].client_id, name]
     );
+    // A site of a CAMS-linked client becomes a zone in CAMS (INT-1).
+    if ((await pool.query(`SELECT 1 FROM clients WHERE id = $1 AND cams_client_id IS NOT NULL`, [result.rows[0].client_id])).rows.length) queueCams("site", result.rows[0].id, sessionUserName(req));
     res.status(201).json(mapSite(result.rows[0], false));
   } catch (err: any) {
     const msg = conflict(err);
@@ -302,6 +311,8 @@ router.patch("/sites/:siteId", requireAdmin, async (req: Request, res: Response)
     if (result.rows.length === 0) { await db.query("ROLLBACK"); return res.status(404).json({ error: "Site not found" }); }
     if (name) await db.query(`UPDATE projects SET location = $2, updated_at = NOW() WHERE site_id = $1`, [result.rows[0].id, name]);
     await db.query("COMMIT");
+    // A renamed site renames its CAMS zone (and the zone on its assets) (INT-1).
+    if (name && (await pool.query(`SELECT 1 FROM clients WHERE id = $1 AND cams_client_id IS NOT NULL`, [result.rows[0].client_id])).rows.length) queueCams("site", result.rows[0].id, sessionUserName(req));
     res.json(mapSite(result.rows[0], false));
   } catch (err: any) {
     await db.query("ROLLBACK").catch(() => {});

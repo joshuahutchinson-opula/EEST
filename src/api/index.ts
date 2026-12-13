@@ -1,4 +1,4 @@
-import type { AsBuilt, AuditLogEntry, CatalogDevice, ChangeOrder, CommissioningItem, DocumentItem, InstallDevice, InstallStatus, InstallZone, InventoryActionInput, InventoryBatchAction, InventoryCategory, InventoryImportCheck, ProjectInventory, InventoryItem, InventoryItemDetail, InventoryLocation, InventoryTransaction, NotificationItem, Project, ProjectAsset, Quote, QuoteLineItem, Subcontractor, SynthesisOverride, Task, WorkbookAuditEntry, WorkbookSettings, AuditTarget, CalendarEvent, TeamMemberInfo, ClientContact, ClientDetail, ClientMergePreview, ClientSite, ClientSummary, SearchResults, CamsPlan, CamsSendResult, CamsUnmatchedRequest, ExportInfo, DashboardCharts, OpsDashboardData, ForecastField, ForecastRow, PoStage, PurchaseOrder, PurchaseOrderInput, StockGroup, ReceivePreviewLine, OrderInventoryItem, OrderDocument, ContractorCompany, PortalAccess, PortalUser } from "../types";
+import type { AsBuilt, AuditLogEntry, CatalogDevice, ChangeOrder, CommissioningItem, DocumentItem, InstallDevice, InstallStatus, InstallZone, InventoryActionInput, InventoryBatchAction, InventoryCategory, InventoryImportCheck, ProjectInventory, InventoryItem, InventoryItemDetail, InventoryLocation, InventoryTransaction, NotificationItem, Project, ProjectAsset, Quote, QuoteLineItem, Subcontractor, SynthesisOverride, Task, WorkbookAuditEntry, WorkbookSettings, AuditTarget, CalendarEvent, TeamMemberInfo, ClientContact, ClientDetail, ClientMergePreview, ClientSite, ClientSummary, SearchResults, CamsPlan, CamsSendResult, CamsUnmatchedRequest, CamsClientLinks, CamsSyncStatus, ExportInfo, DashboardCharts, OpsDashboardData, ForecastField, ForecastRow, PoStage, PurchaseOrder, PurchaseOrderInput, StockGroup, ReceivePreviewLine, OrderInventoryItem, OrderDocument, ContractorCompany, PortalAccess, PortalUser } from "../types";
 
 export const API_BASE = import.meta.env.VITE_API_URL || "/api";
 
@@ -164,6 +164,12 @@ export const API = {
     assignClient: (camsClientId: number, clientId: string) => apiFetch<{ filed: number }>("/cams/service-requests/assign", { method: "POST", body: JSON.stringify({ camsClientId, clientId }) }),
     importOpen: () => apiFetch<{ total: number; created: number; updated: number; unmatched: number }>("/cams/service-requests/import", { method: "POST" }),
     retryClose: (taskId: string) => apiFetch<{ syncStatus: string | null; syncError: string | null }>(`/cams/service-requests/retry/${taskId}`, { method: "POST" }),
+    // One client list (INT-1) and the link's sync status (INT-0), admins.
+    clientLinks: () => apiFetch<CamsClientLinks>("/cams/client-links"),
+    setClientLink: (camsClientId: number, clientId: string | null) => apiFetch<{ linked: { id: string; name: string } | null; sitesLinked: number; filed: number }>("/cams/client-links", { method: "POST", body: JSON.stringify({ camsClientId, clientId }) }),
+    createClientInCams: (clientId: string) => apiFetch<{ camsClientId: number | null }>("/cams/client-links/create", { method: "POST", body: JSON.stringify({ clientId }) }),
+    syncStatus: () => apiFetch<CamsSyncStatus>("/cams/sync-status"),
+    syncRetry: () => apiFetch<{ retried: number }>("/cams/sync-retry", { method: "POST" }),
   },
   projectAssets: {
     list: (projectId: string) => apiFetch<ProjectAsset[]>(`/projects/${projectId}/assets`),

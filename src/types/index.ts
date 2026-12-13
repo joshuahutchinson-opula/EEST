@@ -417,3 +417,13 @@ export interface DashboardCharts {
     camsProblems: { id: string; title: string; projectId: string; project: string }[];
   };
 }
+
+// One client list with CAMS (INT-1) and the CAMS link's sync status (INT-0), admins only.
+export interface CamsClientLinks {
+  camsClients: { camsId: number; camsName: string; linked: { id: string; name: string } | null; mismatch: boolean; suggestion: { id: string; name: string; reason: string } | null }[];
+  unlinkedClients: { id: string; name: string }[];
+}
+export interface CamsSyncStatus {
+  configured: boolean; lastSync: string | null; pending: number; failed: number; failedCloses: number;
+  problems: { id: number; kind: string; label: string; status: "pending" | "failed"; attempts: number; error: string | null; at: string | null }[];
+}

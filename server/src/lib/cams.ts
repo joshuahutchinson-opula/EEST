@@ -1,52 +1,49 @@
 // Client for CAMS, E-Tech's asset management app (repo joshuahutchinson-opula/E-Tech-CCSM).
-// EEST's server talks to CAMS with one dedicated CAMS admin account; the browser never does.
+// EEST's server calls CAMS's integration routes (/api/integrations/eest/...) with the shared
+// X-Integration-Key (CAMS_INTEGRATION_KEY) — the same key CAMS uses to call EEST (INT-0). No CAMS
+// login is used. The browser never calls CAMS.
 import { ASSET_CATEGORY_FOR_INSTALL_TYPE, camsTypeForCategories } from "./categories";
 
 export type CamsImportType = "cameras" | "doors" | "servers" | "switches" | "software";
 export const CAMS_IMPORT_TYPES: CamsImportType[] = ["cameras", "doors", "servers", "switches", "software"];
 
 export class CamsError extends Error {
-  constructor(message: string, readonly status: number, readonly body?: { imported?: number }) { super(message); }
+  constructor(message: string, readonly status: number, readonly body?: { imported?: number; needs_match?: boolean; cams_client_id?: number }) { super(message); }
 }
 
 const config = () => ({
-  url: (process.env.CAMS_API_URL || "").replace(/\/+$/, ""),
-  username: process.env.CAMS_USERNAME || "",
-  password: process.env.CAMS_PASSWORD || "",
+  url: (process.env.CAMS_API_URL || "").replace(/\/+$/, "").replace(/\/api$/, ""),
+  key: process.env.CAMS_INTEGRATION_KEY || "",
 });
 
 export function isCamsConfigured(): boolean {
   const c = config();
-  return !!(c.url && c.username && c.password);
+  return !!(c.url && c.key);
 }
 
-// CAMS tokens last 42 days; keep one in memory and log in again when CAMS rejects it.
-let cachedToken: string | null = null;
-
-async function login(): Promise<string> {
-  const c = config();
-  const res = await fetch(`${c.url}/api/auth/login`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ username: c.username, password: c.password }),
-  });
-  const body = (await res.json().catch(() => ({}))) as { token?: string; error?: string };
-  if (!res.ok || !body.token) throw new CamsError(`CAMS login failed: ${body.error || res.statusText}`, 502);
-  cachedToken = body.token;
-  return body.token;
-}
-
-export async function cams<T>(method: "GET" | "POST" | "PUT", path: string, body?: unknown): Promise<T> {
+// path is relative to CAMS's /api/integrations/eest, e.g. "/clients". actor names who did it in
+// EEST, for CAMS's activity log ("<actor> (via EEST)").
+export async function cams<T>(method: "GET" | "POST" | "PUT", path: string, body?: unknown, actor?: string): Promise<T> {
   if (!isCamsConfigured()) throw new CamsError("CAMS isn't configured", 503);
-  const send = async (token: string) => fetch(`${config().url}${path}`, {
-    method,
-    headers: { Authorization: `Bearer ${token}`, ...(body !== undefined ? { "Content-Type": "application/json" } : {}) },
-    body: body !== undefined ? JSON.stringify(body) : undefined,
-  });
-  let res = await send(cachedToken || (await login()));
-  if (res.status === 401) res = await send(await login());
+  const c = config();
+  let res: globalThis.Response;
+  try {
+    res = await fetch(`${c.url}/api/integrations/eest${path}`, {
+      method,
+      headers: {
+        "X-Integration-Key": c.key,
+        ...(actor ? { "X-Acting-User": encodeURIComponent(actor.slice(0, 80)) } : {}),
+        ...(body !== undefined ? { "Content-Type": "application/json" } : {}),
+      },
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+      signal: AbortSignal.timeout(30_000),
+    });
+  } catch (err) {
+    throw new CamsError(`Couldn't reach CAMS (${err instanceof Error ? err.message : String(err)})`, 502);
+  }
   const data = (await res.json().catch(() => ({}))) as T & { error?: string };
-  if (!res.ok) throw new CamsError(data?.error || `CAMS returned ${res.status}`, res.status >= 500 ? 502 : res.status, data as { imported?: number });
+  if (res.status === 401) throw new CamsError("CAMS refused the integration key. Check CAMS_INTEGRATION_KEY on both servers.", 502);
+  if (!res.ok) throw new CamsError(data?.error || `CAMS returned ${res.status}`, res.status >= 500 ? 502 : res.status, data as CamsError["body"]);
   return data;
 }
 

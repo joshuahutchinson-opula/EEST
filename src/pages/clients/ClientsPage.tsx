@@ -114,7 +114,7 @@ export function ClientsPage({ navigate }: { navigate: (p: Page) => void }) {
 
   const viewToggle = !tech && (
     <div className="flex h-8 rounded-xl overflow-hidden w-fit" style={G.btn}>
-      {(["clients", "contractors", "cams"] as const).map((v) => <button key={v} onClick={() => setView(v)} className={clsx("px-3 text-body font-bold cursor-pointer", view === v ? "text-white bg-white/[0.10]" : "text-[#8b949e]")}>{v === "clients" ? "Clients" : v === "contractors" ? "Contractors" : "CAMS requests"}</button>)}
+      {(["clients", "contractors", "cams"] as const).map((v) => <button key={v} onClick={() => setView(v)} className={clsx("px-3 text-body font-bold cursor-pointer", view === v ? "text-white bg-white/[0.10]" : "text-[#8b949e]")}>{v === "clients" ? "Clients" : v === "contractors" ? "Contractors" : "CAMS"}</button>)}
     </div>
   );
   if (!tech && view === "contractors") return <div><div className="px-3 md:px-5 pt-4">{viewToggle}</div><ContractorCompaniesPanel /></div>;

@@ -5,6 +5,7 @@ import { API, ApiError } from "../../api";
 import { G } from "../../lib/constants";
 import { fmtDateFull } from "../../lib/utils";
 import type { CamsUnmatchedRequest, ClientSummary } from "../../types";
+import { CamsClientLinksPanel, CamsSyncPanel } from "./CamsLinks";
 
 // CAMS service requests (F26, admins only): requests whose CAMS client isn't linked to a client
 // yet, and the one-off import of every open CAMS request. Linked requests land as tasks on the
@@ -43,12 +44,14 @@ export function CamsRequestsPanel() {
   return (
     <div className="px-3 md:px-5 py-4 md:py-6 space-y-4 max-w-4xl">
       <div className="flex items-start justify-between gap-3 flex-wrap">
-        <div><h1 className="text-white font-extrabold text-2xl md:text-3xl tracking-tight">CAMS requests</h1>
+        <div><h1 className="text-white font-extrabold text-2xl md:text-3xl tracking-tight">CAMS</h1>
           <p className="text-[#8b949e] text-body mt-0.5">Service requests from CAMS become tasks on the client's Support item. Completing the task closes the request in CAMS. Requests from a CAMS client that isn't linked to a client wait here.</p></div>
         <button onClick={importOpen} disabled={importing} className="h-8 px-3 rounded-lg text-white text-meta font-bold cursor-pointer disabled:opacity-50 flex items-center gap-1.5" style={{ background: "#3b82f6" }}>
           {importing ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <DownloadCloud className="w-3.5 h-3.5" />} Import open CAMS requests
         </button>
       </div>
+      <CamsSyncPanel />
+      <CamsClientLinksPanel />
       <h2 className="text-white font-bold text-[15px]">Unmatched CAMS requests</h2>
       {rows === null ? <p className="text-[#8b949e] text-body">Loading…</p> : rows.length === 0 ? <p className="text-[#8b949e] text-body">None. Every CAMS request has a client.</p> : (
         <>

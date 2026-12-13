@@ -36,6 +36,8 @@ import clientsRouter from "./routes/clients";
 import searchRouter from "./routes/search";
 import camsRouter from "./routes/cams";
 import integrationsRouter from "./routes/integrations";
+import camsDirectoryRouter from "./routes/camsDirectory";
+import { startCamsOutbox } from "./lib/camsSync";
 import camsServiceRequestsRouter from "./routes/camsServiceRequests";
 import exportsRouter from "./routes/exports";
 import dashboardRouter from "./routes/dashboard";
@@ -85,6 +87,7 @@ app.use("/api/clients", clientsRouter);
 app.use("/api/search", searchRouter);
 app.use("/api/cams", camsRouter);
 app.use("/api/integrations/cams/service-requests", camsServiceRequestsRouter);
+app.use("/api/integrations/cams", camsDirectoryRouter);
 app.use("/api/integrations/cams", integrationsRouter);
 app.use("/api/dashboard", dashboardRouter);
 app.use("/api/forecast", forecastRouter);
@@ -103,6 +106,7 @@ initDB()
     startOverdueChecks();
     startLateOrderChecks();
     startClientReminderChecks();
+    startCamsOutbox();
     startCamsCloseRetries();
     app.listen(PORT, () => {
       console.log("Server running on port " + PORT);

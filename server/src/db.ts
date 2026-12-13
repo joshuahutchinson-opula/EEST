@@ -848,6 +848,27 @@ export async function initDB() {
     await client.query(`UPDATE change_orders SET submitted_at = updated_at, reminder_3_sent_at = NOW(), reminder_7_sent_at = NOW() WHERE status = 'submitted' AND submitted_at IS NULL`);
     await client.query(`ALTER TABLE projects ADD COLUMN IF NOT EXISTS client_reminders_off BOOLEAN NOT NULL DEFAULT FALSE`);
 
+    // One client list with CAMS (INT-0, INT-1). Each site stores the CAMS zone it is; cams_outbox
+    // queues EEST's calls to CAMS (new or renamed clients and sites), retried until CAMS takes them.
+    await client.query(`ALTER TABLE client_sites ADD COLUMN IF NOT EXISTS cams_zone_id INTEGER`);
+    await client.query(`CREATE UNIQUE INDEX IF NOT EXISTS client_sites_cams_zone_id_key ON client_sites (cams_zone_id) WHERE cams_zone_id IS NOT NULL`);
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS cams_outbox (
+        id SERIAL PRIMARY KEY,
+        kind TEXT NOT NULL,
+        ref TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'sent', 'failed')),
+        attempts INTEGER NOT NULL DEFAULT 0,
+        last_error TEXT,
+        last_error_at TIMESTAMPTZ,
+        actor TEXT,
+        next_try_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        sent_at TIMESTAMPTZ
+      )
+    `);
+    await client.query(`CREATE UNIQUE INDEX IF NOT EXISTS cams_outbox_pending_key ON cams_outbox (kind, ref) WHERE status = 'pending'`);
+
     // CAMS service requests (F26). A client's CAMS client id routes its requests to its Support
     // item; it's filled once from the per-project CAMS picks where that's unambiguous (one CAMS
     // client for the client, and no other client using it). Each request is one task.

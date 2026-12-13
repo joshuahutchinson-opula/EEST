@@ -1,0 +1,63 @@
+import { Router, Request, Response, NextFunction } from "express";
+import pool from "../db";
+import { checkIntegrationKey } from "../lib/integrationKey";
+import { logCamsLink } from "../lib/camsSync";
+
+// One client list (INT-1), CAMS → EEST: a client or zone created in CAMS. CAMS's server calls these
+// with the shared X-Integration-Key (no user). Each returns the EEST id CAMS stores for the link.
+// A client EEST already has under that name is not linked automatically: it's refused (409,
+// needs_match) and waits for an admin to match it on Clients › CAMS.
+const router = Router();
+const keyed = (req: Request, res: Response, next: NextFunction) => { if (checkIntegrationKey(req, res)) next(); };
+
+const VIA = "CAMS (via CAMS)";
+const posInt = (v: unknown) => (Number.isInteger(Number(v)) && Number(v) > 0 ? Number(v) : null);
+const text = (v: unknown, max: number) => (typeof v === "string" ? v.trim().slice(0, max) : "");
+
+// POST /api/integrations/cams/clients { cams_client_id, name }
+router.post("/clients", keyed, async (req: Request, res: Response) => {
+  const camsId = posInt(req.body?.cams_client_id);
+  const name = text(req.body?.name, 200);
+  if (!camsId || !name) return res.status(400).json({ error: "cams_client_id and name are required" });
+  try {
+    const linked = (await pool.query(`SELECT id FROM clients WHERE cams_client_id = $1`, [camsId])).rows[0];
+    if (linked) return res.json({ eest_client_id: linked.id });
+    const same = (await pool.query(`SELECT id FROM clients WHERE lower(trim(name)) = lower($1)`, [name])).rows[0];
+    if (same) return res.status(409).json({ error: `EEST already has a client called ${name}. An admin can match them on Clients › CAMS.`, needs_match: true });
+    const created = (await pool.query(`INSERT INTO clients (name, cams_client_id) VALUES ($1, $2) RETURNING id`, [name, camsId])).rows[0];
+    await logCamsLink("CAMS link", `Client ${name} created from CAMS and linked (CAMS client ${camsId}).`, VIA);
+    res.status(201).json({ eest_client_id: created.id });
+  } catch (err) {
+    console.error("POST /integrations/cams/clients error:", err);
+    res.status(500).json({ error: "Failed to create the client" });
+  }
+});
+
+// POST /api/integrations/cams/sites { cams_client_id, cams_zone_id, name }
+router.post("/sites", keyed, async (req: Request, res: Response) => {
+  const camsClientId = posInt(req.body?.cams_client_id);
+  const zoneId = posInt(req.body?.cams_zone_id);
+  const name = text(req.body?.name, 200);
+  if (!camsClientId || !zoneId || !name) return res.status(400).json({ error: "cams_client_id, cams_zone_id and name are required" });
+  try {
+    const client = (await pool.query(`SELECT id, name FROM clients WHERE cams_client_id = $1`, [camsClientId])).rows[0];
+    if (!client) return res.status(409).json({ error: "That CAMS client isn't linked to an EEST client yet" });
+    const linked = (await pool.query(`SELECT id FROM client_sites WHERE cams_zone_id = $1`, [zoneId])).rows[0];
+    if (linked) return res.json({ eest_site_id: linked.id });
+    const same = (await pool.query(`SELECT id, cams_zone_id FROM client_sites WHERE client_id = $1 AND lower(trim(name)) = lower($2)`, [client.id, name])).rows[0];
+    if (same && same.cams_zone_id) return res.status(409).json({ error: `Site ${name} is already linked to another CAMS zone` });
+    if (same) {
+      await pool.query(`UPDATE client_sites SET cams_zone_id = $1, updated_at = NOW() WHERE id = $2`, [zoneId, same.id]);
+      await logCamsLink("CAMS link", `Site ${name} (${client.name}) linked to its CAMS zone.`, VIA);
+      return res.json({ eest_site_id: same.id });
+    }
+    const created = (await pool.query(`INSERT INTO client_sites (client_id, name, cams_zone_id) VALUES ($1, $2, $3) RETURNING id`, [client.id, name, zoneId])).rows[0];
+    await logCamsLink("CAMS link", `Site ${name} (${client.name}) created from a CAMS zone and linked.`, VIA);
+    res.status(201).json({ eest_site_id: created.id });
+  } catch (err) {
+    console.error("POST /integrations/cams/sites error:", err);
+    res.status(500).json({ error: "Failed to create the site" });
+  }
+});
+
+export default router;
