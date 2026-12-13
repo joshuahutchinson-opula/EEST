@@ -284,6 +284,21 @@ async function projectsData(req: Request) {
     };
   });
 
+  // Waiting on the client (EEST-007): change orders sent to the client and not yet approved or
+  // declined, longest waiting first. No prices. Each row carries its team, as deadlines do.
+  const waiting = (await pool.query(
+    `SELECT co.id, co.title, p.id AS project_id, p.name, p.client, COALESCE(co.submitted_at, co.updated_at) AS sent_at,
+       FLOOR(EXTRACT(EPOCH FROM (NOW() - COALESCE(co.submitted_at, co.updated_at))) / 86400)::int AS days, p.assignee_name,
+       COALESCE((SELECT jsonb_agg(c->>'name') FROM jsonb_array_elements(CASE WHEN jsonb_typeof(p.collaborators) = 'array' THEN p.collaborators ELSE '[]'::jsonb END) c WHERE c->>'name' IS NOT NULL), '[]'::jsonb) AS collaborators
+     FROM change_orders co JOIN projects p ON p.id = co.project_id
+     WHERE co.status = 'submitted' AND p.deleted_at IS NULL${demo}
+     ORDER BY sent_at, p.name`
+  )).rows.map((r) => ({
+    id: r.id as string, projectId: r.project_id as string, project: r.name as string, client: (r.client || "") as string,
+    what: `Change order: ${r.title}`, kind: "change-order" as const, sentAt: (r.sent_at as Date).toISOString(), daysWaiting: Number(r.days),
+    team: [r.assignee_name, ...(r.collaborators || [])].filter(Boolean) as string[],
+  }));
+
   // Team workload: open and overdue tasks per person, top 6.
   const workload = (await pool.query(
     `SELECT t.assignee AS name, COUNT(*)::int AS open,
@@ -307,6 +322,7 @@ async function projectsData(req: Request) {
     attention, attentionCount: attention.length,
     procurement: { stages: ["ordered", "shipped", "arrived_jamaica", "received", "on_site"].map((stage) => ({ stage, count: proc.find((r) => r.stage === stage)?.n ?? 0 })), late: late.length, nextArrival },
     deadlines,
+    waiting,
     workload,
   };
 }

@@ -43,7 +43,7 @@ export type WorkbookTab = "asset-list" | "cost-margin" | "bom" | "synthesis";
 
 export interface AuditLogEntry { id: string; projectId: string; event: string; details: string; timestamp: string; user: string; userEmail?: string; field?: string; oldValue?: string; newValue?: string; notificationType?: string; actionUrl?: string; }
 
-export interface ChangeOrder { id: string; projectId: string; title: string; description: string; costImpact: number; status: "draft" | "submitted" | "approved" | "rejected"; createdAt: string; updatedAt: string; createdBy: string; }
+export interface ChangeOrder { id: string; projectId: string; title: string; description: string; costImpact: number; status: "draft" | "submitted" | "approved" | "rejected"; submittedAt?: string; createdAt: string; updatedAt: string; createdBy: string; }
 
 export interface Project {
   id: string;
@@ -404,6 +404,8 @@ export interface DashboardCharts {
     procurement: { stages: { stage: PoStage; count: number }[]; late: number; nextArrival: string | null };
     // Upcoming deadlines (EEST-002): due in the next 30 days or overdue, soonest first.
     deadlines: { id: string; name: string; client: string; due: string; daysLeft: number; devices: number; installed: number; installedPct: number | null; timeUsedPct: number; status: "on-track" | "behind" | "overdue"; team: string[] }[];
+    // Waiting on the client (EEST-007): change orders sent and not yet decided, longest waiting first.
+    waiting: { id: string; projectId: string; project: string; client: string; what: string; kind: "change-order"; sentAt: string; daysWaiting: number; team: string[] }[];
     workload: DashLoad[];
   };
   support: {

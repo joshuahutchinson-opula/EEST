@@ -22,6 +22,11 @@ export function portalUrl(): string {
   return (process.env.PORTAL_URL || process.env.APP_BASE_URL || "http://localhost:5173").replace(/\/+$/, "");
 }
 
+// Where a client goes to approve or decline what's waiting for them (EEST-007 reminders).
+export function clientApprovalLink(email: string): string {
+  return `${portalUrl()}/portal/login?email=${encodeURIComponent(email)}`;
+}
+
 // ── Domains ────────────────────────────────────────────────────────────────
 export const emailDomain = (email: string) => email.trim().toLowerCase().split("@")[1] || "";
 export const isEmail = (v: unknown): v is string => typeof v === "string" && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.trim()) && v.length <= 254;

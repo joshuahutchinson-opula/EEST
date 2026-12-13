@@ -30,7 +30,7 @@ import { Link2 } from "lucide-react";
 
 export const PD_OVERVIEW_STEPS: TutorialStep[] = [
   { target: "pd-stats", title: "Key Stats", description: "Value, live camera and device counts (pulled straight from the Assets tab), due date, and install progress." },
-  { target: "pd-tabs", title: "Everything About This Project", description: "Five tabs: Overview; Work (Tasks, Schedule, Commissioning); Equipment (Assets, Inventory, Procurement); Documents (Files, Change orders, Exports); and People & history (Subcontractors, Audit log). Counts show open tasks, change orders waiting on the client and late orders." },
+  { target: "pd-tabs", title: "Everything About This Project", description: "Five tabs: Overview; Work (Tasks, Schedule, Commissioning); Equipment (Assets, Inventory, Procurement); Documents (Files, Change orders, Exports); and People & history (Subcontractors, Audit log). Counts show open tasks, change orders waiting on the client and late orders. Send a change order to the client from its card: while any is undecided the header shows Waiting on client, and the client is reminded by email after 3 and 7 days (admins can turn reminders off in Change orders)." },
   { target: "pd-scope", title: "Project Scope", description: "A written summary of what this project covers." },
   { target: "pd-team", title: "Team", description: "Everyone assigned to this project and their role." },
   { target: "pd-timeline", title: "Stage Timeline", description: "The full history of stage changes this project has gone through, with dates." },
@@ -51,6 +51,8 @@ export function ProjectDetail({ navigate }: { navigate: (p: Page) => void }) {
   useAutoTutorial("project-detail", PD_OVERVIEW_STEPS, activeTab === "overview");
   const [auditLog, setAuditLog] = useState<AuditLogEntry[]>([]);
   const [changeOrders, setChangeOrders] = useState<ChangeOrder[]>([]);
+  // Client reminders for change orders waiting on the client (EEST-007), admins only.
+  const [remindersOff, setRemindersOff] = useState<boolean | null>(null);
   const [showNewCO, setShowNewCO] = useState(false);
   // A change-order link (?co=<id>, EEST-008) highlights that change order once they load.
   const [linkedCO] = useState(() => queryParam("co"));
@@ -103,6 +105,7 @@ export function ProjectDetail({ navigate }: { navigate: (p: Page) => void }) {
     if (project) {
       API.audit.list(project.id).then(setAuditLog).catch(() => setAuditLog([]));
       API.changeOrders.list(project.id).then((cos) => { setChangeOrders(cos); setCoLoaded(true); }).catch(() => setChangeOrders([]));
+      if (!tech) API.changeOrders.clientReminders(project.id).then((r) => setRemindersOff(r.off)).catch(() => setRemindersOff(null));
       API.tasks.list(project.id).then((ts) => setOpenTasks(ts.filter((t) => t.status !== "complete").length)).catch(() => setOpenTasks(0));
       API.procurement.forProject(project.id).then((os) => setLateOrders(os.filter((o) => o.late).length)).catch(() => setLateOrders(0));
       API.projectAssets.list(project.id).then(setProjectAssets).catch(() => setProjectAssets([]));
@@ -114,6 +117,16 @@ export function ProjectDetail({ navigate }: { navigate: (p: Page) => void }) {
       }
     }
   }, [project]);
+
+  const sendCOToClient = async (co: ChangeOrder) => {
+    if (!project) return;
+    try { const updated = await API.changeOrders.update(project.id, co.id, { status: "submitted" }); setChangeOrders((prev) => prev.map((c) => (c.id === co.id ? updated : c))); toast.success("Sent to the client for approval"); } catch { toast.error("Failed to send the change order"); }
+  };
+  const toggleReminders = async (off: boolean) => {
+    if (!project) return;
+    try { const r = await API.changeOrders.setClientReminders(project.id, off); setRemindersOff(r.off); toast.success(r.off ? "Client reminders turned off" : "Client reminders turned on"); } catch { toast.error("Failed to save the reminder setting"); }
+  };
+  const daysSince = (iso?: string) => (iso ? Math.max(0, Math.floor((Date.now() - Date.parse(iso)) / 864e5)) : 0);
 
   const handleCreateCO = async () => {
     if (!project || !newCOTitle.trim()) return;
@@ -166,6 +179,7 @@ export function ProjectDetail({ navigate }: { navigate: (p: Page) => void }) {
             {!isProjPipe && ls && <span className="text-meta font-extrabold px-2 py-0.5 rounded-full" style={{ background: ls.bg, color: ls.text }}>{p.leadSource}</span>}
             {!isProjPipe && <span className="text-rose-400 text-meta font-extrabold px-2 py-0.5 rounded-full bg-rose-500/12">{p.risk.toUpperCase()} RISK</span>}
             {isProjPipe && p.supportType && <span className="text-meta font-extrabold px-2 py-0.5 rounded-full" style={{ background: "rgba(139,92,246,0.15)", color: "#a78bfa" }}>{SUPPORT_TYPE_LABELS[p.supportType]}</span>}
+            {waitingCOs > 0 && <button onClick={() => setActiveTab("change-orders")} className="text-meta font-extrabold px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-300 hover:brightness-125 cursor-pointer" title="Change orders sent to the client and not yet approved or declined">Waiting on client · {waitingCOs}</button>}
           </div>
           <h1 className="text-white font-extrabold text-3xl md:text-4xl tracking-tight mb-1 flex items-center gap-3 flex-wrap">{p.name}<DemoChip show={!!p.isDemo} /></h1>
           <p className="text-[#8b949e] text-[14px] md:text-[15px] flex items-center gap-1.5"><Building2 className="w-3.5 h-3.5" /> {p.clientId ? <button onClick={() => { localStorage.setItem("active_client_id", p.clientId!); navigate("clients"); }} className="hover:text-white underline-offset-2 hover:underline cursor-pointer">{p.client}</button> : p.client} · <MapPin className="w-3.5 h-3.5 ml-1" /> {p.location}</p>
@@ -248,7 +262,7 @@ export function ProjectDetail({ navigate }: { navigate: (p: Page) => void }) {
       {activeTab === "documents" && <DocumentList projectId={p.id} />}
       {activeTab === "change-orders" && (
         <div>
-          <div className="flex items-center justify-between mb-3"><p className="text-[#8b949e] text-body">{changeOrders.length} change orders</p><button onClick={() => setShowNewCO(true)} className="flex items-center gap-1.5 h-8 px-3 rounded-xl text-white text-body font-extrabold cursor-pointer" style={{ background: "#3b82f6" }}><Plus className="w-3 h-3" /> New Change Order</button></div>
+          <div className="flex items-center justify-between mb-3"><div className="flex items-center gap-3 flex-wrap"><p className="text-[#8b949e] text-body">{changeOrders.length} change orders</p>{!tech && remindersOff !== null && <label className="flex items-center gap-1.5 text-meta text-[#c9d1d9] cursor-pointer" title="Emails the client after 3 and 7 days while a change order waits for their decision"><input type="checkbox" checked={!remindersOff} onChange={(e) => toggleReminders(!e.target.checked)} className="accent-blue-500 cursor-pointer" /> Remind the client after 3 and 7 days</label>}</div><button onClick={() => setShowNewCO(true)} className="flex items-center gap-1.5 h-8 px-3 rounded-xl text-white text-body font-extrabold cursor-pointer" style={{ background: "#3b82f6" }}><Plus className="w-3 h-3" /> New Change Order</button></div>
           {showNewCO && (
             <div className="rounded-2xl p-4 mb-3" style={G.card}>
               <div className="space-y-2">
@@ -260,7 +274,7 @@ export function ProjectDetail({ navigate }: { navigate: (p: Page) => void }) {
             </div>
           )}
           {changeOrders.length === 0 && !showNewCO ? <EmptyState icon={AlertTriangle} title="No change orders" description="Create one to track scope changes." /> : (
-            <div className="space-y-2">{changeOrders.map((co) => (<div key={co.id} id={`co-${co.id}`} className="rounded-2xl p-4" style={{ ...G.card, ...(co.id === linkedCO ? { border: "1px solid rgba(59,130,246,0.7)" } : {}) }}><div className="flex items-center justify-between"><div><p className="text-white text-[15px] font-bold">{co.title}</p>{co.description && <p className="text-[#8b949e] text-body mt-0.5">{co.description}</p>}</div><span className={clsx("text-meta font-extrabold px-2 py-0.5 rounded-full", co.status === "approved" ? "bg-emerald-500/12 text-emerald-400" : co.status === "submitted" ? "bg-blue-500/12 text-blue-400" : co.status === "rejected" ? "bg-rose-500/12 text-rose-400" : "bg-amber-500/12 text-amber-400")}>{co.status}</span></div><div className="flex items-center justify-between mt-2"><span className="text-[#8b949e] text-meta">{co.createdBy} · {fmtDateFull(co.createdAt)}</span><div className="flex items-center gap-2">{!tech && co.costImpact !== 0 && <span className="text-white text-[14px] font-extrabold">{fmt(co.costImpact)}</span>}{!tech && <button onClick={async () => { try { const { blob, filename } = await API.changeOrders.generateDocx(p.id, co.id); downloadBlob(blob, filename); } catch { toast.error("Failed to generate document"); } }} className="w-7 h-7 rounded-lg flex items-center justify-center hover:bg-white/[0.08] cursor-pointer" title="Download Change Order document"><FileDown className="w-3.5 h-3.5 text-[#8b949e]" /></button>}</div></div></div>))}</div>
+            <div className="space-y-2">{changeOrders.map((co) => (<div key={co.id} id={`co-${co.id}`} className="rounded-2xl p-4" style={{ ...G.card, ...(co.id === linkedCO ? { border: "1px solid rgba(59,130,246,0.7)" } : {}) }}><div className="flex items-center justify-between"><div><p className="text-white text-[15px] font-bold">{co.title}</p>{co.description && <p className="text-[#8b949e] text-body mt-0.5">{co.description}</p>}</div><span className={clsx("text-meta font-extrabold px-2 py-0.5 rounded-full", co.status === "approved" ? "bg-emerald-500/12 text-emerald-400" : co.status === "submitted" ? "bg-blue-500/12 text-blue-400" : co.status === "rejected" ? "bg-rose-500/12 text-rose-400" : "bg-amber-500/12 text-amber-400")}>{co.status}</span></div><div className="flex items-center justify-between mt-2"><span className="text-[#8b949e] text-meta">{co.createdBy} · {fmtDateFull(co.createdAt)}{co.status === "submitted" && co.submittedAt && <> · <span className={daysSince(co.submittedAt) >= 7 ? "text-rose-300" : daysSince(co.submittedAt) >= 3 ? "text-amber-300" : undefined}>sent {fmtDateFull(co.submittedAt)}, waiting {daysSince(co.submittedAt)} day{daysSince(co.submittedAt) === 1 ? "" : "s"}</span></>}</span><div className="flex items-center gap-2">{!tech && co.status === "draft" && <button onClick={() => sendCOToClient(co)} className="h-7 px-2.5 rounded-lg text-white text-meta font-extrabold cursor-pointer" style={{ background: "#3b82f6" }} title="The client can approve or decline it on the E-Tech portal">Send to client</button>}{!tech && co.costImpact !== 0 && <span className="text-white text-[14px] font-extrabold">{fmt(co.costImpact)}</span>}{!tech && <button onClick={async () => { try { const { blob, filename } = await API.changeOrders.generateDocx(p.id, co.id); downloadBlob(blob, filename); } catch { toast.error("Failed to generate document"); } }} className="w-7 h-7 rounded-lg flex items-center justify-center hover:bg-white/[0.08] cursor-pointer" title="Download Change Order document"><FileDown className="w-3.5 h-3.5 text-[#8b949e]" /></button>}</div></div></div>))}</div>
           )}
         </div>
       )}

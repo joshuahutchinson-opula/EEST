@@ -838,6 +838,15 @@ export async function initDB() {
     await client.query(`ALTER TABLE documents ADD COLUMN IF NOT EXISTS shared_with_client BOOLEAN NOT NULL DEFAULT FALSE`);
     await client.query(`ALTER TABLE documents ADD COLUMN IF NOT EXISTS contractor_company_id UUID REFERENCES contractor_companies(id) ON DELETE SET NULL`);
     await client.query(`ALTER TABLE change_orders ADD COLUMN IF NOT EXISTS client_decision_note TEXT`);
+    // Waiting on the client (EEST-007): when a change order was sent to the client, the 3- and 7-day
+    // reminders sent for it (each once), and a per-project switch to stop client reminders. Change
+    // orders already waiting when this arrived count as reminded, so the first run doesn't email
+    // clients about old items all at once.
+    await client.query(`ALTER TABLE change_orders ADD COLUMN IF NOT EXISTS submitted_at TIMESTAMPTZ`);
+    await client.query(`ALTER TABLE change_orders ADD COLUMN IF NOT EXISTS reminder_3_sent_at TIMESTAMPTZ`);
+    await client.query(`ALTER TABLE change_orders ADD COLUMN IF NOT EXISTS reminder_7_sent_at TIMESTAMPTZ`);
+    await client.query(`UPDATE change_orders SET submitted_at = updated_at, reminder_3_sent_at = NOW(), reminder_7_sent_at = NOW() WHERE status = 'submitted' AND submitted_at IS NULL`);
+    await client.query(`ALTER TABLE projects ADD COLUMN IF NOT EXISTS client_reminders_off BOOLEAN NOT NULL DEFAULT FALSE`);
 
     // CAMS service requests (F26). A client's CAMS client id routes its requests to its Support
     // item; it's filled once from the per-project CAMS picks where that's unambiguous (one CAMS

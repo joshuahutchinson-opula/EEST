@@ -44,6 +44,7 @@ import portalRouter from "./routes/portal";
 import portalAdminRouter from "./routes/portalAdmin";
 import { startOverdueChecks } from "./lib/alerts";
 import { startLateOrderChecks } from "./lib/procurement";
+import { startClientReminderChecks } from "./lib/clientReminders";
 import { startCamsCloseRetries } from "./lib/camsRequests";
 import { requireWorkbook } from "./lib/features";
 
@@ -101,6 +102,7 @@ initDB()
   .then(() => {
     startOverdueChecks();
     startLateOrderChecks();
+    startClientReminderChecks();
     startCamsCloseRetries();
     app.listen(PORT, () => {
       console.log("Server running on port " + PORT);

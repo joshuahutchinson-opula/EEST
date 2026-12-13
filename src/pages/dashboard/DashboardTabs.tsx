@@ -8,6 +8,7 @@ import { G, PROJECT_COLUMNS } from "../../lib/constants";
 import { FORECAST_FILTER_KEY, PIPELINE_FILTER_KEY } from "../../lib/utils";
 import { COLUMNS } from "../pipeline/shared";
 import { CalendarSection } from "./CalendarSection";
+import { goTo, projectPath } from "../../lib/router";
 import type { DashAttention, DashboardCharts, DashLoad, Page } from "../../types";
 
 // The dashboards (F36): dense bento grids. A strip of six KPI tiles, then fixed-height widgets on a
@@ -330,6 +331,10 @@ export function ProjectsTab({ data, navigate, animate, calendar, me }: { data: D
   const dueSoon = deadlines.filter((d) => d.daysLeft >= 0).length;
   const behind = deadlines.filter((d) => d.status === "behind").length;
   const attention = p?.attention ?? [];
+  // Waiting on the client (EEST-007); a tech sees only the projects they're on.
+  const [allWaiting, setAllWaiting] = useState(false);
+  const waiting = (p?.waiting ?? []).filter((w) => !me || w.team.includes(me));
+  const overWeek = waiting.filter((w) => w.daysWaiting >= 7).length;
   return (
     <div className="space-y-3">
       <KpiStrip>
@@ -428,6 +433,13 @@ export function ProjectsTab({ data, navigate, animate, calendar, me }: { data: D
           legend={<><LegendDot color={CHART.series1} label="Open" /><LegendDot color={CHART.lost} label="Overdue" /></>}>
           <LoadBars rows={p?.workload ?? []} me={me} />
         </Widget>
+
+        <Widget span={12} size={allWaiting ? "auto" : "small"} title="Waiting on client"
+          figure={p ? `${waiting.length} waiting${overWeek ? ` · ${overWeek} over a week` : ""}` : undefined} figureTitle="Sent to the client and not yet approved or declined" loading={loading}
+          empty={!waiting.length} emptyText="Nothing is waiting on a client"
+          viewAll={waiting.length > 6 ? { count: waiting.length, open: allWaiting, onClick: () => setAllWaiting(!allWaiting) } : undefined}>
+          <WaitingList rows={allWaiting ? waiting : waiting.slice(0, 6)} />
+        </Widget>
       </BentoGrid>
       {calendar && <CalendarSection />}
     </div>
@@ -447,6 +459,25 @@ function DeadlineList({ rows, navigate }: { rows: NonNullable<Data>["projects"][
           <span className="text-meta text-[#a3acb9] tabular-nums whitespace-nowrap">{d.daysLeft < 0 ? `${-d.daysLeft} day${d.daysLeft === -1 ? "" : "s"} overdue` : d.daysLeft === 0 ? "today" : `in ${d.daysLeft} day${d.daysLeft === 1 ? "" : "s"}`}</span>
           <span className="text-meta text-[#c9d1d9] tabular-nums whitespace-nowrap w-[72px] text-right">{d.installedPct === null ? "No devices" : `${d.installedPct}%`}</span>
           <span className={chipClass(DEADLINE_TONE[d.status])}>{DEADLINE_LABEL[d.status]}</span>
+        </ListRow>
+      ))}
+    </Rows>
+  );
+}
+
+// Amber after 3 days, red after 7 (EEST-007). A row opens the change order itself.
+function WaitingList({ rows }: { rows: NonNullable<Data>["projects"]["waiting"] }) {
+  return (
+    <Rows>
+      {rows.map((w) => (
+        <ListRow key={w.id} onClick={() => goTo(`${projectPath(w.projectId, "change-orders")}?co=${encodeURIComponent(w.id)}`)} className="h-[34px]">
+          <span className="flex-1 min-w-0 truncate text-meta" title={`${w.what} · ${w.project} · ${w.client}`}>
+            <span className="text-white font-bold">{w.project}</span> <span className="text-[#8b949e] hidden sm:inline">· {w.client}</span> <span className="text-[#c9d1d9]">· {w.what}</span>
+          </span>
+          <span className="text-meta text-[#a3acb9] tabular-nums whitespace-nowrap hidden sm:inline">Sent {new Date(w.sentAt).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}</span>
+          {w.daysWaiting >= 3
+            ? <span className={clsx(chipClass(w.daysWaiting >= 7 ? "red" : "amber"), "w-[72px] text-center")}>{w.daysWaiting} days</span>
+            : <span className="text-meta font-bold tabular-nums whitespace-nowrap px-1.5 w-[72px] text-center text-[#c9d1d9]">{w.daysWaiting === 0 ? "Today" : `${w.daysWaiting} day${w.daysWaiting === 1 ? "" : "s"}`}</span>}
         </ListRow>
       ))}
     </Rows>

@@ -235,6 +235,8 @@ export const API = {
     update: (projectId: string, id: string, data: Partial<ChangeOrder>) => apiFetch<ChangeOrder>(`/change-orders/${projectId}/${id}`, { method: "PATCH", body: JSON.stringify(data) }),
     delete: (projectId: string, id: string) => apiFetch<void>(`/change-orders/${projectId}/${id}`, { method: "DELETE" }),
     generateDocx: (projectId: string, id: string) => apiFetchBlob(`/change-orders/${projectId}/${id}/docx`),
+    clientReminders: (projectId: string) => apiFetch<{ off: boolean }>(`/change-orders/${projectId}/client-reminders`),
+    setClientReminders: (projectId: string, off: boolean) => apiFetch<{ off: boolean }>(`/change-orders/${projectId}/client-reminders`, { method: "PUT", body: JSON.stringify({ off }) }),
   },
   tasks: {
     list: (projectId: string) => apiFetch<Task[]>(`/tasks/${projectId}`),
