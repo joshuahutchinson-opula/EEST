@@ -2,7 +2,8 @@ import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { AnimatePresence, motion } from "motion/react";
 import { CheckCircle2, ExternalLink, LifeBuoy, Link2, Plus, Trash2, Users } from "lucide-react";
-import { copyLink, queryParam, taskPath } from "../lib/router";
+import { copyLink, projectPath, queryParam, setUrl, taskPath } from "../lib/router";
+import { ItemGone } from "./NoAccess";
 import { clsx } from "clsx";
 import { API } from "../api";
 import { ConfirmDialog } from "./ConfirmDialog";
@@ -53,11 +54,12 @@ export function TaskList({ projectId }: { projectId: string }) {
   useEffect(() => { fetchTasks(); }, [fetchTasks]);
   // A task link (?task=<id>) opens that task once the list loads (EEST-004).
   const [linkedTask, setLinkedTask] = useState(() => queryParam("task"));
+  const [goneTask, setGoneTask] = useState(false);
   useEffect(() => {
     if (!linkedTask || loading) return;
     const t = tasks.find((x) => x.id === linkedTask);
     if (t) { setStatusFilter("all"); setEditingTask(t); setTimeout(() => document.getElementById(`task-${t.id}`)?.scrollIntoView({ block: "center", behavior: "smooth" }), 50); }
-    else if (tasks.length || !loading) toast.error("That task is no longer available");
+    else setGoneTask(true);
     setLinkedTask(null);
   }, [linkedTask, loading, tasks]);
   useEffect(() => { API.subcontractors.list(projectId).then(setSubcontractors).catch(() => setSubcontractors([])); }, [projectId]);
@@ -101,6 +103,7 @@ export function TaskList({ projectId }: { projectId: string }) {
   const priorityColors: Record<TaskPriority, string> = { low: "#94a3b8", medium: "#fbbf24", high: "#f87171" };
 
   if (loading) return <div className="space-y-2">{[1,2,3].map(i => <Skeleton key={i} className="h-16 rounded-xl" />)}</div>;
+      {goneTask && <ItemGone what="task" actionLabel="Open the project" onAction={() => { setGoneTask(false); setUrl(projectPath(projectId, "tasks"), "replace"); }} />}
 
   return (
     <div className="space-y-3">

@@ -3,6 +3,7 @@ import pool from "../db";
 import { inventoryCategoryFor } from "./categories";
 import { applyAction, defaultLocationId, type Actor } from "./inventory";
 import { notifyTeamMembers } from "./notify";
+import { orderLink } from "./links";
 import { PO_STAGE_LABELS, isLate, trackingUrl, type PoStage } from "./procurementMath";
 
 // Procurement tracking (F27): purchase orders, their items and their stage timeline. See db.ts.
@@ -166,7 +167,7 @@ export async function notifyLateOrders(): Promise<number> {
       await notifyTeamMembers([o.assignee_name], {
         type: "procurement-late", title: "Order late",
         details: `${what} for ${o.project_name} was expected ${new Date(o.expected_arrival).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" })} and is still at ${PO_STAGE_LABELS[o.stage as PoStage]}.`,
-        projectId: o.project_id,
+        projectId: o.project_id, link: orderLink(o.id),
       });
       await pool.query(`UPDATE purchase_orders SET late_notified_at = NOW() WHERE id = $1`, [o.id]);
       told++;

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { ItemGone } from "../../components/NoAccess";
 import { toast } from "sonner";
 import { AlertCircle, AlertTriangle, AppWindow, Camera, CloudUpload, CheckCircle2, CheckSquare, ChevronDown, ChevronUp, Clock, Cpu, DoorOpen, Key, Loader2, Package, PanelRight, Phone, Plus, Server, Trash2, Upload, Zap, ClipboardList } from "lucide-react";
 import { clsx } from "clsx";
@@ -76,6 +77,17 @@ export function InstallTracker({ navigate: _navigate }: { navigate: (p: Page) =>
     finally { setLoading(false); }
   }, []);
   useEffect(() => { fetchData(); }, [fetchData]);
+  // A device link (/install?project=&device=, EEST-008): scroll to it once loaded, or say it's gone.
+  const [focusDevice, setFocusDevice] = useState(() => { const d = localStorage.getItem("install_focus_device"); localStorage.removeItem("install_focus_device"); return d; });
+  const [goneDevice, setGoneDevice] = useState(false);
+  useEffect(() => {
+    if (!focusDevice || loading) return;
+    if (zones.some((z) => z.devices.some((d) => d.id === focusDevice))) setTimeout(() => document.getElementById(`device-${focusDevice}`)?.scrollIntoView({ block: "center", behavior: "smooth" }), 120);
+    else setGoneDevice(true);
+    const t = setTimeout(() => setFocusDevice(null), 4000);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loading]);
   // Changes made elsewhere (e.g. from the CAMS mobile app) show up without a manual reload.
   useEffect(() => {
     const refresh = () => { if (document.visibilityState === "visible") API.install.zones().then((z) => { setZones(z); cacheData("install", { projects, zones: z }); }).catch(() => {}); };
@@ -200,6 +212,7 @@ export function InstallTracker({ navigate: _navigate }: { navigate: (p: Page) =>
 
   return (
     <div className="px-3 md:px-5 py-4 md:py-6 max-w-[1600px] mx-auto w-full">
+      {goneDevice && <ItemGone what="device" actionLabel="See the installation list" onAction={() => setGoneDevice(false)} />}
       {camsProject && <CamsSendModal projectId={camsProject.id} projectName={camsProject.name} onClose={() => setCamsProject(null)} onSent={() => { API.install.zones().then(setZones).catch(() => {}); }} />}
       {unitPick && <UnitPickerModal deviceName={unitPick.device.name} units={unitPick.units} matchedModel={unitPick.matchedModel} busy={unitBusy} onPick={pickUnit} onClose={() => setUnitPick(null)} />}
       {removeFor && <RemoveDeviceModal device={removeFor.device} busy={removing} onConfirm={removeDevice} onClose={() => setRemoveFor(null)} />}
@@ -282,7 +295,7 @@ export function InstallTracker({ navigate: _navigate }: { navigate: (p: Page) =>
                     const meta = STATUS_META[device.status];
                     const TypeIcon = typeIcons[device.type] ?? Camera;
                     return (
-                      <div key={device.id} data-tour="it-device-row" style={{ borderTop: "1px solid rgba(255,255,255,0.04)" }}>
+                      <div key={device.id} id={`device-${device.id}`} data-tour="it-device-row" style={{ borderTop: "1px solid rgba(255,255,255,0.04)", ...(device.id === focusDevice ? { background: "rgba(59,130,246,0.12)" } : {}) }}>
                         <div className="grid gap-2 px-3 py-3 items-center" style={{ gridTemplateColumns: "36px 2fr 1fr 120px" }}>
                           <div className="w-7 h-7 rounded-xl flex items-center justify-center" style={{ background: "rgba(255,255,255,0.04)" }}><TypeIcon className="w-3.5 h-3.5 text-[#8b949e]" /></div>
                           <div className="min-w-0"><p className="text-white text-[13px] font-bold truncate">{device.name}</p><p className="text-[#8b949e] text-[11px]">{device.location}</p></div>

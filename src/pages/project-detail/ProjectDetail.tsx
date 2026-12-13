@@ -24,8 +24,8 @@ import { ProjectTeamCard } from "./ProjectTeamCard";
 import { SubcontractorTab } from "./SubcontractorTab";
 import type { AuditLogEntry, ChangeOrder, InstallZone, Page, Project, ProjectAsset, Quote, SynthesisOverride, TutorialStep } from "../../types";
 import { SELECTION_CHANGED } from "../../components/GlobalSearch";
-import { NoAccess } from "../../components/NoAccess";
-import { copyLink, groupOfTab, PROJECT_TAB_GROUPS, projectPath, setUrl, tabFromSegment } from "../../lib/router";
+import { ItemGone, NoAccess } from "../../components/NoAccess";
+import { copyLink, groupOfTab, PROJECT_TAB_GROUPS, projectPath, queryParam, setUrl, tabFromSegment } from "../../lib/router";
 import { Link2 } from "lucide-react";
 
 export const PD_OVERVIEW_STEPS: TutorialStep[] = [
@@ -52,6 +52,10 @@ export function ProjectDetail({ navigate }: { navigate: (p: Page) => void }) {
   const [auditLog, setAuditLog] = useState<AuditLogEntry[]>([]);
   const [changeOrders, setChangeOrders] = useState<ChangeOrder[]>([]);
   const [showNewCO, setShowNewCO] = useState(false);
+  // A change-order link (?co=<id>, EEST-008) highlights that change order once they load.
+  const [linkedCO] = useState(() => queryParam("co"));
+  const [coLoaded, setCoLoaded] = useState(false);
+  const [goneCO, setGoneCO] = useState(false);
   const [newCOTitle, setNewCOTitle] = useState("");
   const [newCODesc, setNewCODesc] = useState("");
   const [newCOCost, setNewCOCost] = useState("");
@@ -75,6 +79,12 @@ export function ProjectDetail({ navigate }: { navigate: (p: Page) => void }) {
   useEffect(() => { localStorage.setItem("pd_tab", activeTab); const g = groupOfTab(activeTab); if (g.id !== "overview") localStorage.setItem(`pd_sub:${g.id}`, activeTab); }, [activeTab]);
   // Each tab has its own address (/projects/<id>/<tab>); a tab change is a Back step.
   useEffect(() => { if (project) setUrl(projectPath(project.id, activeTab), "push", { keepQuery: true }); }, [activeTab, project]);
+  useEffect(() => {
+    if (!linkedCO || !coLoaded) return;
+    if (changeOrders.some((co) => co.id === linkedCO)) setTimeout(() => document.getElementById(`co-${linkedCO}`)?.scrollIntoView({ block: "center", behavior: "smooth" }), 80);
+    else setGoneCO(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [coLoaded]);
 
   const fetchProject = useCallback(async () => {
     setLoading(true);
@@ -92,7 +102,7 @@ export function ProjectDetail({ navigate }: { navigate: (p: Page) => void }) {
   useEffect(() => {
     if (project) {
       API.audit.list(project.id).then(setAuditLog).catch(() => setAuditLog([]));
-      API.changeOrders.list(project.id).then(setChangeOrders).catch(() => setChangeOrders([]));
+      API.changeOrders.list(project.id).then((cos) => { setChangeOrders(cos); setCoLoaded(true); }).catch(() => setChangeOrders([]));
       API.tasks.list(project.id).then((ts) => setOpenTasks(ts.filter((t) => t.status !== "complete").length)).catch(() => setOpenTasks(0));
       API.procurement.forProject(project.id).then((os) => setLateOrders(os.filter((o) => o.late).length)).catch(() => setLateOrders(0));
       API.projectAssets.list(project.id).then(setProjectAssets).catch(() => setProjectAssets([]));
@@ -147,6 +157,7 @@ export function ProjectDetail({ navigate }: { navigate: (p: Page) => void }) {
 
   return (
     <div className="px-3 md:px-5 py-4 md:py-6 max-w-[1600px] mx-auto w-full">
+      {goneCO && <ItemGone what="change order" actionLabel="Open the project" onAction={() => { setGoneCO(false); setUrl(projectPath(p.id, activeTab), "replace"); }} />}
       {showCamsSend && <CamsSendModal projectId={p.id} projectName={p.name} onClose={() => setShowCamsSend(false)} onSent={() => { API.install.zones().then(zones => setInstallZones(zones.filter(z => z.projectId === p.id))).catch(() => {}); }} />}
       <div className="flex flex-col md:flex-row md:items-start justify-between mb-4 md:mb-6 gap-4">
         <div className="min-w-0">
@@ -249,7 +260,7 @@ export function ProjectDetail({ navigate }: { navigate: (p: Page) => void }) {
             </div>
           )}
           {changeOrders.length === 0 && !showNewCO ? <EmptyState icon={AlertTriangle} title="No change orders" description="Create one to track scope changes." /> : (
-            <div className="space-y-2">{changeOrders.map((co) => (<div key={co.id} className="rounded-2xl p-4" style={G.card}><div className="flex items-center justify-between"><div><p className="text-white text-[15px] font-bold">{co.title}</p>{co.description && <p className="text-[#8b949e] text-[13px] mt-0.5">{co.description}</p>}</div><span className={clsx("text-[12px] font-extrabold px-2 py-0.5 rounded-full", co.status === "approved" ? "bg-emerald-500/12 text-emerald-400" : co.status === "submitted" ? "bg-blue-500/12 text-blue-400" : co.status === "rejected" ? "bg-rose-500/12 text-rose-400" : "bg-amber-500/12 text-amber-400")}>{co.status}</span></div><div className="flex items-center justify-between mt-2"><span className="text-[#8b949e] text-[12px]">{co.createdBy} · {fmtDateFull(co.createdAt)}</span><div className="flex items-center gap-2">{!tech && co.costImpact !== 0 && <span className="text-white text-[14px] font-extrabold">{fmt(co.costImpact)}</span>}{!tech && <button onClick={async () => { try { const { blob, filename } = await API.changeOrders.generateDocx(p.id, co.id); downloadBlob(blob, filename); } catch { toast.error("Failed to generate document"); } }} className="w-7 h-7 rounded-lg flex items-center justify-center hover:bg-white/[0.08] cursor-pointer" title="Download Change Order document"><FileDown className="w-3.5 h-3.5 text-[#8b949e]" /></button>}</div></div></div>))}</div>
+            <div className="space-y-2">{changeOrders.map((co) => (<div key={co.id} id={`co-${co.id}`} className="rounded-2xl p-4" style={{ ...G.card, ...(co.id === linkedCO ? { border: "1px solid rgba(59,130,246,0.7)" } : {}) }}><div className="flex items-center justify-between"><div><p className="text-white text-[15px] font-bold">{co.title}</p>{co.description && <p className="text-[#8b949e] text-[13px] mt-0.5">{co.description}</p>}</div><span className={clsx("text-[12px] font-extrabold px-2 py-0.5 rounded-full", co.status === "approved" ? "bg-emerald-500/12 text-emerald-400" : co.status === "submitted" ? "bg-blue-500/12 text-blue-400" : co.status === "rejected" ? "bg-rose-500/12 text-rose-400" : "bg-amber-500/12 text-amber-400")}>{co.status}</span></div><div className="flex items-center justify-between mt-2"><span className="text-[#8b949e] text-[12px]">{co.createdBy} · {fmtDateFull(co.createdAt)}</span><div className="flex items-center gap-2">{!tech && co.costImpact !== 0 && <span className="text-white text-[14px] font-extrabold">{fmt(co.costImpact)}</span>}{!tech && <button onClick={async () => { try { const { blob, filename } = await API.changeOrders.generateDocx(p.id, co.id); downloadBlob(blob, filename); } catch { toast.error("Failed to generate document"); } }} className="w-7 h-7 rounded-lg flex items-center justify-center hover:bg-white/[0.08] cursor-pointer" title="Download Change Order document"><FileDown className="w-3.5 h-3.5 text-[#8b949e]" /></button>}</div></div></div>))}</div>
           )}
         </div>
       )}

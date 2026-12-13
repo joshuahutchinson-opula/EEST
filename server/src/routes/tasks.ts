@@ -1,4 +1,5 @@
 import { Router, Request, Response } from "express";
+import { taskLink } from "../lib/links";
 import pool from "../db";
 import { requireProjectAccess, sessionUserName } from "../lib/roles";
 import { notifyTaskAssigned } from "../lib/alerts";
@@ -30,7 +31,7 @@ async function notifyAssignee(req: Request, task: any) {
   const project = (await pool.query(`SELECT name FROM projects WHERE id = $1`, [task.project_id])).rows[0];
   await notifyTeamMembers([task.assignee], {
     type: "task-assigned", title: "Task assigned to you",
-    details: `${sessionUserName(req)} assigned you "${task.title}"${project ? ` on ${project.name}` : ""}.`, projectId: task.project_id,
+    details: `${sessionUserName(req)} assigned you "${task.title}"${project ? ` on ${project.name}` : ""}.`, projectId: task.project_id, link: taskLink(task.project_id, task.id),
   }, { exceptEmail: (req as any).user?.email });
 }
 

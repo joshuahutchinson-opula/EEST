@@ -32,7 +32,14 @@ export function readLocation(pathname = window.location.pathname, search = windo
   if (path === "/pipeline") return { page: "pipeline" };
   if (path === "/clients") { localStorage.removeItem("active_client_id"); return { page: "clients" }; }
   if ((m = new RegExp(`^/clients/(${UUID})$`, "i").exec(path))) { localStorage.setItem("active_client_id", m[1]); return { page: "clients" }; }
-  if (path === "/install") return { page: "install-tracker" };
+  if (path === "/install") {
+    // A notification link (EEST-008): open that project's install list at that device.
+    const project = q.get("project");
+    if (project) localStorage.setItem("install_expand_project_id", project);
+    const device = q.get("device");
+    if (device) localStorage.setItem("install_focus_device", device); else localStorage.removeItem("install_focus_device");
+    return { page: "install-tracker" };
+  }
   if (path === "/inventory") return { page: "inventory" };
   if (path === "/procurement") { localStorage.removeItem("procurement_open_order"); return { page: "procurement" }; }
   if ((m = new RegExp(`^/procurement/(${UUID})$`, "i").exec(path))) { localStorage.setItem("procurement_open_order", m[1]); return { page: "procurement" }; }
