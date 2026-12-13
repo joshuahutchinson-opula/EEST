@@ -4,6 +4,7 @@ import { checkIntegrationKey } from "../lib/integrationKey";
 import { logCamsLink } from "../lib/camsSync";
 import { ingestServiceDue } from "../lib/maintenance";
 import { ingestRenewals } from "../lib/renewals";
+import { clientSummary } from "../lib/clientSummary";
 
 // One client list (INT-1), CAMS → EEST: a client or zone created in CAMS. CAMS's server calls these
 // with the shared X-Integration-Key (no user). Each returns the EEST id CAMS stores for the link.
@@ -88,6 +89,24 @@ router.post("/renewals", keyed, async (req: Request, res: Response) => {
   } catch (err) {
     console.error("POST /integrations/cams/renewals error:", err);
     res.status(500).json({ error: "Failed to update renewal leads" });
+  }
+});
+
+// GET /api/integrations/cams/client-summary?client=<eest id>&month=YYYY-MM — the EEST sections of
+// CAMS's monthly client report (INT-6): projects, maintenance and service times. No prices.
+router.get("/client-summary", keyed, async (req: Request, res: Response) => {
+  const id = String(req.query.client || "");
+  const month = String(req.query.month || "");
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) return res.status(400).json({ error: "month must be YYYY-MM" });
+  try {
+    const client = (await pool.query(`SELECT id, name FROM clients WHERE id::text = $1`, [id])).rows[0];
+    if (!client) return res.status(404).json({ error: "Client not found" });
+    const summary = await clientSummary(client.id, month);
+    await logCamsLink("Client report", `Monthly report sections for ${client.name} (${month}) sent to CAMS.`, VIA);
+    res.json({ client: { id: client.id, name: client.name }, ...summary });
+  } catch (err) {
+    console.error("GET /integrations/cams/client-summary error:", err);
+    res.status(500).json({ error: "Failed to build the client summary" });
   }
 });
 

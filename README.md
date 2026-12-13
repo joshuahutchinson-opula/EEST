@@ -112,6 +112,15 @@ the same key CAMS uses to call EEST) and `X-Acting-User` (who did it, URI-encode
 activity log as "<name> (via EEST)"). No CAMS login is used. Send to CAMS calls `GET /clients`,
 `GET /zones?client_id=`, `GET /zones/discover?client_id=` and `POST /assets`.
 
+**Monthly report sections (INT-6).** CAMS's monthly client report calls
+`GET /api/integrations/cams/client-summary?client=<eest id>&month=YYYY-MM` for a linked client and
+adds Projects (stage, % of devices installed, change orders waiting on the client, projects
+completed that month), Maintenance (visits done and devices serviced, visits booked to the end of
+next month) and Service performance (average time to respond and resolve for CAMS requests closed
+that month). No prices. `tasks.started_at` and `projects.completed_at` are kept by triggers for
+these figures (earlier rows have none). No SLA response/resolve targets exist yet, so `targets` is
+null. If EEST can't be reached the report goes without these sections and its delivery log says so.
+
 **Renewal leads (INT-4).** Each day CAMS sends the asset warranties (door controller, reader and lock
 separately) and software MSAs expiring in the next 90 days to `POST /api/integrations/cams/renewals`.
 EEST keeps one renewal lead per client per quarter on the Sales pipeline (stage lead, lead source

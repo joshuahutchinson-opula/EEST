@@ -927,6 +927,31 @@ export async function initDB() {
       )
     `);
 
+    // Monthly client reports (INT-6). When a task was first started (moved off To do), for SR
+    // response times, and when a project was completed; triggers keep both on every update path.
+    // Earlier rows have neither (unknown), so they're left out of those figures.
+    await client.query(`ALTER TABLE tasks ADD COLUMN IF NOT EXISTS started_at TIMESTAMPTZ`);
+    await client.query(`ALTER TABLE projects ADD COLUMN IF NOT EXISTS completed_at TIMESTAMPTZ`);
+    await client.query(`
+      CREATE OR REPLACE FUNCTION tasks_mark_started() RETURNS trigger AS $$
+      BEGIN
+        IF NEW.started_at IS NULL AND COALESCE(NEW.status, 'todo') <> 'todo' AND (TG_OP = 'INSERT' OR NEW.status IS DISTINCT FROM OLD.status) THEN NEW.started_at := NOW(); END IF;
+        RETURN NEW;
+      END $$ LANGUAGE plpgsql
+    `);
+    await client.query(`DROP TRIGGER IF EXISTS tasks_started ON tasks`);
+    await client.query(`CREATE TRIGGER tasks_started BEFORE INSERT OR UPDATE ON tasks FOR EACH ROW EXECUTE FUNCTION tasks_mark_started()`);
+    await client.query(`
+      CREATE OR REPLACE FUNCTION projects_mark_completed() RETURNS trigger AS $$
+      BEGIN
+        IF NEW.project_stage = 'complete' AND OLD.project_stage IS DISTINCT FROM 'complete' THEN NEW.completed_at := NOW();
+        ELSIF NEW.project_stage IS DISTINCT FROM 'complete' THEN NEW.completed_at := NULL; END IF;
+        RETURN NEW;
+      END $$ LANGUAGE plpgsql
+    `);
+    await client.query(`DROP TRIGGER IF EXISTS projects_completed ON projects`);
+    await client.query(`CREATE TRIGGER projects_completed BEFORE UPDATE ON projects FOR EACH ROW EXECUTE FUNCTION projects_mark_completed()`);
+
     // CAMS service requests (F26). A client's CAMS client id routes its requests to its Support
     // item; it's filled once from the per-project CAMS picks where that's unambiguous (one CAMS
     // client for the client, and no other client using it). Each request is one task.
