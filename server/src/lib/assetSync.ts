@@ -18,6 +18,7 @@ interface AssetRow {
   unit_cost: string | null;
   quantity: number;
   purpose: string | null;
+  description?: string | null;
 }
 
 interface DeviceRow { manufacturer: string | null; model: string; category: string | null; price: string | null }
@@ -26,7 +27,7 @@ function describeAsset(asset: AssetRow, device: DeviceRow | null): string {
   if (device) return `${device.manufacturer || ""} ${device.model}`;
   const cs = asset.cable_spec;
   if (cs) return `${cs.cableType}${cs.runDescription ? " — " + cs.runDescription : ""}`;
-  return asset.purpose || asset.category;
+  return asset.description || asset.purpose || asset.category;
 }
 
 function assetUnitCost(asset: AssetRow, device: DeviceRow | null): number {

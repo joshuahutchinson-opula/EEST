@@ -249,6 +249,11 @@ export type AccessControlType = "Biometric" | "Card Reader" | "Push/Request Butt
 export interface ProjectAsset {
   id: string;
   projectId: string;
+  // EEST-003: a manual item's description (or a stock item's name); how much is reserved stock; for
+  // assets to be ordered, how many units of the model are in storage.
+  description?: string;
+  linkedQuantity?: number;
+  availableInStock?: number;
   category: AssetCategory;
   system: SystemType;
   deviceStoreRef?: string;
@@ -333,8 +338,13 @@ export interface InventoryTransaction { id: string; itemId: string; itemName?: s
 export interface InventoryItemDetail extends InventoryItem { transactions: InventoryTransaction[] }
 export type InventoryBatchAction = "check_out" | "check_in" | "reserve";
 export interface ProjectInventory {
-  units: (InventoryItem & { latest?: InventoryTransaction })[];
-  bulk: { id: string; name: string; quantityOnHand: number; reserved: number; checkedOut: number; installed: number; latest?: InventoryTransaction }[];
+  units: (InventoryItem & { latest?: InventoryTransaction; assetLabel?: string })[];
+  bulk: { id: string; name: string; quantityOnHand: number; reserved: number; checkedOut: number; installed: number; latest?: InventoryTransaction; assetLabel?: string }[];
+}
+// Stock that can be added to a project from Inventory (EEST-003). unitCost: admins only.
+export interface StockGroup {
+  key: string; kind: "unit" | "bulk"; name: string; model?: string; deviceId?: string; assetCategory: AssetCategory;
+  available: number; reservedHere: number; locations: string; unitCost?: number | null;
 }
 export interface InventoryImportCheck { index: number; kind: InventoryKind; name: string; errors: string[] }
 export interface InventoryActionInput { action: InventoryAction; quantity?: number; purpose?: string; projectId?: string; locationId?: string; destination?: string; notes?: string }

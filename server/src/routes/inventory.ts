@@ -654,15 +654,21 @@ router.get("/projects/:projectId", requireProjectAccess(), async (req: Request, 
       );
       for (const t of txs.rows) lastTx.set(t.item_id, mapTransaction(t));
     }
+    // Stock reserved through a project asset (EEST-003) is labelled with the asset it belongs to.
+    const labels = new Map<string, string>((await pool.query(
+      `SELECT pai.item_id, string_agg(DISTINCT COALESCE(pa.description, NULLIF(concat_ws(' ', d.manufacturer, d.model), ''), NULLIF(pa.purpose, ''), pa.category), ', ') AS label
+       FROM project_asset_inventory pai JOIN project_assets pa ON pa.id = pai.asset_id LEFT JOIN devices d ON d.id::text = pa.device_store_ref
+       WHERE pa.project_id::text = $1 GROUP BY pai.item_id`, [projectId]
+    )).rows.map((r) => [r.item_id, r.label]));
     res.json({
-      units: units.rows.map((u) => ({ ...mapItem(u, tech), latest: lastTx.get(u.id) })),
+      units: units.rows.map((u) => ({ ...mapItem(u, tech), latest: lastTx.get(u.id), assetLabel: labels.get(u.id) })),
       bulk: bulk.rows
         .map((b) => {
           // Stock checked back in for the project comes off what's checked out first, then reserved.
           const returned = b.returned || 0;
           const checkedOut = Math.max(0, (b.checked_out || 0) - returned);
           const reserved = Math.max(0, (b.reserved || 0) - Math.max(0, returned - (b.checked_out || 0)));
-          return { id: b.id, name: b.name, quantityOnHand: Number(b.quantity_on_hand) || 0, reserved, checkedOut, installed: b.installed || 0, latest: lastTx.get(b.id) };
+          return { id: b.id, name: b.name, quantityOnHand: Number(b.quantity_on_hand) || 0, reserved, checkedOut, installed: b.installed || 0, latest: lastTx.get(b.id), assetLabel: labels.get(b.id) };
         })
         .filter((b) => b.reserved || b.checkedOut || b.installed),
     });

@@ -50,7 +50,7 @@ export async function syncAssetDevices(client: PoolClient, assetId: string): Pro
 
   const type = installTypeFor(asset.category, asset.device_category);
   const wanted = type === null ? 0 : Math.max(0, Number(asset.quantity) || 0);
-  const base = (asset.model ? `${asset.manufacturer || ""} ${asset.model}`.trim() : "") || String(asset.purpose || "").trim() || CATEGORY_LABEL[asset.category] || "Device";
+  const base = (asset.model ? `${asset.manufacturer || ""} ${asset.model}`.trim() : "") || String(asset.description || "").trim() || String(asset.purpose || "").trim() || CATEGORY_LABEL[asset.category] || "Device";
 
   // The asset's zone if it belongs to this project, otherwise "Unassigned".
   const zone = asset.zone_id

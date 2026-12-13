@@ -39,6 +39,7 @@ export function ProjectInventoryTab({ projectId, tech }: { projectId: string; te
                 <div className="min-w-0 flex-1">
                   <p className="text-white text-[13px] font-bold truncate">{itemTitle(u)} <span className="text-[#8b949e] font-mono font-normal">{u.serialNumber}</span></p>
                   <p className="text-[#8b949e] text-[12px] truncate">{latestText(u.latest)}{u.status === "checked_out" && u.holderName ? ` · with ${u.holderName}` : ""}</p>
+                  {u.assetLabel && <p className="text-blue-300 text-[12px] truncate">For asset: {u.assetLabel}</p>}
                 </div>
                 {meta && <span className="px-2 py-0.5 rounded-lg text-[11px] font-extrabold whitespace-nowrap" style={{ background: meta.bg, color: meta.color }}>{meta.label}</span>}
               </div>
@@ -50,6 +51,7 @@ export function ProjectInventoryTab({ projectId, tech }: { projectId: string; te
               <div className="min-w-0 flex-1">
                 <p className="text-white text-[13px] font-bold truncate">{b.name}</p>
                 <p className="text-[#8b949e] text-[12px] truncate">{latestText(b.latest)}</p>
+                {b.assetLabel && <p className="text-blue-300 text-[12px] truncate">For asset: {b.assetLabel}</p>}
               </div>
               <span className="text-[#c9d1d9] text-[12px] font-bold whitespace-nowrap">{[b.reserved && `${b.reserved} reserved`, b.checkedOut && `${b.checkedOut} checked out`, b.installed && `${b.installed} installed`].filter(Boolean).join(" · ")}</span>
             </div>

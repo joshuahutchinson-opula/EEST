@@ -766,6 +766,19 @@ export async function initDB() {
     await client.query(`ALTER TABLE inventory_transactions ADD COLUMN IF NOT EXISTS purchase_order_id UUID REFERENCES purchase_orders(id) ON DELETE SET NULL`);
     await client.query(`ALTER TABLE inventory_transactions ADD COLUMN IF NOT EXISTS purchase_order_item_id UUID REFERENCES purchase_order_items(id) ON DELETE SET NULL`);
     await moveLegacyProcurementTables(client);
+    // EEST-003: assets added from Inventory are linked to the stock they reserved; manual assets have a description.
+    await client.query(`ALTER TABLE project_assets ADD COLUMN IF NOT EXISTS description TEXT`);
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS project_asset_inventory (
+        id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+        asset_id UUID NOT NULL REFERENCES project_assets(id) ON DELETE CASCADE,
+        item_id UUID NOT NULL REFERENCES inventory_items(id) ON DELETE CASCADE,
+        quantity INTEGER NOT NULL DEFAULT 1 CHECK (quantity > 0),
+        created_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp()
+      );
+      CREATE INDEX IF NOT EXISTS project_asset_inventory_asset_idx ON project_asset_inventory(asset_id);
+      CREATE INDEX IF NOT EXISTS project_asset_inventory_item_idx ON project_asset_inventory(item_id);
+    `);
     // EEST-001: stock orders have no project; order documents (PO, invoice, shipping papers).
     await client.query(`ALTER TABLE purchase_orders ALTER COLUMN project_id DROP NOT NULL`);
     await client.query(`ALTER TABLE documents ADD COLUMN IF NOT EXISTS purchase_order_id UUID REFERENCES purchase_orders(id) ON DELETE CASCADE`);

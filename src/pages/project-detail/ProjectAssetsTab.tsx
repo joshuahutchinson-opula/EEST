@@ -8,7 +8,8 @@ import { Skeleton } from "../../components/Skeleton";
 import { ASSET_CATEGORY_LABELS, G } from "../../lib/constants";
 import { ASSET_CATEGORIES, deviceCategoriesForAsset, installTypeFor } from "../../../server/src/lib/categories";
 import { isTechRole, useAutoTutorial, useCurrency, useRole } from "../../lib/contexts";
-import type { AccessControlType, AssetCategory, CableSpec, CatalogDevice, InstallZone, ProjectAsset, SystemType, TutorialStep } from "../../types";
+import type { AssetCategory, CatalogDevice, InstallZone, ProjectAsset, SystemType, TutorialStep } from "../../types";
+import { AddAssetModal, type AddAssetResult } from "./AddAssetModal";
 
 // Device Library categories offered for each asset category, and each asset's install device type,
 // come from the one category mapping shared with the server (server/src/lib/categories.ts).
@@ -21,17 +22,10 @@ export const INSTALL_DEVICE_TYPE_FOR_ASSET = (asset: ProjectAsset, storeDevices:
 export const DEFAULT_SYSTEM_FOR_ASSET: Record<AssetCategory, SystemType> = { camera: "VSS", "access-control": "EAC", "network-hardware": "VSS", "cable-wire": "VSS", intercom: "Intercom", software: "VSS", other: "VSS" };
 
 export const ASSETS_TAB_STEPS: TutorialStep[] = [
-  { target: "assets-add", title: "Add Asset", description: "Add a camera, access-control device, network hardware, intercom, cable run, or other item to this project." },
+  { target: "assets-add", title: "Add Asset", description: "Add from Inventory (stock we have, reserved to this project), from the Device Library (to be ordered), or manually — including cable runs." },
   { target: "assets-search", title: "Search & Filter", description: "Search by item, location, or purpose, or filter down to a single category." },
   { target: "assets-export", title: "Export", description: "Download the full equipment list as a CSV, or a branded Word equipment summary for the client." },
-  { target: "assets-row", title: "Asset Rows", description: "Click any asset to edit it. Update its unit price inline, upload coverage photos, or delete it — each row also shows its linked Installation zone." },
-];
-
-export const ADD_ASSET_MODAL_STEPS: TutorialStep[] = [
-  { target: "aam-category", title: "Category & System", description: "Pick what kind of item this is and which system it belongs to — Video Surveillance, Access Control, or Intercom." },
-  { target: "aam-type-fields", title: "Type-Specific Fields", description: "Cable/wire assets get cable type, length, and cost-per-foot fields; every other category lets you pick a specific device from the catalog (or leave it generic) with an editable unit price." },
-  { target: "aam-qty-location", title: "Quantity, Location & Zone", description: "How many, where it's physically going, and its Installation zone. Each unit becomes a device on the Installation page." },
-  { target: "aam-purpose", title: "Purpose & Notes", description: "What this item is for, plus any freeform notes." },
+  { target: "assets-row", title: "Asset Rows", description: "Click any asset to edit it. Update its unit price inline, upload coverage photos, or delete it. Each row shows its Installation zone, and whether it's reserved from Inventory or still to be ordered." },
 ];
 
 export function ProjectAssetsTab({ projectId, projectName, clientName }: { projectId: string; projectName: string; clientName: string }) {
@@ -43,32 +37,17 @@ export function ProjectAssetsTab({ projectId, projectName, clientName }: { proje
   const [zones, setZones] = useState<InstallZone[]>([]);
   const [loading, setLoading] = useState(true);
   const [showForm, setShowForm] = useState(false);
-  useAutoTutorial("add-asset-modal", ADD_ASSET_MODAL_STEPS, showForm);
   const [editingAssetId, setEditingAssetId] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [search, setSearch] = useState("");
   const [categoryFilter, setCategoryFilter] = useState<AssetCategory | "all">("all");
   const [uploadingPhoto, setUploadingPhoto] = useState<string | null>(null);
 
-  const [category, setCategory] = useState<AssetCategory>("camera");
-  const [system, setSystem] = useState<SystemType>("VSS");
-  const [deviceStoreRef, setDeviceStoreRef] = useState("");
-  const [accessControlType, setAccessControlType] = useState<AccessControlType>("Card Reader");
-  const [quantity, setQuantity] = useState("1");
-  const [location, setLocation] = useState("");
-  const [zoneId, setZoneId] = useState("");
-  const [purpose, setPurpose] = useState("");
-  const [notes, setNotes] = useState("");
-  const [cableType, setCableType] = useState<CableSpec["cableType"]>("CAT-6");
-  const [lengthFt, setLengthFt] = useState("");
-  const [runDescription, setRunDescription] = useState("");
-  const [costPerFt, setCostPerFt] = useState("");
-  const [unitPrice, setUnitPrice] = useState("");
   const [newZoneName, setNewZoneName] = useState("");
-  const [creatingZoneInForm, setCreatingZoneInForm] = useState(false);
+  // Removing an asset (or lowering it) that reserved stock asks whether the stock goes back (EEST-003).
+  const [removing, setRemoving] = useState<ProjectAsset | null>(null);
   const [renamingZone, setRenamingZone] = useState<{ id: string; name: string } | null>(null);
 
-  const resetForm = () => { setCategory("camera"); setSystem("VSS"); setDeviceStoreRef(""); setAccessControlType("Card Reader"); setQuantity("1"); setLocation(""); setZoneId(""); setPurpose(""); setNotes(""); setCableType("CAT-6"); setLengthFt(""); setRunDescription(""); setCostPerFt(""); setUnitPrice(""); };
 
   const fetchAll = useCallback(async () => {
     setLoading(true);
@@ -117,63 +96,28 @@ export function ProjectAssetsTab({ projectId, projectName, clientName }: { proje
   // Assets with no zone go into the project's "Unassigned" zone, so the picker shows that as the blank choice.
   const pickableZones = zones.filter(z => z.name !== "Unassigned");
 
-  const openAddForm = () => { resetForm(); setEditingAssetId(null); setShowForm(true); };
-
-  const openEditForm = (asset: ProjectAsset) => {
-    setEditingAssetId(asset.id);
-    setCategory(asset.category);
-    setSystem(asset.system);
-    setDeviceStoreRef(asset.deviceStoreRef || "");
-    setAccessControlType(asset.accessControlType || "Card Reader");
-    setQuantity(String(asset.quantity));
-    setLocation(asset.location);
-    setZoneId(asset.zoneId || "");
-    setPurpose(asset.purpose);
-    setNotes(asset.notes || "");
-    if (asset.category === "cable-wire" && asset.cableSpec) {
-      setCableType(asset.cableSpec.cableType);
-      setLengthFt(asset.cableSpec.lengthFt !== undefined ? String(asset.cableSpec.lengthFt) : "");
-      setRunDescription(asset.cableSpec.runDescription || "");
-      setCostPerFt(asset.cableSpec.costPerFt !== undefined ? String(asset.cableSpec.costPerFt) : "");
-      setUnitPrice("");
-    } else {
-      setCableType("CAT-6"); setLengthFt(""); setRunDescription(""); setCostPerFt("");
-      setUnitPrice(String(assetUnitCost(asset, storeDevices) || ""));
-    }
-    setShowForm(true);
+  const openAddForm = () => { setEditingAssetId(null); setShowForm(true); };
+  const openEditForm = (asset: ProjectAsset) => { setEditingAssetId(asset.id); setShowForm(true); };
+  const closeForm = () => { setShowForm(false); setEditingAssetId(null); };
+  const onAdded = (r: AddAssetResult & { edited?: ProjectAsset }) => {
+    if (r.edited) setAssets(prev => prev.map(a => a.id === r.edited!.id ? { ...a, ...r.edited } : a));
+    if (r.assets.length || r.edited) fetchAssets();
+    showWarnings(r.warnings);
+    refreshZones();
+    if (!r.keepOpen) closeForm();
+  };
+  const fetchAssets = () => API.projectAssets.list(projectId).then(setAssets).catch(() => {});
+  const takeStock = async (asset: ProjectAsset) => {
+    const want = asset.quantity - (asset.linkedQuantity ?? 0);
+    try { const r = await API.projectAssets.takeStock(projectId, asset.id, Math.min(want, asset.availableInStock ?? want)); toast.success(`${r.taken} reserved from Inventory`); fetchAssets(); }
+    catch (err) { toast.error(errorText(err, "Couldn't take it from Inventory")); }
   };
 
-  const closeForm = () => { setShowForm(false); setEditingAssetId(null); setCreatingZoneInForm(false); setNewZoneName(""); resetForm(); };
-
-  const handleSave = async () => {
-    const qty = parseInt(quantity) || 1;
-    const cableSpec: CableSpec | undefined = category === "cable-wire" ? { cableType, lengthFt: parseFloat(lengthFt) || undefined, runDescription: runDescription.trim() || undefined, costPerFt: parseFloat(costPerFt) || undefined } : undefined;
-    // zoneId "" = no zone (the Unassigned zone); the server creates and updates the install devices.
-    const payload = { category, system, deviceStoreRef: deviceStoreRef || undefined, accessControlType: category === "access-control" ? accessControlType : undefined, cableSpec, unitCost: category === "cable-wire" ? undefined : (parseFloat(unitPrice) || 0), quantity: qty, location: location.trim(), zoneId, purpose: purpose.trim(), notes: notes.trim() || undefined };
-    setSaving(true);
+  const handleDelete = async (asset: ProjectAsset, releaseStock = false) => {
+    if ((asset.linkedQuantity ?? 0) > 0 && removing?.id !== asset.id) { setRemoving(asset); return; }
+    setRemoving(null);
     try {
-      let result: ProjectAsset;
-      if (editingAssetId) {
-        const { warnings, ...updated } = await API.projectAssets.update(projectId, editingAssetId, payload);
-        result = updated;
-        setAssets(prev => prev.map(a => a.id === result.id ? result : a));
-        toast.success("Asset updated");
-        showWarnings(warnings);
-      } else {
-        const { warnings, ...created } = await API.projectAssets.create(projectId, payload);
-        result = created;
-        setAssets(prev => [...prev, result]);
-        toast.success("Asset added");
-        showWarnings(warnings);
-      }
-      closeForm();
-      refreshZones();
-    } catch { toast.error(editingAssetId ? "Failed to update asset" : "Failed to add asset"); } finally { setSaving(false); }
-  };
-
-  const handleDelete = async (asset: ProjectAsset) => {
-    try {
-      const r = await API.projectAssets.delete(projectId, asset.id);
+      const r = await API.projectAssets.delete(projectId, asset.id, releaseStock);
       setAssets(prev => prev.filter(a => a.id !== asset.id));
       toast.success("Asset removed");
       showWarnings(r?.warnings);
@@ -242,7 +186,6 @@ export function ProjectAssetsTab({ projectId, projectName, clientName }: { proje
     } catch { toast.error("Failed to generate equipment summary"); }
   };
 
-  const availableDevices = storeDevices.filter(d => CATALOG_CATEGORIES_FOR_ASSET[category].includes(d.category));
 
   if (loading) return <div className="space-y-3"><Skeleton className="h-10 w-48" /><Skeleton className="h-40 rounded-2xl" /></div>;
 
@@ -284,55 +227,17 @@ export function ProjectAssetsTab({ projectId, projectName, clientName }: { proje
         </div>
       </div>
 
-      {showForm && (
-        <div className="fixed inset-0 z-[400] flex items-center justify-center p-4" onClick={closeForm}>
+      {showForm && <AddAssetModal projectId={projectId} tech={tech} devices={storeDevices} zones={pickableZones} createZone={createZone} editing={editingAssetId ? assets.find(a => a.id === editingAssetId) ?? null : null} onDone={onAdded} onClose={closeForm} />}
+      {removing && (
+        <div className="fixed inset-0 z-[400] flex items-center justify-center p-4" onClick={() => setRemoving(null)}>
           <div className="absolute inset-0" style={{ background: "rgba(0,0,0,0.65)", backdropFilter: "blur(8px)" }} />
-          <div onClick={e => e.stopPropagation()} className="relative z-10 w-full max-w-[560px] max-h-[85vh] overflow-y-auto rounded-2xl p-6 space-y-3" style={G.liquidGlass}>
-            <h3 className="text-white text-[16px] font-extrabold mb-2">{editingAssetId ? "Edit Asset" : "Add Asset"}</h3>
-            <div data-tour="aam-category" className="grid grid-cols-2 gap-3">
-              <div><label className="text-[#8b949e] text-[11px] font-extrabold uppercase tracking-widest block mb-1">Category</label><select value={category} onChange={e => { setCategory(e.target.value as AssetCategory); setDeviceStoreRef(""); setSystem(DEFAULT_SYSTEM_FOR_ASSET[e.target.value as AssetCategory]); }} className="w-full h-9 rounded-xl px-2 text-[13px] cursor-pointer" style={{ ...G.input, background: "#0d1117", color: "#e6edf3" }}>{(Object.keys(ASSET_CATEGORY_LABELS) as AssetCategory[]).map(c => <option key={c} value={c}>{ASSET_CATEGORY_LABELS[c]}</option>)}</select></div>
-              <div><label className="text-[#8b949e] text-[11px] font-extrabold uppercase tracking-widest block mb-1">System</label><select value={system} onChange={e => setSystem(e.target.value as SystemType)} className="w-full h-9 rounded-xl px-2 text-[13px] cursor-pointer" style={{ ...G.input, background: "#0d1117", color: "#e6edf3" }}><option value="VSS">VSS</option><option value="EAC">EAC</option><option value="Intercom">Intercom</option></select></div>
-            </div>
-            {category === "access-control" && (
-              <div><label className="text-[#8b949e] text-[11px] font-extrabold uppercase tracking-widest block mb-1">Type</label><select value={accessControlType} onChange={e => setAccessControlType(e.target.value as AccessControlType)} className="w-full h-9 rounded-xl px-2 text-[13px] cursor-pointer" style={{ ...G.input, background: "#0d1117", color: "#e6edf3" }}>{(["Biometric", "Card Reader", "Push/Request Button", "Key Override", "Lock", "Buzzer"] as AccessControlType[]).map(t => <option key={t} value={t}>{t}</option>)}</select></div>
-            )}
-            {category === "cable-wire" ? (
-              <div data-tour="aam-type-fields" className="grid grid-cols-2 gap-3">
-                <div><label className="text-[#8b949e] text-[11px] font-extrabold uppercase tracking-widest block mb-1">Cable Type</label><select value={cableType} onChange={e => setCableType(e.target.value as CableSpec["cableType"])} className="w-full h-9 rounded-xl px-2 text-[13px] cursor-pointer" style={{ ...G.input, background: "#0d1117", color: "#e6edf3" }}>{["CAT-6","CAT-6A","Fiber-SM","Fiber-MM","Coax-RG59","Power-18AWG","Power-14AWG","Speaker-Wire","Other"].map(t => <option key={t} value={t}>{t}</option>)}</select></div>
-                <div><label className="text-[#8b949e] text-[11px] font-extrabold uppercase tracking-widest block mb-1">Length (ft)</label><input type="number" value={lengthFt} onChange={e => setLengthFt(e.target.value)} className="w-full h-9 rounded-xl px-3 text-[13px] text-white focus:outline-none" style={G.input} /></div>
-                {!tech && <div><label className="text-[#8b949e] text-[11px] font-extrabold uppercase tracking-widest block mb-1">Cost / ft</label><input type="number" value={costPerFt} onChange={e => setCostPerFt(e.target.value)} className="w-full h-9 rounded-xl px-3 text-[13px] text-white focus:outline-none" style={G.input} /></div>}
-                <div className="col-span-2"><label className="text-[#8b949e] text-[11px] font-extrabold uppercase tracking-widest block mb-1">Run Description</label><input value={runDescription} onChange={e => setRunDescription(e.target.value)} placeholder="e.g. Camera 3 to IDF closet" className="w-full h-9 rounded-xl px-3 text-[13px] text-white focus:outline-none" style={G.input} /></div>
-              </div>
-            ) : (
-              <div data-tour="aam-type-fields" className="grid grid-cols-2 gap-3">
-                <div className="col-span-2"><label className="text-[#8b949e] text-[11px] font-extrabold uppercase tracking-widest block mb-1">Device (optional)</label><select value={deviceStoreRef} onChange={e => { const ref = e.target.value; setDeviceStoreRef(ref); const sd = availableDevices.find(d => d.id === ref); setUnitPrice(sd?.price ? String(sd.price) : ""); }} className="w-full h-9 rounded-xl px-2 text-[13px] cursor-pointer" style={{ ...G.input, background: "#0d1117", color: "#e6edf3" }}><option value="">— Generic / unspecified —</option>{availableDevices.map(d => <option key={d.id} value={d.id}>{d.manufacturer} {d.model}</option>)}</select></div>
-                {!tech && <div className="col-span-2"><label className="text-[#8b949e] text-[11px] font-extrabold uppercase tracking-widest block mb-1">Unit Price (editable)</label><input type="number" value={unitPrice} onChange={e => setUnitPrice(e.target.value)} placeholder="0.00" className="w-full h-9 rounded-xl px-3 text-[13px] text-white focus:outline-none" style={G.input} /></div>}
-              </div>
-            )}
-            <div data-tour="aam-qty-location" className="grid grid-cols-3 gap-3">
-              <div><label className="text-[#8b949e] text-[11px] font-extrabold uppercase tracking-widest block mb-1">Quantity</label><input type="number" min="1" value={quantity} onChange={e => setQuantity(e.target.value)} className="w-full h-9 rounded-xl px-3 text-[13px] text-white focus:outline-none" style={G.input} /></div>
-              <div className="col-span-2"><label className="text-[#8b949e] text-[11px] font-extrabold uppercase tracking-widest block mb-1">Location</label><input value={location} onChange={e => setLocation(e.target.value)} placeholder="e.g. North parking entrance" className="w-full h-9 rounded-xl px-3 text-[13px] text-white focus:outline-none" style={G.input} /></div>
-              {category !== "cable-wire" && <div className="col-span-3"><label className="text-[#8b949e] text-[11px] font-extrabold uppercase tracking-widest block mb-1">Zone</label>
-                {creatingZoneInForm ? (
-                  <div className="flex gap-2">
-                    <input autoFocus value={newZoneName} onChange={e => setNewZoneName(e.target.value)} placeholder="New zone name" className="flex-1 h-9 rounded-xl px-3 text-[13px] text-white focus:outline-none" style={G.input} />
-                    <button type="button" onClick={async () => { const z = await createZone(newZoneName); if (z) { setZoneId(z.id); setNewZoneName(""); setCreatingZoneInForm(false); } }} disabled={!newZoneName.trim()} className="h-9 px-3 rounded-xl text-white text-[13px] font-extrabold cursor-pointer disabled:opacity-40" style={{ background: "#3b82f6" }}>Create</button>
-                    <button type="button" onClick={() => { setCreatingZoneInForm(false); setNewZoneName(""); }} className="h-9 px-3 rounded-xl text-[#8b949e] text-[13px] font-bold cursor-pointer" style={G.btn}>Cancel</button>
-                  </div>
-                ) : (
-                  <select value={zoneId} onChange={e => { if (e.target.value === "__new") setCreatingZoneInForm(true); else setZoneId(e.target.value); }} className="w-full h-9 rounded-xl px-2 text-[13px] cursor-pointer" style={{ ...G.input, background: "#0d1117", color: "#e6edf3" }}>
-                    <option value="">Unassigned</option>
-                    {pickableZones.map(z => <option key={z.id} value={z.id}>{z.name}</option>)}
-                    <option value="__new">+ New zone</option>
-                  </select>
-                )}
-              </div>}
-            </div>
-            <div data-tour="aam-purpose"><label className="text-[#8b949e] text-[11px] font-extrabold uppercase tracking-widest block mb-1">Purpose</label><input value={purpose} onChange={e => setPurpose(e.target.value)} placeholder="e.g. LPR capture at vehicle entry" className="w-full h-9 rounded-xl px-3 text-[13px] text-white focus:outline-none" style={G.input} /></div>
-            <div><label className="text-[#8b949e] text-[11px] font-extrabold uppercase tracking-widest block mb-1">Notes</label><textarea value={notes} onChange={e => setNotes(e.target.value)} rows={2} className="w-full rounded-xl px-3 py-2 text-[13px] text-white focus:outline-none resize-none" style={G.input} /></div>
-            <div className="flex gap-2 pt-2">
-              <button onClick={closeForm} className="flex-1 h-10 rounded-xl text-[#8b949e] text-[14px] font-bold cursor-pointer" style={G.btn}>Cancel</button>
-              <button onClick={handleSave} disabled={saving} className="flex-1 h-10 rounded-xl text-white text-[14px] font-extrabold cursor-pointer" style={{ background: "#3b82f6" }}>{saving ? (editingAssetId ? "Saving…" : "Adding…") : (editingAssetId ? "Save Changes" : "Add Asset")}</button>
+          <div onClick={e => e.stopPropagation()} className="relative z-10 w-full max-w-[420px] rounded-2xl p-6 space-y-3" style={G.liquidGlass}>
+            <h3 className="text-white text-[16px] font-extrabold">Return the reserved stock to storage?</h3>
+            <p className="text-[#a3acb9] text-[14px]">{describeAsset(removing, storeDevices)} has {removing.linkedQuantity} reserved from Inventory. Removing the asset can put it back in storage, or keep it reserved for this project.</p>
+            <div className="flex flex-col gap-2 pt-1">
+              <button onClick={() => handleDelete(removing, true)} className="h-10 rounded-xl text-white text-[14px] font-extrabold cursor-pointer" style={{ background: "#3b82f6" }}>Remove and return to storage</button>
+              <button onClick={() => handleDelete(removing, false)} className="h-10 rounded-xl text-white text-[14px] font-bold cursor-pointer" style={G.btn}>Remove, keep it reserved for the project</button>
+              <button onClick={() => setRemoving(null)} className="h-10 rounded-xl text-[#a3acb9] text-[14px] font-bold cursor-pointer">Cancel</button>
             </div>
           </div>
         </div>
@@ -350,6 +255,14 @@ export function ProjectAssetsTab({ projectId, projectName, clientName }: { proje
                   <div className="flex-1 min-w-0">
                     <p className="text-white text-[13px] font-bold">{describeAsset(asset, storeDevices)} <span className="text-[#8b949e] font-semibold">×{asset.quantity}</span></p>
                     <p className="text-[#8b949e] text-[12px] mt-0.5">{asset.location || "No location set"}{asset.purpose ? ` · ${asset.purpose}` : ""}</p>
+                    {(asset.linkedQuantity ?? 0) > 0 && <p className="text-emerald-400 text-[12px] font-bold mt-0.5">{asset.linkedQuantity === asset.quantity ? "Reserved from Inventory" : `${asset.linkedQuantity} of ${asset.quantity} reserved from Inventory`}</p>}
+                    {asset.deviceStoreRef && (asset.linkedQuantity ?? 0) < asset.quantity && (
+                      <p className="text-[12px] mt-0.5 flex items-center gap-2 flex-wrap" onClick={e => e.stopPropagation()}>
+                        <span className="text-amber-300 font-bold">Not in stock</span>
+                        {(asset.availableInStock ?? 0) > 0 && <span className="text-[#a3acb9]">{asset.availableInStock} available in Inventory</span>}
+                        {!tech && (asset.availableInStock ?? 0) > 0 && <button onClick={() => takeStock(asset)} className="text-blue-400 font-bold hover:underline cursor-pointer">Take {Math.min(asset.quantity - (asset.linkedQuantity ?? 0), asset.availableInStock ?? 0)} from Inventory</button>}
+                      </p>
+                    )}
                     {!tech && (
                       <div className="flex items-center gap-1.5 mt-1.5" onClick={e => e.stopPropagation()}>
                         <span className="text-[#484f58] text-[11px] font-extrabold uppercase tracking-widest">Unit Price</span>
@@ -384,9 +297,9 @@ export function ProjectAssetsTab({ projectId, projectName, clientName }: { proje
 
 export function describeAsset(asset: ProjectAsset, storeDevices: CatalogDevice[]): string {
   const sd = asset.deviceStoreRef ? storeDevices.find(d => d.id === asset.deviceStoreRef) : null;
-  if (sd) return `${sd.manufacturer} ${sd.model}`;
+  if (sd) return `${sd.manufacturer} ${sd.model}`.trim();
   if (asset.cableSpec) return `${asset.cableSpec.cableType}${asset.cableSpec.runDescription ? " — " + asset.cableSpec.runDescription : ""}`;
-  return asset.purpose || asset.category;
+  return asset.description || asset.purpose || asset.category;
 }
 
 export function assetUnitCost(asset: ProjectAsset, storeDevices: CatalogDevice[]): number {

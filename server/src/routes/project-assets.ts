@@ -2,7 +2,10 @@ import { contentDisposition } from "../lib/contentDisposition";
 import { Router, Request, Response } from "express";
 import type { PoolClient } from "pg";
 import pool from "../db";
-import { isTech, requireProjectAccess } from "../lib/roles";
+import { isTech, requireAdmin, requireProjectAccess, sessionUserName } from "../lib/roles";
+import { availableStock, linkedQuantities, linkStock, releaseStock, takeStock, unitsInStorageByDevice } from "../lib/assetStock";
+import { InventoryError } from "../lib/inventory";
+import { DEVICE_CATEGORIES } from "../lib/categories";
 import { buildEquipmentSummaryDocx } from "../lib/docxDocuments";
 import { syncAssetLineItem, removeAssetLineItem } from "../lib/assetSync";
 import { releaseAssetDevices, syncAssetDevices } from "../lib/installSync";
@@ -11,9 +14,13 @@ import { signFileUrls, toStoredFileUrls } from "../lib/uploads";
 const router = Router();
 router.param("projectId", requireProjectAccess());
 
-const mapRow = (row: any, tech: boolean) => ({
+const mapRow = (row: any, tech: boolean, stock?: { linked?: number; inStorage?: number }) => ({
   id: row.id,
   projectId: row.project_id,
+  // From Inventory (EEST-003): how much of it is reserved stock, and for assets to be ordered, how
+  // many units of its model sit in storage.
+  ...(stock ? { linkedQuantity: stock.linked ?? 0, availableInStock: stock.inStorage ?? 0 } : {}),
+  description: row.description || undefined,
   category: row.category,
   system: row.system,
   deviceStoreRef: row.device_store_ref || undefined,
@@ -69,7 +76,9 @@ router.get("/:projectId/assets", async (req: Request, res: Response) => {
       "SELECT * FROM project_assets WHERE project_id = $1 ORDER BY created_at",
       [projectId]
     );
-    res.json(result.rows.map((row) => mapRow(row, tech)));
+    const isDemo = (await pool.query(`SELECT is_demo FROM projects WHERE id = $1`, [projectId])).rows[0]?.is_demo === true;
+    const [linked, inStorage] = await Promise.all([linkedQuantities(projectId), unitsInStorageByDevice(isDemo)]);
+    res.json(result.rows.map((row) => mapRow(row, tech, { linked: linked.get(row.id), inStorage: row.device_store_ref ? inStorage.get(row.device_store_ref) : 0 })));
   } catch (err) {
     console.error("GET /projects/:projectId/assets error:", err);
     res.status(500).json({ error: "Failed to fetch project assets" });
@@ -93,28 +102,112 @@ async function withSync<T>(fn: (client: PoolClient) => Promise<T>): Promise<T> {
   }
 }
 
+const actorOf = (req: Request) => ({ name: sessionUserName(req), email: (req as any).user?.email || null });
+const assetError = (res: Response, err: unknown, fallback: string, where: string) => {
+  if (err instanceof InventoryError) return res.status(err.status).json({ error: err.message });
+  console.error(`${where} error:`, err);
+  res.status(500).json({ error: fallback });
+};
+
+// Inserts one asset with its quote line and install devices, inside the caller's transaction.
+async function insertAsset(client: PoolClient, projectId: string, body: any, tech: boolean) {
+  const { category, system, deviceStoreRef, accessControlType, cableSpec, unitCost, quantity, location, zoneId, purpose, notes, description } = body || {};
+  // A Tech-authored cable run must not carry a cost either.
+  const sanitizedCableSpec = tech && cableSpec ? { ...cableSpec, costPerFt: undefined } : cableSpec;
+  const result = await client.query(
+    `INSERT INTO project_assets (project_id, category, system, device_store_ref, access_control_type, cable_spec, unit_cost, quantity, location, zone_id, purpose, notes, description)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING *`,
+    [projectId, category, system, deviceStoreRef || null, accessControlType || null, sanitizedCableSpec ? JSON.stringify(sanitizedCableSpec) : null, tech ? null : (unitCost ?? null), quantity || 1, location || "", zoneId || null, purpose || "", notes || null, typeof description === "string" && description.trim() ? description.trim().slice(0, 300) : null]
+  );
+  await syncAssetLineItem(client, result.rows[0].id);
+  const warnings = await syncAssetDevices(client, result.rows[0].id);
+  return { ...result.rows[0], warnings };
+}
+
 // POST /api/projects/:projectId/assets
 router.post("/:projectId/assets", async (req: Request, res: Response) => {
   try {
-    const { projectId } = req.params;
     const tech = isTech(req);
-    const { category, system, deviceStoreRef, accessControlType, cableSpec, unitCost, quantity, location, zoneId, purpose, notes } = req.body;
-    // A Tech-authored cable run must not carry a cost either.
-    const sanitizedCableSpec = tech && cableSpec ? { ...cableSpec, costPerFt: undefined } : cableSpec;
-    const row = await withSync(async (client) => {
-      const result = await client.query(
-        `INSERT INTO project_assets (project_id, category, system, device_store_ref, access_control_type, cable_spec, unit_cost, quantity, location, zone_id, purpose, notes)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING *`,
-        [projectId, category, system, deviceStoreRef || null, accessControlType || null, sanitizedCableSpec ? JSON.stringify(sanitizedCableSpec) : null, tech ? null : (unitCost ?? null), quantity || 1, location || "", zoneId || null, purpose || "", notes || null]
-      );
-      await syncAssetLineItem(client, result.rows[0].id);
-      const warnings = await syncAssetDevices(client, result.rows[0].id);
-      return { ...result.rows[0], warnings };
-    });
+    const row = await withSync((client) => insertAsset(client, req.params.projectId, req.body, tech));
     res.status(201).json({ ...mapRow(row, tech), warnings: row.warnings });
   } catch (err) {
     console.error("POST /projects/:projectId/assets error:", err);
     res.status(500).json({ error: "Failed to create project asset" });
+  }
+});
+
+// POST /api/projects/:projectId/assets/batch { assets: [...] } — several at once (Device Library
+// picks, EEST-003), all or none.
+router.post("/:projectId/assets/batch", async (req: Request, res: Response) => {
+  try {
+    const tech = isTech(req);
+    const list = Array.isArray(req.body?.assets) ? req.body.assets.slice(0, 100) : [];
+    if (!list.length) return res.status(400).json({ error: "Pick at least one device" });
+    const rows = await withSync(async (client) => { const out = []; for (const a of list) out.push(await insertAsset(client, req.params.projectId, a, tech)); return out; });
+    res.status(201).json({ assets: rows.map((r) => mapRow(r, tech)), warnings: rows.flatMap((r) => r.warnings || []) });
+  } catch (err) {
+    assetError(res, err, "Failed to add the assets", "POST /projects/:projectId/assets/batch");
+  }
+});
+
+// GET /api/projects/:projectId/assets/stock — stock that can be added from Inventory: in storage, or
+// already reserved to this project and not yet on an asset (admin: reserving is an admin action).
+router.get("/:projectId/assets/stock", requireAdmin, async (req: Request, res: Response) => {
+  try {
+    res.json(await availableStock(req.params.projectId, true));
+  } catch (err) {
+    assetError(res, err, "Failed to load stock", "GET /projects/:projectId/assets/stock");
+  }
+});
+
+// POST /api/projects/:projectId/assets/from-inventory { lines: [{ key, quantity }], zoneId, location,
+// purpose, notes, accessControlType } — one asset per line, each reserving its stock to the project
+// and linked to it, costed at the stock's purchase cost. All or none (admin).
+router.post("/:projectId/assets/from-inventory", requireAdmin, async (req: Request, res: Response) => {
+  try {
+    const lines = Array.isArray(req.body?.lines) ? req.body.lines.filter((l: any) => typeof l?.key === "string") : [];
+    if (!lines.length) return res.status(400).json({ error: "Pick at least one item" });
+    const { zoneId, location, purpose, notes, accessControlType } = req.body;
+    const rows = await withSync(async (client) => {
+      const out = [];
+      for (const line of lines) {
+        const taken = await takeStock(client, req.params.projectId, line.key, Number(line.quantity), actorOf(req));
+        const deviceCat = taken.deviceCategory as keyof typeof DEVICE_CATEGORIES | null;
+        const category = (deviceCat && DEVICE_CATEGORIES[deviceCat]?.assetCategory) || (typeof line.category === "string" ? line.category : "other");
+        const system = category === "access-control" ? "EAC" : category === "intercom" ? "Intercom" : "VSS";
+        const row = await insertAsset(client, req.params.projectId, {
+          category, system, deviceStoreRef: taken.deviceId, description: taken.deviceId ? null : taken.name, unitCost: taken.unitCost,
+          quantity: Number(line.quantity), zoneId, location, purpose, notes, accessControlType: category === "access-control" ? accessControlType : undefined,
+        }, false);
+        await linkStock(client, row.id, taken.links);
+        out.push({ row, linked: taken.links.reduce((s, l) => s + l.quantity, 0) });
+      }
+      return out;
+    });
+    res.status(201).json({ assets: rows.map((r) => mapRow(r.row, false, { linked: r.linked })), warnings: rows.flatMap((r) => r.row.warnings || []) });
+  } catch (err) {
+    assetError(res, err, "Failed to add from Inventory", "POST /projects/:projectId/assets/from-inventory");
+  }
+});
+
+// POST /api/projects/:projectId/assets/:assetId/take-stock { quantity } — an asset to be ordered takes
+// units of its model from Inventory instead (admin).
+router.post("/:projectId/assets/:assetId/take-stock", requireAdmin, async (req: Request, res: Response) => {
+  try {
+    const { projectId, assetId } = req.params;
+    const asset = (await pool.query(`SELECT * FROM project_assets WHERE id = $1 AND project_id = $2`, [assetId, projectId])).rows[0];
+    if (!asset) return res.status(404).json({ error: "Asset not found" });
+    if (!asset.device_store_ref) return res.status(400).json({ error: "Only an asset with a Device Library model can take stock" });
+    const linked = (await linkedQuantities(projectId)).get(assetId) ?? 0;
+    const want = Math.min(Number(req.body?.quantity) || 0, asset.quantity - linked);
+    if (want < 1) return res.status(400).json({ error: "This asset already has its stock" });
+    await withSync(async (client) => {
+      const taken = await takeStock(client, projectId, `unit:d:${asset.device_store_ref}`, want, actorOf(req));
+      await linkStock(client, assetId, taken.links);
+    });
+    res.json({ ok: true, taken: want });
+  } catch (err) {
+    assetError(res, err, "Failed to take the stock", "POST /projects/:projectId/assets/:assetId/take-stock");
   }
 });
 
@@ -123,7 +216,7 @@ router.patch("/:projectId/assets/:assetId", async (req: Request, res: Response) 
   try {
     const { projectId, assetId } = req.params;
     const tech = isTech(req);
-    const { category, system, deviceStoreRef, accessControlType, cableSpec, unitCost, quantity, location, zoneId, purpose, coveragePhotos, notes } = req.body;
+    const { category, system, deviceStoreRef, accessControlType, cableSpec, unitCost, quantity, location, zoneId, purpose, coveragePhotos, notes, description, releaseStock: releaseLowered } = req.body;
     // Tech never sees costPerFt (mapRow strips it), so a Tech edit re-sends the cable spec
     // without it — keep the stored value instead of wiping it.
     let sanitizedCableSpec = cableSpec;
@@ -146,13 +239,17 @@ router.patch("/:projectId/assets/:assetId", async (req: Request, res: Response) 
           purpose = COALESCE($12, purpose),
           coverage_photos = COALESCE($13, coverage_photos),
           notes = COALESCE($14, notes),
+          description = COALESCE($16, description),
           updated_at = NOW()
          WHERE id = $1 AND project_id = $2 RETURNING *`,
         [assetId, projectId, category, system, deviceStoreRef, accessControlType, sanitizedCableSpec ? JSON.stringify(sanitizedCableSpec) : undefined, tech ? undefined : unitCost, quantity, location, zoneId || null, purpose, coveragePhotos ? JSON.stringify(toStoredFileUrls(coveragePhotos)) : undefined, notes,
          // zoneId present: set it ("" or null = no zone, i.e. the Unassigned zone); absent: keep.
-         zoneId !== undefined]
+         zoneId !== undefined, typeof description === "string" ? description.trim().slice(0, 300) : undefined]
       );
       if (result.rows.length === 0) return null;
+      // Fewer than its linked stock (EEST-003): unlink the difference, returning it to storage when asked.
+      const linkedNow = Number((await client.query(`SELECT COALESCE(SUM(quantity), 0)::int AS n FROM project_asset_inventory WHERE asset_id = $1`, [assetId])).rows[0].n);
+      if (linkedNow > result.rows[0].quantity) await releaseStock(client, assetId, projectId, linkedNow - result.rows[0].quantity, releaseLowered === true, actorOf(req), "asset quantity lowered");
       await syncAssetLineItem(client, assetId);
       const warnings = await syncAssetDevices(client, assetId);
       return { ...result.rows[0], warnings };
@@ -160,8 +257,7 @@ router.patch("/:projectId/assets/:assetId", async (req: Request, res: Response) 
     if (!row) return res.status(404).json({ error: "Asset not found" });
     res.json({ ...mapRow(row, tech), warnings: row.warnings });
   } catch (err) {
-    console.error("PATCH /projects/:projectId/assets/:assetId error:", err);
-    res.status(500).json({ error: "Failed to update project asset" });
+    assetError(res, err, "Failed to update project asset", "PATCH /projects/:projectId/assets/:assetId");
   }
 });
 
@@ -173,14 +269,15 @@ router.delete("/:projectId/assets/:assetId", async (req: Request, res: Response)
       const owned = await client.query(`SELECT 1 FROM project_assets WHERE id = $1 AND project_id = $2`, [assetId, projectId]);
       if (owned.rows.length === 0) return [];
       await removeAssetLineItem(client, assetId);
+      // Stock reserved through the asset (EEST-003): back to storage when asked (?releaseStock=1).
+      await releaseStock(client, assetId, projectId, null, req.query.releaseStock === "1", actorOf(req), "asset removed");
       const kept = await releaseAssetDevices(client, assetId);
       await client.query("DELETE FROM project_assets WHERE id = $1 AND project_id = $2", [assetId, projectId]);
       return kept;
     });
     res.json({ success: true, warnings });
   } catch (err) {
-    console.error("DELETE /projects/:projectId/assets/:assetId error:", err);
-    res.status(500).json({ error: "Failed to delete project asset" });
+    assetError(res, err, "Failed to delete project asset", "DELETE /projects/:projectId/assets/:assetId");
   }
 });
 
