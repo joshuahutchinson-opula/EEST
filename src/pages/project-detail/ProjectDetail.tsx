@@ -25,12 +25,12 @@ import { SubcontractorTab } from "./SubcontractorTab";
 import type { AuditLogEntry, ChangeOrder, InstallZone, Page, Project, ProjectAsset, Quote, SynthesisOverride, TutorialStep } from "../../types";
 import { SELECTION_CHANGED } from "../../components/GlobalSearch";
 import { NoAccess } from "../../components/NoAccess";
-import { copyLink, projectPath, setUrl } from "../../lib/router";
+import { copyLink, groupOfTab, PROJECT_TAB_GROUPS, projectPath, setUrl, tabFromSegment } from "../../lib/router";
 import { Link2 } from "lucide-react";
 
 export const PD_OVERVIEW_STEPS: TutorialStep[] = [
   { target: "pd-stats", title: "Key Stats", description: "Value, live camera and device counts (pulled straight from the Assets tab), due date, and install progress." },
-  { target: "pd-tabs", title: "Everything About This Project", description: "Overview, Tasks, Files, Assets, Inventory, Change Orders, Audit Log, Timeline, Subcontractors, Commissioning and Exports all live behind these tabs." },
+  { target: "pd-tabs", title: "Everything About This Project", description: "Five tabs: Overview; Work (Tasks, Schedule, Commissioning); Equipment (Assets, Inventory, Procurement); Documents (Files, Change orders, Exports); and People & history (Subcontractors, Audit log). Counts show open tasks, change orders waiting on the client and late orders." },
   { target: "pd-scope", title: "Project Scope", description: "A written summary of what this project covers." },
   { target: "pd-team", title: "Team", description: "Everyone assigned to this project and their role." },
   { target: "pd-timeline", title: "Stage Timeline", description: "The full history of stage changes this project has gone through, with dates." },
@@ -44,7 +44,10 @@ export function ProjectDetail({ navigate }: { navigate: (p: Page) => void }) {
   const [loading, setLoading] = useState(true);
   // The address named a project this person can't see (or that was removed): EEST-004.
   const [unavailable, setUnavailable] = useState(false);
-  const [activeTab, setActiveTab] = useState(() => localStorage.getItem("pd_tab") || "overview");
+  const [activeTab, setActiveTab] = useState(() => tabFromSegment(localStorage.getItem("pd_tab")));
+  // Count badges on the tabs (EEST-005): open tasks, change orders waiting on the client, late orders.
+  const [openTasks, setOpenTasks] = useState(0);
+  const [lateOrders, setLateOrders] = useState(0);
   useAutoTutorial("project-detail", PD_OVERVIEW_STEPS, activeTab === "overview");
   const [auditLog, setAuditLog] = useState<AuditLogEntry[]>([]);
   const [changeOrders, setChangeOrders] = useState<ChangeOrder[]>([]);
@@ -69,7 +72,7 @@ export function ProjectDetail({ navigate }: { navigate: (p: Page) => void }) {
     catch { tab?.close(); toast.error("Couldn't open the SharePoint folder"); }
   };
 
-  useEffect(() => { localStorage.setItem("pd_tab", activeTab); }, [activeTab]);
+  useEffect(() => { localStorage.setItem("pd_tab", activeTab); const g = groupOfTab(activeTab); if (g.id !== "overview") localStorage.setItem(`pd_sub:${g.id}`, activeTab); }, [activeTab]);
   // Each tab has its own address (/projects/<id>/<tab>); a tab change is a Back step.
   useEffect(() => { if (project) setUrl(projectPath(project.id, activeTab), "push", { keepQuery: true }); }, [activeTab, project]);
 
@@ -90,6 +93,8 @@ export function ProjectDetail({ navigate }: { navigate: (p: Page) => void }) {
     if (project) {
       API.audit.list(project.id).then(setAuditLog).catch(() => setAuditLog([]));
       API.changeOrders.list(project.id).then(setChangeOrders).catch(() => setChangeOrders([]));
+      API.tasks.list(project.id).then((ts) => setOpenTasks(ts.filter((t) => t.status !== "complete").length)).catch(() => setOpenTasks(0));
+      API.procurement.forProject(project.id).then((os) => setLateOrders(os.filter((o) => o.late).length)).catch(() => setLateOrders(0));
       API.projectAssets.list(project.id).then(setProjectAssets).catch(() => setProjectAssets([]));
       API.install.zones().then(zones => setInstallZones(zones.filter(z => z.projectId === project.id))).catch(() => setInstallZones([]));
       // Quotes are sales information: admins only (the server refuses Tech).
@@ -117,8 +122,13 @@ export function ProjectDetail({ navigate }: { navigate: (p: Page) => void }) {
   const badge = isProjPipe ? projectStageBadge(p.projectStage || "planning") : stageBadge(p.stage);
   const ls = p.leadSource ? leadSourceStyle(p.leadSource) : null;
   const team = getDeduplicatedTeam(p);
-  const tabs = ["overview","tasks","documents","assets","inventory","procurement","change-orders","audit-log","gantt","subcontractors","commissioning","exports"];
-  const tabLabels: Record<string, string> = { overview: "Overview", tasks: "Tasks", documents: "Files", assets: "Assets", inventory: "Inventory", procurement: "Procurement", "change-orders": "Change Orders", "audit-log": "Audit Log", gantt: "Timeline", subcontractors: "Subcontractors", commissioning: "Commissioning", exports: "Exports" };
+  // Five tabs with sub-tabs (EEST-005); every tab is visible to techs, as before (money stays hidden inside).
+  const activeGroup = groupOfTab(activeTab);
+  const waitingCOs = changeOrders.filter((co) => co.status === "submitted").length;
+  const subBadge: Record<string, { n: number; warn?: boolean }> = { tasks: { n: openTasks }, "change-orders": { n: waitingCOs, warn: true }, procurement: { n: lateOrders, warn: true } };
+  const groupBadge = (gid: string) => { const g = PROJECT_TAB_GROUPS.find((x) => x.id === gid)!; return g.subs.reduce((acc, sub) => { const b = subBadge[sub.id]; return b && b.n ? { n: acc.n + b.n, warn: acc.warn || !!b.warn } : acc; }, { n: 0, warn: false }); };
+  const openGroup = (gid: string) => setActiveTab(tabFromSegment(gid));
+  const Badge = ({ b }: { b: { n: number; warn?: boolean } }) => b.n ? <span className="ml-1.5 min-w-[18px] h-[18px] px-1 rounded-full text-[11px] font-extrabold inline-flex items-center justify-center" style={b.warn ? { background: "rgba(244,63,94,0.18)", color: "#fb7185" } : { background: "rgba(59,130,246,0.18)", color: "#93c5fd" }}>{b.n}</span> : null;
   const stageHistory = p.stageHistory || [{ stage: isProjPipe ? (p.projectStage || "planning") : p.stage, date: p.createdAt?.slice(0,10) || new Date().toISOString().slice(0,10) }];
   const PROJECT_STAGE_VALUES = new Set<string>(["support", "planning", "procurement", "installation", "commissioning", "complete"]);
   const currentPipelineHistory = stageHistory.filter((e) => typeof e.stage !== "string" || (isProjPipe ? PROJECT_STAGE_VALUES.has(e.stage) : !PROJECT_STAGE_VALUES.has(e.stage)));
@@ -175,10 +185,17 @@ export function ProjectDetail({ navigate }: { navigate: (p: Page) => void }) {
         ))}
       </div>
       <div data-tour="pd-tabs" className="flex items-center gap-0.5 mb-4 md:mb-5 overflow-x-auto" style={{ borderBottom: "1px solid rgba(255,255,255,0.07)", scrollbarWidth: "none" }}>
-        {tabs.map((tab) => (
-          <button key={tab} onClick={() => setActiveTab(tab)} className={clsx("h-10 px-3 md:px-4 text-[14px] md:text-[15px] font-bold border-b-2 transition-all -mb-px whitespace-nowrap cursor-pointer min-h-[44px]", activeTab === tab ? "border-blue-500 text-white" : "border-transparent text-[#8b949e]")}>{tabLabels[tab]}</button>
+        {PROJECT_TAB_GROUPS.map((g) => (
+          <button key={g.id} data-tour={`pd-tab-${g.id}`} onClick={() => openGroup(g.id)} className={clsx("h-10 px-2.5 md:px-4 text-[14px] md:text-[15px] font-bold border-b-2 transition-all -mb-px whitespace-nowrap cursor-pointer min-h-[44px] flex items-center", activeGroup.id === g.id ? "border-blue-500 text-white" : "border-transparent text-[#8b949e]")}>{g.label}<Badge b={groupBadge(g.id)} /></button>
         ))}
       </div>
+      {activeGroup.subs.length > 1 && (
+        <div data-tour="pd-subtabs" className="inline-flex items-center gap-0.5 p-0.5 rounded-xl mb-4 max-w-full overflow-x-auto" style={{ background: "rgba(255,255,255,0.04)", border: "1px solid rgba(255,255,255,0.07)", scrollbarWidth: "none" }}>
+          {activeGroup.subs.map((sub) => (
+            <button key={sub.id} onClick={() => setActiveTab(sub.id)} className={clsx("h-8 px-3 rounded-lg text-[13px] font-bold whitespace-nowrap cursor-pointer flex items-center", activeTab === sub.id ? "text-white bg-white/[0.10]" : "text-[#a3acb9] hover:text-white")}>{sub.label}{subBadge[sub.id] && <Badge b={subBadge[sub.id]} />}</button>
+          ))}
+        </div>
+      )}
       {activeTab === "overview" && (
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
           <div className="md:col-span-2 space-y-4">

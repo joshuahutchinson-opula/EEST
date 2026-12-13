@@ -62,7 +62,32 @@ export function pathFor(page: Page): string {
   }
 }
 
-export const projectPath = (projectId: string, tab = "overview") => `/projects/${projectId}${tab && tab !== "overview" ? `/${tab}` : ""}`;
+// Project tabs (EEST-005): five tabs, four with sub-tabs. A sub-tab's id is the old flat tab id
+// (still what pd_tab and the pages use); its address is /projects/<id>/<group>/<sub>.
+export const PROJECT_TAB_GROUPS: { id: string; label: string; subs: { id: string; seg: string; label: string }[] }[] = [
+  { id: "overview", label: "Overview", subs: [{ id: "overview", seg: "", label: "Overview" }] },
+  { id: "work", label: "Work", subs: [{ id: "tasks", seg: "tasks", label: "Tasks" }, { id: "gantt", seg: "schedule", label: "Schedule" }, { id: "commissioning", seg: "commissioning", label: "Commissioning" }] },
+  { id: "equipment", label: "Equipment", subs: [{ id: "assets", seg: "assets", label: "Assets" }, { id: "inventory", seg: "inventory", label: "Inventory" }, { id: "procurement", seg: "procurement", label: "Procurement" }] },
+  { id: "documents", label: "Documents", subs: [{ id: "documents", seg: "files", label: "Files" }, { id: "change-orders", seg: "change-orders", label: "Change orders" }, { id: "exports", seg: "exports", label: "Exports" }] },
+  { id: "people", label: "People & history", subs: [{ id: "subcontractors", seg: "subcontractors", label: "Subcontractors" }, { id: "audit-log", seg: "audit-log", label: "Audit log" }] },
+];
+export const groupOfTab = (tab: string) => PROJECT_TAB_GROUPS.find((g) => g.subs.some((s) => s.id === tab)) ?? PROJECT_TAB_GROUPS[0];
+// A tab id from what pd_tab or an address holds: "work/schedule", an old flat id ("gantt"), or a group ("work").
+export function tabFromSegment(value: string | null | undefined): string {
+  const v = (value || "overview").toLowerCase();
+  const [g, sub] = v.split("/");
+  const group = PROJECT_TAB_GROUPS.find((x) => x.id === g);
+  if (group && sub) return group.subs.find((s) => s.seg === sub || s.id === sub)?.id ?? group.subs[0].id;
+  if (group) return localStorage.getItem(`pd_sub:${group.id}`) || group.subs[0].id;
+  for (const x of PROJECT_TAB_GROUPS) { const s = x.subs.find((s) => s.id === v || s.seg === v); if (s) return s.id; }
+  return "overview";
+}
+export function projectPath(projectId: string, tab = "overview") {
+  const id = tabFromSegment(tab);
+  if (id === "overview") return `/projects/${projectId}`;
+  const g = groupOfTab(id);
+  return `/projects/${projectId}/${g.id}/${g.subs.find((s) => s.id === id)!.seg}`;
+}
 // A task, opened: its project's Tasks tab with ?task=<id>.
 export const taskPath = (projectId: string, taskId: string) => `${projectPath(projectId, "tasks")}?task=${taskId}`;
 
