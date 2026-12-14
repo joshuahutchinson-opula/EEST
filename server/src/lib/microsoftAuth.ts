@@ -112,18 +112,25 @@ export function isAllowedDomain(email: string): boolean {
   return email.toLowerCase().endsWith(`@${ALLOWED_EMAIL_DOMAIN}`);
 }
 
-// Two roles, decided by an email list rather than a database table: anyone in TECH_EMAILS
-// (comma-separated env var) is "tech", everyone else "admin".
-const DEFAULT_TECH_EMAILS = "akeem@e-techsystemsja.com,marvin@e-techsystemsja.com,shanice@e-techsystemsja.com,shavene@e-techsystemsja.com,venessa@e-techsystemsja.com";
-const TECH_EMAILS = new Set(
-  (process.env.TECH_EMAILS || DEFAULT_TECH_EMAILS).split(",").map((e) => e.trim().toLowerCase()).filter(Boolean)
+// Two roles, decided by an allow-list rather than a database table (EEST-013): only the addresses in
+// ADMIN_EMAILS (comma-separated env var) are "admin"; everyone else at E-Tech is "tech". The
+// built-in default is the same six people, so a missing setting never widens Admin. The role is
+// worked out again on every request (middleware/auth.ts), so a change applies on the next request.
+const DEFAULT_ADMIN_EMAILS = "roger@e-techsystemsja.com,donovan@e-techsystemsja.com,michael@e-techsystemsja.com,rochelle@e-techsystemsja.com,denise@e-techsystemsja.com,joshua@e-techsystemsja.com";
+const ADMIN_EMAILS = new Set(
+  (process.env.ADMIN_EMAILS || DEFAULT_ADMIN_EMAILS).split(",").map((e) => e.trim().toLowerCase()).filter(Boolean)
 );
 
 export type Role = "admin" | "tech";
 
-export function getRoleForEmail(email: string): Role {
-  return TECH_EMAILS.has(email.toLowerCase()) ? "tech" : "admin";
+export function getRoleForEmail(email: string | null | undefined): Role {
+  return email && ADMIN_EMAILS.has(email.trim().toLowerCase()) ? "admin" : "tech";
 }
+
+// The retired demo account's tokens (demo login is switched off, EEST-013). Any still in a browser
+// are refused.
+export const isRetiredDemoSession = (payload: { oid?: unknown; email?: unknown }) =>
+  payload.oid === "demo-account" || String(payload.email || "").toLowerCase() === "demo@example.com";
 
 // `name` is how the person is recorded everywhere (their team name when they're on the team, see
 // lib/team.ts sessionIdentity); `displayName` is their full Microsoft name, for the user menu.

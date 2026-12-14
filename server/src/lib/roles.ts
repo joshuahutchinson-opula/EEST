@@ -2,14 +2,13 @@ import { Request, Response, NextFunction } from "express";
 import pool from "../db";
 import type { ExternalRole, Role } from "./microsoftAuth";
 
-// authMiddleware (server/src/middleware/auth.ts) verifies the session JWT and attaches its
-// payload — including role, decided once at login from the TECH_EMAILS deny-list — to
-// req.user. Routes trust req.user.role rather than re-deriving it, since it only ever gets
-// there via a signature-verified token.
+// authMiddleware (server/src/middleware/auth.ts) verifies the session JWT and sets req.user.role:
+// for staff it is worked out from the ADMIN_EMAILS allow-list on every request (EEST-013). Anything
+// that isn't exactly "admin" is treated as the restricted Tech role, never as admin.
 export function getRequestRole(req: Request): Role | ExternalRole {
   const role = (req as any).user?.role;
-  if (role === "tech" || role === "client" || role === "contractor") return role;
-  return "admin";
+  if (role === "admin" || role === "client" || role === "contractor") return role;
+  return "tech";
 }
 
 // Client and contractor portal accounts (F25). authMiddleware keeps them off every staff route.

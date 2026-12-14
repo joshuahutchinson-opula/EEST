@@ -9,10 +9,10 @@ import {
   getRoleForEmail,
   signSessionToken,
   verifySessionToken,
+  isRetiredDemoSession,
   ALLOWED_EMAIL_DOMAIN,
 } from "../lib/microsoftAuth";
 import { sessionIdentity } from "../lib/team";
-import { isDemoAuthConfigured, verifyDemoCredentials } from "../lib/demoAuth";
 import { workbookEnabled } from "../lib/features";
 
 const router = Router();
@@ -82,31 +82,10 @@ router.get("/microsoft/callback", async (req: Request, res: Response) => {
   }
 });
 
-// POST /api/auth/demo/login — hardcoded demo account, entirely separate from Microsoft SSO.
-// Issues the same session JWT format as Microsoft login, always with role "admin".
-router.post("/demo/login", async (req: Request, res: Response) => {
-  if (!isDemoAuthConfigured()) {
-    return res.status(500).send("Demo sign-in is not configured. Set DEMO_USERNAME and DEMO_PASSWORD_HASH.");
-  }
-  try {
-    const { username, password } = req.body as { username?: string; password?: string };
-    if (typeof username !== "string" || typeof password !== "string") {
-      return res.status(401).json({ error: "Invalid credentials" });
-    }
-    const valid = await verifyDemoCredentials(username, password);
-    if (!valid) return res.status(401).json({ error: "Invalid credentials" });
-
-    const sessionToken = await signSessionToken({
-      email: "demo@example.com",
-      name: "Demo User",
-      oid: "demo-account",
-      role: "admin",
-    });
-    res.json({ token: sessionToken });
-  } catch (err) {
-    console.error("POST /auth/demo/login error:", err);
-    res.status(401).json({ error: "Invalid credentials" });
-  }
+// POST /api/auth/demo/login — switched off (EEST-013): the demo account signed in as Admin and saw
+// real data. Kept as a route only to say so.
+router.post("/demo/login", (_req: Request, res: Response) => {
+  res.status(410).json({ error: "Demo sign-in is switched off" });
 });
 
 // GET /api/auth/me — returns the signed-in user's identity for the current session token
@@ -117,9 +96,10 @@ router.get("/me", async (req: Request, res: Response) => {
     const payload = await verifySessionToken(token);
     // Client and contractor tokens (F25) are for the portal only, never the staff app.
     if ((payload as any).external || payload.role === ("client" as string) || payload.role === ("contractor" as string)) return res.status(403).json({ error: "Forbidden for this role" });
+    if (isRetiredDemoSession(payload as any) || !isAllowedDomain(String(payload.email || ""))) return res.status(401).json({ error: "Invalid or expired session" });
     // Tokens issued before team names went into the session carry the display name as `name`.
     const { name, displayName } = sessionIdentity(payload.email, payload.displayName ?? payload.name);
-    res.json({ email: payload.email, name, displayName, oid: payload.oid, role: payload.role || "admin", allowedDomain: ALLOWED_EMAIL_DOMAIN, workbookEnabled: workbookEnabled() });
+    res.json({ email: payload.email, name, displayName, oid: payload.oid, role: getRoleForEmail(payload.email), allowedDomain: ALLOWED_EMAIL_DOMAIN, workbookEnabled: workbookEnabled() });
   } catch {
     res.status(401).json({ error: "Invalid or expired session" });
   }

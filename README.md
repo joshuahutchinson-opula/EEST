@@ -33,8 +33,7 @@ npm run dev
 The Vite dev server proxies `/api` to `http://localhost:3001`. Set `VITE_PROXY_TARGET` to point
 it somewhere else.
 
-To sign in locally without Microsoft, set `DEMO_USERNAME` and `DEMO_PASSWORD_HASH` and use
-"Demo login" on the sign-in page. Microsoft sign-in needs an Entra app registration with
+Sign-in is Microsoft only (the demo login was switched off in EEST-013). It needs an Entra app registration with
 `http://localhost:3001/api/auth/microsoft/callback` as a redirect URI.
 
 `npm run build` builds each package (run it in both the root and `server/`).
@@ -51,9 +50,8 @@ Server (`server/.env`; see `server/.env.example` for details):
 | `APP_BASE_URL` | yes for SSO | Frontend origin the OAuth callback redirects to |
 | `MS_CLIENT_ID`, `MS_CLIENT_SECRET`, `MS_TENANT_ID`, `MS_REDIRECT_URI` | yes for SSO | Microsoft Entra sign-in |
 | `ALLOWED_EMAIL_DOMAIN` | no | Only this domain may sign in (default `e-techsystemsja.com`) |
-| `TECH_EMAILS` | no | Comma-separated emails that get the restricted Tech role |
+| `ADMIN_EMAILS` | yes | Comma-separated emails that get the Admin role; everyone else at the domain is Tech. Applies on the next request. Defaults to the six admins if unset |
 | `UPLOAD_DIR` | in production | Where uploads are stored; point at a persistent volume |
-| `DEMO_USERNAME`, `DEMO_PASSWORD_HASH` | no | Optional demo account (bcrypt hash) |
 | `TEAM_EMAILS` | no | `Name=email` list for the Calendar tab and task events (defaults to firstname@domain) |
 | `MAIL_SENDER` | no | Mailbox email alerts are sent from (task assigned, client approval, overdue tasks); off when unset |
 | `CAMS_API_URL` | no | CAMS origin, for every call to CAMS (Send to CAMS, client sync, closing service requests); off when unset |
