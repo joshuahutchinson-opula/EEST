@@ -147,25 +147,6 @@ router.delete("/zones/:zoneId", async (req: Request, res: Response) => {
   }
 });
 
-// POST /api/install/zones/:zoneId/assign { assignee } — assigns every device in the zone.
-router.post("/zones/:zoneId/assign", async (req: Request, res: Response) => {
-  try {
-    const assignee = req.body?.assignee;
-    if (assignee !== "" && !isTeamName(assignee)) return res.status(400).json({ error: "Assign the zone to a team member" });
-    const zone = (await pool.query(`SELECT id, name, project_id FROM install_zones WHERE id::text = $1`, [req.params.zoneId])).rows[0];
-    if (!zone) return res.status(404).json({ error: "Zone not found" });
-    const updated = await pool.query(`UPDATE install_devices SET assignee = $2 WHERE zone_id = $1 AND COALESCE(assignee, '') <> $2`, [zone.id, assignee]);
-    if (zone.project_id && updated.rowCount) {
-      await logProjectAudit(req, zone.project_id, "Device assigned", assignee ? `All devices in ${zone.name} (${updated.rowCount}) assigned to ${assignee}` : `All devices in ${zone.name} unassigned`);
-    }
-    if (assignee && updated.rowCount) void notifyTeamMembers([assignee], { type: "device-assigned", title: "Install zone assigned to you", details: `${sessionUserName(req)} assigned you the ${updated.rowCount} device${updated.rowCount === 1 ? "" : "s"} in ${zone.name}.`, projectId: zone.project_id, link: zone.project_id ? installDeviceLink(zone.project_id) : null }, { exceptEmail: (req as any).user?.email });
-    res.json({ success: true, updated: updated.rowCount });
-  } catch (err) {
-    console.error("POST /install/zones/:zoneId/assign error:", err);
-    res.status(500).json({ error: "Failed to assign zone" });
-  }
-});
-
 // POST /api/install/zones/:zoneId/devices
 router.post("/zones/:zoneId/devices", async (req: Request, res: Response) => {
   try {

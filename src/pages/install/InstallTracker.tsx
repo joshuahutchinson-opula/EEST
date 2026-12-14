@@ -26,7 +26,7 @@ export const INSTALL_TRACKER_STEPS: TutorialStep[] = [
   { target: "it-progress", title: "Overall Progress", description: "Percent complete across every project listed here (Installation and Commissioning stages), broken down by Complete, In Progress, Failed, and Pending." },
   { target: "it-filter", title: "Status Filter", description: "Narrow the device list down to just one status." },
   { target: "it-project-row", title: "Projects & Zones", description: "Click a project to expand its zones and devices. \"Task\" adds a quick task (title, priority, due date) directly to that project." },
-  { target: "it-device-row", title: "Device Status", description: "Each device shows its assignee and a status dropdown — Pending, In Progress, Complete, or Failed — that updates immediately." },
+  { target: "it-device-row", title: "Device Status", description: "Each device has its own assignee, its contractor when the project has one, and a status dropdown — Pending, In Progress, Complete, or Failed — that updates immediately. Assign devices one at a time. On a phone the dropdowns sit under the device name." },
   { target: "it-device-photo", title: "As-Installed Photo", description: "Attach a photo of the device as it was actually installed — separate from the pre-install coverage photo on Project Assets. When a device passes commissioning it goes to CAMS on its own; Send to CAMS is there for a manual resend, and updates devices already in CAMS instead of adding them twice." },
 ];
 
@@ -168,12 +168,6 @@ export function InstallTracker({ navigate: _navigate }: { navigate: (p: Page) =>
     try { await API.install.assignDevice(zoneId, device.id, assignee); }
     catch (err) { toast.error(((err instanceof ApiError ? (err.body as { error?: string } | null)?.error : null)) || "Failed to assign device"); fetchData(); }
   };
-  const assignZone = async (zone: InstallZone, assignee: string) => {
-    setZones((prev) => prev.map((z) => z.id !== zone.id ? z : { ...z, devices: z.devices.map((d) => ({ ...d, assignee })) }));
-    try { await API.install.assignZone(zone.id, assignee); toast.success(assignee ? `${zone.name} assigned to ${assignee}` : `${zone.name} unassigned`); }
-    catch (err) { toast.error(((err instanceof ApiError ? (err.body as { error?: string } | null)?.error : null)) || "Failed to assign zone"); fetchData(); }
-  };
-
   const handleDevicePhotoUpload = async (projectId: string, zoneId: string, deviceId: string, e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -282,37 +276,35 @@ export function InstallTracker({ navigate: _navigate }: { navigate: (p: Page) =>
                       <div key={zone.id}>
                         <div className="flex items-center gap-2 px-4 py-2" style={{ borderTop: "1px solid rgba(255,255,255,0.06)", background: "rgba(255,255,255,0.02)" }}>
                           <span className="flex-1 text-[#c9d1d9] text-label font-extrabold uppercase tracking-widest">{zone.name} <span className="text-[#8b949e] normal-case tracking-normal font-semibold">· {zone.devices.length} device{zone.devices.length === 1 ? "" : "s"}</span></span>
-                          {zone.devices.length > 0 && (
-                            <select value="" onChange={(e) => { if (e.target.value) assignZone(zone, e.target.value === "__none" ? "" : e.target.value); }} className="h-7 rounded-lg px-2 text-meta font-bold cursor-pointer" style={{ ...G.input, background: "#0d1117", color: "#e6edf3" }} title="Assign every device in this zone">
-                              <option value="">Assign whole zone…</option>
-                              {TEAM_ALPHABETICAL.map((t) => <option key={t.name} value={t.name}>{t.name}</option>)}
-                              <option value="__none">Nobody (unassign)</option>
-                            </select>
-                          )}
                         </div>
                         {zoneDevices.length === 0 && <p className="px-4 py-2 text-[#8b949e] text-meta">No devices in this zone.</p>}
                   {zoneDevices.map((device) => {
                     const meta = STATUS_META[device.status];
+                    const showContractor = !tech && (projectSubs[project.id]?.length ?? 0) > 0;
                     const TypeIcon = typeIcons[device.type] ?? Camera;
                     return (
                       <div key={device.id} id={`device-${device.id}`} data-tour="it-device-row" style={{ borderTop: "1px solid rgba(255,255,255,0.04)", ...(device.id === focusDevice ? { background: "rgba(59,130,246,0.12)" } : {}) }}>
-                        <div className="grid gap-2 px-3 py-3 items-center" style={{ gridTemplateColumns: "36px 2fr 1fr 120px" }}>
+                        {/* Phone: icon and name, then assignee / contractor / status wrapped underneath. From sm up the
+                            selects join the grid (display: contents), with a contractor column only when there is one. */}
+                        <div className="grid gap-2 px-3 py-3 items-center grid-cols-[36px_minmax(0,1fr)] sm:[grid-template-columns:var(--it-cols)]" style={{ "--it-cols": showContractor ? "36px minmax(0,2fr) minmax(0,1fr) minmax(0,1fr) 140px" : "36px minmax(0,2fr) minmax(0,1fr) 140px" } as React.CSSProperties}>
                           <div className="w-7 h-7 rounded-xl flex items-center justify-center" style={{ background: "rgba(255,255,255,0.04)" }}><TypeIcon className="w-3.5 h-3.5 text-[#8b949e]" /></div>
                           <div className="min-w-0"><p className="text-white text-body font-bold truncate">{device.name}</p><p className="text-[#8b949e] text-meta">{device.location}</p></div>
-                          <select value={device.assignee || ""} onChange={(e) => assignDevice(zone.id, device, e.target.value)} className="w-full h-7 rounded-xl px-2 text-meta font-bold cursor-pointer truncate" style={{ ...G.input, background: "#0d1117", color: device.assignee ? "#e6edf3" : "#8b949e" }} title="Assigned to">
+                          <div className="col-span-2 flex flex-wrap gap-2 sm:contents">
+                          <select value={device.assignee || ""} onChange={(e) => assignDevice(zone.id, device, e.target.value)} className="flex-1 min-w-[120px] sm:min-w-0 sm:w-full h-7 rounded-xl px-2 text-meta font-bold cursor-pointer truncate" style={{ ...G.input, background: "#0d1117", color: device.assignee ? "#e6edf3" : "#8b949e" }} title="Assigned to">
                             <option value="">Unassigned</option>
                             {device.assignee && !TEAM_ALPHABETICAL.some((t) => t.name === device.assignee) && <option value={device.assignee}>{device.assignee}</option>}
                             {TEAM_ALPHABETICAL.map((t) => <option key={t.name} value={t.name}>{t.name}</option>)}
                           </select>
-                          {!tech && (projectSubs[project.id]?.length ?? 0) > 0 && (
-                            <select value={device.subcontractorId || ""} onChange={(e) => assignContractor(zone.id, device, e.target.value)} className="w-full h-7 rounded-xl px-2 text-meta font-bold cursor-pointer truncate" style={{ ...G.input, background: "#0d1117", color: device.subcontractorId ? "#e6edf3" : "#8b949e" }} title="Contractor (sees this device on the portal)">
+                          {showContractor && (
+                            <select value={device.subcontractorId || ""} onChange={(e) => assignContractor(zone.id, device, e.target.value)} className="flex-1 min-w-[120px] sm:min-w-0 sm:w-full h-7 rounded-xl px-2 text-meta font-bold cursor-pointer truncate" style={{ ...G.input, background: "#0d1117", color: device.subcontractorId ? "#e6edf3" : "#8b949e" }} title="Contractor (sees this device on the portal)">
                               <option value="">No contractor</option>
                               {projectSubs[project.id].map((s) => <option key={s.id} value={s.id}>{s.contractorCompanyName || s.name}</option>)}
                             </select>
                           )}
-                          <select value={device.status} onChange={(e) => { const z = projectZones.find(z => z.devices.some(d => d.id === device.id)); if (z) updateStatus(z.id, device, e.target.value as InstallStatus); }} className={clsx("w-full h-7 rounded-xl border px-2 text-meta font-extrabold appearance-none cursor-pointer", meta.bg, meta.color)} style={{ background: "#0d1117" }}>
+                          <select value={device.status} onChange={(e) => { const z = projectZones.find(z => z.devices.some(d => d.id === device.id)); if (z) updateStatus(z.id, device, e.target.value as InstallStatus); }} className={clsx("flex-1 min-w-[120px] sm:w-full h-7 rounded-xl border px-2 text-meta font-extrabold appearance-none cursor-pointer", meta.bg, meta.color)} style={{ background: "#0d1117" }}>
                             {Object.entries(STATUS_META).map(([val, m]) => (<option key={val} value={val} style={{ background: "#0d1117", color: "#e6edf3" }}>{m.label}</option>))}
                           </select>
+                          </div>
                         </div>
                         <div className="px-3 pb-3 pl-[52px] flex items-center gap-2 flex-wrap" data-tour="it-device-photo">
                           {(device.installedPhotos || []).map((p, i) => <img key={i} src={fileHref(p)} alt="" className="w-12 h-12 rounded-lg object-cover" style={{ border: "1px solid rgba(255,255,255,0.10)" }} />)}

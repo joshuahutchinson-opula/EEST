@@ -144,7 +144,6 @@ export const API = {
     deleteZone: (zoneId: string) => apiFetch<void>(`/install/zones/${zoneId}`, { method: "DELETE" }),
     assignContractor: (zoneId: string, deviceId: string, subcontractorId: string | null) => apiFetch<void>(`/install/zones/${zoneId}/devices/${deviceId}`, { method: "PATCH", body: JSON.stringify({ subcontractorId }) }),
     assignDevice: (zoneId: string, deviceId: string, assignee: string) => apiFetch<void>(`/install/zones/${zoneId}/devices/${deviceId}`, { method: "PATCH", body: JSON.stringify({ assignee }) }),
-    assignZone: (zoneId: string, assignee: string) => apiFetch<{ success: boolean; updated: number }>(`/install/zones/${zoneId}/assign`, { method: "POST", body: JSON.stringify({ assignee }) }),
     reorderZones: (projectId: string, zoneIds: string[]) => apiFetch<void>("/install/zones/reorder", { method: "POST", body: JSON.stringify({ projectId, zoneIds }) }),
     addDevice: (zoneId: string, data: Partial<InstallDevice>) => apiFetch<InstallDevice>(`/install/zones/${zoneId}/devices`, { method: "POST", body: JSON.stringify(data) }),
     updateStatus: (zoneId: string, deviceId: string, status: InstallStatus) => apiFetch<void>(`/install/zones/${zoneId}/devices/${deviceId}`, { method: "PATCH", body: JSON.stringify({ status }) }),
