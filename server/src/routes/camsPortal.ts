@@ -5,6 +5,7 @@ import { DecisionError, approvalInputError, clientProcurement, decideChangeOrder
 import { teamCard } from "../lib/portal";
 import { signFileUrl } from "../lib/uploads";
 import { todayISO } from "../lib/procurement";
+import { AnswerError, recordSiteAccess, recordVisitAnswer, upcomingInstalls } from "../lib/clientAnswers";
 
 // One client portal (INT-5): CAMS is the client portal, and these are the routes its server calls,
 // with the shared X-Integration-Key, to show a linked client's EEST projects. CAMS checks the
@@ -57,7 +58,7 @@ router.get("/client/:clientId/projects", keyed, async (req: Request, res: Respon
        FROM projects p LEFT JOIN client_sites s ON s.id = p.site_id
        WHERE p.client_id = $1 AND ${PROJECTS} ORDER BY (p.project_stage = 'complete'), (p.project_stage = 'support'), p.updated_at DESC`, [c.id])).rows;
     const ids = rows.map((r) => r.id);
-    const [progress, orders, waiting, visits] = await Promise.all([
+    const [progress, orders, waiting, visits, installs] = await Promise.all([
       progressFor(ids),
       clientProcurement(ids),
       ids.length ? pool.query(
@@ -67,6 +68,7 @@ router.get("/client/:clientId/projects", keyed, async (req: Request, res: Respon
         `SELECT t.id, t.title, t.due_date, (SELECT COUNT(*) FROM maintenance_items mi WHERE mi.task_id = t.id AND mi.serviced_at IS NULL)::int AS devices
          FROM tasks t JOIN projects p ON p.id = t.project_id
          WHERE p.client_id = $1 AND p.deleted_at IS NULL AND t.maintenance_key IS NOT NULL AND t.status <> 'complete' ORDER BY t.due_date NULLS LAST`, [c.id]),
+      upcomingInstalls(c.id),
     ]);
     const names = new Map(rows.map((r) => [r.id, r.name]));
     const open = orders.filter((o) => !["received", "on_site"].includes(o.stage));
@@ -86,6 +88,8 @@ router.get("/client/:clientId/projects", keyed, async (req: Request, res: Respon
       attention: waiting.rows.map((w) => ({ projectId: w.project_id, projectName: names.get(w.project_id), id: w.id, title: w.title, description: w.description || "", sentAt: w.sent })),
       visits: visits.rows.map((v) => ({ id: v.id, site: String(v.title || "").replace(/^Maintenance visit:\s*/i, ""), dueDate: day(v.due_date), devices: v.devices })),
       arrivals: open.filter((o) => o.expectedArrival).map((o) => ({ projectId: o.projectId, projectName: names.get(o.projectId), expectedArrival: o.expectedArrival, late: o.late, items: (o.items as any[]).length })),
+      // Installations starting within 7 days, for "please confirm we'll have access" (FEAT-006).
+      installs,
     });
   } catch (err) {
     console.error("GET /integrations/cams/client/:id/projects error:", err);
@@ -175,6 +179,47 @@ router.post("/client/:clientId/projects/:projectId/change-orders/:coId/decision"
     if (err instanceof DecisionError) return res.status(err.status).json({ error: err.message });
     console.error("POST /integrations/cams/client/.../decision error:", err);
     res.status(500).json({ error: "Failed to record the decision" });
+  }
+});
+
+// The CAMS user answering: { name, email }.
+function camsUser(req: Request, res: Response) {
+  const u = req.body?.user;
+  const email = typeof u?.email === "string" ? u.email.trim().slice(0, 200) : "";
+  const name = typeof u?.name === "string" && u.name.trim() ? u.name.trim().slice(0, 120) : email;
+  if (!email) { res.status(400).json({ error: "user.email is required" }); return null; }
+  return { name, email };
+}
+
+// POST /api/integrations/cams/client/:clientId/visits/:taskId/answer { answer: confirm|suggest, date,
+// note, user } — the client confirmed a booked maintenance visit or suggested another date (FEAT-006).
+router.post("/client/:clientId/visits/:taskId/answer", keyed, async (req: Request, res: Response) => {
+  try {
+    const user = camsUser(req, res);
+    if (!user) return;
+    const c = await clientOf(req, res);
+    if (!c) return;
+    res.json({ answer: await recordVisitAnswer(c.id, req.params.taskId, req.body, user) });
+  } catch (err) {
+    if (err instanceof AnswerError) return res.status(err.status).json({ error: err.message });
+    console.error("POST /integrations/cams/client/.../visits/.../answer error:", err);
+    res.status(500).json({ error: "Failed to record the answer" });
+  }
+});
+
+// POST /api/integrations/cams/client/:clientId/projects/:projectId/site-access { answer: confirm|problem,
+// note, user } — site access for an installation starting soon (FEAT-006). Emails the project lead.
+router.post("/client/:clientId/projects/:projectId/site-access", keyed, async (req: Request, res: Response) => {
+  try {
+    const user = camsUser(req, res);
+    if (!user) return;
+    const c = await clientOf(req, res);
+    if (!c) return;
+    res.json({ answer: await recordSiteAccess(c.id, req.params.projectId, req.body, user) });
+  } catch (err) {
+    if (err instanceof AnswerError) return res.status(err.status).json({ error: err.message });
+    console.error("POST /integrations/cams/client/.../site-access error:", err);
+    res.status(500).json({ error: "Failed to record the answer" });
   }
 });
 

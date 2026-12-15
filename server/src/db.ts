@@ -1036,6 +1036,14 @@ export async function initDB() {
       "cams_close_by TEXT", "cams_close_notes TEXT",
     ]) await client.query(`ALTER TABLE tasks ADD COLUMN IF NOT EXISTS ${col}`);
     await client.query(`CREATE UNIQUE INDEX IF NOT EXISTS tasks_cams_request_id_key ON tasks (cams_request_id) WHERE cams_request_id IS NOT NULL`);
+    // The client's answers from CAMS "Needs your attention" (CAMS FEAT-006): a maintenance visit
+    // confirmed or moved, site access for an installation starting soon (Installation starts, or
+    // the earliest open "install" task), and renewal quotes requested.
+    await client.query(`ALTER TABLE tasks ADD COLUMN IF NOT EXISTS client_visit_answer JSONB`);
+    await client.query(`ALTER TABLE projects ADD COLUMN IF NOT EXISTS install_start DATE`);
+    await client.query(`ALTER TABLE projects ADD COLUMN IF NOT EXISTS client_access_answer JSONB`);
+    await client.query(`ALTER TABLE cams_renewal_items ADD COLUMN IF NOT EXISTS quote_requested_at TIMESTAMPTZ`);
+    await client.query(`ALTER TABLE cams_renewal_items ADD COLUMN IF NOT EXISTS quote_requested_by TEXT`);
     // CAMS service request chat (CAMS FEAT-005): each message, shown on the request's support task.
     // Keyed by the CAMS request, so a message that arrives before its task still shows once it exists.
     await client.query(`

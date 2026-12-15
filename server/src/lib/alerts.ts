@@ -29,6 +29,11 @@ function layout(heading: string, rows: [string, string][], footer: string, open:
 </div>`;
 }
 
+// A one-off alert in the standard layout (e.g. a client's answer from CAMS).
+export async function emailAlert(to: string[], subject: string, heading: string, rows: [string, string][], footer: string, open: { label: string; path: string }): Promise<void> {
+  await sendMail(to, subject, layout(heading, rows, footer, open));
+}
+
 export async function sendMail(to: string[], subject: string, html: string): Promise<void> {
   if (!isMailConfigured()) return;
   await deliverMail(to, subject, html);

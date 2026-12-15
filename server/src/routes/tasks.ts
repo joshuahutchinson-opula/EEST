@@ -26,7 +26,9 @@ const mapRow = (row: any) => ({
   updatedAt: row.updated_at,
   ...mapCamsFields(row),
   // A maintenance visit booked from CAMS (INT-3): how many of its devices are serviced.
-  ...(row.maintenance_key ? { maintenance: { total: Number(row.maint_total ?? 0), serviced: Number(row.maint_done ?? 0) } } : {}),
+  // The client's answer from CAMS (FEAT-006), for the visit's current date only.
+  ...(row.maintenance_key ? { maintenance: { total: Number(row.maint_total ?? 0), serviced: Number(row.maint_done ?? 0),
+    clientAnswer: row.client_visit_answer && row.due_date && row.client_visit_answer.forDate === new Date(row.due_date).toISOString().slice(0, 10) ? row.client_visit_answer : null } } : {}),
 });
 const MAINT_COUNTS = `(SELECT COUNT(*) FROM maintenance_items mi WHERE mi.task_id = tasks.id) AS maint_total,
   (SELECT COUNT(*) FROM maintenance_items mi WHERE mi.task_id = tasks.id AND mi.serviced_at IS NOT NULL) AS maint_done`;

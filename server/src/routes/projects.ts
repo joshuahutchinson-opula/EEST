@@ -50,6 +50,10 @@ function mapRow(row: any) {
     projectStage: row.project_stage || null,
     supportType: row.support_type || undefined,
     isDemo: row.is_demo === true || undefined,
+    // When installation starts (FEAT-006: the client is asked to confirm site access 7 days before),
+    // and the client's answer from CAMS.
+    installStart: row.install_start ? new Date(row.install_start).toISOString().slice(0, 10) : null,
+    clientAccess: row.client_access_answer || null,
     // USD total of approved change orders (contract value = newest quote total + this).
     approvedChangeOrderTotal: row.approved_co_total != null ? Number(row.approved_co_total) : undefined,
     createdAt: row.created_at,
@@ -217,6 +221,7 @@ router.patch("/:id", async (req: Request, res: Response) => {
       { key: "stage", column: "stage" }, { key: "risk", column: "risk" },
       { key: "assigneeName", column: "assignee_name" }, { key: "assigneeInitials", column: "assignee_initials" }, { key: "assigneeColor", column: "assignee_color" },
       { key: "dueDate", column: "due_date", clearable: true },
+      { key: "installStart", column: "install_start", clearable: true },
       { key: "cameras", column: "cameras" }, { key: "devices", column: "devices" },
       { key: "location", column: "location", clearable: true },
       { key: "contacts", column: "contacts", toParam: json },

@@ -1,5 +1,6 @@
 import pool from "../db";
 import { logCamsLink } from "./camsSync";
+import { notifyAdmins } from "./notify";
 
 // Expiring warranties and MSAs become sales leads (INT-4). Each day CAMS sends every asset warranty
 // (door controller, reader and lock each count) and software MSA expiring in the next 90 days,
@@ -21,12 +22,20 @@ const ymd = (v: unknown) => (typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test
 const dateText = (iso: string) => new Date(`${iso}T12:00:00`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
 const clip = (v: unknown, max: number) => (typeof v === "string" ? v.trim().slice(0, max) : "");
 
-// The lead's notes: every item on it, soonest first.
+// The lead's notes: every item on it, soonest first, marking those the client asked a quote for.
 async function leadNotes(projectId: string): Promise<{ notes: string; count: number; first: string | null }> {
   const rows = (await pool.query(
-    `SELECT name, item_type, label, site, to_char(expiry_date, 'YYYY-MM-DD') AS expiry FROM cams_renewal_items WHERE project_id = $1 ORDER BY expiry_date, name`, [projectId])).rows;
-  const lines = rows.map((r) => `• ${r.site ? `${r.site} / ` : ""}${r.name}${r.item_type ? ` (${r.item_type})` : ""}: ${r.label || "Warranty"} ${dateText(r.expiry)}`);
-  return { notes: `Expiring in CAMS:\n${lines.join("\n")}`.slice(0, 8000), count: rows.length, first: rows[0]?.expiry ?? null };
+    `SELECT name, item_type, label, site, to_char(expiry_date, 'YYYY-MM-DD') AS expiry, quote_requested_at FROM cams_renewal_items WHERE project_id = $1 ORDER BY expiry_date, name`, [projectId])).rows;
+  const lines = rows.map((r) => `• ${r.site ? `${r.site} / ` : ""}${r.name}${r.item_type ? ` (${r.item_type})` : ""}: ${r.label || "Warranty"} ${dateText(r.expiry)}${r.quote_requested_at ? " (client requested a quote via CAMS)" : ""}`);
+  const asked = rows.some((r) => r.quote_requested_at) ? "Client requested a quote via CAMS.\n\n" : "";
+  return { notes: `${asked}Expiring in CAMS:\n${lines.join("\n")}`.slice(0, 8000), count: rows.length, first: rows[0]?.expiry ?? null };
+}
+
+async function refreshLeadNotes(projectId: string): Promise<void> {
+  const { notes, count, first } = await leadNotes(projectId);
+  await pool.query(
+    `UPDATE projects SET notes = $2, summary = $3, updated_at = NOW() WHERE id = $1`,
+    [projectId, notes, `${count} warrant${count === 1 ? "y or MSA" : "ies and MSAs"} expiring${first ? `, the first on ${dateText(first)}` : ""} (from CAMS).`]);
 }
 
 export async function ingestRenewals(clients: RenewalClient[]): Promise<{ leadsCreated: number; leadsUpdated: number; itemsAdded: number; skipped: number }> {
@@ -75,13 +84,37 @@ export async function ingestRenewals(clients: RenewalClient[]): Promise<{ leadsC
     if (!added && !created) continue;
     out.itemsAdded += added;
     if (!created) out.leadsUpdated++;
-    const { notes, count, first } = await leadNotes(projectId);
-    await pool.query(
-      `UPDATE projects SET notes = $2, summary = $3, updated_at = NOW() WHERE id = $1`,
-      [projectId, notes, `${count} warrant${count === 1 ? "y or MSA" : "ies and MSAs"} expiring${first ? `, the first on ${dateText(first)}` : ""} (from CAMS).`]);
+    await refreshLeadNotes(projectId);
     await pool.query(`INSERT INTO audit_logs (project_id, event, details, user_name) VALUES ($1, 'Renewal lead', $2, 'CAMS (via CAMS)')`,
       [projectId, `${created ? "Created from" : "Added to from"} CAMS: ${added} expiring item${added === 1 ? "" : "s"}.`]);
     if (created) await logCamsLink("Renewal lead", `Renewal lead for ${client.name} (${quarter}) created from CAMS expiry dates.`, "CAMS (via CAMS)");
   }
   return out;
+}
+
+// A client asked for a renewal quote from CAMS "Needs your attention" (FEAT-006). The items go on
+// the client's renewal lead as the daily list would put them, are marked as quote requested, and
+// the lead's notes and audit trail say "Client requested a quote via CAMS". Only live leads (not
+// won, lost or deleted) are marked. Returns how many leads it touched.
+export async function requestRenewalQuote(camsClientId: number, items: RenewalItem[], user: { name: string; email: string }): Promise<{ leads: number; clientFound: boolean }> {
+  const client = (await pool.query(`SELECT id, name, is_demo, archived FROM clients WHERE cams_client_id = $1`, [camsClientId])).rows[0];
+  if (!client || client.is_demo || client.archived) return { leads: 0, clientFound: false };
+  await ingestRenewals([{ cams_client_id: camsClientId, items }]);
+  const keys = items.map((i) => ({ key: clip(i?.key, 120), expiry: ymd(i?.expiry_date) })).filter((i) => i.key && i.expiry).map((i) => `${i.key}|${i.expiry}`);
+  if (!keys.length) return { leads: 0, clientFound: true };
+  const rows = (await pool.query(
+    `UPDATE cams_renewal_items ri SET quote_requested_at = NOW(), quote_requested_by = $3
+     FROM projects p WHERE p.id = ri.project_id AND p.deleted_at IS NULL AND p.stage NOT IN ('win', 'lose')
+       AND ri.client_id = $1 AND (ri.item_key || '|' || to_char(ri.expiry_date, 'YYYY-MM-DD')) = ANY($2::text[])
+     RETURNING ri.project_id`, [client.id, keys, user.name])).rows;
+  const leads = [...new Set(rows.map((r) => r.project_id as string))];
+  for (const projectId of leads) {
+    const n = rows.filter((r) => r.project_id === projectId).length;
+    const what = `${n} expiring item${n === 1 ? "" : "s"}`;
+    await refreshLeadNotes(projectId);
+    await pool.query(`INSERT INTO audit_logs (project_id, event, details, user_name, user_email) VALUES ($1, 'Quote requested', $2, $3, $4)`,
+      [projectId, `Client requested a quote via CAMS for ${what}.`, `${user.name} (via CAMS)`, user.email]);
+    await notifyAdmins({ type: "renewal-quote", title: "Client requested a renewal quote", details: `${user.name} (${client.name}) requested a quote via CAMS for ${what}.`, projectId });
+  }
+  return { leads: leads.length, clientFound: true };
 }

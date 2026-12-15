@@ -42,6 +42,7 @@ export function DealModal({ project, column, onClose, navigate, onUpdate, onDele
   const [editCloseMonth, setEditCloseMonth] = useState(project.forecastCloseMonth ? String(project.forecastCloseMonth) : "");
   const [editCloseYear, setEditCloseYear] = useState(project.forecastCloseYear ? String(project.forecastCloseYear) : String(new Date().getFullYear()));
   const [editDueDate, setEditDueDate] = useState(project.dueDate || "");
+  const [editInstallStart, setEditInstallStart] = useState(project.installStart || "");
   // Only Support-stage projects get a support type by default.
   const [editSupportType, setEditSupportType] = useState<SupportType | "">(project.supportType || (project.projectStage === "support" ? "contract-support" : ""));
   const [saving, setSaving] = useState(false);
@@ -72,6 +73,7 @@ export function DealModal({ project, column, onClose, navigate, onUpdate, onDele
       if (year !== (project.forecastCloseYear ?? null)) changes.forecastCloseYear = year;
     }
     if (editDueDate !== (project.dueDate || "")) changes.dueDate = editDueDate;
+    if (isProjectPipeline && editInstallStart !== (project.installStart || "")) changes.installStart = editInstallStart || null;
     if (isProjectPipeline && editSupportType !== (project.supportType || "")) changes.supportType = (editSupportType || null) as SupportType | undefined;
     const updated: Project = { ...project, ...changes, supportType: "supportType" in changes ? editSupportType || undefined : project.supportType, updatedAt: new Date().toISOString() };
     onUpdate(updated, changes);
@@ -134,7 +136,8 @@ export function DealModal({ project, column, onClose, navigate, onUpdate, onDele
                 <input type="number" value={editCloseYear} onChange={(e) => setEditCloseYear(e.target.value)} placeholder="Close year" disabled={!editCloseMonth} className="w-full h-8 rounded-xl px-2 text-[14px] text-[#e6edf3] disabled:opacity-40" style={G.input} />
               </>}
               <select value={editRisk} onChange={(e) => setEditRisk(e.target.value as "low"|"medium"|"high")} className="w-full h-8 rounded-xl px-2 text-[14px] cursor-pointer" style={{ ...G.input, background: "#0d1117", color: "#e6edf3" }}>{["low","medium","high"].map((r) => <option key={r} value={r} style={{ background: "#0d1117", color: "#e6edf3" }}>{r}</option>)}</select>
-              <input type="date" value={editDueDate} onChange={(e) => setEditDueDate(e.target.value)} className="w-full h-8 rounded-xl px-2 text-[14px]" style={{ ...G.input, colorScheme: "dark", background: "#0d1117", color: "#e6edf3" }} />
+              <input type="date" value={editDueDate} onChange={(e) => setEditDueDate(e.target.value)} title="Due date" className="w-full h-8 rounded-xl px-2 text-[14px]" style={{ ...G.input, colorScheme: "dark", background: "#0d1117", color: "#e6edf3" }} />
+              {isProjectPipeline && <label className="col-span-2 flex items-center gap-2 text-meta text-[#8b949e]">Installation starts <input type="date" value={editInstallStart} onChange={(e) => setEditInstallStart(e.target.value)} className="flex-1 h-8 rounded-xl px-2 text-[14px]" style={{ ...G.input, colorScheme: "dark", background: "#0d1117", color: "#e6edf3" }} /></label>}
               {isProjectPipeline && <select value={editSupportType} onChange={(e) => setEditSupportType(e.target.value as SupportType | "")} className="w-full h-8 rounded-xl px-2 text-[14px] cursor-pointer" style={{ ...G.input, background: "#0d1117", color: "#e6edf3" }}><option value="" style={{ background: "#0d1117", color: "#e6edf3" }}>No support type</option>{SUPPORT_TYPES.map(st => <option key={st.id} value={st.id} style={{ background: "#0d1117", color: "#e6edf3" }}>{st.label}</option>)}</select>}
             </div>
           )}
@@ -164,6 +167,8 @@ export function DealModal({ project, column, onClose, navigate, onUpdate, onDele
                   { label: "Devices", value: assetCounts ? String(assetCounts.devices) : "—", color: "#06b6d4" },
                   { label: "Cameras", value: assetCounts ? String(assetCounts.cameras) : "—", color: "#8b5cf6" },
                   { label: "Due Date", value: fmtDay(project.dueDate, { year: true }), color: "#f59e0b" },
+                  ...(isProjectPipeline && project.installStart ? [{ label: "Installation starts", value: fmtDay(project.installStart, { year: true }), color: "#22d3ee" }] : []),
+                  ...(isProjectPipeline && project.installStart && project.clientAccess?.forDate === project.installStart ? [{ label: "Site access (CAMS)", value: project.clientAccess.status === "confirmed" ? "Confirmed" : "Problem", color: project.clientAccess.status === "confirmed" ? "#34d399" : "#f87171" }] : []),
                 ].map((s) => (
                   <div key={s.label} className="rounded-2xl px-3 py-3 text-center" style={{ background: "rgba(255,255,255,0.04)", border: "1px solid rgba(255,255,255,0.08)" }}>
                     <p className="text-label font-extrabold uppercase tracking-widest mb-1" style={{ color: "rgba(139,148,158,0.85)" }}>{s.label}</p>

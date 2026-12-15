@@ -85,6 +85,12 @@ function MaintenanceChecklist({ projectId, task, onChanged }: { projectId: strin
       <button onClick={() => setOpen(!open)} className="font-bold px-1.5 py-0.5 rounded flex items-center gap-1 cursor-pointer" style={{ background: done ? "rgba(16,185,129,0.15)" : "rgba(245,158,11,0.15)", color: done ? "#34d399" : "#fbbf24" }}>
         <Wrench className="w-2.5 h-2.5" /> Maintenance · {m.serviced}/{m.total} serviced {open ? "▴" : "▾"}
       </button>
+      {m.clientAnswer && (
+        <p className="mt-1 font-bold" style={{ color: m.clientAnswer.status === "confirmed" ? "#34d399" : "#fbbf24" }}>
+          {m.clientAnswer.status === "confirmed" ? `Client confirmed this date (${m.clientAnswer.by}, via CAMS)` : `Client asked for ${m.clientAnswer.date ? fmtDay(m.clientAnswer.date) : "another date"} (${m.clientAnswer.by}, via CAMS)`}
+          {m.clientAnswer.note && <span className="font-normal text-[#8b949e]"> · {m.clientAnswer.note}</span>}
+        </p>
+      )}
       {open && (
         <div className="mt-1.5 rounded-lg p-2 space-y-1" style={G.subtle}>
           {!items ? <Skeleton className="h-4 w-40" /> : items.length === 0 ? <p className="text-[#8b949e]">No devices on this visit.</p> : (
@@ -274,7 +280,7 @@ export function TaskList({ projectId }: { projectId: string }) {
                     </div>
                     {task.cams && <div className="mt-1"><CamsBadge task={task} admin={admin} onRetry={() => retryCams(task.id)} /></div>}
                     {task.cams && <div className="mt-1"><CamsMessages projectId={projectId} task={task} /></div>}
-                    {task.maintenance && <div className="mt-1"><MaintenanceChecklist projectId={projectId} task={task} onChanged={(serviced, total) => setTasks((ts) => ts.map((t) => t.id === task.id ? { ...t, maintenance: { serviced, total } } : t))} /></div>}
+                    {task.maintenance && <div className="mt-1"><MaintenanceChecklist projectId={projectId} task={task} onChanged={(serviced, total) => setTasks((ts) => ts.map((t) => t.id === task.id ? { ...t, maintenance: { ...t.maintenance, serviced, total } } : t))} /></div>}
                   </div>
                   <button onClick={(e) => { e.stopPropagation(); copyLink(taskPath(projectId, task.id)); }} title="Copy a link to this task" className="opacity-0 group-hover:opacity-100 w-6 h-6 rounded-lg hover:bg-white/[0.06] flex items-center justify-center cursor-pointer"><Link2 className="w-3 h-3 text-[#8b949e]" /></button>
                   <button onClick={(e) => { e.stopPropagation(); setConfirmDelete(task.id); }} className="opacity-0 group-hover:opacity-100 w-6 h-6 rounded-lg hover:bg-rose-500/10 flex items-center justify-center cursor-pointer"><Trash2 className="w-3 h-3 text-rose-400" /></button>

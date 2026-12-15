@@ -3,7 +3,7 @@ import pool from "../db";
 import { checkIntegrationKey } from "../lib/integrationKey";
 import { logCamsLink } from "../lib/camsSync";
 import { ingestServiceDue } from "../lib/maintenance";
-import { ingestRenewals } from "../lib/renewals";
+import { ingestRenewals, requestRenewalQuote } from "../lib/renewals";
 import { clientSummary } from "../lib/clientSummary";
 
 // One client list (INT-1), CAMS → EEST: a client or zone created in CAMS. CAMS's server calls these
@@ -89,6 +89,25 @@ router.post("/renewals", keyed, async (req: Request, res: Response) => {
   } catch (err) {
     console.error("POST /integrations/cams/renewals error:", err);
     res.status(500).json({ error: "Failed to update renewal leads" });
+  }
+});
+
+// POST /api/integrations/cams/renewals/quote-request { cams_client_id, items: [{ key, name, type, label,
+// site, expiry_date }], user: { name, email } } — the client asked for a renewal quote from CAMS
+// (FEAT-006): the items go on the client's renewal lead, marked "Client requested a quote via CAMS".
+router.post("/renewals/quote-request", keyed, async (req: Request, res: Response) => {
+  const camsId = posInt(req.body?.cams_client_id);
+  const items = Array.isArray(req.body?.items) ? req.body.items.slice(0, 500) : [];
+  const email = typeof req.body?.user?.email === "string" ? req.body.user.email.trim().slice(0, 200) : "";
+  const name = typeof req.body?.user?.name === "string" && req.body.user.name.trim() ? req.body.user.name.trim().slice(0, 120) : email;
+  if (!camsId || !items.length || !email) return res.status(400).json({ error: "cams_client_id, items and user.email are required" });
+  try {
+    const r = await requestRenewalQuote(camsId, items, { name, email });
+    if (!r.clientFound) return res.status(404).json({ error: "Client not found" });
+    res.json(r);
+  } catch (err) {
+    console.error("POST /integrations/cams/renewals/quote-request error:", err);
+    res.status(500).json({ error: "Failed to record the quote request" });
   }
 });
 

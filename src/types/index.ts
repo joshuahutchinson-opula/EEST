@@ -82,6 +82,9 @@ export interface Project {
   pipelineType?: PipelineType;
   projectStage?: ProjectStage | string;
   supportType?: SupportType;
+  // When installation starts (CAMS FEAT-006), and the client's site access answer from CAMS.
+  installStart?: string | null;
+  clientAccess?: ClientAnswer | null;
 }
 
 // GET /api/forecast — one row of the Lead Data sheet (a sales deal). Admin only.
@@ -117,7 +120,9 @@ export type ForecastField = "leadName" | "contactName" | "contactPhone" | "conta
 export interface TaskCams { requestId: number; srCode: string | null; url: string | null; requester: string | null; camsStatus: string | null; syncStatus: "pending" | "failed" | "done" | "closed_in_cams" | null; syncError: string | null; syncAttempts: number; syncAt: string | null; messages?: number; }
 // A message from the CAMS request's chat, shown on its task (CAMS FEAT-005).
 export interface CamsTaskMessage { id: number; side: "etech" | "client"; author: string | null; comment: string; at: string; }
-export interface Task { id: string; projectId: string; title: string; description?: string; assignee?: string; subcontractorId?: string; status: TaskStatus; priority: TaskPriority; dueDate?: string; createdAt: string; updatedAt: string; cams?: TaskCams; completionNotes?: string; maintenance?: { total: number; serviced: number }; }
+export interface Task { id: string; projectId: string; title: string; description?: string; assignee?: string; subcontractorId?: string; status: TaskStatus; priority: TaskPriority; dueDate?: string; createdAt: string; updatedAt: string; cams?: TaskCams; completionNotes?: string; maintenance?: { total: number; serviced: number; clientAnswer?: ClientAnswer | null }; }
+// A client's answer from CAMS "Needs your attention" (CAMS FEAT-006).
+export interface ClientAnswer { status: "confirmed" | "suggested" | "problem"; date?: string | null; note?: string | null; forDate: string; by: string; email: string; at: string; }
 // One device on a maintenance visit booked from CAMS Service Due (INT-3).
 export interface MaintenanceItem { id: string; name: string; zone: string; type: string; dueDate: string | null; servicedAt: string | null; servicedBy: string | null; syncedToCams: boolean; }
 export interface CamsUnmatchedRequest { requestId: number; camsClientId: number | null; camsClientName: string; srCode: string | null; subject: string; status: string | null; receivedAt: string; }
