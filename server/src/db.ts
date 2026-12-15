@@ -884,6 +884,22 @@ export async function initDB() {
     await client.query(`ALTER TABLE documents ADD COLUMN IF NOT EXISTS shared_with_client BOOLEAN NOT NULL DEFAULT FALSE`);
     await client.query(`ALTER TABLE documents ADD COLUMN IF NOT EXISTS contractor_company_id UUID REFERENCES contractor_companies(id) ON DELETE SET NULL`);
     await client.query(`ALTER TABLE change_orders ADD COLUMN IF NOT EXISTS client_decision_note TEXT`);
+    // Paperwork E-Tech asks a contractor company for on a project (Item C): shown under "Needs you"
+    // in the portal until the contractor uploads against it (document_id) or E-Tech cancels it.
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS contractor_paperwork_requests (
+        id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+        project_id UUID NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+        subcontractor_id UUID NOT NULL REFERENCES subcontractors(id) ON DELETE CASCADE,
+        title TEXT NOT NULL,
+        note TEXT,
+        requested_by TEXT,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        fulfilled_at TIMESTAMPTZ,
+        document_id UUID REFERENCES documents(id) ON DELETE SET NULL
+      );
+      CREATE INDEX IF NOT EXISTS contractor_paperwork_requests_sub_idx ON contractor_paperwork_requests (subcontractor_id);
+    `);
     // Waiting on the client (EEST-007): when a change order was sent to the client, the 3- and 7-day
     // reminders sent for it (each once), and a per-project switch to stop client reminders. Change
     // orders already waiting when this arrived count as reminded, so the first run doesn't email

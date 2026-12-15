@@ -365,7 +365,9 @@ export interface StockGroup {
 export interface InventoryImportCheck { index: number; kind: InventoryKind; name: string; errors: string[] }
 export interface InventoryActionInput { action: InventoryAction; quantity?: number; purpose?: string; projectId?: string; locationId?: string; destination?: string; notes?: string }
 
-export interface Subcontractor { id: string; projectId: string; name: string; trade?: string; email?: string; contractorCompanyId?: string | null; contractorCompanyName?: string | null; createdAt: string; documents: { id: string; filename: string; fileUrl: string; uploadedBy?: string; createdAt: string; }[]; }
+export interface Subcontractor { id: string; projectId: string; name: string; trade?: string; email?: string; contractorCompanyId?: string | null; contractorCompanyName?: string | null; createdAt: string; documents: { id: string; filename: string; fileUrl: string; uploadedBy?: string; createdAt: string; }[]; paperworkRequests?: PaperworkRequest[]; }
+// Paperwork E-Tech asked a portal contractor for (Item C); answered when they upload against it.
+export interface PaperworkRequest { id: string; title: string; note: string; requestedBy: string | null; requestedAt: string; fulfilledAt: string | null; document: { filename: string; fileUrl: string } | null }
 
 
 export interface PublicApproval { signerName: string; approvedAt: string }

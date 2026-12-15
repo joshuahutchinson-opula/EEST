@@ -1,12 +1,13 @@
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { Loader2, Paperclip, Plus, Trash2, Upload, UserCheck } from "lucide-react";
+import { FileQuestion, Loader2, Paperclip, Plus, Trash2, Upload, UserCheck, X } from "lucide-react";
 import { API, fileHref } from "../../api";
 import { EmptyState } from "../../components/EmptyState";
 import { Skeleton } from "../../components/Skeleton";
 import { G } from "../../lib/constants";
 import { isTechRole, useRole } from "../../lib/contexts";
 import type { ContractorCompany, Subcontractor } from "../../types";
+import { fmtDay } from "../../lib/utils";
 
 export function SubcontractorTab({ projectId }: { projectId: string }) {
   const tech = isTechRole(useRole());
@@ -20,6 +21,9 @@ export function SubcontractorTab({ projectId }: { projectId: string }) {
   const [uploadingDoc, setUploadingDoc] = useState<string | null>(null);
   const [companies, setCompanies] = useState<ContractorCompany[]>([]);
   const [companyId, setCompanyId] = useState("");
+  const [askTitle, setAskTitle] = useState("");
+  const [askNote, setAskNote] = useState("");
+  const [asking, setAsking] = useState(false);
 
   useEffect(() => { API.subcontractors.list(projectId).then(setSubs).catch(() => setSubs([])).finally(() => setLoading(false)); }, [projectId]);
   useEffect(() => { if (!tech) API.externalAccess.contractors().then((c) => setCompanies(c.filter((x) => !x.archived))).catch(() => setCompanies([])); }, [tech]);
@@ -55,6 +59,20 @@ export function SubcontractorTab({ projectId }: { projectId: string }) {
     e.target.value = "";
   };
 
+  // Paperwork asked of a portal contractor (Item C): it shows under "Needs you" in their portal.
+  const reload = () => API.subcontractors.list(projectId).then(setSubs).catch(() => {});
+  const askPaperwork = async (sub: Subcontractor) => {
+    if (!askTitle.trim()) return;
+    setAsking(true);
+    try { await API.subcontractors.askPaperwork(sub.id, { title: askTitle.trim(), note: askNote.trim() || undefined }); setAskTitle(""); setAskNote(""); toast.success(`Asked ${sub.contractorCompanyName || sub.name}`); await reload(); }
+    catch (e) { toast.error((e as Error).message || "Failed to send the request"); }
+    finally { setAsking(false); }
+  };
+  const withdraw = async (sub: Subcontractor, requestId: string) => {
+    try { await API.subcontractors.withdrawPaperwork(sub.id, requestId); toast.success("Request withdrawn"); await reload(); }
+    catch (e) { toast.error((e as Error).message || "Failed to withdraw"); }
+  };
+
   if (loading) return <Skeleton className="h-48 rounded-2xl" />;
 
   return (
@@ -86,6 +104,25 @@ export function SubcontractorTab({ projectId }: { projectId: string }) {
                 <label className="text-meta text-blue-400 cursor-pointer flex items-center gap-1">{uploadingDoc === sub.id ? <Loader2 className="w-3 h-3 animate-spin" /> : <Upload className="w-3 h-3" />}{uploadingDoc === sub.id ? "Uploading..." : "Upload"}<input type="file" className="hidden" onChange={(e) => handleDocUpload(sub.id, e)} disabled={uploadingDoc === sub.id} /></label>
               </div>
               {sub.documents.length === 0 ? <p className="text-[#8b949e] text-meta">No documents</p> : sub.documents.map(doc => (<div key={doc.id} className="flex items-center gap-2"><Paperclip className="w-3 h-3 text-[#8b949e]" /><a href={fileHref(doc.fileUrl)} target="_blank" rel="noopener noreferrer" className="text-white text-meta font-bold hover:text-blue-400">{doc.filename}</a></div>))}
+              <p className="text-[#8b949e] text-label font-extrabold uppercase pt-2">Paperwork asked for (portal)</p>
+              {(sub.paperworkRequests ?? []).length === 0 && <p className="text-[#8b949e] text-meta">Nothing asked for yet</p>}
+              {(sub.paperworkRequests ?? []).map((r) => (
+                <div key={r.id} className="flex items-start gap-2">
+                  <FileQuestion className={`w-3 h-3 mt-0.5 flex-shrink-0 ${r.fulfilledAt ? "text-emerald-400" : "text-amber-400"}`} />
+                  <div className="flex-1 min-w-0">
+                    <p className="text-white text-meta font-bold">{r.title}{r.note && <span className="text-[#8b949e] font-normal"> · {r.note}</span>}</p>
+                    <p className="text-[#8b949e] text-meta">Asked {fmtDay(r.requestedAt)}{r.requestedBy ? ` by ${r.requestedBy}` : ""} · {r.fulfilledAt ? <>sent {fmtDay(r.fulfilledAt)}{r.document && <> · <a href={fileHref(r.document.fileUrl)} target="_blank" rel="noopener noreferrer" className="text-blue-400 hover:underline">{r.document.filename}</a></>}</> : "waiting"}</p>
+                  </div>
+                  {!r.fulfilledAt && <button onClick={() => withdraw(sub, r.id)} title="Withdraw the request" className="w-6 h-6 rounded-lg flex items-center justify-center cursor-pointer hover:bg-rose-500/10"><X className="w-3 h-3 text-rose-400" /></button>}
+                </div>
+              ))}
+              {sub.contractorCompanyId ? (
+                <div className="flex flex-wrap gap-1.5 pt-1">
+                  <input value={askTitle} onChange={(e) => setAskTitle(e.target.value)} placeholder="Ask for… (e.g. Electrical certificate)" className="flex-1 min-w-[160px] h-7 rounded-lg px-2 text-meta text-white" style={G.input} />
+                  <input value={askNote} onChange={(e) => setAskNote(e.target.value)} placeholder="Note (optional)" className="flex-1 min-w-[120px] h-7 rounded-lg px-2 text-meta text-white" style={G.input} />
+                  <button disabled={asking || !askTitle.trim()} onClick={() => askPaperwork(sub)} className="h-7 px-2.5 rounded-lg text-white text-meta font-extrabold cursor-pointer disabled:opacity-50" style={{ background: "#3b82f6" }}>{asking ? "Asking…" : "Ask"}</button>
+                </div>
+              ) : <p className="text-[#8b949e] text-meta">Link a portal company to ask them for paperwork.</p>}
             </div>
           )}
         </div>

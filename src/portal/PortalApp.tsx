@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { toast, Toaster } from "sonner";
-import { AlertTriangle, ArrowLeft, Camera, CheckCircle2, ChevronRight, FileText, LogOut, Mail, MapPin, Phone, Truck, Upload, Wrench } from "lucide-react";
+import { AlertTriangle, ArrowLeft, CalendarClock, Camera, CheckCircle2, ChevronRight, ClipboardList, FileText, FileUp, Hammer, ImagePlus, LogOut, Mail, MapPin, Phone, Truck, Undo2, Upload, User, Wrench } from "lucide-react";
 import logoImg from "../assets/2026-06-14_21.13.34_e-techsystemsja.com_2f51395e09e8-removebg-preview (1).png";
 import { API_BASE, fileHref } from "../api";
 import { ApprovalDialog } from "../pages/public/ApprovalDialog";
@@ -272,89 +272,228 @@ function ClientProjectView({ id, onBack }: { id: string; onBack: () => void }) {
 }
 
 // ── Contractor ─────────────────────────────────────────────────────────────
-interface ContractorProjectSummary { id: string; name: string; location: string; stage: string; dueDate: string | null; devices: number; installed: number; openTasks: number }
-interface ContractorProject {
-  id: string; name: string; location: string; stage: string; dueDate: string | null;
-  devices: { id: string; name: string; type: string; location: string; zone: string; status: string; photos: string[] }[];
-  tasks: { id: string; title: string; description: string; status: string; priority: string; dueDate: string | null }[];
-  documents: { id: string; filename: string; fileUrl: string; uploadedBy?: string; createdAt: string }[];
-  team: TeamContact[];
+// Only the company's own devices, tasks and paperwork; no money and no client contacts anywhere.
+type CTab = "devices" | "tasks" | "paperwork";
+interface NeedItem { kind: "task" | "paperwork"; id: string; title: string; projectId: string; projectName: string; dueDate?: string | null; overdue?: boolean; note?: string; requestedAt?: string }
+interface ContractorHomeData {
+  company: string; name: string;
+  week: { devicesToInstall: number; tasksDueThisWeek: number; overdue: number };
+  needsYou: NeedItem[];
+  projects: { id: string; name: string; site: string; stage: string; dueDate: string | null; devices: number; installed: number }[];
 }
+interface ContractorDevice { id: string; name: string; type: string; location: string; zone: string; status: string; photos: string[] }
+interface ContractorTask { id: string; title: string; description: string; status: string; priority: string; dueDate: string | null; overdue: boolean }
+interface ContractorProject {
+  id: string; name: string; site: string; stage: string; dueDate: string | null; lead: string | null;
+  devices: ContractorDevice[];
+  tasks: ContractorTask[];
+  documents: { id: string; filename: string; fileUrl: string; fileType?: string; uploadedBy?: string; createdAt: string }[];
+  paperworkRequests: { id: string; title: string; note: string; requestedAt: string }[];
+}
+const DEVICE_STATUS: Record<string, { label: string; cls: string }> = {
+  complete: { label: "Installed", cls: "bg-emerald-50 text-emerald-700" },
+  "in-progress": { label: "In progress", cls: "bg-sky-50 text-sky-700" },
+  failed: { label: "Needs attention", cls: "bg-rose-50 text-rose-700" },
+  pending: { label: "Not started", cls: "bg-slate-100 text-slate-600" },
+};
+const greeting = () => { const h = new Date().getHours(); return h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening"; };
+const bigBtn = "h-12 px-4 rounded-xl text-[15px] font-extrabold flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60";
 
-function ContractorHome() {
-  const [projects, setProjects] = useState<ContractorProjectSummary[] | null>(null);
-  const [open, setOpen] = useState<string | null>(null);
-  useEffect(() => { if (!open) call<ContractorProjectSummary[]>("/contractor/projects").then(setProjects).catch(() => setProjects([])); }, [open]);
-  if (open) return <ContractorProjectView id={open} onBack={() => setOpen(null)} />;
+function Stat({ label, value, warn }: { label: string; value: number; warn?: boolean }) {
+  const hot = warn && value > 0;
   return (
-    <div className="space-y-4">
-      <h1 className="text-[24px] font-extrabold" style={{ color: NAVY }}>Your work with E-Tech</h1>
-      {projects === null ? <Empty>Loading…</Empty> : projects.length === 0 ? <Card><Empty>You aren't assigned to any active projects.</Empty></Card> : (
-        <div className="grid sm:grid-cols-2 gap-3">{projects.map((p) => (
-          <button key={p.id} onClick={() => setOpen(p.id)} className="text-left bg-white rounded-2xl border border-slate-200 p-5 hover:border-sky-400 cursor-pointer">
-            <div className="flex items-start justify-between gap-2"><p className="font-extrabold text-[16px]">{p.name}</p><ChevronRight className="w-5 h-5 text-slate-400 shrink-0" /></div>
-            {p.location && <p className="text-body text-slate-500 flex items-center gap-1 mt-0.5"><MapPin className="w-3.5 h-3.5" />{p.location}</p>}
-            <p className="text-body mt-3">{p.installed} of {p.devices} devices installed · {p.openTasks} open task{p.openTasks === 1 ? "" : "s"}</p>
-          </button>
-        ))}</div>
-      )}
+    <div className={`rounded-2xl border p-3 sm:p-4 ${hot ? "bg-rose-50 border-rose-200" : "bg-white border-slate-200"}`}>
+      <p className="text-[26px] sm:text-[30px] font-extrabold leading-none" style={{ color: hot ? "#e11d48" : NAVY }}>{value}</p>
+      <p className="text-meta sm:text-body font-bold text-slate-500 mt-1.5">{label}</p>
     </div>
   );
 }
 
-function ContractorProjectView({ id, onBack }: { id: string; onBack: () => void }) {
+function ContractorHome() {
+  const [data, setData] = useState<ContractorHomeData | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [open, setOpen] = useState<{ id: string; tab: CTab } | null>(null);
+  useEffect(() => { if (!open) call<ContractorHomeData>("/contractor/home").then((d) => { setData(d); setFailed(false); }).catch(() => setFailed(true)); }, [open]);
+  if (open) return <ContractorProjectView id={open.id} initialTab={open.tab} onBack={() => setOpen(null)} />;
+  if (!data) return <Empty>{failed ? "Couldn't load your work. Refresh the page to try again." : "Loading…"}</Empty>;
+  return (
+    <div className="space-y-5">
+      <div>
+        <p className="text-[14px] text-slate-500">{greeting()}, {data.name.split(" ")[0]}</p>
+        <h1 className="text-[24px] font-extrabold" style={{ color: NAVY }}>{data.company}</h1>
+      </div>
+      <section aria-label="This week">
+        <p className="text-label font-bold uppercase tracking-wider text-slate-500 mb-2">This week</p>
+        <div className="grid grid-cols-3 gap-2 sm:gap-3">
+          <Stat label="Devices to install" value={data.week.devicesToInstall} />
+          <Stat label="Tasks due this week" value={data.week.tasksDueThisWeek} />
+          <Stat label="Overdue" value={data.week.overdue} warn />
+        </div>
+      </section>
+      <Card>
+        <H2 icon={AlertTriangle}>Needs you</H2>
+        {data.needsYou.length === 0 ? <Empty>Nothing needs you right now.</Empty> : (
+          <ul className="divide-y divide-slate-100">{data.needsYou.map((n) => (
+            <li key={`${n.kind}-${n.id}`}>
+              <button onClick={() => setOpen({ id: n.projectId, tab: n.kind === "task" ? "tasks" : "paperwork" })} className="w-full text-left py-3 flex items-center gap-3 cursor-pointer">
+                <span className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 ${n.kind === "paperwork" ? "bg-sky-50 text-sky-700" : n.overdue ? "bg-rose-50 text-rose-600" : "bg-amber-50 text-amber-700"}`}>{n.kind === "paperwork" ? <FileUp className="w-4 h-4" /> : <CalendarClock className="w-4 h-4" />}</span>
+                <span className="min-w-0 flex-1">
+                  <span className="block font-bold text-[15px]">{n.kind === "paperwork" ? `E-Tech needs: ${n.title}` : n.title}</span>
+                  <span className="block text-meta text-slate-500">{n.projectName} · {n.kind === "paperwork" ? `asked ${fmtWhen(n.requestedAt)}${n.note ? ` · ${n.note}` : ""}` : n.overdue ? <span className="font-bold text-rose-600">Overdue · was due {fmtWhen(n.dueDate)}</span> : "Due today"}</span>
+                </span>
+                <ChevronRight className="w-5 h-5 text-slate-400 shrink-0" />
+              </button>
+            </li>
+          ))}</ul>
+        )}
+      </Card>
+      <section>
+        <p className="text-label font-bold uppercase tracking-wider text-slate-500 mb-2">Your projects</p>
+        {data.projects.length === 0 ? <Card><Empty>You aren't assigned to any active projects.</Empty></Card> : (
+          <div className="grid sm:grid-cols-2 gap-3">{data.projects.map((p) => {
+            const pct = p.devices ? Math.round((p.installed / p.devices) * 100) : 0;
+            return (
+              <button key={p.id} onClick={() => setOpen({ id: p.id, tab: "devices" })} className="text-left bg-white rounded-2xl border border-slate-200 p-5 hover:border-sky-400 cursor-pointer">
+                <div className="flex items-start justify-between gap-2"><p className="font-extrabold text-[16px]">{p.name}</p><ChevronRight className="w-5 h-5 text-slate-400 shrink-0" /></div>
+                {p.site && <p className="text-body text-slate-500 flex items-center gap-1 mt-0.5"><MapPin className="w-3.5 h-3.5" />{p.site}</p>}
+                <p className="text-body mt-2"><span className="font-bold" style={{ color: BLUE }}>{STAGE_LABEL[p.stage] ?? p.stage}</span>{p.dueDate && <span className="text-slate-500"> · due {fmtWhen(p.dueDate)}</span>}</p>
+                {p.devices > 0 ? <><p className="text-body font-bold mt-3 mb-1.5">{p.installed} of {p.devices} of your devices installed</p><Bar pct={pct} /></> : <p className="text-body text-slate-500 mt-3">No devices assigned to you here</p>}
+              </button>
+            );
+          })}</div>
+        )}
+      </section>
+    </div>
+  );
+}
+
+function ContractorProjectView({ id, initialTab, onBack }: { id: string; initialTab: CTab; onBack: () => void }) {
   const [p, setP] = useState<ContractorProject | null>(null);
+  const [tab, setTab] = useState<CTab>(initialTab);
   const [busy, setBusy] = useState<string | null>(null);
+  // The status before "Installed" / "Done", so Undo puts it back.
+  const [before, setBefore] = useState<Record<string, string>>({});
   const load = useCallback(() => call<ContractorProject>(`/contractor/projects/${id}`).then(setP).catch((e) => toast.error((e as Error).message)), [id]);
   useEffect(() => { load(); }, [load]);
   const act = async (key: string, fn: () => Promise<unknown>, ok: string) => { setBusy(key); try { await fn(); toast.success(ok); await load(); } catch (e) { toast.error((e as Error).message); } finally { setBusy(null); } };
-  const upload = (path: string, file: File) => { const fd = new FormData(); fd.append("file", file); return call(path, { method: "POST", body: fd }); };
+  const upload = (path: string, file: File, extra?: Record<string, string>) => { const fd = new FormData(); Object.entries(extra ?? {}).forEach(([k, v]) => fd.append(k, v)); fd.append("file", file); return call(path, { method: "POST", body: fd }); };
+  const setDevice = (d: ContractorDevice, status: string, ok: string) => {
+    if (status === "complete") setBefore((b) => ({ ...b, [d.id]: d.status }));
+    return act(d.id, () => call(`/contractor/devices/${d.id}`, { method: "PATCH", body: JSON.stringify({ status }) }), ok);
+  };
+  const setTask = (t: ContractorTask, status: string, ok: string) => {
+    if (status === "complete") setBefore((b) => ({ ...b, [t.id]: t.status }));
+    return act(t.id, () => call(`/contractor/tasks/${t.id}`, { method: "PATCH", body: JSON.stringify({ status }) }), ok);
+  };
+  const picked = (e: React.ChangeEvent<HTMLInputElement>, then: (f: File) => void) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) then(f); };
   if (!p) return <Empty>Loading…</Empty>;
   const zones = [...new Set(p.devices.map((d) => d.zone))];
+  const openTasks = p.tasks.filter((t) => t.status !== "complete").length;
+  const tabs: { id: CTab; label: string; count: number }[] = [
+    { id: "devices", label: "Devices", count: p.devices.filter((d) => d.status !== "complete").length },
+    { id: "tasks", label: "Tasks", count: openTasks },
+    { id: "paperwork", label: "Paperwork", count: p.paperworkRequests.length },
+  ];
   return (
     <div className="space-y-4">
-      <button onClick={onBack} className="flex items-center gap-1 text-[14px] font-bold cursor-pointer" style={{ color: BLUE }}><ArrowLeft className="w-4 h-4" /> All projects</button>
+      <button onClick={onBack} className="flex items-center gap-1 text-[14px] font-bold cursor-pointer" style={{ color: BLUE }}><ArrowLeft className="w-4 h-4" /> Home</button>
       <Card>
         <h1 className="text-[22px] font-extrabold" style={{ color: NAVY }}>{p.name}</h1>
-        {p.location && <p className="text-[14px] text-slate-500 flex items-center gap-1"><MapPin className="w-4 h-4" />{p.location}</p>}
-        <p className="text-body mt-2"><span className="font-bold" style={{ color: BLUE }}>{STAGE_LABEL[p.stage] ?? p.stage}</span>{p.dueDate && ` · target ${fmtWhen(p.dueDate)}`}</p>
+        {p.site && <p className="text-[14px] text-slate-500 flex items-center gap-1"><MapPin className="w-4 h-4" />{p.site}</p>}
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 mt-3 text-body">
+          <span className="px-3 h-7 rounded-full font-bold flex items-center text-white" style={{ background: BLUE }}>{STAGE_LABEL[p.stage] ?? p.stage}</span>
+          {p.dueDate && <span className="text-slate-600 flex items-center gap-1"><CalendarClock className="w-4 h-4" /> Due {fmtWhen(p.dueDate)}</span>}
+          {p.lead && <span className="text-slate-600 flex items-center gap-1"><User className="w-4 h-4" /> E-Tech project lead: <b>{p.lead}</b></span>}
+        </div>
       </Card>
-      <TeamCard team={p.team} />
-      <Card>
-        <H2 icon={Camera}>Your devices</H2>
-        {p.devices.length === 0 ? <Empty>No devices are assigned to your company on this project.</Empty> : zones.map((z) => (
-          <div key={z} className="mb-4 last:mb-0">
-            <p className="text-label font-bold uppercase tracking-wider text-slate-500 mb-1">{z}</p>
-            <ul className="divide-y divide-slate-100">{p.devices.filter((d) => d.zone === z).map((d) => (
-              <li key={d.id} className="py-2.5 flex items-center justify-between gap-3 flex-wrap">
-                <div className="min-w-0"><p className="font-bold text-[14px]">{d.name}</p><p className="text-meta text-slate-500">{d.status === "complete" ? "Installed" : d.status === "in-progress" ? "In progress" : d.status === "failed" ? "Needs attention" : "Not started"} · {d.photos.length} photo{d.photos.length === 1 ? "" : "s"}</p></div>
-                <div className="flex items-center gap-2">
-                  <label className="h-9 px-3 rounded-lg text-body font-bold border border-slate-200 flex items-center gap-1 cursor-pointer"><Upload className="w-3.5 h-3.5" /> Photo<input type="file" accept="image/*" capture="environment" className="hidden" disabled={busy === d.id} onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) act(d.id, () => upload(`/contractor/devices/${d.id}/photo`, f), "Photo added"); }} /></label>
-                  {d.status !== "complete"
-                    ? <button disabled={busy === d.id} onClick={() => act(d.id, () => call(`/contractor/devices/${d.id}`, { method: "PATCH", body: JSON.stringify({ status: "complete" }) }), "Marked installed")} className="h-9 px-3 rounded-lg text-white text-body font-bold cursor-pointer disabled:opacity-60" style={{ background: "#10b981" }}>Mark installed</button>
-                    : <span className="text-body font-bold text-emerald-700 flex items-center gap-1"><CheckCircle2 className="w-4 h-4" /> Installed</span>}
-                </div>
-              </li>
-            ))}</ul>
-          </div>
+      <div role="tablist" className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-white border border-slate-200">
+        {tabs.map((t) => (
+          <button key={t.id} role="tab" aria-selected={tab === t.id} onClick={() => setTab(t.id)} className={`h-11 rounded-lg text-[14px] font-extrabold cursor-pointer flex items-center justify-center gap-1.5 ${tab === t.id ? "text-white" : "text-slate-600"}`} style={tab === t.id ? { background: BLUE } : undefined}>
+            {t.label}{t.count > 0 && <span className={`text-meta px-1.5 rounded-full ${tab === t.id ? "bg-white/25" : "bg-slate-100"}`}>{t.count}</span>}
+          </button>
         ))}
-      </Card>
-      <Card>
-        <H2 icon={CheckCircle2}>Your tasks</H2>
-        {p.tasks.length === 0 ? <Empty>No tasks are assigned to your company.</Empty> : <ul className="divide-y divide-slate-100">{p.tasks.map((t) => (
-          <li key={t.id} className="py-2.5 flex items-center justify-between gap-3">
-            <div className="min-w-0"><p className="font-bold text-[14px]">{t.title}</p>{t.description && <p className="text-body text-slate-600">{t.description}</p>}<p className="text-meta text-slate-500">{TASK_LABEL[t.status] ?? t.status}{t.dueDate && ` · due ${fmtWhen(t.dueDate)}`}</p></div>
-            {t.status !== "complete"
-              ? <button disabled={busy === t.id} onClick={() => act(t.id, () => call(`/contractor/tasks/${t.id}`, { method: "PATCH", body: JSON.stringify({ status: "complete" }) }), "Task completed")} className="h-9 px-3 rounded-lg text-white text-body font-bold cursor-pointer shrink-0" style={{ background: BLUE }}>Complete</button>
-              : <button disabled={busy === t.id} onClick={() => act(t.id, () => call(`/contractor/tasks/${t.id}`, { method: "PATCH", body: JSON.stringify({ status: "in-progress" }) }), "Task reopened")} className="h-9 px-3 rounded-lg text-body font-bold border border-slate-200 cursor-pointer shrink-0">Reopen</button>}
-          </li>
-        ))}</ul>}
-      </Card>
-      <Card>
-        <div className="flex items-center justify-between mb-3"><H2 icon={FileText}>Your paperwork</H2>
-          <label className="h-9 px-3 rounded-lg text-white text-body font-bold flex items-center gap-1 cursor-pointer -mt-3" style={{ background: BLUE }}><Upload className="w-3.5 h-3.5" /> Upload<input type="file" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) act("doc", () => upload(`/contractor/projects/${id}/documents`, f), "Uploaded"); }} /></label></div>
-        {p.documents.length === 0 ? <Empty>Nothing uploaded yet.</Empty> : <ul className="divide-y divide-slate-100">{p.documents.map((d) => <li key={d.id} className="py-2.5 flex items-center justify-between gap-3"><a href={fileHref(d.fileUrl)} target="_blank" rel="noreferrer" className="font-bold text-[14px] hover:underline" style={{ color: BLUE }}>{d.filename}</a><span className="text-meta text-slate-500">{fmtWhen(d.createdAt)}</span></li>)}</ul>}
-      </Card>
+      </div>
+
+      {tab === "devices" && (p.devices.length === 0 ? <Card><Empty>No devices are assigned to your company on this project.</Empty></Card> : zones.map((z) => (
+        <section key={z}>
+          <p className="text-label font-bold uppercase tracking-wider text-slate-500 mb-2">{z}</p>
+          <div className="space-y-2">{p.devices.filter((d) => d.zone === z).map((d) => {
+            const st = DEVICE_STATUS[d.status] ?? DEVICE_STATUS.pending;
+            const working = busy === d.id;
+            return (
+              <Card key={d.id} className="!p-4">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0"><p className="font-extrabold text-[16px]">{d.name}</p>{d.location && <p className="text-body text-slate-500 flex items-center gap-1"><MapPin className="w-3.5 h-3.5" />{d.location}</p>}</div>
+                  <span className={`text-meta font-bold px-2.5 h-6 rounded-full flex items-center shrink-0 ${st.cls}`}>{st.label}</span>
+                </div>
+                {d.photos.length > 0 && <div className="flex gap-1.5 mt-3 overflow-x-auto">{d.photos.map((u, i) => <a key={i} href={fileHref(u)} target="_blank" rel="noreferrer"><img src={fileHref(u)} alt={`${d.name} photo ${i + 1}`} className="w-14 h-14 rounded-lg object-cover bg-slate-100" /></a>)}</div>}
+                <div className="grid grid-cols-2 sm:flex sm:flex-wrap gap-2 mt-3">
+                  {d.status === "complete" ? (
+                    <>
+                      <span className={`${bigBtn} col-span-2 sm:flex-1 bg-emerald-50 text-emerald-700 !cursor-default`}><CheckCircle2 className="w-5 h-5" /> Installed</span>
+                      <button disabled={working} onClick={() => setDevice(d, before[d.id] && before[d.id] !== "complete" ? before[d.id] : "in-progress", "Undone")} className={`${bigBtn} border border-slate-200 bg-white`}><Undo2 className="w-4 h-4" /> Undo</button>
+                    </>
+                  ) : (
+                    <>
+                      <button disabled={working} onClick={() => setDevice(d, "complete", "Marked installed")} className={`${bigBtn} col-span-2 sm:flex-1 text-white`} style={{ background: "#10b981" }}><CheckCircle2 className="w-5 h-5" /> Installed</button>
+                      {d.status !== "in-progress" && <button disabled={working} onClick={() => setDevice(d, "in-progress", "Marked in progress")} className={`${bigBtn} border border-slate-200 bg-white`}><Hammer className="w-4 h-4" /> In progress</button>}
+                    </>
+                  )}
+                  <label className={`${bigBtn} border border-slate-200 bg-white ${working ? "opacity-60 pointer-events-none" : ""}`}><Camera className="w-4 h-4" /> Add photo
+                    <input type="file" accept="image/*" capture="environment" className="hidden" disabled={working} onChange={(e) => picked(e, (f) => act(d.id, () => upload(`/contractor/devices/${d.id}/photo`, f), "Photo added"))} /></label>
+                  <label className={`${bigBtn} border border-slate-200 bg-white ${working ? "opacity-60 pointer-events-none" : ""}`}><ImagePlus className="w-4 h-4" /> From files
+                    <input type="file" accept="image/*" className="hidden" disabled={working} onChange={(e) => picked(e, (f) => act(d.id, () => upload(`/contractor/devices/${d.id}/photo`, f), "Photo added"))} /></label>
+                </div>
+              </Card>
+            );
+          })}</div>
+        </section>
+      )))}
+
+      {tab === "tasks" && (p.tasks.length === 0 ? <Card><Empty>No tasks are assigned to your company on this project.</Empty></Card> : (
+        <div className="space-y-2">{p.tasks.map((t) => {
+          const done = t.status === "complete";
+          return (
+            <Card key={t.id} className="!p-4">
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <p className={`font-extrabold text-[16px] ${done ? "line-through text-slate-400" : ""}`}>{t.title}</p>
+                  {t.description && <p className="text-body text-slate-600 mt-0.5">{t.description}</p>}
+                  <p className={`text-meta mt-1 ${t.overdue ? "font-bold text-rose-600" : "text-slate-500"}`}>{TASK_LABEL[t.status] ?? t.status}{t.dueDate && ` · ${t.overdue ? "overdue, was due" : "due"} ${fmtWhen(t.dueDate)}`}</p>
+                </div>
+                {done
+                  ? <button disabled={busy === t.id} onClick={() => setTask(t, before[t.id] && before[t.id] !== "complete" ? before[t.id] : "todo", "Undone")} className={`${bigBtn} border border-slate-200 bg-white shrink-0`}><Undo2 className="w-4 h-4" /> Undo</button>
+                  : <button disabled={busy === t.id} onClick={() => setTask(t, "complete", "Task done")} className={`${bigBtn} text-white shrink-0`} style={{ background: BLUE }}><CheckCircle2 className="w-5 h-5" /> Done</button>}
+              </div>
+            </Card>
+          );
+        })}</div>
+      ))}
+
+      {tab === "paperwork" && (
+        <div className="space-y-4">
+          {p.paperworkRequests.length > 0 && (
+            <Card>
+              <H2 icon={ClipboardList}>E-Tech has asked for</H2>
+              <ul className="space-y-2">{p.paperworkRequests.map((r) => (
+                <li key={r.id} className="rounded-xl border border-amber-200 bg-amber-50/60 p-3 flex flex-wrap items-center justify-between gap-3">
+                  <div className="min-w-0"><p className="font-bold text-[15px]">{r.title}</p><p className="text-meta text-slate-600">{r.note ? `${r.note} · ` : ""}asked {fmtWhen(r.requestedAt)}</p></div>
+                  <label className={`${bigBtn} text-white ${busy === r.id ? "opacity-60 pointer-events-none" : ""}`} style={{ background: BLUE }}><Upload className="w-4 h-4" /> Upload
+                    <input type="file" accept="image/*,application/pdf" className="hidden" onChange={(e) => picked(e, (f) => act(r.id, () => upload(`/contractor/projects/${id}/documents`, f, { requestId: r.id }), "Sent to E-Tech"))} /></label>
+                </li>
+              ))}</ul>
+            </Card>
+          )}
+          <Card>
+            <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
+              <H2 icon={FileText}>Your paperwork</H2>
+              <label className={`${bigBtn} text-white -mt-3 ${busy === "doc" ? "opacity-60 pointer-events-none" : ""}`} style={{ background: BLUE }}><Upload className="w-4 h-4" /> Upload photo or PDF
+                <input type="file" accept="image/*,application/pdf" className="hidden" onChange={(e) => picked(e, (f) => act("doc", () => upload(`/contractor/projects/${id}/documents`, f), "Uploaded"))} /></label>
+            </div>
+            {p.documents.length === 0 ? <Empty>Nothing uploaded yet.</Empty> : <ul className="divide-y divide-slate-100">{p.documents.map((d) => <li key={d.id} className="py-2.5 flex items-center justify-between gap-3"><a href={fileHref(d.fileUrl)} target="_blank" rel="noreferrer" className="font-bold text-[14px] hover:underline truncate" style={{ color: BLUE }}>{d.filename}</a><span className="text-meta text-slate-500 shrink-0">{d.uploadedBy ? `${d.uploadedBy} · ` : ""}{fmtWhen(d.createdAt)}</span></li>)}</ul>}
+          </Card>
+        </div>
+      )}
     </div>
   );
 }

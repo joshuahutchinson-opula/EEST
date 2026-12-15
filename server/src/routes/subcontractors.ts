@@ -6,6 +6,11 @@ import { portalUrl } from "../lib/portal";
 
 const withSignedDocs = (row: any) => ({ ...row, documents: (row.documents || []).map((d: any) => ({ ...d, fileUrl: signFileUrl(d.fileUrl) })) });
 
+const mapAsk = (a: any) => ({
+  id: a.id, title: a.title, note: a.note || "", requestedBy: a.requested_by || null, requestedAt: a.created_at, fulfilledAt: a.fulfilled_at || null,
+  document: a.file_url ? { filename: a.filename, fileUrl: signFileUrl(a.file_url) } : null,
+});
+
 const router = Router();
 router.param("projectId", requireProjectAccess());
 router.param("subId", requireProjectAccess(async (req) => {
@@ -39,7 +44,16 @@ router.get("/:projectId", async (req: Request, res: Response) => {
        ORDER BY s.name`,
       [projectId]
     );
-    res.json(result.rows.map(withSignedDocs));
+    // Paperwork asked of each one through the portal (open first, then the latest answered).
+    const asks = (await pool.query(
+      `SELECT r.id, r.subcontractor_id, r.title, r.note, r.requested_by, r.created_at, r.fulfilled_at, d.filename, d.file_url
+       FROM contractor_paperwork_requests r LEFT JOIN documents d ON d.id = r.document_id
+       WHERE r.project_id = $1 ORDER BY (r.fulfilled_at IS NOT NULL), r.created_at DESC`, [projectId]
+    )).rows;
+    res.json(result.rows.map((row) => ({
+      ...withSignedDocs(row),
+      paperworkRequests: asks.filter((a) => a.subcontractor_id === row.id).map(mapAsk),
+    })));
   } catch (err) {
     console.error("GET /subcontractors/:projectId error:", err);
     res.status(500).json({ error: "Failed to fetch subcontractors" });
@@ -120,6 +134,43 @@ router.post("/:subId/documents", async (req: Request, res: Response) => {
   } catch (err) {
     console.error("POST /subcontractors/:subId/documents error:", err);
     res.status(500).json({ error: "Failed to upload document" });
+  }
+});
+
+// POST /api/subcontractors/:subId/paperwork-requests { title, note? } — ask this contractor for
+// paperwork (Item C). It shows under "Needs you" in their portal until they upload against it.
+router.post("/:subId/paperwork-requests", async (req: Request, res: Response) => {
+  try {
+    const title = typeof req.body?.title === "string" ? req.body.title.trim().slice(0, 200) : "";
+    const note = typeof req.body?.note === "string" ? req.body.note.trim().slice(0, 1000) : "";
+    if (!title) return res.status(400).json({ error: "Say what paperwork you need" });
+    const sub = (await pool.query(`SELECT id, project_id, name, contractor_company_id FROM subcontractors WHERE id = $1`, [req.params.subId])).rows[0];
+    if (!sub) return res.status(404).json({ error: "Subcontractor not found" });
+    if (!sub.contractor_company_id) return res.status(400).json({ error: "Link this subcontractor to a portal company first, so they can see the request" });
+    const row = (await pool.query(
+      `INSERT INTO contractor_paperwork_requests (project_id, subcontractor_id, title, note, requested_by) VALUES ($1, $2, $3, $4, $5) RETURNING *`,
+      [sub.project_id, sub.id, title, note || null, sessionUserName(req)]
+    )).rows[0];
+    await pool.query(`INSERT INTO audit_logs (project_id, event, details, user_name, user_email) VALUES ($1, 'Paperwork requested', $2, $3, $4)`,
+      [sub.project_id, `Asked ${sub.name} for "${title}"`, sessionUserName(req), (req as any).user?.email || null]);
+    res.status(201).json(mapAsk(row));
+  } catch (err) {
+    console.error("POST /subcontractors/:subId/paperwork-requests error:", err);
+    res.status(500).json({ error: "Failed to send the request" });
+  }
+});
+
+// DELETE /api/subcontractors/:subId/paperwork-requests/:requestId — withdraw an open request.
+router.delete("/:subId/paperwork-requests/:requestId", async (req: Request, res: Response) => {
+  try {
+    const r = (await pool.query(`DELETE FROM contractor_paperwork_requests WHERE id::text = $1 AND subcontractor_id = $2 AND fulfilled_at IS NULL RETURNING project_id, title`, [req.params.requestId, req.params.subId])).rows[0];
+    if (!r) return res.status(404).json({ error: "Request not found, or already answered" });
+    await pool.query(`INSERT INTO audit_logs (project_id, event, details, user_name, user_email) VALUES ($1, 'Paperwork requested', $2, $3, $4)`,
+      [r.project_id, `Withdrew the request for "${r.title}"`, sessionUserName(req), (req as any).user?.email || null]);
+    res.json({ success: true });
+  } catch (err) {
+    console.error("DELETE /subcontractors/:subId/paperwork-requests/:requestId error:", err);
+    res.status(500).json({ error: "Failed to withdraw the request" });
   }
 });
 

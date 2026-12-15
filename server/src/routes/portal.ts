@@ -1,4 +1,5 @@
 import { Router, Request, Response, NextFunction } from "express";
+import fs from "fs";
 import pool from "../db";
 import { storeUpload } from "../lib/storage";
 import { taskStatusChanged } from "../lib/camsRequests";
@@ -155,18 +156,85 @@ router.post("/client/projects/:id/change-orders/:coId/:decision(approve|decline)
 });
 
 // ── Contractor ─────────────────────────────────────────────────────────────
-// A contractor company works on a project through its subcontractor rows there.
+// A contractor company works on a project through its subcontractor rows there. It sees a project
+// only while it has devices or tasks assigned on it, and only its own devices, tasks and paperwork:
+// never money, client contacts or another contractor's work.
 const SUBS = `SELECT s.id FROM subcontractors s WHERE s.contractor_company_id::text = $2 AND s.project_id = p.id`;
+const HAS_WORK = `(EXISTS (SELECT 1 FROM install_devices d JOIN install_zones z ON z.id = d.zone_id WHERE z.project_id = p.id AND d.subcontractor_id IN (${SUBS}))
+  OR EXISTS (SELECT 1 FROM tasks t WHERE t.project_id = p.id AND t.subcontractor_id IN (${SUBS})))`;
+// Dates are E-Tech's (Jamaica) days; a week runs Monday to Sunday.
+const TODAY = `(NOW() AT TIME ZONE 'America/Jamaica')::date`;
+const WEEK_END = `(date_trunc('week', ${TODAY})::date + 6)`;
+const DUE_DAY = (col: string) => `(${col} AT TIME ZONE 'America/Jamaica')::date`;
+
+// "<name> (<company>)", as every contractor action is recorded in the project's audit log.
+async function actorOf(u: PortalUser): Promise<string> {
+  const company = await companyFor(u.role, u.companyId);
+  return `${u.name} (${company?.name ?? "contractor"})`;
+}
+async function audit(projectId: string, event: string, details: string, u: PortalUser, actor?: string) {
+  const name = actor ?? (await actorOf(u));
+  await pool.query(`INSERT INTO audit_logs (project_id, event, details, user_name, user_email) VALUES ($1, $2, $3, $4, $5)`, [projectId, event, details, name, u.email]);
+}
+
+const mapPaperworkRequest = (r: any) => ({ id: r.id, projectId: r.project_id, projectName: r.project_name, title: r.title, note: r.note || "", requestedAt: r.created_at });
+
+// GET /api/portal/contractor/home — the greeting, this week's numbers, what needs them and their
+// projects.
+router.get("/contractor/home", onlyRole("contractor"), async (req: Request, res: Response) => {
+  try {
+    const u = who(req);
+    const company = await companyFor(u.role, u.companyId);
+    if (!company) return res.status(403).json({ error: "Your company no longer has access" });
+    const scope = `${ACTIVE}${demoFilter(u)} AND $1::text IS NOT NULL`;
+    const [projects, week, due, paperwork] = await Promise.all([
+      pool.query(
+        `SELECT p.id, p.name, p.location, p.project_stage, p.due_date,
+                (SELECT COUNT(*) FROM install_devices d JOIN install_zones z ON z.id = d.zone_id WHERE z.project_id = p.id AND d.subcontractor_id IN (${SUBS}))::int AS devices,
+                (SELECT COUNT(*) FROM install_devices d JOIN install_zones z ON z.id = d.zone_id WHERE z.project_id = p.id AND d.subcontractor_id IN (${SUBS}) AND d.status = 'complete')::int AS installed
+         FROM projects p WHERE ${scope} AND ${HAS_WORK} ORDER BY p.due_date NULLS LAST, p.name`, ["x", u.companyId]),
+      pool.query(
+        `SELECT
+           (SELECT COUNT(*) FROM install_devices d JOIN install_zones z ON z.id = d.zone_id JOIN projects p ON p.id = z.project_id
+             WHERE ${scope} AND d.subcontractor_id IN (${SUBS}) AND d.status <> 'complete')::int AS devices_to_install,
+           (SELECT COUNT(*) FROM tasks t JOIN projects p ON p.id = t.project_id
+             WHERE ${scope} AND t.subcontractor_id IN (${SUBS}) AND t.status <> 'complete' AND ${DUE_DAY("t.due_date")} BETWEEN ${TODAY} AND ${WEEK_END})::int AS tasks_this_week,
+           (SELECT COUNT(*) FROM tasks t JOIN projects p ON p.id = t.project_id
+             WHERE ${scope} AND t.subcontractor_id IN (${SUBS}) AND t.status <> 'complete' AND ${DUE_DAY("t.due_date")} < ${TODAY})::int AS overdue`, ["x", u.companyId]),
+      pool.query(
+        `SELECT t.id, t.title, t.due_date, p.id AS project_id, p.name AS project_name, ${DUE_DAY("t.due_date")} < ${TODAY} AS overdue
+         FROM tasks t JOIN projects p ON p.id = t.project_id
+         WHERE ${scope} AND t.subcontractor_id IN (${SUBS}) AND t.status <> 'complete' AND ${DUE_DAY("t.due_date")} <= ${TODAY}
+         ORDER BY t.due_date, t.title`, ["x", u.companyId]),
+      pool.query(
+        `SELECT r.*, p.name AS project_name FROM contractor_paperwork_requests r JOIN projects p ON p.id = r.project_id
+         WHERE ${scope} AND r.fulfilled_at IS NULL AND r.subcontractor_id IN (${SUBS}) ORDER BY r.created_at`, ["x", u.companyId]),
+    ]);
+    const w = week.rows[0];
+    res.json({
+      company: company.name,
+      name: u.name,
+      week: { devicesToInstall: w.devices_to_install, tasksDueThisWeek: w.tasks_this_week, overdue: w.overdue },
+      needsYou: [
+        ...due.rows.map((t) => ({ kind: "task" as const, id: t.id, title: t.title, projectId: t.project_id, projectName: t.project_name, dueDate: t.due_date, overdue: t.overdue === true })),
+        ...paperwork.rows.map((r) => ({ kind: "paperwork" as const, ...mapPaperworkRequest(r) })),
+      ],
+      projects: projects.rows.map((r) => ({ id: r.id, name: r.name, site: r.location || "", stage: r.project_stage, dueDate: r.due_date, devices: r.devices, installed: r.installed })),
+    });
+  } catch (err) {
+    sendError(res, err, "Failed to load your home page", "GET /portal/contractor/home");
+  }
+});
 
 router.get("/contractor/projects", onlyRole("contractor"), async (req: Request, res: Response) => {
   try {
     const u = who(req);
     const rows = (await pool.query(
       `SELECT p.id, p.name, p.location, p.project_stage, p.due_date,
-              (SELECT COUNT(*) FROM install_devices d WHERE d.subcontractor_id IN (${SUBS}))::int AS devices,
-              (SELECT COUNT(*) FROM install_devices d WHERE d.subcontractor_id IN (${SUBS}) AND d.status = 'complete')::int AS installed,
-              (SELECT COUNT(*) FROM tasks t WHERE t.subcontractor_id IN (${SUBS}) AND t.status <> 'complete')::int AS open_tasks
-       FROM projects p WHERE ${ACTIVE}${demoFilter(u)} AND EXISTS (${SUBS}) AND $1::text IS NOT NULL ORDER BY p.updated_at DESC`,
+              (SELECT COUNT(*) FROM install_devices d JOIN install_zones z ON z.id = d.zone_id WHERE z.project_id = p.id AND d.subcontractor_id IN (${SUBS}))::int AS devices,
+              (SELECT COUNT(*) FROM install_devices d JOIN install_zones z ON z.id = d.zone_id WHERE z.project_id = p.id AND d.subcontractor_id IN (${SUBS}) AND d.status = 'complete')::int AS installed,
+              (SELECT COUNT(*) FROM tasks t WHERE t.project_id = p.id AND t.subcontractor_id IN (${SUBS}) AND t.status <> 'complete')::int AS open_tasks
+       FROM projects p WHERE ${ACTIVE}${demoFilter(u)} AND ${HAS_WORK} AND $1::text IS NOT NULL ORDER BY p.updated_at DESC`,
       ["x", u.companyId]
     )).rows;
     res.json(rows.map((r) => ({ id: r.id, name: r.name, location: r.location || "", stage: r.project_stage, dueDate: r.due_date, devices: r.devices, installed: r.installed, openTasks: r.open_tasks })));
@@ -177,32 +245,34 @@ router.get("/contractor/projects", onlyRole("contractor"), async (req: Request, 
 
 async function contractorProject(req: Request, res: Response, projectId: string): Promise<any | null> {
   const u = who(req);
-  const p = (await pool.query(`SELECT p.id, p.name, p.location, p.project_stage, p.due_date, p.assignee_name, p.is_demo FROM projects p WHERE p.id::text = $1 AND ${ACTIVE}${demoFilter(u)} AND EXISTS (${SUBS})`, [projectId, u.companyId])).rows[0];
+  const p = (await pool.query(`SELECT p.id, p.name, p.location, p.project_stage, p.due_date, p.assignee_name, p.is_demo FROM projects p WHERE p.id::text = $1 AND ${ACTIVE}${demoFilter(u)} AND ${HAS_WORK}`, [projectId, u.companyId])).rows[0];
   if (!p) { res.status(404).json({ error: "Project not found" }); return null; }
   return p;
 }
 
-// GET /api/portal/contractor/projects/:id — the company's devices (by zone), its tasks and the
-// paperwork it uploaded. No client or site contacts, no money, no other contractors.
+// GET /api/portal/contractor/projects/:id — the header (stage, due date, E-Tech project lead's
+// name), the company's devices by zone, its tasks, the paperwork it uploaded and what E-Tech asked for.
 router.get("/contractor/projects/:id", onlyRole("contractor"), async (req: Request, res: Response) => {
   try {
     const u = who(req);
     const p = await contractorProject(req, res, req.params.id);
     if (!p) return;
-    const [devices, tasks, docs, team] = await Promise.all([
+    const [devices, tasks, docs, asks] = await Promise.all([
       pool.query(
         `SELECT d.id, d.name, d.type, d.location, d.status, d.installed_photos, z.name AS zone FROM install_devices d JOIN install_zones z ON z.id = d.zone_id, projects p
          WHERE p.id = $1 AND z.project_id = p.id AND d.subcontractor_id IN (${SUBS}) ORDER BY z.sort_order NULLS LAST, z.name, d.name`, [p.id, u.companyId]),
-      pool.query(`SELECT t.id, t.title, t.description, t.status, t.priority, t.due_date FROM tasks t, projects p WHERE p.id = $1 AND t.project_id = p.id AND t.subcontractor_id IN (${SUBS}) ORDER BY (t.status = 'complete'), t.due_date NULLS LAST`, [p.id, u.companyId]),
+      pool.query(
+        `SELECT t.id, t.title, t.description, t.status, t.priority, t.due_date, ${DUE_DAY("t.due_date")} < ${TODAY} AS overdue
+         FROM tasks t, projects p WHERE p.id = $1 AND t.project_id = p.id AND t.subcontractor_id IN (${SUBS}) ORDER BY (t.status = 'complete'), t.due_date NULLS LAST`, [p.id, u.companyId]),
       pool.query(`SELECT id, filename, file_url, file_type, file_size, uploaded_by, created_at FROM documents WHERE project_id = $1 AND contractor_company_id::text = $2 AND kind <> 'photo' ORDER BY created_at DESC`, [p.id, u.companyId]),
-      teamCard(null, p.assignee_name),
+      pool.query(`SELECT r.*, p.name AS project_name FROM contractor_paperwork_requests r JOIN projects p ON p.id = r.project_id WHERE p.id = $1 AND r.fulfilled_at IS NULL AND r.subcontractor_id IN (${SUBS}) ORDER BY r.created_at`, [p.id, u.companyId]),
     ]);
     res.json({
-      id: p.id, name: p.name, location: p.location || "", stage: p.project_stage, dueDate: p.due_date,
+      id: p.id, name: p.name, site: p.location || "", stage: p.project_stage, dueDate: p.due_date, lead: p.assignee_name || null,
       devices: devices.rows.map((d) => ({ id: d.id, name: d.name, type: d.type, location: d.location || "", zone: d.zone, status: d.status, photos: signFileUrls(d.installed_photos) })),
-      tasks: tasks.rows.map((t) => ({ id: t.id, title: t.title, description: t.description || "", status: t.status, priority: t.priority, dueDate: t.due_date })),
+      tasks: tasks.rows.map((t) => ({ id: t.id, title: t.title, description: t.description || "", status: t.status, priority: t.priority, dueDate: t.due_date, overdue: t.status !== "complete" && t.overdue === true })),
       documents: docs.rows.map((d) => ({ id: d.id, filename: d.filename, fileUrl: signFileUrl(d.file_url), fileType: d.file_type, fileSize: d.file_size, uploadedBy: d.uploaded_by, createdAt: d.created_at })),
-      team: team.filter((t) => t.role === "Project lead"),
+      paperworkRequests: asks.rows.map(mapPaperworkRequest),
     });
   } catch (err) {
     sendError(res, err, "Failed to load the project", "GET /portal/contractor/projects/:id");
@@ -213,48 +283,54 @@ router.get("/contractor/projects/:id", onlyRole("contractor"), async (req: Reque
 async function contractorDevice(req: Request, res: Response): Promise<any | null> {
   const u = who(req);
   const d = (await pool.query(
-    `SELECT d.id, d.name, d.status, z.project_id, p.name AS project_name, p.is_demo FROM install_devices d JOIN install_zones z ON z.id = d.zone_id JOIN projects p ON p.id = z.project_id
+    `SELECT d.id, d.name, d.status, z.project_id, z.name AS zone, p.name AS project_name, p.is_demo FROM install_devices d JOIN install_zones z ON z.id = d.zone_id JOIN projects p ON p.id = z.project_id
      WHERE d.id::text = $1 AND ${ACTIVE}${demoFilter(u)} AND d.subcontractor_id IN (${SUBS})`, [req.params.deviceId, u.companyId]
   )).rows[0];
   if (!d) { res.status(404).json({ error: "Device not found" }); return null; }
   return d;
 }
-const audit = (projectId: string, event: string, details: string, u: PortalUser) =>
-  pool.query(`INSERT INTO audit_logs (project_id, event, details, user_name, user_email) VALUES ($1, $2, $3, $4, $5)`, [projectId, event, details, u.name, u.email]);
+const discard = (req: Request) => { if (req.file) fs.promises.unlink(req.file.path).catch(() => {}); };
+const DEVICE_STATUS_WORD: Record<string, string> = { pending: "not started", "in-progress": "in progress", complete: "installed" };
 
-// PATCH /api/portal/contractor/devices/:deviceId { status: "in-progress" | "complete" } — the same
-// status update (and completed_at stamp) as the Installation page.
+// PATCH /api/portal/contractor/devices/:deviceId { status: "pending" | "in-progress" | "complete" } —
+// the same status update (and completed_at stamp) as the Installation page. "pending" is Undo.
 router.patch("/contractor/devices/:deviceId", onlyRole("contractor"), async (req: Request, res: Response) => {
   try {
     const status = req.body?.status;
     if (!["pending", "in-progress", "complete"].includes(status)) return res.status(400).json({ error: "Status must be pending, in progress or complete" });
     const d = await contractorDevice(req, res);
     if (!d) return;
+    if (d.status === status) return res.json({ success: true, status });
     await pool.query(`UPDATE install_devices SET ${SET_INSTALL_STATUS}, updated_at = NOW() WHERE id = $2`, [status, d.id]);
-    await audit(d.project_id, "Installation update", `${d.name} marked ${status.replace("-", " ")} by ${who(req).name} (contractor)`, who(req));
-    res.json({ success: true });
+    const actor = await actorOf(who(req));
+    await audit(d.project_id, "Installation update", `${d.zone} / ${d.name} marked ${DEVICE_STATUS_WORD[status]} by ${actor}`, who(req), actor);
+    res.json({ success: true, status, previous: d.status });
   } catch (err) {
     sendError(res, err, "Failed to update the device", "PATCH /portal/contractor/devices/:deviceId");
   }
 });
 
-// POST /api/portal/contractor/devices/:deviceId/photo (multipart "file") — an as-installed photo.
+// POST /api/portal/contractor/devices/:deviceId/photo (multipart "file") — an as-installed photo,
+// added to the device in the install tracker.
 router.post("/contractor/devices/:deviceId/photo", onlyRole("contractor"), documentUpload.single("file"), async (req: Request, res: Response) => {
   try {
     if (!req.file) return res.status(400).json({ error: "No file provided" });
-    if (!/^image\//.test(req.file.mimetype)) return res.status(400).json({ error: "Upload a photo" });
+    if (!/^image\//.test(req.file.mimetype)) { discard(req); return res.status(400).json({ error: "Upload a photo" }); }
     const d = await contractorDevice(req, res);
-    if (!d) return;
+    if (!d) { discard(req); return; }
     const u = who(req);
+    const actor = await actorOf(u);
     const fileUrl = `/uploads/documents/${req.file.filename}`;
     await storeUpload(fileUrl, { projectId: d.project_id, folder: "Photos" }, req.file.originalname);
     await pool.query(
       `INSERT INTO documents (project_id, filename, file_url, file_type, file_size, uploaded_by, kind, contractor_company_id) VALUES ($1, $2, $3, $4, $5, $6, 'photo', $7)`,
-      [d.project_id, req.file.originalname, fileUrl, req.file.mimetype, req.file.size, u.name, u.companyId]
+      [d.project_id, req.file.originalname, fileUrl, req.file.mimetype, req.file.size, actor, u.companyId]
     );
     await pool.query(`UPDATE install_devices SET installed_photos = COALESCE(installed_photos, '[]'::jsonb) || $1::jsonb, updated_at = NOW() WHERE id = $2`, [JSON.stringify([fileUrl]), d.id]);
+    await audit(d.project_id, "Installation update", `Photo added to ${d.zone} / ${d.name} by ${actor}`, u, actor);
     res.status(201).json({ url: signFileUrl(fileUrl) });
   } catch (err) {
+    discard(req);
     sendError(res, err, "Failed to add the photo", "POST /portal/contractor/devices/:deviceId/photo");
   }
 });
@@ -270,31 +346,42 @@ router.patch("/contractor/tasks/:taskId", onlyRole("contractor"), async (req: Re
       [req.params.taskId, u.companyId]
     )).rows[0];
     if (!t) return res.status(404).json({ error: "Task not found" });
+    const actor = await actorOf(u);
     await pool.query(`UPDATE tasks SET status = $2, completed_at = CASE WHEN $2 = 'complete' THEN COALESCE(completed_at, NOW()) ELSE NULL END, updated_at = NOW() WHERE id = $1`, [t.id, status]);
-    await audit(t.project_id, "Task updated", `"${t.title}" set to ${status.replace("-", " ")} by ${u.name} (contractor)`, u);
-    await taskStatusChanged(t.id, status, `${u.name} (contractor)`, typeof req.body?.notes === "string" ? req.body.notes : null);
+    await audit(t.project_id, "Task updated", `"${t.title}" set to ${status === "complete" ? "done" : status.replace("-", " ")} by ${actor}`, u, actor);
+    await taskStatusChanged(t.id, status, actor, typeof req.body?.notes === "string" ? req.body.notes : null);
     res.json({ success: true });
   } catch (err) {
     sendError(res, err, "Failed to update the task", "PATCH /portal/contractor/tasks/:taskId");
   }
 });
 
-// POST /api/portal/contractor/projects/:id/documents (multipart "file") — paperwork for the project.
+// POST /api/portal/contractor/projects/:id/documents (multipart "file", optional "requestId") —
+// a photo or PDF for the project. With requestId it answers that paperwork request.
 router.post("/contractor/projects/:id/documents", onlyRole("contractor"), documentUpload.single("file"), async (req: Request, res: Response) => {
   try {
     if (!req.file) return res.status(400).json({ error: "No file provided" });
+    if (!/^image\//.test(req.file.mimetype) && req.file.mimetype !== "application/pdf") { discard(req); return res.status(400).json({ error: "Upload a photo or a PDF" }); }
     const p = await contractorProject(req, res, req.params.id);
-    if (!p) return;
+    if (!p) { discard(req); return; }
     const u = who(req);
+    const requestId = typeof req.body?.requestId === "string" && req.body.requestId ? req.body.requestId : null;
+    const ask = requestId
+      ? (await pool.query(`SELECT r.id, r.title FROM contractor_paperwork_requests r JOIN projects p ON p.id = r.project_id WHERE r.id::text = $1 AND p.id = $3 AND r.fulfilled_at IS NULL AND r.subcontractor_id IN (${SUBS})`, [requestId, u.companyId, p.id])).rows[0]
+      : null;
+    if (requestId && !ask) { discard(req); return res.status(404).json({ error: "That request was already answered or withdrawn" }); }
+    const actor = await actorOf(u);
     const fileUrl = `/uploads/documents/${req.file.filename}`;
     await storeUpload(fileUrl, { projectId: p.id, folder: "Documents" }, req.file.originalname);
     const row = (await pool.query(
       `INSERT INTO documents (project_id, filename, file_url, file_type, file_size, uploaded_by, kind, contractor_company_id) VALUES ($1, $2, $3, $4, $5, $6, 'file', $7) RETURNING *`,
-      [p.id, req.file.originalname, fileUrl, req.file.mimetype, req.file.size, `${u.name} (contractor)`, u.companyId]
+      [p.id, req.file.originalname, fileUrl, req.file.mimetype, req.file.size, actor, u.companyId]
     )).rows[0];
-    await audit(p.id, "Document uploaded", `${u.name} (contractor) uploaded ${req.file.originalname}`, u);
+    if (ask) await pool.query(`UPDATE contractor_paperwork_requests SET fulfilled_at = NOW(), document_id = $2 WHERE id = $1`, [ask.id, row.id]);
+    await audit(p.id, "Document uploaded", `${actor} uploaded ${req.file.originalname}${ask ? ` for "${ask.title}"` : ""}`, u, actor);
     res.status(201).json({ id: row.id, filename: row.filename, fileUrl: signFileUrl(row.file_url), fileType: row.file_type, fileSize: row.file_size, uploadedBy: row.uploaded_by, createdAt: row.created_at });
   } catch (err) {
+    discard(req);
     sendError(res, err, "Failed to upload", "POST /portal/contractor/projects/:id/documents");
   }
 });
