@@ -2,7 +2,7 @@ import { contentDisposition } from "../lib/contentDisposition";
 import { Router, Request, Response } from "express";
 import pool from "../db";
 import { buildCommissioningReportDocx } from "../lib/docxDocuments";
-import { requireProjectAccess } from "../lib/roles";
+import { isExternal, requireProjectAccess } from "../lib/roles";
 import { signFileUrls, toStoredFileUrl, toStoredFileUrls } from "../lib/uploads";
 import { mapAsBuilt, parseAsBuilt } from "../lib/asBuilt";
 import { camsDetailSets, camsKindOf, DEVICE_KIND_COLUMNS, DEVICE_KIND_SQL, mapCamsDetails, queueDeviceToCams, queueReadyDevices, queueSentDevices } from "../lib/camsDevices";
@@ -45,7 +45,9 @@ router.get("/:projectId", async (req: Request, res: Response) => {
         ...row,
         asBuilt: install_device_id ? mapAsBuilt({ serial_number, mac_address, ip_address, firmware, warranty_expiry }) : undefined,
         camsKind: kind === "doors" ? "door" : kind === "cameras" ? "camera" : kind ? "other" : undefined,
-        camsDetails: kind === "doors" || kind === "cameras" ? mapCamsDetails({ door_reader, door_lock_type, door_controller_type, camera_username, camera_password }) : undefined,
+        // Camera login: E-Tech staff (admins, techs) only. Portal accounts never reach this route
+        // (authMiddleware), and it is left out for them here too.
+        camsDetails: kind === "doors" || kind === "cameras" ? mapCamsDetails({ door_reader, door_lock_type, door_controller_type, ...(isExternal(req) ? {} : { camera_username, camera_password }) }) : undefined,
         door: kind === "doors" ? { part: doorPartOf({ door_part, name: idv_name, model: catalog_model }), doors: (doorsOf.get(install_device_id) || []).map((x) => x.name) } : undefined,
         zoneDoors: kind === "doors" ? zoneDoors.get(idv_zone_id) || [] : undefined,
         camsSentAt: cams_sent_at || undefined,

@@ -134,7 +134,7 @@ export function AsBuiltModal({ deviceName, value, onSave, onClose, camsKind, cam
             )}
           </div>
         )}
-        {camsKind === "camera" && camsDetails && <p className="text-white text-body font-bold pt-1">Camera login for CAMS <span className="text-[#8b949e] text-meta font-normal">(only CAMS admins see it there)</span></p>}
+        {camsKind === "camera" && camsDetails && <p className="text-white text-body font-bold pt-1">Camera login for CAMS <span className="text-[#8b949e] text-meta font-normal">(E-Tech staff only: admins and techs, never clients or contractors)</span></p>}
         {camsKind === "camera" && camsDetails && CAMERA_FIELDS.map((f) => (
           <label key={f.key} className="block text-[#8b949e] text-meta font-bold">{f.label}
             <input type={f.type || "text"} autoComplete="off" value={details[f.key] ?? ""} onChange={(e) => setDetails({ ...details, [f.key]: e.target.value })} className={input} style={G.input} />
