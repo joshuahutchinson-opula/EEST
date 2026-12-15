@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { motion } from "motion/react";
-import { Activity, AlertTriangle, BarChart3, CheckCircle2, DollarSign, Grid3x3, Kanban, Layers, List, Plus, Search, Star, TrendingUp, Wrench } from "lucide-react";
+import { Activity, AlertTriangle, BarChart3, CheckCircle2, DollarSign, Layers, Plus, Search, Star, TrendingUp, Wrench } from "lucide-react";
 import { clsx } from "clsx";
 import { API } from "../../api";
 import { EmptyState } from "../../components/EmptyState";
@@ -14,7 +14,6 @@ import { DealModal } from "./DealModal";
 import { ForecastTab } from "./ForecastTab";
 import { KanbanColumn } from "./KanbanColumn";
 import { NewProjectModal } from "./NewProjectModal";
-import { ProjectBrowser } from "./ProjectBrowser";
 import { COLUMNS } from "./shared";
 import type { NewProjectPrefill, Page, PipelineType, Project, ProjectStage, Stage, TutorialStep } from "../../types";
 
@@ -23,7 +22,7 @@ export const dashboardSteps = (workbook: boolean): TutorialStep[] => [
   { target: "db-pipeline-toggle", title: "Sales vs. Project Pipeline", description: "Toggle between the Sales pipeline (Lead through Won) and the Project pipeline (Planning through Complete) — two different boards sharing this one screen." },
   { target: "db-kanban-column", title: "Kanban Columns", description: "Each column is a stage. Drag any card from one column to another to move it through the pipeline — the move saves automatically and logs to the project's audit trail." },
   { target: "db-kanban-card", title: "Card Details", description: "Every card shows the client, value (Sales only), risk, assignee and due date. Click a card to open its Project Detail; the quick-actions menu has a quick view for editing the deal, delete, and (once a sales deal is Won) moving it into the Project pipeline." },
-  { target: "db-view-toggle", title: "Board, Grid or List", description: "Switch between the Kanban board, a card grid with each project's asset summary, and a dense list. Search works in every view; Grid and List can also filter by stage." },
+  { target: "db-search", title: "Search the Board", description: "Type a name, client or location to narrow the board to matching cards. Links from the dashboard open the board showing just those deals or projects; click the chip's × to see everything again." },
   { target: "db-new-project", title: "New Project", description: "Add a new lead or project directly from here." },
   { target: "nav-clients", title: "More Sections", description: `Head to Clients, ${workbook ? "Workbook, " : ""}Installation, or Device Library from the nav bar to dig into a specific project.` },
 ];
@@ -47,12 +46,10 @@ export function Dashboard({ navigate }: { navigate: (p: Page) => void }) {
   const [showNewProject, setShowNewProject] = useState(() => !!prefill);
   const [progressAnim, setProgressAnim] = useState<{ id: string; stage: string } | null>(null);
   // The dashboard's Proposal & Negotiation cards (F33) leave a one-shot filter: a Sales stage, and
-  // optionally the deals to show (the stale ones). It opens the List view, where stages filter.
+  // optionally the deals to show (the stale ones). The Board then shows only those cards (EEST-012).
   const [handoff] = useState<{ stage: string; ids?: string[]; label?: string; pipelineType?: PipelineType } | null>(() => { try { return JSON.parse(localStorage.getItem(PIPELINE_FILTER_KEY) || "null"); } catch { return null; } });
   useEffect(() => { localStorage.removeItem(PIPELINE_FILTER_KEY); }, []);
   const [pipelineType, setPipelineType] = useState<PipelineType>(() => prefill?.pipelineType || (handoff ? (handoff.pipelineType ?? "sales") : (localStorage.getItem("pipeline_type") as PipelineType)) || "sales");
-  // Board (Kanban), or the Grid/List views that used to be the Projects page.
-  const [viewMode, setViewMode] = useState<"board" | "grid" | "list">(() => { if (handoff) return "list"; const v = localStorage.getItem("pipeline_view"); return v === "grid" || v === "list" ? v : "board"; });
   const [search, setSearch] = useState("");
   const [stageFilter, setStageFilter] = useState<string>(() => handoff?.stage ?? "all");
   const [idFilter, setIdFilter] = useState<{ ids: Set<string>; label: string } | null>(() => (handoff?.ids ? { ids: new Set(handoff.ids), label: handoff.label ?? `${handoff.ids.length} deals` } : null));
@@ -70,7 +67,8 @@ export function Dashboard({ navigate }: { navigate: (p: Page) => void }) {
     lastType.current = pipelineType;
     setStageFilter("all"); setIdFilter(null);
   }, [pipelineType]);
-  useEffect(() => { localStorage.setItem("pipeline_view", viewMode); }, [viewMode]);
+  // Sales and Projects show the Board only (EEST-012); the old Grid/List choice is forgotten.
+  useEffect(() => { localStorage.removeItem("pipeline_view"); }, []);
   useEffect(() => { if (tech) setPipelineType("project"); }, [tech]);
   // F30: the Forecast sub-tab (admins only; the server refuses everyone else too).
   const [forecastOpen, setForecastOpen] = useState(() => localStorage.getItem("pipeline_forecast") === "1");
@@ -86,7 +84,8 @@ export function Dashboard({ navigate }: { navigate: (p: Page) => void }) {
   const searchTerm = search.trim().toLowerCase();
   const idFiltered = idFilter ? pipelineProjects.filter((p) => idFilter.ids.has(p.id)) : pipelineProjects;
   const currentProjects = searchTerm ? idFiltered.filter((p) => p.name.toLowerCase().includes(searchTerm) || p.client.toLowerCase().includes(searchTerm) || (p.location || "").toLowerCase().includes(searchTerm)) : idFiltered;
-  const browsedProjects = stageFilter === "all" ? currentProjects : currentProjects.filter((p) => (pipelineType === "sales" ? p.stage : p.projectStage) === stageFilter);
+  // A dashboard drill-down to one stage shows only that stage's cards on the Board.
+  const boardProjects = stageFilter === "all" ? currentProjects : currentProjects.filter((p) => (pipelineType === "sales" ? p.stage : p.projectStage) === stageFilter);
   const openProject = (projectId: string) => { localStorage.setItem("active_project_id", projectId); navigate("project-detail"); };
   // Money is shown on the Sales pipeline only; the Project pipeline shows no values.
 
@@ -167,7 +166,7 @@ export function Dashboard({ navigate }: { navigate: (p: Page) => void }) {
     const leftPct = (scrollLeft / (scrollWidth - clientWidth)) * maxLeftPct;
     setScrollThumb({ widthPct, leftPct });
   }, []);
-  useEffect(() => { updateScrollThumb(); }, [currentProjects.length, pipelineType, updateScrollThumb]);
+  useEffect(() => { updateScrollThumb(); }, [boardProjects.length, pipelineType, updateScrollThumb]);
   useEffect(() => {
     window.addEventListener("resize", updateScrollThumb);
     return () => window.removeEventListener("resize", updateScrollThumb);
@@ -271,26 +270,13 @@ export function Dashboard({ navigate }: { navigate: (p: Page) => void }) {
       </div>
       {showForecast ? <ForecastTab /> : <>
       <div className="px-3 md:px-5 pt-4 flex items-center gap-2 flex-wrap">
-        <div data-tour="db-view-toggle" className="flex items-center rounded-xl p-0.5 gap-0.5" style={G.btn}>
-          {([["board", Kanban, "Board"], ["grid", Grid3x3, "Grid"], ["list", List, "List"]] as const).map(([m, Icon, label]) => (
-            <button key={m} onClick={() => setViewMode(m)} title={label} className={clsx("h-7 px-2 rounded-lg flex items-center gap-1 text-meta font-bold cursor-pointer", viewMode === m ? "text-white" : "text-[#8b949e]")} style={viewMode === m ? { background: "rgba(255,255,255,0.12)" } : undefined}><Icon className="w-3.5 h-3.5" />{label}</button>
-          ))}
-        </div>
-        <div className="relative"><Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3 h-3 text-[#8b949e]" /><input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search name, client, location…" className="h-8 rounded-xl pl-7 pr-3 text-body text-[#e6edf3] focus:outline-none w-48 md:w-60" style={G.input} /></div>
-        {viewMode !== "board" && (
-          <div className="flex items-center gap-1.5 flex-wrap">
-            {[{ id: "all", label: "All" }, ...(pipelineType === "sales" ? COLUMNS : PROJECT_COLUMNS)].map((f) => (
-              <button key={f.id} onClick={() => setStageFilter(f.id)} className={clsx("h-7 px-3 rounded-full text-meta md:text-body font-bold cursor-pointer", stageFilter === f.id ? "text-white" : "text-[#8b949e]")} style={stageFilter === f.id ? { background: "#3b82f6", boxShadow: "0 2px 12px rgba(59,130,246,0.3)" } : G.subtle}>{f.label}</button>
-            ))}
-          </div>
-        )}
+        <div data-tour="db-search" className="relative"><Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3 h-3 text-[#8b949e]" /><input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search name, client, location…" className="h-8 rounded-xl pl-7 pr-3 text-body text-[#e6edf3] focus:outline-none w-48 md:w-60" style={G.input} /></div>
+        {stageFilter !== "all" && <button onClick={() => setStageFilter("all")} className="h-7 px-3 rounded-full text-meta font-bold text-amber-300 cursor-pointer" style={{ background: "rgba(245,158,11,0.14)" }} title="Show every stage">{(pipelineType === "sales" ? COLUMNS : PROJECT_COLUMNS).find((c) => c.id === stageFilter)?.label ?? stageFilter} ×</button>}
         {idFilter && <button onClick={() => setIdFilter(null)} className="h-7 px-3 rounded-full text-meta font-bold text-amber-300 cursor-pointer" style={{ background: "rgba(245,158,11,0.14)" }} title="Show every deal">{idFilter.label} ×</button>}
-        {(searchTerm || idFilter || (viewMode !== "board" && stageFilter !== "all")) && <span className="text-[#8b949e] text-body">{viewMode === "board" ? currentProjects.length : browsedProjects.length} match</span>}
+        {(searchTerm || idFilter || stageFilter !== "all") && <span className="text-[#8b949e] text-body">{boardProjects.length} match</span>}
       </div>
       {pipelineProjects.length === 0 ? (
         <EmptyState icon={Layers} title="No projects yet" description={`Create your first ${pipelineType === "sales" ? "sales" : "project"} pipeline item.`} action={{ label: "New Project", onClick: () => setShowNewProject(true) }} />
-      ) : viewMode !== "board" ? (
-        <div className="px-3 md:px-5 py-4 md:py-5"><ProjectBrowser projects={browsedProjects} viewMode={viewMode} onOpen={openProject} onDelete={handleDelete} /></div>
       ) : (
         <div className="px-3 md:px-5 py-4 md:py-5">
           {scrollThumb.widthPct < 100 && (
@@ -315,7 +301,7 @@ export function Dashboard({ navigate }: { navigate: (p: Page) => void }) {
           <div ref={boardScrollRef} onScroll={updateScrollThumb} className="overflow-x-auto" style={{ scrollbarWidth: "none", scrollBehavior: scrollThumbActive ? "auto" : "smooth" }}>
             <div className="flex gap-2 md:gap-3 min-w-max pb-3">
               {columns.map((col) => {
-                const colProjects = currentProjects.filter((p) => pipelineType === "sales" ? p.stage === col.id : p.projectStage === col.id);
+                const colProjects = boardProjects.filter((p) => pipelineType === "sales" ? p.stage === col.id : p.projectStage === col.id);
                 const totalValue = pipelineType === "sales" && colProjects.some((p) => p.value != null) ? colProjects.reduce((s, p) => s + (p.value ?? 0), 0) : null;
                 return <KanbanColumn key={col.id} column={col} projects={colProjects} totalValue={totalValue} dragging={dragging} isOver={dragOverCol === col.id} onDragStart={handleDragStart} onDragEnd={handleDragEnd} onDragOver={(e) => { e.preventDefault(); setDragOverCol(col.id); }} onDragLeave={() => setDragOverCol(null)} onDrop={() => handleDrop(col.id)} onCardClick={(p) => openProject(p.id)} onQuickView={(p) => setSelectedDeal(p)} onDelete={handleDelete} onMoveToProjects={handleMoveToProjects} />;
               })}
