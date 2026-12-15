@@ -10,7 +10,7 @@ import { apiErrorText, inputCls } from "./ClientModals";
 
 interface SiteDraft { name: string; address: string; notes: string; contacts: ClientContact[] }
 
-// A client's site records. Selecting one shows its address, contacts, projects and installed
+// A client's site records, each marked with its CAMS zone when it has one. Selecting one shows its address, contacts, projects and installed
 // equipment (and makes New deal / New project pre-fill it). Admins add, edit and archive sites.
 export function ClientSites({ detail, tech, selectedId, onSelect, onChanged, openProject }: {
   detail: ClientDetail; tech: boolean; selectedId: string | null; onSelect: (id: string | null) => void; onChanged: () => void; openProject: (id: string) => void;
@@ -79,6 +79,7 @@ export function ClientSites({ detail, tech, selectedId, onSelect, onChanged, ope
                 <button onClick={() => onSelect(open ? null : s.id)} className="w-full flex items-center gap-2 px-3 py-2 text-left cursor-pointer">
                   {open ? <ChevronDown className="w-3.5 h-3.5 text-[#8b949e]" /> : <ChevronRight className="w-3.5 h-3.5 text-[#8b949e]" />}
                   <span className="min-w-0 flex-1"><span className={clsx("block text-[14px] font-bold truncate", s.archived ? "text-[#8b949e]" : "text-white")}>{s.name}{s.archived && " · archived"}</span>{s.address && <span className="block text-[#8b949e] text-meta truncate">{s.address}</span>}</span>
+                  {!tech && s.camsZoneId != null && <span className="text-meta font-bold px-1.5 py-0.5 rounded-full bg-cyan-500/15 text-cyan-300 flex-shrink-0" title={`This site is zone #${s.camsZoneId} in CAMS`}>CAMS zone</span>}
                   <span className="text-[#8b949e] text-meta flex-shrink-0">{projects.length} project{projects.length === 1 ? "" : "s"} · {s.installed.length} installed</span>
                 </button>
                 {open && (editing?.id === s.id ? <div className="px-3 pb-3">{form}</div> : (

@@ -5,7 +5,7 @@ import { signExternalToken, type ExternalRole } from "./microsoftAuth";
 import { emailForTeamMember } from "./team";
 import { TEAM_MEMBERS } from "./teamMembers";
 
-// Client and contractor portal (F25): sign-in codes, invites, branded mail and the "Your E-Tech
+// Contractor portal (F25; clients moved to CAMS in EEST-010): sign-in codes, invites, branded mail and the "Your E-Tech
 // team" card. Routes are in routes/portal.ts (the portal) and routes/portalAdmin.ts (staff side).
 
 export const CODE_TTL_MINUTES = 10;
@@ -22,12 +22,17 @@ export function portalUrl(): string {
   return (process.env.PORTAL_URL || process.env.APP_BASE_URL || "http://localhost:5173").replace(/\/+$/, "");
 }
 
-// Where a client goes to approve or decline what's waiting for them (EEST-007 reminders).
-// A client linked to CAMS decides in the CAMS client portal (INT-5), which is its portal now.
-export function clientApprovalLink(email: string, camsLinked = false): string {
+// Clients use CAMS as their portal (INT-5, EEST-010): approval requests and the "moved" message
+// on the EEST portal sign-in point there.
+export function camsPortalUrl(): string {
   const cams = (process.env.CAMS_APP_URL || process.env.CAMS_API_URL || "").replace(/\/+$/, "").replace(/\/api$/, "");
-  if (camsLinked && cams) return `${cams}/`;
-  return `${portalUrl()}/portal/login?email=${encodeURIComponent(email)}`;
+  return `${cams || "https://cams.e-techsystemsja.com"}/`;
+}
+export const CLIENT_PORTAL_MOVED = "Your project portal has moved to CAMS";
+
+// Is this address a client's portal account (active or not)? Clients no longer sign in here.
+export async function isClientPortalEmail(rawEmail: string): Promise<boolean> {
+  return (await pool.query(`SELECT 1 FROM external_users WHERE lower(email) = $1 AND role = 'client' LIMIT 1`, [rawEmail.trim().toLowerCase()])).rows.length > 0;
 }
 
 // ── Domains ────────────────────────────────────────────────────────────────
@@ -98,7 +103,8 @@ export async function requestCode(rawEmail: string, ip: string | null): Promise<
   )).rows[0];
   if (recent.by_email >= EMAIL_LIMIT.count || (ip && recent.by_ip >= IP_LIMIT.count)) throw new PortalError("Too many code requests. Wait a few minutes and try again.", 429);
 
-  const u = (await pool.query(`SELECT * FROM external_users WHERE lower(email) = $1 AND active`, [email])).rows[0];
+  // Only contractors sign in to the EEST portal; clients use CAMS (EEST-010).
+  const u = (await pool.query(`SELECT * FROM external_users WHERE lower(email) = $1 AND active AND role = 'contractor'`, [email])).rows[0];
   const company = u ? await companyFor(u.role, u.client_id || u.contractor_company_id) : null;
   const ok = !!(u && company && domainAllowed(email, company.domains));
   const code = ok ? String(crypto.randomInt(0, 1_000_000)).padStart(6, "0") : null;
@@ -134,7 +140,7 @@ export async function verifyCode(rawEmail: string, rawCode: string): Promise<{ t
     throw new PortalError(tries >= CODE_MAX_TRIES ? "Too many wrong tries. Request a new code." : "That code isn't right or has expired. Request a new one.", 400);
   }
   await pool.query(`UPDATE portal_login_codes SET used_at = NOW() WHERE id = $1`, [row.id]);
-  const u = (await pool.query(`SELECT * FROM external_users WHERE id = $1 AND active`, [row.external_user_id])).rows[0];
+  const u = (await pool.query(`SELECT * FROM external_users WHERE id = $1 AND active AND role = 'contractor'`, [row.external_user_id])).rows[0];
   const companyId = u?.client_id || u?.contractor_company_id;
   const company = u ? await companyFor(u.role, companyId) : null;
   if (!u || !company || !domainAllowed(email, company.domains)) throw fail;

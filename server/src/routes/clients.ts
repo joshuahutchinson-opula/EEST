@@ -11,14 +11,14 @@ import { queueCams } from "../lib/camsSync";
 // contacts, dollar values or Sales-pipeline projects.
 const router = Router();
 
-interface Contact { name: string; title?: string; email?: string; phone?: string }
+interface Contact { name: string; title?: string; email?: string; phone?: string; approver?: boolean }
 
 function cleanContacts(v: unknown): Contact[] | undefined {
   if (v === undefined) return undefined;
   if (!Array.isArray(v)) return [];
   return v
     .filter((c) => c && typeof c.name === "string" && c.name.trim())
-    .map((c) => ({ name: String(c.name).trim().slice(0, 120), title: String(c.title || "").slice(0, 120), email: String(c.email || "").slice(0, 200), phone: String(c.phone || "").slice(0, 60) }));
+    .map((c) => ({ name: String(c.name).trim().slice(0, 120), title: String(c.title || "").slice(0, 120), email: String(c.email || "").slice(0, 200), phone: String(c.phone || "").slice(0, 60), ...(c.approver === true ? { approver: true } : {}) }));
 }
 // A client code: letters and digits, upper-cased, up to 10. "" or null clears it.
 function cleanCode(v: unknown): string | null | undefined {
@@ -46,6 +46,7 @@ const techScope = (tech: boolean) => (tech ? "AND p.pipeline_type = 'project'" :
 const mapSite = (s: any, tech: boolean) => ({
   id: s.id, clientId: s.client_id, name: s.name, address: s.address || "", notes: s.notes || "",
   contacts: tech ? [] : s.contacts || [], archived: s.archived === true,
+  ...(tech ? {} : { camsZoneId: s.cams_zone_id ?? null }),
 });
 
 const mapClient = (row: any, tech: boolean, sites: any[] = []) => {
@@ -58,6 +59,7 @@ const mapClient = (row: any, tech: boolean, sites: any[] = []) => {
     isDemo: row.is_demo === true || undefined,
     // On a maintenance SLA: CAMS Service Due books visits instead of making a lead (INT-3).
     maintenanceSla: row.maintenance_sla === true,
+    camsLinked: row.cams_client_id != null,
     contacts,
     mainContact: contacts[0],
     sites: sites.filter((s) => !s.archived).map((s) => ({ id: s.id, name: s.name, address: s.address || "" })),

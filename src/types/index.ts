@@ -278,15 +278,16 @@ export interface SynthesisOverride { id: string; projectId: string; sectionNumbe
 
 // As-built details recorded for an installed device.
 export interface AsBuilt { serialNumber: string | null; macAddress: string | null; ipAddress: string | null; firmware: string | null; warrantyExpiry: string | null }
-export interface ClientContact { name: string; title?: string; email?: string; phone?: string }
+// approver: "receives approval requests" (change order emails, EEST-010).
+export interface ClientContact { name: string; title?: string; email?: string; phone?: string; approver?: boolean }
 export interface ClientSiteRef { id: string; name: string; address: string }
 // Contacts, mainContact and openDealValue are empty/absent for Tech (the server leaves them out).
 export interface ClientSummary {
-  id: string; name: string; code?: string; archived: boolean; isDemo?: boolean; maintenanceSla?: boolean; contacts: ClientContact[]; mainContact?: ClientContact; sites: ClientSiteRef[];
+  id: string; name: string; code?: string; archived: boolean; isDemo?: boolean; maintenanceSla?: boolean; camsLinked?: boolean; contacts: ClientContact[]; mainContact?: ClientContact; sites: ClientSiteRef[];
   projectCount: number; activeProjects: number; openDeals: number; openDealValue?: number; lastActivity: string | null;
 }
 export interface ClientInstalledDevice { id: string; name: string; type: string; serialNumber?: string; projectId: string; projectName: string }
-export interface ClientSite { id: string; clientId: string; name: string; address: string; notes: string; contacts: ClientContact[]; archived: boolean; projectIds: string[]; installed: ClientInstalledDevice[] }
+export interface ClientSite { id: string; clientId: string; name: string; address: string; notes: string; contacts: ClientContact[]; archived: boolean; camsZoneId?: number | null; projectIds: string[]; installed: ClientInstalledDevice[] }
 export interface ClientActivity { id: string; kind: "audit" | "task"; title: string; details: string; user: string; at: string; projectId: string; projectName: string }
 export interface ClientDetail extends ClientSummary {
   siteRecords: ClientSite[];

@@ -7,9 +7,10 @@ import { fmtDateFull } from "../../lib/utils";
 import type { CamsUnmatchedRequest, ClientSummary } from "../../types";
 import { CamsClientLinksPanel, CamsSyncPanel } from "./CamsLinks";
 
-// CAMS service requests (F26, admins only): requests whose CAMS client isn't linked to a client
-// yet, and the one-off import of every open CAMS request. Linked requests land as tasks on the
-// client's Support item.
+// Everything CAMS in one place (F26, INT-1, EEST-010; admins only): unmatched requests first (CAMS
+// requests whose CAMS client isn't linked to a client yet), then client and site matching and the
+// link's sync status, and the one-off import of every open CAMS request. Linked requests land as
+// tasks on the client's Support item.
 
 const errText = (e: unknown, fallback: string) => (e instanceof ApiError ? (e.body as { error?: string } | null)?.error : null) || fallback;
 
@@ -50,9 +51,7 @@ export function CamsRequestsPanel() {
           {importing ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <DownloadCloud className="w-3.5 h-3.5" />} Import open CAMS requests
         </button>
       </div>
-      <CamsSyncPanel />
-      <CamsClientLinksPanel />
-      <h2 className="text-white font-bold text-[15px]">Unmatched CAMS requests</h2>
+      <h2 className="text-white font-bold text-[15px]">Unmatched CAMS requests{rows && rows.length > 0 ? ` (${rows.length})` : ""}</h2>
       {rows === null ? <p className="text-[#8b949e] text-body">Loading…</p> : rows.length === 0 ? <p className="text-[#8b949e] text-body">None. Every CAMS request has a client.</p> : (
         <>
           {[...groups.entries()].map(([camsClientId, list]) => (
@@ -75,6 +74,8 @@ export function CamsRequestsPanel() {
           {noClient.length > 0 && <p className="text-[#8b949e] text-meta">{noClient.length} request{noClient.length === 1 ? " has" : "s have"} no CAMS client and can't be filed: {noClient.map((r) => r.srCode || r.requestId).join(", ")}.</p>}
         </>
       )}
+      <CamsClientLinksPanel />
+      <CamsSyncPanel />
     </div>
   );
 }

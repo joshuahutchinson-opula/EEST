@@ -4,6 +4,7 @@ import pool from "../db";
 import { isTech, requireAdmin, requireProjectAccess, sessionUserName } from "../lib/roles";
 import { buildChangeOrderDocx } from "../lib/docxDocuments";
 import { logProjectAudit } from "../lib/audit";
+import { sendApprovalRequest } from "../lib/clientReminders";
 
 const router = Router();
 router.param("projectId", requireProjectAccess());
@@ -76,6 +77,7 @@ router.post("/:projectId", async (req: Request, res: Response) => {
       [projectId, title, description || null, tech ? 0 : (costImpact || 0), tech ? "draft" : (status || "draft"), sessionUserName(req)]
     );
     const row = result.rows[0];
+    if (row.status === "submitted") void sendApprovalRequest(row.id);
     res.status(201).json({
       id: row.id,
       projectId: row.project_id,
@@ -122,6 +124,7 @@ router.patch("/:projectId/:id", async (req: Request, res: Response) => {
     const row = result.rows[0];
     if (before && before.status !== row.status && row.status === "submitted") {
       await logProjectAudit(req, req.params.projectId, "Change order sent to client", `Change order "${row.title}" was sent to the client for approval.`);
+      void sendApprovalRequest(row.id);
     }
     res.json({
       id: row.id,

@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { motion } from "motion/react";
-import { AlertTriangle, Loader2, X } from "lucide-react";
+import { AlertTriangle, Loader2, Plus, Trash2, X } from "lucide-react";
 import { API, ApiError } from "../../api";
 import { G } from "../../lib/constants";
 import { clientLabel, clientMatches } from "../../lib/utils";
-import type { ClientMergePreview, ClientSummary } from "../../types";
+import type { ClientContact, ClientMergePreview, ClientSummary } from "../../types";
 
 export const apiErrorText = (err: unknown, fallback: string) => (err instanceof ApiError ? (err.body as { error?: string } | null)?.error : null) || fallback;
 
@@ -27,44 +27,67 @@ export function Modal({ title, onClose, children, width = 480 }: { title: string
   );
 }
 
-// Add client: name, short code, a first contact and a first site.
-export function AddClientModal({ onClose, onAdded }: { onClose: () => void; onAdded: (c: ClientSummary) => void }) {
-  const [f, setF] = useState({ name: "", code: "", contactName: "", contactTitle: "", contactEmail: "", contactPhone: "", siteName: "", siteAddress: "" });
+const blankContact = (): ClientContact => ({ name: "", title: "", email: "", phone: "" });
+
+// Add client and Edit client share one short form (EEST-010): name, code and contacts, each with a
+// "receives approval requests" tick; adding also takes a first site.
+export function ClientFormModal({ client, onClose, onSaved }: { client?: ClientSummary; onClose: () => void; onSaved: (c: ClientSummary) => void }) {
+  const editing = !!client;
+  const [name, setName] = useState(client?.name ?? "");
+  const [code, setCode] = useState(client?.code ?? "");
+  const [contacts, setContacts] = useState<ClientContact[]>(() => (client?.contacts.length ? client.contacts.map((c) => ({ ...c })) : [blankContact()]));
+  const [site, setSite] = useState({ name: "", address: "" });
   const [saving, setSaving] = useState(false);
-  const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement>) => setF({ ...f, [k]: k === "code" ? e.target.value.toUpperCase() : e.target.value });
+  const setContact = (i: number, patch: Partial<ClientContact>) => setContacts(contacts.map((c, j) => (j === i ? { ...c, ...patch } : c)));
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!f.name.trim() || saving) return;
+    if (!name.trim() || saving) return;
     setSaving(true);
+    const list = contacts.filter((c) => c.name.trim()).map((c) => ({ name: c.name.trim(), title: (c.title || "").trim(), email: (c.email || "").trim(), phone: (c.phone || "").trim(), ...(c.approver ? { approver: true } : {}) }));
     try {
-      const c = await API.clients.create({
-        name: f.name.trim(),
-        code: f.code.trim() || undefined,
-        contacts: f.contactName.trim() ? [{ name: f.contactName.trim(), title: f.contactTitle.trim(), email: f.contactEmail.trim(), phone: f.contactPhone.trim() }] : [],
-        site: f.siteName.trim() ? { name: f.siteName.trim(), address: f.siteAddress.trim() } : undefined,
-      });
-      toast.success("Client added");
-      onAdded(c);
-    } catch (err) { toast.error(apiErrorText(err, "Failed to add client")); setSaving(false); }
+      const c = editing
+        ? await API.clients.update(client!.id, { name: name.trim(), code: code.trim(), contacts: list })
+        : await API.clients.create({ name: name.trim(), code: code.trim() || undefined, contacts: list, site: site.name.trim() ? { name: site.name.trim(), address: site.address.trim() } : undefined });
+      toast.success(editing ? "Client saved" : "Client added");
+      onSaved(c);
+    } catch (err) { toast.error(apiErrorText(err, editing ? "Failed to save client" : "Failed to add client")); setSaving(false); }
   };
-  const field = (k: keyof typeof f, label: string, placeholder = "", type = "text") => (
-    <div><label className={labelCls}>{label}</label><input type={type} value={f[k]} onChange={set(k)} placeholder={placeholder} className={inputCls} style={G.input} /></div>
+  const field = (label: string, value: string, onChange: (v: string) => void, placeholder = "", type = "text") => (
+    <div><label className={labelCls}>{label}</label><input type={type} value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} className={inputCls} style={G.input} /></div>
   );
   return (
-    <Modal title="Add client" onClose={onClose}>
+    <Modal title={editing ? "Edit client" : "Add client"} onClose={onClose} width={560}>
       <form onSubmit={submit} className="space-y-4">
-        <div className="grid grid-cols-[1fr_120px] gap-3">{field("name", "Name *", "e.g. Kingston Wharves Limited")}{field("code", "Code", "e.g. KWL")}</div>
+        <div className="grid grid-cols-[1fr_120px] gap-3">{field("Name *", name, setName, "e.g. Kingston Wharves Limited")}{field("Code", code, (v) => setCode(v.toUpperCase()), "e.g. KWL")}</div>
         <div>
-          <p className="text-white text-body font-extrabold mb-2">First contact</p>
-          <div className="grid grid-cols-2 gap-2">{field("contactName", "Name")}{field("contactTitle", "Title")}{field("contactEmail", "Email", "", "email")}{field("contactPhone", "Phone")}</div>
+          <p className="text-white text-body font-extrabold mb-2">Contacts</p>
+          <div className="space-y-2">
+            {contacts.map((c, i) => (
+              <div key={i} className="rounded-xl p-2.5 space-y-2" style={G.subtle}>
+                <div className="grid grid-cols-2 gap-2">
+                  <input value={c.name} onChange={(e) => setContact(i, { name: e.target.value })} placeholder="Name" className={inputCls} style={G.input} />
+                  <input value={c.title || ""} onChange={(e) => setContact(i, { title: e.target.value })} placeholder="Title" className={inputCls} style={G.input} />
+                  <input type="email" value={c.email || ""} onChange={(e) => setContact(i, { email: e.target.value })} placeholder="Email" className={inputCls} style={G.input} />
+                  <input value={c.phone || ""} onChange={(e) => setContact(i, { phone: e.target.value })} placeholder="Phone" className={inputCls} style={G.input} />
+                </div>
+                <div className="flex items-center justify-between gap-2">
+                  <label className="flex items-center gap-1.5 text-meta text-[#c9d1d9] cursor-pointer" title="Change orders sent to this client are emailed to the contacts ticked here (or to every contact with an email when none is ticked)."><input type="checkbox" checked={!!c.approver} onChange={(e) => setContact(i, { approver: e.target.checked })} /> Receives approval requests</label>
+                  <button type="button" onClick={() => setContacts(contacts.filter((_, j) => j !== i))} className="text-rose-400 text-meta cursor-pointer flex items-center gap-1"><Trash2 className="w-3 h-3" /> Remove</button>
+                </div>
+              </div>
+            ))}
+            <button type="button" onClick={() => setContacts([...contacts, blankContact()])} className="text-blue-400 text-meta font-bold cursor-pointer flex items-center gap-1"><Plus className="w-3 h-3" /> Add contact</button>
+          </div>
         </div>
-        <div>
-          <p className="text-white text-body font-extrabold mb-2">First site</p>
-          <div className="grid grid-cols-2 gap-2">{field("siteName", "Site name", "e.g. Head Office")}{field("siteAddress", "Address")}</div>
-        </div>
+        {!editing && (
+          <div>
+            <p className="text-white text-body font-extrabold mb-2">First site</p>
+            <div className="grid grid-cols-2 gap-2">{field("Site name", site.name, (v) => setSite({ ...site, name: v }), "e.g. Head Office")}{field("Address", site.address, (v) => setSite({ ...site, address: v }))}</div>
+          </div>
+        )}
         <div className="flex gap-2 pt-1">
           <button type="button" onClick={onClose} className="flex-1 h-10 rounded-xl text-[#8b949e] text-[14px] font-bold cursor-pointer" style={G.btn}>Cancel</button>
-          <button type="submit" disabled={!f.name.trim() || saving} className="flex-1 h-10 rounded-xl text-white text-[14px] font-extrabold cursor-pointer disabled:opacity-40 flex items-center justify-center gap-1.5" style={{ background: "#3b82f6" }}>{saving && <Loader2 className="w-3.5 h-3.5 animate-spin" />}Add client</button>
+          <button type="submit" disabled={!name.trim() || saving} className="flex-1 h-10 rounded-xl text-white text-[14px] font-extrabold cursor-pointer disabled:opacity-40 flex items-center justify-center gap-1.5" style={{ background: "#3b82f6" }}>{saving && <Loader2 className="w-3.5 h-3.5 animate-spin" />}{editing ? "Save" : "Add client"}</button>
         </div>
       </form>
     </Modal>

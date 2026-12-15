@@ -15,6 +15,9 @@ const NAVY = "#1D4D89";
 const STAGE_LABEL: Record<string, string> = { support: "Support", planning: "Planning", procurement: "Procurement", installation: "Installation", commissioning: "Commissioning", complete: "Complete" };
 const TASK_LABEL: Record<string, string> = { todo: "To do", "in-progress": "In progress", review: "In review", complete: "Done" };
 
+const MOVED_KEY = "portal_moved_to_cams";
+const CAMS_URL = "https://cams.e-techsystemsja.com/";
+
 class PortalApiError extends Error { status: number; constructor(status: number, message: string) { super(message); this.status = status; } }
 
 async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
@@ -24,7 +27,11 @@ async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
   if (token) headers.Authorization = `Bearer ${token}`;
   const res = await fetch(`${API_BASE}/portal${path}`, { ...init, headers });
   const body = await res.json().catch(() => null);
-  if (res.status === 401) { localStorage.removeItem(TOKEN_KEY); window.dispatchEvent(new Event("portal-signed-out")); }
+  if (res.status === 401) {
+    // A client's old session: clients use CAMS as their portal now (EEST-010).
+    if (body?.movedToCams) sessionStorage.setItem(MOVED_KEY, "1");
+    localStorage.removeItem(TOKEN_KEY); window.dispatchEvent(new Event("portal-signed-out"));
+  }
   if (!res.ok) throw new PortalApiError(res.status, body?.error || "Something went wrong");
   return body as T;
 }
@@ -87,10 +94,15 @@ function Login({ onSignedIn }: { onSignedIn: () => void }) {
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState("");
+  const [moved, setMoved] = useState<string | null>(() => (sessionStorage.getItem(MOVED_KEY) ? CAMS_URL : null));
   const send = async (e?: React.FormEvent) => {
     e?.preventDefault();
     setBusy(true);
-    try { const r = await call<{ message: string }>("/auth/request-code", { method: "POST", body: JSON.stringify({ email }) }); setNote(r.message); setStep("code"); }
+    try {
+      const r = await call<{ message: string; movedToCams?: boolean; camsUrl?: string }>("/auth/request-code", { method: "POST", body: JSON.stringify({ email }) });
+      if (r.movedToCams) { setMoved(r.camsUrl || CAMS_URL); return; }
+      setNote(r.message); setStep("code");
+    }
     catch (err) { toast.error((err as Error).message); }
     finally { setBusy(false); }
   };
@@ -109,7 +121,14 @@ function Login({ onSignedIn }: { onSignedIn: () => void }) {
           <img src={logoImg} alt="E-Tech Systems" className="h-14 object-contain mb-5" />
           <h1 className="text-[22px] font-extrabold mb-1" style={{ color: NAVY }}>Sign in to the E-Tech portal</h1>
           <p className="text-[14px] text-slate-500 mb-5">Follow your projects with E-Tech Systems. We'll email you a 6-digit code; no password needed.</p>
-          {step === "email" ? (
+          {moved ? (
+            <div className="space-y-3">
+              <p className="text-[16px] font-extrabold" style={{ color: NAVY }}>Your project portal has moved to CAMS</p>
+              <p className="text-[14px] text-slate-600">Follow your projects, approve change orders and raise service requests in CAMS, E-Tech's client portal.</p>
+              <a href={moved} className="w-full h-12 rounded-xl text-white font-extrabold text-[15px] flex items-center justify-center" style={{ background: BLUE }}>Open CAMS</a>
+              <button type="button" onClick={() => { sessionStorage.removeItem(MOVED_KEY); setMoved(null); }} className="w-full text-body text-slate-500 cursor-pointer">Contractor? Sign in with another email</button>
+            </div>
+          ) : step === "email" ? (
             <form onSubmit={send} className="space-y-3">
               <label className="block text-body font-bold text-slate-600">Work email<input type="email" required autoFocus value={email} onChange={(e) => setEmail(e.target.value)} className={`${input} mt-1`} placeholder="you@company.com" /></label>
               <button disabled={busy} className="w-full h-12 rounded-xl text-white font-extrabold text-[15px] cursor-pointer disabled:opacity-60" style={{ background: BLUE }}>{busy ? "Sending…" : "Email me a code"}</button>

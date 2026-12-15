@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { setUrl } from "../../lib/router";
 import { toast } from "sonner";
-import { Activity, Archive, ArchiveRestore, Briefcase, Building2, CheckCircle2, ChevronRight, Cpu, DollarSign, FolderKanban, GitMerge, History, LifeBuoy, Loader2, Plus, Search, Trash2, TrendingUp, Users } from "lucide-react";
+import { Activity, Archive, ArchiveRestore, Briefcase, Building2, CheckCircle2, ChevronRight, Cpu, DollarSign, FolderKanban, GitMerge, History, LifeBuoy, Link2, MoreHorizontal, Pencil, Plus, Search, TrendingUp, Users } from "lucide-react";
 import { clsx } from "clsx";
 import { API } from "../../api";
 import { ContactLinks } from "../../components/ContactLinks";
@@ -9,22 +9,30 @@ import { EmptyState } from "../../components/EmptyState";
 import { SELECTION_CHANGED } from "../../components/GlobalSearch";
 import { DemoChip } from "../../components/DemoChip";
 import { Skeleton } from "../../components/Skeleton";
-import { ContractorCompaniesPanel, PortalAccessCard } from "./PortalAccess";
+import { ContractorCompaniesPanel } from "./PortalAccess";
 import { CamsRequestsPanel } from "./CamsRequests";
 import { G } from "../../lib/constants";
-import { isTechRole, useCurrency, useRole } from "../../lib/contexts";
+import { isTechRole, useAutoTutorial, useCurrency, useRole } from "../../lib/contexts";
 import { clientLabel, clientMatches, fmtDateFull, NEW_PROJECT_PREFILL_KEY, projectStageBadge, stageBadge } from "../../lib/utils";
-import type { ClientContact, ClientDetail, ClientSummary, NewProjectPrefill, Page, PipelineType } from "../../types";
-import { AddClientModal, apiErrorText, MergeClientModal } from "./ClientModals";
+import type { ClientDetail, ClientSummary, NewProjectPrefill, Page, PipelineType, TutorialStep } from "../../types";
+import { apiErrorText, ClientFormModal, MergeClientModal } from "./ClientModals";
 import { ClientSites } from "./ClientSites";
 
 type SortKey = "name" | "activity" | "value";
+type DetailTab = "overview" | "projects" | "activity";
 const SORT_KEY = "clients_sort";
 const ACTIVE_ONLY_KEY = "clients_active_only";
 
-// Client records: the list (sortable, "Active only" by default) and a client's page with summary
-// numbers, contacts, sites, projects and recent activity. Admins add, edit, archive and merge
-// clients; Tech sees clients they have a project with, without values or contacts.
+export const CLIENTS_STEPS: TutorialStep[] = [
+  { target: "clients-list", title: "Your Clients", description: "Search by name or code, keep Active only on to see clients with live projects or open deals, and sort by name, last activity or open value. Each row shows whether the client is linked to CAMS and on a Maintenance SLA. Archived clients are under More." },
+  { target: "client-header", title: "A Client's Page", description: "The header shows the CAMS link and the Maintenance SLA switch. Edit changes the name, code and contacts; tick the contacts who receive approval requests for change orders. Merge a duplicate and Archive are under More." },
+  { target: "client-tabs", title: "Overview, Projects, Activity", description: "Overview has the contacts and sites (with each site's CAMS zone), Projects lists every project and deal for the client, and Activity shows what happened recently. Clients follow their work in CAMS, their portal." },
+];
+
+// Client records (EEST-010): the list (sortable, "Active only" by default) and a client's page with
+// summary numbers and three tabs: Overview (contacts, sites), Projects and Activity. Admins add,
+// edit, archive and merge clients. Clients use CAMS as their portal, so there's no portal access
+// here. Tech sees clients they have a project with, without values or contacts.
 export function ClientsPage({ navigate }: { navigate: (p: Page) => void }) {
   const tech = isTechRole(useRole());
   const { fmt } = useCurrency();
@@ -37,14 +45,16 @@ export function ClientsPage({ navigate }: { navigate: (p: Page) => void }) {
   const [selectedId, setSelectedId] = useState<string | null>(() => localStorage.getItem("active_client_id"));
   const [detail, setDetail] = useState<ClientDetail | null>(null);
   const [selectedSiteId, setSelectedSiteId] = useState<string | null>(null);
-  const [draft, setDraft] = useState<{ name: string; code: string; contacts: ClientContact[] } | null>(null);
-  const [saving, setSaving] = useState(false);
-  const [showAdd, setShowAdd] = useState(false);
+  const [tab, setTab] = useState<DetailTab>("overview");
+  const [form, setForm] = useState<"add" | "edit" | null>(null);
   const [showMerge, setShowMerge] = useState(false);
-  // Clients, or the contractor companies (admins, F25).
-  // CAMS requests (F26): unmatched service requests and the CAMS import (admins).
+  const [listMenu, setListMenu] = useState(false);
+  const [clientMenu, setClientMenu] = useState(false);
+  const [unmatched, setUnmatched] = useState(0);
+  // Clients, the contractor companies (admins, F25), or everything CAMS (admins, F26/INT-1).
   const [view, setView] = useState<"clients" | "contractors" | "cams">(() => { const v = localStorage.getItem("clients_view"); return v === "contractors" || v === "cams" ? v : "clients"; });
   useEffect(() => { localStorage.setItem("clients_view", view); }, [view]);
+  useAutoTutorial("clients", CLIENTS_STEPS, view === "clients" && !!detail);
 
   useEffect(() => { localStorage.setItem(SORT_KEY, sort); }, [sort]);
   useEffect(() => { localStorage.setItem(ACTIVE_ONLY_KEY, String(activeOnly)); }, [activeOnly]);
@@ -53,6 +63,7 @@ export function ClientsPage({ navigate }: { navigate: (p: Page) => void }) {
     window.addEventListener(SELECTION_CHANGED, onChange);
     return () => window.removeEventListener(SELECTION_CHANGED, onChange);
   }, []);
+  useEffect(() => { if (!tech) API.cams.unmatched().then((r) => setUnmatched(r.length)).catch(() => setUnmatched(0)); }, [tech, view]);
   const loadList = useCallback(() => API.clients.list({ archived: showArchived }).then(setClients).catch(() => toast.error("Failed to load clients")).finally(() => setLoading(false)), [showArchived]);
   useEffect(() => { loadList(); }, [loadList]);
   const loadDetail = useCallback((id: string) => API.clients.get(id).then(setDetail).catch(() => { setDetail(null); setSelectedId(null); localStorage.removeItem("active_client_id"); }), []);
@@ -61,7 +72,7 @@ export function ClientsPage({ navigate }: { navigate: (p: Page) => void }) {
     if (!selectedId) { setDetail(null); localStorage.removeItem("active_client_id"); setUrl("/clients"); return; }
     localStorage.setItem("active_client_id", selectedId);
     setUrl(`/clients/${selectedId}`);
-    setDraft(null); setSelectedSiteId(null);
+    setSelectedSiteId(null); setClientMenu(false);
     loadDetail(selectedId);
   }, [selectedId, loadDetail]);
 
@@ -83,16 +94,6 @@ export function ClientsPage({ navigate }: { navigate: (p: Page) => void }) {
   };
   const refresh = () => { loadList(); if (detail) loadDetail(detail.id); };
 
-  const save = async () => {
-    if (!detail || !draft) return;
-    setSaving(true);
-    try {
-      await API.clients.update(detail.id, { name: draft.name, code: draft.code, contacts: draft.contacts.filter((c) => c.name.trim()) });
-      setDraft(null); refresh();
-      toast.success("Client saved");
-    } catch (err) { toast.error(apiErrorText(err, "Failed to save client")); }
-    finally { setSaving(false); }
-  };
   // INT-3: SLA clients get booked maintenance visits from CAMS Service Due; others get a lead.
   const setMaintenanceSla = async (maintenanceSla: boolean) => {
     if (!detail) return;
@@ -105,40 +106,69 @@ export function ClientsPage({ navigate }: { navigate: (p: Page) => void }) {
     catch (err) { toast.error(apiErrorText(err, "Failed to update client")); }
   };
 
-  const input = "w-full h-8 rounded-lg px-2 text-body text-white";
   const btn = "flex items-center gap-1.5 h-8 px-3 rounded-lg text-body font-bold cursor-pointer";
+  const menuBox = "absolute right-0 top-full mt-1 z-50 w-56 rounded-xl overflow-hidden py-1";
+  const menuStyle = { background: "#0d1117", border: "1px solid rgba(255,255,255,0.12)" };
+  const menuItem = (label: React.ReactNode, onClick: () => void, close: () => void) => (
+    <button onClick={() => { close(); onClick(); }} className="w-full flex items-center gap-2 text-left px-3 py-2 text-body text-[#c9d1d9] hover:bg-white/[0.06] cursor-pointer">{label}</button>
+  );
   const s = detail?.summary;
   const cards = s ? [
+    { label: "Active projects", value: String(s.activeProjects), icon: FolderKanban, color: "#8b5cf6" },
     ...(!tech ? [
       { label: "Won value", value: fmt(s.wonValue ?? 0, true), icon: DollarSign, color: "#10b981" },
       { label: "Open pipeline", value: fmt(s.openPipeline ?? 0, true), icon: TrendingUp, color: "#3b82f6" },
     ] : []),
-    { label: "Active projects", value: String(s.activeProjects), icon: FolderKanban, color: "#8b5cf6" },
-    { label: "Installed devices", value: String(s.installedDevices), icon: Cpu, color: "#06b6d4" },
     { label: "Open support tasks", value: String(s.openSupportTasks), icon: LifeBuoy, color: "#f59e0b" },
+    { label: "Installed devices", value: String(s.installedDevices), icon: Cpu, color: "#06b6d4" },
   ] : [];
 
   const viewToggle = !tech && (
     <div className="flex h-8 rounded-xl overflow-hidden w-fit" style={G.btn}>
-      {(["clients", "contractors", "cams"] as const).map((v) => <button key={v} onClick={() => setView(v)} className={clsx("px-3 text-body font-bold cursor-pointer", view === v ? "text-white bg-white/[0.10]" : "text-[#8b949e]")}>{v === "clients" ? "Clients" : v === "contractors" ? "Contractors" : "CAMS"}</button>)}
+      {(["clients", "contractors", "cams"] as const).map((v) => (
+        <button key={v} onClick={() => setView(v)} className={clsx("px-3 text-body font-bold cursor-pointer flex items-center gap-1.5", view === v ? "text-white bg-white/[0.10]" : "text-[#8b949e]")}>
+          {v === "clients" ? "Clients" : v === "contractors" ? "Contractors" : "CAMS"}
+          {v === "cams" && unmatched > 0 && <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-amber-500/25 text-amber-300 text-meta font-extrabold flex items-center justify-center" title="Unmatched CAMS requests">{unmatched}</span>}
+        </button>
+      ))}
     </div>
   );
   if (!tech && view === "contractors") return <div><div className="px-3 md:px-5 pt-4">{viewToggle}</div><ContractorCompaniesPanel /></div>;
   if (!tech && view === "cams") return <div><div className="px-3 md:px-5 pt-4">{viewToggle}</div><CamsRequestsPanel /></div>;
 
+  const TABS: { id: DetailTab; label: string }[] = [
+    { id: "overview", label: "Overview" },
+    { id: "projects", label: `Projects (${detail?.projects.length ?? 0})` },
+    { id: "activity", label: "Activity" },
+  ];
+
   return (
     <div className="px-3 md:px-5 py-4 md:py-6 grid grid-cols-1 lg:grid-cols-[380px_1fr] gap-4">
-      {showAdd && <AddClientModal onClose={() => setShowAdd(false)} onAdded={(c) => { setShowAdd(false); loadList(); setSelectedId(c.id); }} />}
+      {form === "add" && <ClientFormModal onClose={() => setForm(null)} onSaved={(c) => { setForm(null); loadList(); setSelectedId(c.id); }} />}
+      {form === "edit" && detail && <ClientFormModal client={detail} onClose={() => setForm(null)} onSaved={() => { setForm(null); refresh(); }} />}
       {showMerge && detail && <MergeClientModal client={detail} onClose={() => setShowMerge(false)} onMerged={() => { setShowMerge(false); refresh(); }} />}
-      <div className="space-y-3">
+      <div className="space-y-3" data-tour="clients-list">
         {viewToggle}
         <div className="flex items-center justify-between">
           <h1 className="text-white font-extrabold text-2xl md:text-3xl tracking-tight">Clients</h1>
           <div className="flex items-center gap-2">
-          {!tech && <button onClick={() => setShowAdd(true)} className="flex items-center gap-1 h-8 px-3 rounded-xl text-white text-body font-bold cursor-pointer" style={{ background: "#3b82f6" }}><Plus className="w-3.5 h-3.5" /> Add client</button>}</div>
+            {!tech && <button onClick={() => setForm("add")} className="flex items-center gap-1 h-8 px-3 rounded-xl text-white text-body font-bold cursor-pointer" style={{ background: "#3b82f6" }}><Plus className="w-3.5 h-3.5" /> Add client</button>}
+            {!tech && (
+              <div className="relative">
+                <button onClick={() => setListMenu((o) => !o)} className="flex items-center h-8 px-2 rounded-xl text-[#c9d1d9] hover:text-white cursor-pointer" style={G.btn} aria-label="More"><MoreHorizontal className="w-4 h-4" /></button>
+                {listMenu && (<>
+                  <div className="fixed inset-0 z-40" onClick={() => setListMenu(false)} />
+                  <div className={menuBox} style={menuStyle}>
+                    {menuItem(<><Archive className="w-3.5 h-3.5" /> {showArchived ? "Hide archived" : "Show archived"}</>, () => setShowArchived(!showArchived), () => setListMenu(false))}
+                  </div>
+                </>)}
+              </div>
+            )}
+          </div>
         </div>
         <div className="flex items-center gap-2 h-9 px-3 rounded-xl" style={G.input}><Search className="w-3.5 h-3.5 text-[#8b949e]" /><input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search by name or code" className="flex-1 bg-transparent text-white text-body focus:outline-none" /></div>
         <div className="flex items-center gap-3 flex-wrap text-meta">
+          <label className="flex items-center gap-1.5 text-[#c9d1d9] cursor-pointer"><input type="checkbox" checked={activeOnly} onChange={(e) => setActiveOnly(e.target.checked)} /> Active only</label>
           <label className="flex items-center gap-1.5 text-[#8b949e]">Sort
             <select value={sort} onChange={(e) => setSort(e.target.value as SortKey)} className="h-7 rounded-lg px-1.5 text-white text-meta cursor-pointer" style={{ ...G.input, background: "#0d1117" }}>
               <option value="name">Name</option>
@@ -146,8 +176,7 @@ export function ClientsPage({ navigate }: { navigate: (p: Page) => void }) {
               {!tech && <option value="value">Open value</option>}
             </select>
           </label>
-          <label className="flex items-center gap-1.5 text-[#c9d1d9] cursor-pointer"><input type="checkbox" checked={activeOnly} onChange={(e) => setActiveOnly(e.target.checked)} /> Active only</label>
-          {!tech && <label className="flex items-center gap-1.5 text-[#c9d1d9] cursor-pointer"><input type="checkbox" checked={showArchived} onChange={(e) => setShowArchived(e.target.checked)} /> Show archived</label>}
+          {showArchived && <span className="text-[#8b949e]">Showing archived</span>}
         </div>
         <div className="rounded-2xl overflow-hidden" style={G.card}>
           {loading ? <div className="p-3 space-y-2">{[1, 2, 3].map((i) => <Skeleton key={i} className="h-12 rounded-xl" />)}</div>
@@ -156,14 +185,17 @@ export function ClientsPage({ navigate }: { navigate: (p: Page) => void }) {
               <button key={c.id} onClick={() => setSelectedId(c.id)} className={clsx("w-full px-4 py-2.5 text-left cursor-pointer hover:bg-white/[0.04]", selectedId === c.id && "bg-white/[0.06]")} style={{ borderBottom: "1px solid rgba(255,255,255,0.04)" }}>
                 <div className="flex items-center justify-between gap-2">
                   <span className={clsx("text-[14px] font-bold truncate", c.archived ? "text-[#8b949e]" : "text-white")}>{clientLabel(c)}{c.archived && <span className="font-normal"> · archived</span>}</span>
-                  <DemoChip show={!!c.isDemo} />
-                  {!tech && (c.openDealValue ?? 0) > 0 && <span className="text-emerald-400 text-meta font-bold flex-shrink-0">{fmt(c.openDealValue ?? 0, true)} open</span>}
+                  <span className="flex items-center gap-1.5 flex-shrink-0">
+                    <DemoChip show={!!c.isDemo} />
+                    {c.camsLinked && <span className="text-meta font-bold px-1.5 rounded-full bg-cyan-500/15 text-cyan-300" title="Linked to CAMS">CAMS</span>}
+                    {c.maintenanceSla && <span className="text-meta font-bold px-1.5 rounded-full bg-emerald-500/15 text-emerald-300" title="On a maintenance SLA">SLA</span>}
+                  </span>
                 </div>
                 <div className="flex items-center gap-1.5 text-[#8b949e] text-meta min-w-0">
                   <span className="flex-shrink-0">{c.activeProjects} active</span>
                   <span>·</span>
                   <span className="flex-shrink-0">{c.lastActivity ? fmtDateFull(c.lastActivity) : "No activity"}</span>
-                  {!tech && c.mainContact && <><span>·</span><span className="truncate">{c.mainContact.name}</span></>}
+                  {!tech && (c.openDealValue ?? 0) > 0 && <><span>·</span><span className="text-emerald-400 font-bold flex-shrink-0">{fmt(c.openDealValue ?? 0, true)} open</span></>}
                 </div>
               </button>
             ))}
@@ -175,30 +207,37 @@ export function ClientsPage({ navigate }: { navigate: (p: Page) => void }) {
           <div className="rounded-2xl p-8" style={G.card}><EmptyState icon={Building2} title="Select a client" description="Pick a client to see its numbers, contacts, sites and every project." /></div>
         ) : (
           <div className="space-y-4">
-            <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
-              {draft ? (
-                <div className="flex-1 grid grid-cols-[1fr_110px] gap-2">
-                  <input value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} placeholder="Name" className="h-10 rounded-lg px-3 text-[18px] font-extrabold text-white" style={G.input} />
-                  <input value={draft.code} onChange={(e) => setDraft({ ...draft, code: e.target.value.toUpperCase() })} placeholder="Code" className="h-10 rounded-lg px-3 text-[16px] font-extrabold text-white" style={G.input} />
-                </div>
-              ) : (
+            <div data-tour="client-header" className="flex flex-col md:flex-row md:items-start justify-between gap-3">
+              <div className="min-w-0">
                 <h2 className="text-white text-[1.5rem] font-extrabold flex items-center gap-2 flex-wrap">{clientLabel(detail)}<DemoChip show={!!detail.isDemo} />{detail.archived && <span className="text-meta font-extrabold px-2 py-0.5 rounded-full bg-white/[0.08] text-[#8b949e]">ARCHIVED</span>}</h2>
-              )}
+                {!tech && (
+                  <div className="flex items-center gap-3 flex-wrap mt-1 text-meta">
+                    {detail.camsLinked
+                      ? <span className="flex items-center gap-1 text-cyan-300 font-bold"><Link2 className="w-3.5 h-3.5" /> Linked to CAMS</span>
+                      : <span className="flex items-center gap-1 text-[#8b949e]"><Link2 className="w-3.5 h-3.5" /> Not linked: <button onClick={() => setView("cams")} className="text-blue-400 font-bold cursor-pointer">Link</button></span>}
+                    <label className="flex items-center gap-1.5 text-[#c9d1d9] cursor-pointer" title="On a maintenance SLA, CAMS Service Due books maintenance visits for this client. Otherwise it makes a sales lead."><input type="checkbox" checked={!!detail.maintenanceSla} onChange={(e) => setMaintenanceSla(e.target.checked)} /> Maintenance SLA</label>
+                  </div>
+                )}
+              </div>
               <div className="flex items-center gap-2 flex-wrap">
-                {draft ? (<>
-                  <button onClick={() => setDraft(null)} className={clsx(btn, "text-[#8b949e]")} style={G.btn}>Cancel</button>
-                  <button onClick={save} disabled={saving || !draft.name.trim()} className={clsx(btn, "text-white disabled:opacity-50")} style={{ background: "#3b82f6" }}>{saving && <Loader2 className="w-3 h-3 animate-spin" />}Save</button>
-                </>) : (<>
-                  {!tech && <button onClick={() => newProject("sales")} className={clsx(btn, "text-white")} style={{ background: "#3b82f6" }}><Briefcase className="w-3.5 h-3.5" /> New deal</button>}
-                  <button onClick={() => newProject("project")} className={clsx(btn, "text-white")} style={tech ? { background: "#3b82f6" } : G.btn}><Plus className="w-3.5 h-3.5" /> New project</button>
-                  {!tech && <button onClick={() => setDraft({ name: detail.name, code: detail.code || "", contacts: detail.contacts })} className={clsx(btn, "text-white")} style={G.btn}>Edit</button>}
-                  {!tech && <button onClick={() => setShowMerge(true)} className={clsx(btn, "text-white")} style={G.btn} title="Fold a duplicate client into this one"><GitMerge className="w-3.5 h-3.5" /> Merge</button>}
-                  {!tech && <button onClick={() => setArchived(!detail.archived)} className={clsx(btn, "text-[#8b949e]")} style={G.btn}>{detail.archived ? <><ArchiveRestore className="w-3.5 h-3.5" /> Restore</> : <><Archive className="w-3.5 h-3.5" /> Archive</>}</button>}
-                  {!tech && <label className="flex items-center gap-1.5 text-meta text-[#c9d1d9] cursor-pointer" title="On a maintenance SLA, CAMS Service Due books maintenance visits for this client. Otherwise it makes a sales lead."><input type="checkbox" checked={!!detail.maintenanceSla} onChange={(e) => setMaintenanceSla(e.target.checked)} /> Maintenance SLA</label>}
-                </>)}
+                {!tech && <button onClick={() => newProject("sales")} className={clsx(btn, "text-white")} style={{ background: "#3b82f6" }}><Briefcase className="w-3.5 h-3.5" /> New deal</button>}
+                <button onClick={() => newProject("project")} className={clsx(btn, "text-white")} style={tech ? { background: "#3b82f6" } : G.btn}><Plus className="w-3.5 h-3.5" /> New project</button>
+                {!tech && <button onClick={() => setForm("edit")} className={clsx(btn, "text-white")} style={G.btn}><Pencil className="w-3.5 h-3.5" /> Edit</button>}
+                {!tech && (
+                  <div className="relative">
+                    <button onClick={() => setClientMenu((o) => !o)} className={clsx(btn, "text-[#c9d1d9]")} style={G.btn}><MoreHorizontal className="w-4 h-4" /> More</button>
+                    {clientMenu && (<>
+                      <div className="fixed inset-0 z-40" onClick={() => setClientMenu(false)} />
+                      <div className={menuBox} style={menuStyle}>
+                        {menuItem(<><GitMerge className="w-3.5 h-3.5" /> Merge a duplicate</>, () => setShowMerge(true), () => setClientMenu(false))}
+                        {menuItem(detail.archived ? <><ArchiveRestore className="w-3.5 h-3.5" /> Restore</> : <><Archive className="w-3.5 h-3.5" /> Archive</>, () => setArchived(!detail.archived), () => setClientMenu(false))}
+                      </div>
+                    </>)}
+                  </div>
+                )}
               </div>
             </div>
-            {selectedSiteId && !draft && <p className="text-[#8b949e] text-meta -mt-2">New deal / New project will use the site <b className="text-white">{detail.siteRecords.find((x) => x.id === selectedSiteId)?.name}</b>.</p>}
+            {selectedSiteId && <p className="text-[#8b949e] text-meta -mt-2">New deal / New project will use the site <b className="text-white">{detail.siteRecords.find((x) => x.id === selectedSiteId)?.name}</b>.</p>}
 
             <div className={clsx("grid grid-cols-2 gap-2 md:gap-3", tech ? "md:grid-cols-3" : "md:grid-cols-5")}>
               {cards.map((c) => (
@@ -209,63 +248,66 @@ export function ClientsPage({ navigate }: { navigate: (p: Page) => void }) {
               ))}
             </div>
 
-            <div className={clsx("grid gap-4", !tech && "md:grid-cols-2")}>
-              {!tech && (
-                <div className="rounded-2xl p-4 md:p-5" style={G.card}>
-                  <p className="text-white text-[15px] font-extrabold mb-3 flex items-center gap-1.5"><Users className="w-4 h-4 text-[#8b949e]" /> Contacts</p>
-                  {draft ? (
-                    <div className="space-y-2">
-                      {draft.contacts.map((c, i) => (
-                        <div key={i} className="grid grid-cols-2 gap-1.5 p-2 rounded-lg" style={{ background: "rgba(255,255,255,0.03)" }}>
-                          {(["name", "title", "email", "phone"] as const).map((k) => <input key={k} value={c[k] || ""} placeholder={k[0].toUpperCase() + k.slice(1)} onChange={(e) => setDraft({ ...draft, contacts: draft.contacts.map((x, j) => (j === i ? { ...x, [k]: e.target.value } : x)) })} className={input} style={G.input} />)}
-                          <button onClick={() => setDraft({ ...draft, contacts: draft.contacts.filter((_, j) => j !== i) })} className="col-span-2 text-left text-rose-400 text-meta cursor-pointer flex items-center gap-1"><Trash2 className="w-3 h-3" /> Remove</button>
-                        </div>
-                      ))}
-                      <button onClick={() => setDraft({ ...draft, contacts: [...draft.contacts, { name: "", title: "", email: "", phone: "" }] })} className="text-blue-400 text-meta font-bold cursor-pointer flex items-center gap-1"><Plus className="w-3 h-3" /> Add contact</button>
-                    </div>
-                  ) : detail.contacts.length === 0 ? <p className="text-[#8b949e] text-body">No contacts</p> : detail.contacts.map((c, i) => (
-                    <div key={i} className="mb-2"><p className="text-white text-body font-bold">{c.name}{c.title ? <span className="text-[#8b949e] font-normal"> · {c.title}</span> : null}</p><ContactLinks email={c.email} phone={c.phone} /></div>
-                  ))}
-                </div>
-              )}
-              <ClientSites detail={detail} tech={tech} selectedId={selectedSiteId} onSelect={setSelectedSiteId} onChanged={refresh} openProject={openProject} />
-            </div>
-            {!tech && <PortalAccessCard key={detail.id} kind="clients" id={detail.id} />}
-
-            <div className="rounded-2xl overflow-hidden" style={G.card}>
-              <p className="px-5 py-3 text-white text-[15px] font-extrabold" style={{ borderBottom: "1px solid rgba(255,255,255,0.06)" }}>Projects ({detail.projects.length})</p>
-              {detail.projects.length === 0 ? <p className="text-[#8b949e] text-body p-5">No projects yet.</p> : detail.projects.map((p) => {
-                const badge = p.pipelineType === "project" ? projectStageBadge(p.projectStage || "planning") : stageBadge(p.stage);
-                const site = detail.siteRecords.find((x) => x.id === p.siteId);
-                return (
-                  <button key={p.id} onClick={() => openProject(p.id)} className="w-full flex items-center justify-between gap-3 px-5 py-3 text-left cursor-pointer hover:bg-white/[0.04]" style={{ borderBottom: "1px solid rgba(255,255,255,0.04)" }}>
-                    <div className="min-w-0">
-                      <p className="text-white text-[14px] font-bold truncate flex items-center gap-2">{p.name}<DemoChip show={!!p.isDemo} /></p>
-                      <p className="text-[#8b949e] text-meta truncate">{p.pipelineType === "project" ? "Projects" : "Sales"}{site ? ` · ${site.name}` : p.location ? ` · ${p.location}` : ""}{p.assigneeName ? ` · ${p.assigneeName}` : ""}</p>
-                    </div>
-                    <div className="flex items-center gap-2 flex-shrink-0">
-                      {!tech && p.value != null && p.value > 0 && <span className="text-[#8b949e] text-meta font-bold">{fmt(p.value)}</span>}
-                      <span className={clsx("text-meta font-extrabold px-2 py-0.5 rounded-full", badge.cls)}>{badge.label}</span>
-                      <ChevronRight className="w-3.5 h-3.5 text-[#8b949e]" />
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-
-            <div className="rounded-2xl overflow-hidden" style={G.card}>
-              <p className="px-5 py-3 text-white text-[15px] font-extrabold flex items-center gap-1.5" style={{ borderBottom: "1px solid rgba(255,255,255,0.06)" }}><Activity className="w-4 h-4 text-[#8b949e]" /> Recent activity</p>
-              {detail.activity.length === 0 ? <p className="text-[#8b949e] text-body p-5">No activity yet.</p> : detail.activity.map((a) => (
-                <button key={`${a.kind}-${a.id}`} onClick={() => openProject(a.projectId)} className="w-full flex items-start gap-3 px-5 py-2.5 text-left cursor-pointer hover:bg-white/[0.04]" style={{ borderBottom: "1px solid rgba(255,255,255,0.04)" }}>
-                  {a.kind === "task" ? <CheckCircle2 className="w-4 h-4 text-emerald-400 flex-shrink-0 mt-0.5" /> : <History className="w-4 h-4 text-blue-400 flex-shrink-0 mt-0.5" />}
-                  <div className="min-w-0 flex-1">
-                    <p className="text-white text-body font-bold truncate">{a.title}{a.details && <span className="text-[#8b949e] font-normal"> · {a.details}</span>}</p>
-                    <p className="text-[#8b949e] text-meta truncate"><span className="text-blue-300">{a.projectName}</span>{a.user ? ` · ${a.user}` : ""}</p>
-                  </div>
-                  <span className="text-[#8b949e] text-meta flex-shrink-0">{fmtDateFull(a.at)}</span>
-                </button>
+            <div data-tour="client-tabs" className="flex gap-1" style={{ borderBottom: "1px solid rgba(255,255,255,0.08)" }}>
+              {TABS.map((t) => (
+                <button key={t.id} onClick={() => setTab(t.id)} className={clsx("px-3 h-9 text-body font-bold cursor-pointer -mb-px", tab === t.id ? "text-white border-b-2 border-blue-500" : "text-[#8b949e] hover:text-white")}>{t.label}</button>
               ))}
             </div>
+
+            {tab === "overview" && (
+              <div className={clsx("grid gap-4", !tech && "md:grid-cols-2")}>
+                {!tech && (
+                  <div className="rounded-2xl p-4 md:p-5" style={G.card}>
+                    <p className="text-white text-[15px] font-extrabold mb-3 flex items-center gap-1.5"><Users className="w-4 h-4 text-[#8b949e]" /> Contacts</p>
+                    {detail.contacts.length === 0 ? <p className="text-[#8b949e] text-body">No contacts. Use Edit to add one.</p> : detail.contacts.map((c, i) => (
+                      <div key={i} className="mb-2">
+                        <p className="text-white text-body font-bold flex items-center gap-2 flex-wrap">{c.name}{c.title ? <span className="text-[#8b949e] font-normal"> · {c.title}</span> : null}{c.approver && <span className="text-meta font-bold px-1.5 rounded-full bg-blue-500/15 text-blue-300">Receives approval requests</span>}</p>
+                        <ContactLinks email={c.email} phone={c.phone} />
+                      </div>
+                    ))}
+                  </div>
+                )}
+                <ClientSites detail={detail} tech={tech} selectedId={selectedSiteId} onSelect={setSelectedSiteId} onChanged={refresh} openProject={openProject} />
+              </div>
+            )}
+
+            {tab === "projects" && (
+              <div className="rounded-2xl overflow-hidden" style={G.card}>
+                {detail.projects.length === 0 ? <p className="text-[#8b949e] text-body p-5">No projects yet.</p> : detail.projects.map((p) => {
+                  const badge = p.pipelineType === "project" ? projectStageBadge(p.projectStage || "planning") : stageBadge(p.stage);
+                  const site = detail.siteRecords.find((x) => x.id === p.siteId);
+                  return (
+                    <button key={p.id} onClick={() => openProject(p.id)} className="w-full flex items-center justify-between gap-3 px-5 py-3 text-left cursor-pointer hover:bg-white/[0.04]" style={{ borderBottom: "1px solid rgba(255,255,255,0.04)" }}>
+                      <div className="min-w-0">
+                        <p className="text-white text-[14px] font-bold truncate flex items-center gap-2">{p.name}<DemoChip show={!!p.isDemo} /></p>
+                        <p className="text-[#8b949e] text-meta truncate">{p.pipelineType === "project" ? "Projects" : "Sales"}{site ? ` · ${site.name}` : p.location ? ` · ${p.location}` : ""}{p.assigneeName ? ` · ${p.assigneeName}` : ""}</p>
+                      </div>
+                      <div className="flex items-center gap-2 flex-shrink-0">
+                        {!tech && p.value != null && p.value > 0 && <span className="text-[#8b949e] text-meta font-bold">{fmt(p.value)}</span>}
+                        <span className={clsx("text-meta font-extrabold px-2 py-0.5 rounded-full", badge.cls)}>{badge.label}</span>
+                        <ChevronRight className="w-3.5 h-3.5 text-[#8b949e]" />
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+
+            {tab === "activity" && (
+              <div className="rounded-2xl overflow-hidden" style={G.card}>
+                <p className="px-5 py-3 text-white text-[15px] font-extrabold flex items-center gap-1.5" style={{ borderBottom: "1px solid rgba(255,255,255,0.06)" }}><Activity className="w-4 h-4 text-[#8b949e]" /> Recent activity</p>
+                {detail.activity.length === 0 ? <p className="text-[#8b949e] text-body p-5">No activity yet.</p> : detail.activity.map((a) => (
+                  <button key={`${a.kind}-${a.id}`} onClick={() => openProject(a.projectId)} className="w-full flex items-start gap-3 px-5 py-2.5 text-left cursor-pointer hover:bg-white/[0.04]" style={{ borderBottom: "1px solid rgba(255,255,255,0.04)" }}>
+                    {a.kind === "task" ? <CheckCircle2 className="w-4 h-4 text-emerald-400 flex-shrink-0 mt-0.5" /> : <History className="w-4 h-4 text-blue-400 flex-shrink-0 mt-0.5" />}
+                    <div className="min-w-0 flex-1">
+                      <p className="text-white text-body font-bold truncate">{a.title}{a.details && <span className="text-[#8b949e] font-normal"> · {a.details}</span>}</p>
+                      <p className="text-[#8b949e] text-meta truncate"><span className="text-blue-300">{a.projectName}</span>{a.user ? ` · ${a.user}` : ""}</p>
+                    </div>
+                    <span className="text-[#8b949e] text-meta flex-shrink-0">{fmtDateFull(a.at)}</span>
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
         )}
       </div>

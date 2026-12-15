@@ -5,7 +5,7 @@ import { taskStatusChanged } from "../lib/camsRequests";
 import { documentUpload } from "./documents";
 import { SET_INSTALL_STATUS } from "../lib/installStatus";
 import { DecisionError, approvalInputError, clientProcurement, decideChangeOrder, progressFor } from "../lib/clientProjects";
-import { PortalError, companyFor, isEmail, portalUrl, requestCode, teamCard, verifyCode } from "../lib/portal";
+import { CLIENT_PORTAL_MOVED, PortalError, camsPortalUrl, companyFor, isClientPortalEmail, isEmail, portalUrl, requestCode, teamCard, verifyCode } from "../lib/portal";
 import { signFileUrl, signFileUrls } from "../lib/uploads";
 
 // /api/portal/* (F25): the only routes client and contractor accounts reach (middleware/auth.ts).
@@ -27,13 +27,15 @@ function sendError(res: Response, err: unknown, fallback: string, where: string)
 }
 
 // ── Public: config and sign-in ─────────────────────────────────────────────
-router.get("/config", (_req, res) => res.json({ portalUrl: portalUrl() }));
+router.get("/config", (_req, res) => res.json({ portalUrl: portalUrl(), camsUrl: camsPortalUrl() }));
 
 // The same answer whether or not the address has access.
 router.post("/auth/request-code", async (req: Request, res: Response) => {
   try {
     const email = req.body?.email;
     if (!isEmail(email)) return res.status(400).json({ error: "Enter your work email address" });
+    // Client accounts use CAMS now (EEST-010): no code, and say where to go instead.
+    if (await isClientPortalEmail(email)) return res.json({ movedToCams: true, camsUrl: camsPortalUrl(), message: CLIENT_PORTAL_MOVED });
     await requestCode(email, ipOf(req));
     res.json({ message: "If this address has access, we've sent a code. It works for 10 minutes." });
   } catch (err) {

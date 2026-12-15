@@ -874,6 +874,8 @@ export async function initDB() {
       CREATE INDEX IF NOT EXISTS portal_login_codes_email_idx ON portal_login_codes (lower(email), created_at);
       CREATE INDEX IF NOT EXISTS portal_login_codes_ip_idx ON portal_login_codes (ip, created_at);
     `);
+    // Clients use CAMS as their portal (EEST-010): client portal accounts are kept but switched off.
+    await client.query(`UPDATE external_users SET active = FALSE WHERE role = 'client' AND active`);
     // A project's subcontractor row is how a contractor company is assigned to it; install devices
     // can be assigned to that row; documents can be shared with the client, and remember the
     // contractor company that uploaded them.

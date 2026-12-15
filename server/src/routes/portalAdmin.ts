@@ -4,8 +4,9 @@ import { requireAdmin, sessionUserName } from "../lib/roles";
 import { PortalError, domainAllowed, isEmail, parseDomains, sendInvite } from "../lib/portal";
 import { demoClause } from "../lib/demo";
 
-// /api/external-access (F25, admins only): email domains and portal users for clients and
-// contractor companies, and the contractor companies themselves.
+// /api/external-access (F25, admins only): email domains and portal users for contractor companies,
+// and the companies themselves. Clients use CAMS as their portal (EEST-010): no client invites,
+// resends or reactivations here; their old accounts stay in the database, deactivated.
 
 const router = Router();
 router.use(requireAdmin);
@@ -27,6 +28,7 @@ function sendError(res: Response, err: unknown, fallback: string, where: string)
 const mapUser = (u: any) => ({ id: u.id, email: u.email, name: u.name || "", role: u.role, active: u.active, showDemo: u.show_demo, invitedBy: u.invited_by || undefined, invitedAt: u.invited_at || undefined, lastLogin: u.last_login || undefined });
 
 const kindOf = (req: Request): Kind | null => (req.params.kind === "clients" || req.params.kind === "contractors" ? req.params.kind : null);
+const CLIENTS_USE_CAMS = "Clients use CAMS as their portal now, so they can't be given EEST portal access";
 
 // GET /api/external-access/contractors — contractor companies, with their users and projects.
 router.get("/contractors", async (req: Request, res: Response) => {
@@ -106,6 +108,7 @@ router.post("/:kind/:id/users", async (req: Request, res: Response) => {
   try {
     const kind = kindOf(req);
     if (!kind) return res.status(404).json({ error: "Not found" });
+    if (kind === "clients") return res.status(410).json({ error: CLIENTS_USE_CAMS });
     const email = typeof req.body?.email === "string" ? req.body.email.trim().toLowerCase() : "";
     const name = typeof req.body?.name === "string" && req.body.name.trim() ? req.body.name.trim().slice(0, 120) : null;
     if (!isEmail(email)) return res.status(400).json({ error: "Enter a valid email address" });
@@ -128,6 +131,7 @@ router.post("/:kind/:id/users", async (req: Request, res: Response) => {
 router.patch("/users/:userId", async (req: Request, res: Response) => {
   try {
     const { active, name, showDemo } = req.body || {};
+    if (active === true && (await pool.query(`SELECT 1 FROM external_users WHERE id::text = $1 AND role = 'client'`, [req.params.userId])).rows.length) return res.status(410).json({ error: CLIENTS_USE_CAMS });
     const row = (await pool.query(
       `UPDATE external_users SET active = COALESCE($2, active), name = COALESCE($3, name), show_demo = COALESCE($4, show_demo) WHERE id::text = $1 RETURNING *`,
       [req.params.userId, typeof active === "boolean" ? active : null, typeof name === "string" && name.trim() ? name.trim().slice(0, 120) : null, typeof showDemo === "boolean" ? showDemo : null]
@@ -143,7 +147,7 @@ router.patch("/users/:userId", async (req: Request, res: Response) => {
 router.post("/users/:userId/resend", async (req: Request, res: Response) => {
   try {
     const u = (await pool.query(
-      `SELECT u.*, COALESCE(c.name, k.name) AS company_name FROM external_users u LEFT JOIN clients c ON c.id = u.client_id LEFT JOIN contractor_companies k ON k.id = u.contractor_company_id WHERE u.id::text = $1 AND u.active`,
+      `SELECT u.*, COALESCE(c.name, k.name) AS company_name FROM external_users u LEFT JOIN clients c ON c.id = u.client_id LEFT JOIN contractor_companies k ON k.id = u.contractor_company_id WHERE u.id::text = $1 AND u.active AND u.role = 'contractor'`,
       [req.params.userId]
     )).rows[0];
     if (!u) return res.status(404).json({ error: "User not found or deactivated" });

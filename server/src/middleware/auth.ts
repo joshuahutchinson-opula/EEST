@@ -47,7 +47,9 @@ export async function authMiddleware(req: Request, res: Response, next: NextFunc
   }
 
   const role = (payload as any).role;
-  if (role === "client" || role === "contractor") {
+  // Client portal accounts were closed when clients moved to CAMS (EEST-010).
+  if (role === "client") return res.status(401).json({ error: "Your project portal has moved to CAMS", movedToCams: true });
+  if (role === "contractor") {
     // External account: portal routes only, and only while the account is still active and its
     // company is unchanged (deactivating someone signs them out at once).
     if (!EXTERNAL_PATH_PATTERNS.some((rx) => rx.test(req.path))) return res.status(403).json({ error: "Forbidden for this role" });
