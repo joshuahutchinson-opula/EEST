@@ -318,7 +318,7 @@ export interface WorkbookAuditEntry extends Partial<AuditTarget> { id: string; p
 export interface AssetListItem { id: string; item: string; qty: number; cost: number; markupPercent: number; sell: number; costTotal: number; total: number; profit: number; isProjectAsset?: boolean; deviceType?: string; system?: SystemType; sourceCategory?: string; sourceItemId?: string; }
 
 export type InventoryKind = "unit" | "bulk";
-export type UnitStatus = "in_storage" | "checked_out" | "reserved" | "installed" | "defective" | "under_repair" | "to_be_returned" | "returned_to_supplier" | "retired";
+export type UnitStatus = "in_storage" | "reserved" | "installed" | "defective" | "under_repair" | "to_be_returned" | "returned_to_supplier" | "retired";
 // Pre-F19 log rows keep their free-text action (e.g. "Sold"), so action is any string.
 export type InventoryAction = "received" | "check_out" | "check_in" | "reserve" | "install" | "remove_from_site" | "mark_defective" | "send_for_repair" | "send_to_supplier" | "retire" | "adjust";
 export interface InventoryLocation { id: string; name: string; archived: boolean; isDefault?: boolean; isDemo?: boolean }
@@ -329,19 +329,19 @@ export interface InventoryItem {
   deviceId?: string; manufacturer?: string; model?: string; deviceImageUrl?: string; sku?: string;
   categoryId?: string; category?: string; partNumber?: string; sizeSpec?: string; compatibleWith?: string; supplier?: string; photos: string[]; notes?: string; lowStockLevel?: number;
   serialNumber?: string; macAddress?: string; purchaseDate?: string; warrantyExpiry?: string; purchaseCost?: number;
-  locationId?: string; locationName?: string; storageSpot?: string; holderName?: string; holderEmail?: string; projectId?: string; projectName?: string; installDeviceId?: string;
-  // Bulk only: how many the signed-in person has checked out and not checked back in (My items).
-  myCheckedOut?: number;
+  locationId?: string; locationName?: string; storageSpot?: string; projectId?: string; projectName?: string; installDeviceId?: string;
+  // Counted (bulk) stock only: how many are assigned to / installed at each project (EEST-009).
+  projects?: { projectId: string; projectName: string; reserved: number; installed: number }[];
   createdAt: string; updatedAt: string;
 }
 export interface InventoryTransaction { id: string; itemId: string; itemName?: string; userName: string; action: InventoryAction | string; quantity: number; quantityAfter?: number; statusAfter?: UnitStatus; purpose?: string; notes?: string; projectId?: string; projectName?: string; locationName?: string; destination?: string; holderName?: string; batchId?: string; purchaseOrderId?: string; purchaseOrderLabel?: string;
-  // The other items in the same batch check-out / check-in (item detail only).
+  // The other items in the same batch action (item detail only).
   batchItems?: { id: string; name: string; serialNumber?: string; quantity: number }[]; createdAt: string; }
 export interface InventoryItemDetail extends InventoryItem { transactions: InventoryTransaction[] }
-export type InventoryBatchAction = "check_out" | "check_in" | "reserve";
+export type InventoryBatchAction = "check_in" | "reserve" | "mark_defective";
 export interface ProjectInventory {
   units: (InventoryItem & { latest?: InventoryTransaction; assetLabel?: string })[];
-  bulk: { id: string; name: string; quantityOnHand: number; reserved: number; checkedOut: number; installed: number; latest?: InventoryTransaction; assetLabel?: string }[];
+  bulk: { id: string; name: string; quantityOnHand: number; reserved: number; installed: number; latest?: InventoryTransaction; assetLabel?: string }[];
 }
 // Stock that can be added to a project from Inventory (EEST-003). unitCost: admins only.
 export interface StockGroup {

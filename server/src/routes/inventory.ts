@@ -9,10 +9,9 @@ import { storeUpload } from "../lib/storage";
 import { demoClause } from "../lib/demo";
 import crypto from "crypto";
 import { isTech, requireAdmin, requireProjectAccess, sessionUserName } from "../lib/roles";
-import { emailForTeamMember, teamDirectory } from "../lib/team";
 import { signFileUrl, toStoredFileUrls, UPLOAD_ROOT } from "../lib/uploads";
 import {
-  applyAction, defaultLocationId, InventoryError, ITEM_SELECT, mapItem, mapTransaction, MANUAL_ACTIONS, parseActionInput, TECH_ACTIONS, TRANSACTION_SELECT,
+  applyAction, defaultLocationId, InventoryError, ITEM_SELECT, mapItem, mapTransaction, MANUAL_ACTIONS, parseActionInput, TECH_ACTIONS, TECH_RETURN_FROM, TRANSACTION_SELECT,
 } from "../lib/inventory";
 
 const router = Router();
@@ -147,7 +146,7 @@ const text = (v: unknown, max = 500) => (typeof v === "string" && v.trim() ? v.t
 const date = (v: unknown) => { const s = text(v, 10); return s && /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(s)) ? s : null; };
 const num = (v: unknown) => (v === "" || v === null || v === undefined || Number.isNaN(Number(v)) ? null : Number(v));
 
-// Descriptive fields an admin can set on create/edit. Status, quantity, holder and project only
+// Descriptive fields an admin can set on create/edit. Status, quantity and project only
 // change through actions.
 function parseItemFields(body: any) {
   const mac = text(body.macAddress, 32);
@@ -177,27 +176,34 @@ function parseItemFields(body: any) {
   };
 }
 
-// How many of each bulk item the signed-in person has checked out and not yet checked back in
-// (My items). Older log rows have no holder: whoever logged them held the stock.
-async function myBulkOutstanding(email: string | null): Promise<Map<string, number>> {
-  const map = new Map<string, number>();
-  if (!email) return map;
+// For counted (bulk) stock: how many are assigned to each project and installed there, from the
+// log (EEST-009). Returned stock comes off what's assigned. Old check-outs count as assigned.
+export async function bulkByProject(itemIds?: string[]): Promise<Map<string, { projectId: string; projectName: string; reserved: number; installed: number }[]>> {
   const rows = (await pool.query(
-    `SELECT it.item_id, -SUM(it.quantity)::int AS outstanding FROM inventory_transactions it JOIN inventory_items ii ON ii.id = it.item_id
-     WHERE ii.kind = 'bulk' AND it.action IN ('check_out', 'check_in') AND lower(COALESCE(it.holder_email, it.user_email)) = lower($1)
-     GROUP BY it.item_id HAVING -SUM(it.quantity) > 0`,
-    [email]
+    `SELECT it.item_id, it.project_id, p.name AS project_name,
+            -COALESCE(SUM(it.quantity) FILTER (WHERE it.action IN ('reserve', 'check_out')), 0)::int AS out,
+            -COALESCE(SUM(it.quantity) FILTER (WHERE it.action = 'install'), 0)::int AS installed,
+            COALESCE(SUM(it.quantity) FILTER (WHERE it.action = 'check_in'), 0)::int AS returned
+     FROM inventory_transactions it JOIN inventory_items ii ON ii.id = it.item_id JOIN projects p ON p.id = it.project_id
+     WHERE ii.kind = 'bulk' AND it.action IN ('reserve', 'check_out', 'install', 'check_in')${itemIds ? " AND it.item_id = ANY($1::uuid[])" : ""}
+     GROUP BY it.item_id, it.project_id, p.name`,
+    itemIds ? [itemIds] : []
   )).rows;
-  for (const r of rows) map.set(r.item_id, r.outstanding);
+  const map = new Map<string, { projectId: string; projectName: string; reserved: number; installed: number }[]>();
+  for (const r of rows) {
+    const reserved = Math.max(0, r.out - r.returned);
+    if (!reserved && !r.installed) continue;
+    map.set(r.item_id, [...(map.get(r.item_id) || []), { projectId: r.project_id, projectName: r.project_name, reserved, installed: r.installed }]);
+  }
   return map;
 }
 
-// GET /api/inventory/items — myCheckedOut on bulk items is the signed-in person's outstanding count.
+// GET /api/inventory/items — counted stock also lists what's assigned to / installed at each project.
 router.get("/items", async (req: Request, res: Response) => {
   try {
-    const [result, mine] = await Promise.all([pool.query(`${ITEM_SELECT} WHERE TRUE${demoClause(req, "ii.is_demo")} ORDER BY ii.kind DESC, ii.name`), myBulkOutstanding((req as any).user?.email || null)]);
+    const [result, byProject] = await Promise.all([pool.query(`${ITEM_SELECT} WHERE TRUE${demoClause(req, "ii.is_demo")} ORDER BY ii.kind DESC, ii.name`), bulkByProject()]);
     const tech = isTech(req);
-    res.json(result.rows.map((r) => ({ ...mapItem(r, tech), ...(mine.has(r.id) ? { myCheckedOut: mine.get(r.id) } : {}) })));
+    res.json(result.rows.map((r) => ({ ...mapItem(r, tech), ...(r.kind === "bulk" ? { projects: byProject.get(r.id) ?? [] } : {}) })));
   } catch (err) {
     sendError(res, err, "Failed to fetch inventory", "GET /inventory/items");
   }
@@ -218,8 +224,10 @@ router.get("/items/:id", async (req: Request, res: Response) => {
           [batchIds, item.rows[0].id]
         )).rows
       : [];
+    const byProject = item.rows[0].kind === "bulk" ? await bulkByProject([item.rows[0].id]) : null;
     res.json({
       ...mapItem(item.rows[0], isTech(req)),
+      ...(byProject ? { projects: byProject.get(item.rows[0].id) ?? [] } : {}),
       transactions: txs.rows.map((t) => ({
         ...mapTransaction(t),
         ...(t.batch_id ? { batchItems: others.filter((o) => o.batch_id === t.batch_id).map((o) => ({ id: o.id, name: o.name, serialNumber: o.serial_number || undefined, quantity: Math.abs(Number(o.quantity) || 0) })) } : {}),
@@ -334,8 +342,8 @@ router.delete("/items/:id", requireAdmin, async (req: Request, res: Response) =>
   }
 });
 
-// POST /api/inventory/items/:id/actions — check out, check in, reserve, mark defective, … The log
-// entry is written from the action; who did it comes from the session.
+// POST /api/inventory/items/:id/actions — assign to project, return to storage, report a problem,
+// … The log entry is written from the action; who did it comes from the session.
 router.post("/items/:id/actions", async (req: Request, res: Response) => {
   const client = await pool.connect();
   try {
@@ -345,7 +353,7 @@ router.post("/items/:id/actions", async (req: Request, res: Response) => {
       if (!TECH_ACTIONS.includes(input.action)) return res.status(403).json({ error: "Forbidden for this role" });
       if (input.action === "check_in") {
         const s = await client.query(`SELECT kind, status FROM inventory_items WHERE id::text = $1`, [req.params.id]);
-        if (s.rows[0]?.kind === "unit" && !["checked_out", "to_be_returned"].includes(s.rows[0].status)) return res.status(403).json({ error: "Forbidden for this role" });
+        if (s.rows[0]?.kind === "unit" && !TECH_RETURN_FROM.includes(s.rows[0].status)) return res.status(403).json({ error: "Forbidden for this role" });
       }
     }
     await client.query("BEGIN");
@@ -451,45 +459,36 @@ router.post("/items/batch", requireAdmin, async (req: Request, res: Response) =>
   }
 });
 
-// POST /api/inventory/batch-action { action, items: [{ id, quantity? }], holder?, projectId?, purpose?, notes? }
-// Check out / check in several items at once (admins may also reserve). Same rules as the single
-// actions; all or nothing. Every item gets its own log row, sharing one batch id. holder is a team
-// member's name: who takes the items (check out) or returned them (check in); Tech can only name
-// themselves.
+// POST /api/inventory/batch-action { action, items: [{ id, quantity? }], projectId?, purpose?, notes? }
+// Several items at once (EEST-009): return to storage (check_in), report a problem (mark_defective)
+// or, for admins, assign to a project (reserve). Same rules as the single actions; all or nothing.
+// Every item gets its own log row, sharing one batch id. For counted stock, projectId on a return
+// is the project it comes back from.
 router.post("/batch-action", async (req: Request, res: Response) => {
   const client = await pool.connect();
   try {
     const action = req.body?.action;
     const tech = isTech(req);
-    if (!["check_out", "check_in", "reserve"].includes(action)) return res.status(400).json({ error: "Batch actions are check out, check in and reserve" });
+    if (!["check_in", "reserve", "mark_defective"].includes(action)) return res.status(400).json({ error: "Batch actions are assign to project, return to storage and report a problem" });
     if (tech && !TECH_ACTIONS.includes(action)) return res.status(403).json({ error: "Forbidden for this role" });
     const items = Array.isArray(req.body?.items) ? req.body.items : [];
     if (items.length === 0) return res.status(400).json({ error: "Pick at least one item" });
     if (new Set(items.map((i: any) => String(i?.id))).size !== items.length) return res.status(400).json({ error: "An item is listed twice" });
 
     const me = actor(req);
-    let holder = me;
-    if (action !== "reserve" && typeof req.body?.holder === "string" && req.body.holder.trim()) {
-      const name = req.body.holder.trim();
-      const member = teamDirectory().find((m) => m.name.toLowerCase() === name.toLowerCase());
-      if (!member) return res.status(400).json({ error: "Pick a team member" });
-      if (tech && member.email !== (me.email || "").toLowerCase()) return res.status(403).json({ error: "You can only check items out or in for yourself" });
-      holder = { name: member.name, email: emailForTeamMember(member.name) };
-    }
     const base = parseActionInput({ action, purpose: req.body.purpose, projectId: req.body.projectId, notes: req.body.notes });
     const batchId = crypto.randomUUID();
 
     await client.query("BEGIN");
     for (const it of items) {
       const id = String(it?.id || "");
-      if (tech && action === "check_in") {
-        const s = await client.query(`SELECT kind, status FROM inventory_items WHERE id::text = $1`, [id]);
-        if (s.rows[0]?.kind === "unit" && !["checked_out", "to_be_returned"].includes(s.rows[0].status)) throw new InventoryError("Forbidden for this role", 403);
-      }
+      const s = (await client.query(`SELECT kind, status FROM inventory_items WHERE id::text = $1`, [id])).rows[0];
+      if (tech && action === "check_in" && s?.kind === "unit" && !TECH_RETURN_FROM.includes(s.status)) throw new InventoryError("Forbidden for this role", 403);
       const q = it?.quantity === undefined || it?.quantity === null || it?.quantity === "" ? undefined : Number(it.quantity);
       if (q !== undefined && (!Number.isInteger(q) || q < 0)) throw new InventoryError("Quantities must be whole numbers");
       try {
-        await applyAction(client, id, { ...base, quantity: q, holder: action === "reserve" ? null : holder, batchId }, me);
+        // A unit returns from whatever project it's reserved for; the project only applies to counted stock.
+        await applyAction(client, id, { ...base, projectId: action === "check_in" && s?.kind === "unit" ? null : base.projectId, quantity: q, batchId }, me);
       } catch (err) {
         // Say which item failed: the whole batch is undone.
         if (err instanceof InventoryError) {
@@ -530,9 +529,11 @@ async function checkImportRows(rows: ImportRow[]): Promise<CheckedRow[]> {
 
   return rows.map((r, index) => {
     const errors: string[] = [];
+    // EEST-009: a row with a serial number is tracked one by one; without, it's counted stock. An old
+    // export's Kind column still decides when present.
     const kindText = col(r, "Kind").toLowerCase();
-    const kind: "unit" | "bulk" = kindText.startsWith("tracked") || kindText === "unit" ? "unit" : "bulk";
-    if (kindText && !["tracked unit", "unit", "bulk", "bulk stock"].includes(kindText)) errors.push(`Unknown kind "${col(r, "Kind")}" (use Tracked unit or Bulk)`);
+    const kind: "unit" | "bulk" = kindText ? (kindText.startsWith("tracked") || kindText === "unit" ? "unit" : "bulk") : col(r, "Serial") ? "unit" : "bulk";
+    if (kindText && !["tracked unit", "unit", "bulk", "bulk stock"].includes(kindText)) errors.push(`Unknown kind "${col(r, "Kind")}"`);
     const manufacturer = col(r, "Manufacturer"), model = col(r, "Model");
     const name = col(r, "Name") || [manufacturer, model].filter(Boolean).join(" ");
     if (!name) errors.push("Name is required");
@@ -550,7 +551,7 @@ async function checkImportRows(rows: ImportRow[]): Promise<CheckedRow[]> {
     const qtyText = col(r, "Quantity");
     const quantity = qtyText === "" ? (kind === "unit" ? 1 : 0) : Number(qtyText);
     if (!Number.isInteger(quantity) || quantity < 0) errors.push("Quantity must be a whole number");
-    else if (kind === "unit" && quantity !== 1) errors.push("A tracked unit's quantity is 1");
+    else if (kind === "unit" && quantity !== 1) errors.push("An item with a serial number has a quantity of 1");
     const low = col(r, "Low-stock level");
     if (low && (!Number.isInteger(Number(low)) || Number(low) < 0)) errors.push("Low-stock level must be a whole number");
     const cost = col(r, "Purchase cost");
@@ -619,30 +620,21 @@ router.post("/import", requireAdmin, async (req: Request, res: Response) => {
 
 // ── Project panel (F21) ─────────────────────────────────────────────────────
 
-// GET /api/inventory/projects/:projectId — everything linked to a project: units reserved for it,
-// checked out for it or installed there, and bulk stock reserved, checked out or installed for it,
-// each with its latest log entry.
+// GET /api/inventory/projects/:projectId — everything linked to a project: units reserved for it or
+// installed there, and counted stock assigned to it or installed, each with its latest log entry.
 router.get("/projects/:projectId", requireProjectAccess(), async (req: Request, res: Response) => {
   try {
     const { projectId } = req.params;
     const tech = isTech(req);
     const units = await pool.query(
       `${ITEM_SELECT}
-       WHERE ii.kind = 'unit' AND ii.status IN ('reserved', 'checked_out', 'installed') AND ii.project_id::text = $1
+       WHERE ii.kind = 'unit' AND ii.status IN ('reserved', 'installed') AND ii.project_id::text = $1
        ORDER BY ii.status, ii.name, ii.serial_number`,
       [projectId]
     );
-    const bulk = await pool.query(
-      `SELECT ii.id, ii.name, ii.quantity_on_hand,
-              -SUM(it.quantity) FILTER (WHERE it.action = 'reserve')::int AS reserved,
-              -SUM(it.quantity) FILTER (WHERE it.action = 'check_out')::int AS checked_out,
-              -SUM(it.quantity) FILTER (WHERE it.action = 'install')::int AS installed,
-              SUM(it.quantity) FILTER (WHERE it.action = 'check_in')::int AS returned
-       FROM inventory_transactions it JOIN inventory_items ii ON ii.id = it.item_id
-       WHERE ii.kind = 'bulk' AND it.project_id::text = $1 AND it.action IN ('reserve', 'check_out', 'install', 'check_in')
-       GROUP BY ii.id ORDER BY ii.name`,
-      [projectId]
-    );
+    const byProject = await bulkByProject();
+    const bulkIds = [...byProject.entries()].filter(([, ps]) => ps.some((p) => String(p.projectId) === projectId)).map(([id]) => id);
+    const bulk = bulkIds.length ? await pool.query(`SELECT id, name, quantity_on_hand FROM inventory_items WHERE id = ANY($1::uuid[]) ORDER BY name`, [bulkIds]) : { rows: [] as any[] };
     const lastTx = new Map<string, any>();
     const ids = [...units.rows.map((u) => u.id), ...bulk.rows.map((b) => b.id)];
     if (ids.length) {
@@ -662,15 +654,10 @@ router.get("/projects/:projectId", requireProjectAccess(), async (req: Request, 
     )).rows.map((r) => [r.item_id, r.label]));
     res.json({
       units: units.rows.map((u) => ({ ...mapItem(u, tech), latest: lastTx.get(u.id), assetLabel: labels.get(u.id) })),
-      bulk: bulk.rows
-        .map((b) => {
-          // Stock checked back in for the project comes off what's checked out first, then reserved.
-          const returned = b.returned || 0;
-          const checkedOut = Math.max(0, (b.checked_out || 0) - returned);
-          const reserved = Math.max(0, (b.reserved || 0) - Math.max(0, returned - (b.checked_out || 0)));
-          return { id: b.id, name: b.name, quantityOnHand: Number(b.quantity_on_hand) || 0, reserved, checkedOut, installed: b.installed || 0, latest: lastTx.get(b.id), assetLabel: labels.get(b.id) };
-        })
-        .filter((b) => b.reserved || b.checkedOut || b.installed),
+      bulk: bulk.rows.map((b) => {
+        const here = byProject.get(b.id)!.find((p) => String(p.projectId) === projectId)!;
+        return { id: b.id, name: b.name, quantityOnHand: Number(b.quantity_on_hand) || 0, reserved: here.reserved, installed: here.installed, latest: lastTx.get(b.id), assetLabel: labels.get(b.id) };
+      }),
     });
   } catch (err) {
     sendError(res, err, "Failed to fetch the project's inventory", "GET /inventory/projects/:projectId");

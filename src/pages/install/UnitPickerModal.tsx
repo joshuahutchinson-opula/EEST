@@ -6,17 +6,17 @@ import type { InventoryItem } from "../../types";
 import { itemPhoto, itemTitle, UNIT_STATUS_META } from "../inventory/shared";
 
 // Pick the inventory unit that was installed as a device. Candidates come from the server already
-// filtered to the device's Device Library model and to units in storage or checked out to the user.
+// filtered to the device's Device Library model and to items in storage or reserved for the project.
 export function UnitPickerModal({ deviceName, units, matchedModel, busy, onPick, onClose }: { deviceName: string; units: InventoryItem[]; matchedModel: boolean; busy: boolean; onPick: (unit: InventoryItem) => void; onClose: () => void }) {
   return (
     <div className="fixed inset-0 z-[400] flex items-center justify-center p-4" onClick={onClose}>
       <div className="absolute inset-0" style={{ background: "rgba(0,0,0,0.65)", backdropFilter: "blur(8px)" }} />
       <motion.div initial={{ opacity: 0, scale: 0.93 }} animate={{ opacity: 1, scale: 1 }} onClick={(e) => e.stopPropagation()} className="relative z-10 w-full max-w-[460px] max-h-[85vh] overflow-y-auto rounded-2xl p-6 space-y-3" style={G.liquidGlass}>
         <div className="flex items-center justify-between">
-          <div><h3 className="text-white text-[16px] font-extrabold">Which unit did you install?</h3><p className="text-[#8b949e] text-meta">{deviceName}{matchedModel ? " · matching model" : ""}</p></div>
+          <div><h3 className="text-white text-[16px] font-extrabold">Which item did you install?</h3><p className="text-[#8b949e] text-meta">{deviceName}{matchedModel ? " · matching model" : ""}</p></div>
           <button onClick={onClose} className="w-8 h-8 rounded-xl flex items-center justify-center hover:bg-white/[0.08] cursor-pointer"><X className="w-4 h-4 text-[#8b949e]" /></button>
         </div>
-        {units.length === 0 ? <p className="text-[#8b949e] text-body">No matching units in storage or checked out to you.</p> : (
+        {units.length === 0 ? <p className="text-[#8b949e] text-body">No matching items in storage or reserved for this project.</p> : (
           <div className="space-y-1.5">
             {units.map((u) => {
               const photo = itemPhoto(u);

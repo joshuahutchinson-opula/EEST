@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { motion } from "motion/react";
 import { toast } from "sonner";
-import { Boxes, Loader2, Package, Pencil, Trash2, X } from "lucide-react";
+import { Boxes, Loader2, Package, Trash2, X } from "lucide-react";
 import { API, ApiError, fileHref } from "../../api";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { G } from "../../lib/constants";
@@ -11,13 +11,14 @@ import { goTo } from "../../lib/router";
 import type { InventoryAction, InventoryCategory, InventoryItemDetail, InventoryLocation, Project } from "../../types";
 import { ItemFormModal } from "./ItemFormModal";
 import {
-  ACTION_BUTTON_LABELS, actionLabel, BULK_ACTIONS, isLowStock, itemPhoto, itemTitle, TECH_ACTIONS, TECH_CHECK_IN_FROM, UNIT_ACTIONS_FROM, UNIT_STATUS_META, whereLabel,
+  ACTION_BUTTON_LABELS, actionLabel, BULK_ACTIONS, isLowStock, itemPhoto, itemTitle, MAIN_ACTIONS, TECH_ACTIONS, TECH_RETURN_FROM, UNIT_ACTIONS_FROM, UNIT_STATUS_META, whereLabel,
 } from "./shared";
 
 const errMsg = (err: unknown, fallback: string) => (err instanceof ApiError ? (err.body as { error?: string } | null)?.error : null) || fallback;
 const when = (d: string) => new Date(d).toLocaleString("en-US", { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" });
 
-// An item's details, the actions available to the viewer, and its full transaction timeline.
+// An item's details, the actions available to the viewer (EEST-009: Assign to project, Return to
+// storage and Report a problem; the rest under More for admins), and its full history.
 export function ItemDetailModal({ itemId, locations, categories, onClose, onChanged }: { itemId: string; locations: InventoryLocation[]; categories: InventoryCategory[]; onClose: () => void; onChanged: () => void }) {
   const tech = isTechRole(useRole());
   const { fmtCents } = useCurrency();
@@ -28,6 +29,7 @@ export function ItemDetailModal({ itemId, locations, categories, onClose, onChan
   const [busy, setBusy] = useState(false);
   const [editing, setEditing] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
 
   const load = useCallback(() => API.inventory.get(itemId).then(setItem).catch(() => { toast.error("Failed to load item"); onClose(); }), [itemId, onClose]);
   useEffect(() => { load(); }, [load]);
@@ -40,12 +42,16 @@ export function ItemDetailModal({ itemId, locations, categories, onClose, onChan
   const unit = item.kind === "unit";
   const available: InventoryAction[] = unit
     ? (Object.keys(UNIT_ACTIONS_FROM) as InventoryAction[]).filter((a) => item.status && UNIT_ACTIONS_FROM[a]!.includes(item.status))
-        .filter((a) => !tech || (TECH_ACTIONS.includes(a) && (a !== "check_in" || TECH_CHECK_IN_FROM.includes(item.status!))))
+        .filter((a) => !tech || (TECH_ACTIONS.includes(a) && (a !== "check_in" || TECH_RETURN_FROM.includes(item.status!))))
     : BULK_ACTIONS.filter((a) => !tech || TECH_ACTIONS.includes(a));
+  const mainActions = available.filter((a) => MAIN_ACTIONS.includes(a));
+  const moreActions = tech ? [] : available.filter((a) => !MAIN_ACTIONS.includes(a));
+  const fromProjects = (item.projects ?? []).filter((p) => p.reserved > 0);
   const activeLocations = locations.filter((l) => !l.archived);
 
   const startAction = (a: InventoryAction) => {
     setAction(a);
+    setMoreOpen(false);
     setForm({ quantity: a === "adjust" ? String(item.quantityOnHand) : "", purpose: "", projectId: "", locationId: "", destination: "", notes: "" });
   };
 
@@ -81,15 +87,16 @@ export function ItemDetailModal({ itemId, locations, categories, onClose, onChan
   const details: [string, string | undefined][] = unit
     ? [["Category", item.category], ["Make / model", [item.manufacturer, item.model].filter(Boolean).join(" ") || undefined], ["Serial", item.serialNumber], ["MAC", item.macAddress], ["Purchase date", item.purchaseDate && fmtDay(item.purchaseDate, { year: true })],
        ["Warranty expiry", item.warrantyExpiry && fmtDay(item.warrantyExpiry, { year: true })], ["Supplier", item.supplier], ...(!tech ? [["Purchase cost", item.purchaseCost !== undefined ? fmtCents(item.purchaseCost) : undefined] as [string, string | undefined]] : []),
-       ["Location", whereLabel(item)], ["Held by", item.status === "checked_out" ? item.holderName : undefined]]
+       ["Location", whereLabel(item)]]
     : [["Category", item.category], ["Part number", item.partNumber], ["Size / spec", item.sizeSpec], ["Compatible with", item.compatibleWith], ["Supplier", item.supplier],
-       ["Low-stock level", item.lowStockLevel?.toString()], ["Location", whereLabel(item)]];
+       ["Low-stock level", item.lowStockLevel?.toString()], ["Location", whereLabel(item)],
+       ...(item.projects ?? []).map((p) => [p.projectName, [p.reserved && `${p.reserved} reserved`, p.installed && `${p.installed} installed`].filter(Boolean).join(" · ")] as [string, string | undefined])];
   const needsQty = !unit;
   const inputCls = "mt-1 w-full h-9 rounded-lg px-3 text-body text-white";
 
   return (
     <>
-    {editing && <ItemFormModal kind={item.kind} item={item} locations={locations} categories={categories} onClose={() => setEditing(false)} onSaved={() => { setEditing(false); load(); onChanged(); }} />}
+    {editing && <ItemFormModal item={item} locations={locations} categories={categories} onClose={() => setEditing(false)} onSaved={() => { setEditing(false); load(); onChanged(); }} />}
     <ConfirmDialog open={confirmDelete} title="Delete this item?" message="This removes the item and its whole history. Use Retire instead to keep the history." onConfirm={deleteItem} onCancel={() => setConfirmDelete(false)} />
     <div className="fixed inset-0 z-[300] flex items-center justify-center p-4" onClick={onClose}>
       <div className="absolute inset-0" style={{ background: "rgba(0,0,0,0.65)", backdropFilter: "blur(8px)" }} />
@@ -99,17 +106,15 @@ export function ItemDetailModal({ itemId, locations, categories, onClose, onChan
             {itemPhoto(item) ? <img src={fileHref(itemPhoto(item)!)} alt="" className="w-full h-full object-cover" /> : unit ? <Package className="w-7 h-7 text-[#8b949e]" /> : <Boxes className="w-7 h-7 text-[#8b949e]" />}
           </div>
           <div className="flex-1 min-w-0">
-            <p className="text-[#8b949e] text-label font-extrabold uppercase tracking-widest">{unit ? "Tracked unit" : "Bulk stock"}</p>
+            <p className="text-[#8b949e] text-label font-extrabold uppercase tracking-widest">{unit ? `S/N ${item.serialNumber || "not recorded"}` : "Counted stock"}</p>
             <h3 className="text-white text-[18px] font-extrabold truncate">{itemTitle(item)}</h3>
             <div className="flex items-center gap-2 mt-1 flex-wrap">
               {meta && <span className="inline-block px-2 py-0.5 rounded-lg text-meta font-extrabold" style={{ background: meta.bg, color: meta.color }}>{meta.label}</span>}
-              {!unit && <span className="text-white text-[14px] font-extrabold">{item.quantityOnHand} on hand</span>}
+              {!unit && <span className="text-white text-[14px] font-extrabold">{item.quantityOnHand} available</span>}
               {isLowStock(item) && <span className="px-1.5 py-0.5 rounded-md text-label font-extrabold uppercase" style={{ background: "rgba(245,158,11,0.15)", color: "#fbbf24" }}>Low stock</span>}
             </div>
           </div>
           <div className="flex items-center gap-1">
-            {!tech && <button onClick={() => setEditing(true)} title="Edit" className="w-8 h-8 rounded-xl flex items-center justify-center hover:bg-white/[0.08] cursor-pointer"><Pencil className="w-4 h-4 text-[#8b949e]" /></button>}
-            {!tech && <button onClick={() => setConfirmDelete(true)} title="Delete" className="w-8 h-8 rounded-xl flex items-center justify-center hover:bg-rose-500/10 cursor-pointer"><Trash2 className="w-4 h-4 text-rose-400" /></button>}
             <button onClick={onClose} className="w-8 h-8 rounded-xl flex items-center justify-center hover:bg-white/[0.08] cursor-pointer"><X className="w-4 h-4 text-[#8b949e]" /></button>
           </div>
         </div>
@@ -125,25 +130,45 @@ export function ItemDetailModal({ itemId, locations, categories, onClose, onChan
           <div className="flex gap-2 flex-wrap">{photos.map((p, i) => <a key={p + i} href={fileHref(p)} target="_blank" rel="noreferrer"><img src={fileHref(p)} alt="" className="w-16 h-16 rounded-lg object-cover" style={{ border: "1px solid rgba(255,255,255,0.12)" }} /></a>)}</div>
         )}
 
-        {available.length > 0 && (
+        {(mainActions.length > 0 || !tech) && (
           <div className="space-y-3">
-            <div className="flex gap-2 flex-wrap">
-              {available.map((a) => (
+            <div className="flex gap-2 flex-wrap items-center">
+              {mainActions.map((a) => (
                 <button key={a} onClick={() => (action === a ? setAction(null) : startAction(a))} className="h-8 px-3 rounded-xl text-meta font-extrabold cursor-pointer" style={action === a ? { background: "#3b82f6", color: "#fff" } : { ...G.btn, color: a === "mark_defective" ? "#fb7185" : "#e6edf3" }}>{ACTION_BUTTON_LABELS[a]}</button>
               ))}
+              {!tech && (
+                <div className="relative">
+                  <button onClick={() => setMoreOpen((o) => !o)} className="h-8 px-3 rounded-xl text-meta font-extrabold cursor-pointer text-[#c9d1d9]" style={G.btn}>More ▾</button>
+                  {moreOpen && (
+                    <div className="absolute left-0 top-full mt-1 z-20 w-56 rounded-xl overflow-hidden py-1" style={{ background: "#0d1117", border: "1px solid rgba(255,255,255,0.12)" }}>
+                      {moreActions.map((a) => <button key={a} onClick={() => startAction(a)} className="w-full text-left px-3 py-2 text-body text-[#e6edf3] hover:bg-white/[0.06] cursor-pointer">{ACTION_BUTTON_LABELS[a]}</button>)}
+                      <button onClick={() => { setMoreOpen(false); setEditing(true); }} className="w-full text-left px-3 py-2 text-body text-[#e6edf3] hover:bg-white/[0.06] cursor-pointer">Edit</button>
+                      <button onClick={() => { setMoreOpen(false); setConfirmDelete(true); }} className="w-full text-left px-3 py-2 text-body text-rose-400 hover:bg-rose-500/10 cursor-pointer flex items-center gap-1.5"><Trash2 className="w-3.5 h-3.5" /> Delete</button>
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
             {action && (
               <div className="rounded-xl p-3 grid grid-cols-1 sm:grid-cols-2 gap-3" style={G.subtle}>
                 {needsQty && (
-                  <label className="block text-[#8b949e] text-meta font-bold">{action === "adjust" ? "New on-hand count" : "Quantity"}
+                  <label className="block text-[#8b949e] text-meta font-bold">{action === "adjust" ? "New count on the shelf" : "Quantity"}
                     <input type="number" min={0} value={form.quantity} onChange={(e) => setForm({ ...form, quantity: e.target.value })} className={inputCls} style={G.input} />
                   </label>
                 )}
-                {(action === "reserve" || action === "check_out") && (
-                  <label className="block text-[#8b949e] text-meta font-bold">Project{action === "reserve" ? "" : " (optional)"}
+                {action === "reserve" && (
+                  <label className="block text-[#8b949e] text-meta font-bold">Project
                     <select value={form.projectId} onChange={(e) => setForm({ ...form, projectId: e.target.value })} className={`${inputCls} cursor-pointer`} style={{ ...G.input, background: "#0d1117" }}>
-                      <option value="">{action === "reserve" ? "Pick a project…" : "None"}</option>
+                      <option value="">Pick a project…</option>
                       {projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+                    </select>
+                  </label>
+                )}
+                {action === "check_in" && !unit && fromProjects.length > 0 && (
+                  <label className="block text-[#8b949e] text-meta font-bold">Comes back from
+                    <select value={form.projectId} onChange={(e) => setForm({ ...form, projectId: e.target.value })} className={`${inputCls} cursor-pointer`} style={{ ...G.input, background: "#0d1117" }}>
+                      <option value="">No project (extra stock)</option>
+                      {fromProjects.map((p) => <option key={p.projectId} value={p.projectId}>{p.projectName} ({p.reserved})</option>)}
                     </select>
                   </label>
                 )}
@@ -160,15 +185,12 @@ export function ItemDetailModal({ itemId, locations, categories, onClose, onChan
                     <input value={form.destination} onChange={(e) => setForm({ ...form, destination: e.target.value })} placeholder="e.g. supplier or repair shop" className={inputCls} style={G.input} />
                   </label>
                 )}
-                <label className="block text-[#8b949e] text-meta font-bold">Purpose
-                  <input value={form.purpose} onChange={(e) => setForm({ ...form, purpose: e.target.value })} placeholder={action === "mark_defective" ? "What's wrong?" : "Optional"} className={inputCls} style={G.input} />
-                </label>
-                <label className="block text-[#8b949e] text-meta font-bold sm:col-span-2">Notes
+                <label className="block text-[#8b949e] text-meta font-bold sm:col-span-2">{action === "mark_defective" ? "What's wrong?" : "Note (optional)"}
                   <input value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} className={inputCls} style={G.input} />
                 </label>
                 <div className="sm:col-span-2 flex justify-end gap-2">
                   <button onClick={() => setAction(null)} className="h-9 px-4 rounded-xl text-[#8b949e] text-body font-bold cursor-pointer" style={G.btn}>Cancel</button>
-                  <button onClick={submitAction} disabled={busy || (action === "reserve" && !form.projectId) || (needsQty && form.quantity === "")} className="h-9 px-4 rounded-xl text-white text-body font-extrabold cursor-pointer disabled:opacity-50" style={{ background: "#10b981" }}>{busy ? "Saving…" : ACTION_BUTTON_LABELS[action]}</button>
+                  <button onClick={submitAction} disabled={busy || (action === "reserve" && !form.projectId) || (action === "mark_defective" && !form.notes.trim()) || (needsQty && form.quantity === "")} className="h-9 px-4 rounded-xl text-white text-body font-extrabold cursor-pointer disabled:opacity-50" style={{ background: "#10b981" }}>{busy ? "Saving…" : ACTION_BUTTON_LABELS[action]}</button>
                 </div>
               </div>
             )}

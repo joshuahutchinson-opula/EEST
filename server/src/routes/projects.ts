@@ -286,7 +286,7 @@ router.delete("/:id", requireAdmin, async (req: Request, res: Response) => {
             await applyAction(client, u.id, { action: "check_in", locationId: storage, projectId: deleted.rows[0].id, purpose: "Project deleted", notes: "Reservation released because the project was deleted" }, by);
             released += 1;
           } else {
-            await applyAction(client, u.id, { action: "remove_from_site", purpose: "Project deleted", notes: "Marked to be returned because the project was deleted" }, by);
+            await applyAction(client, u.id, { action: "remove_from_site", toBeReturned: true, purpose: "Project deleted", notes: "Marked to be returned because the project was deleted" }, by);
             toReturn += 1;
           }
         }

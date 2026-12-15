@@ -230,7 +230,7 @@ router.get("/zones/:zoneId/devices/:deviceId/units", async (req: Request, res: R
   try {
     const { zoneId, deviceId } = req.params;
     const dev = await pool.query(
-      `SELECT pa.device_store_ref FROM install_devices d LEFT JOIN project_assets pa ON pa.id = d.project_asset_id WHERE d.id::text = $1 AND d.zone_id::text = $2`,
+      `SELECT pa.device_store_ref, z.project_id FROM install_devices d JOIN install_zones z ON z.id = d.zone_id LEFT JOIN project_assets pa ON pa.id = d.project_asset_id WHERE d.id::text = $1 AND d.zone_id::text = $2`,
       [deviceId, zoneId]
     );
     if (!dev.rows.length) return res.status(404).json({ error: "Device not found" });
@@ -238,9 +238,9 @@ router.get("/zones/:zoneId/devices/:deviceId/units", async (req: Request, res: R
     const result = await pool.query(
       `${ITEM_SELECT}
        WHERE ii.kind = 'unit' AND ($1::text IS NULL OR ii.device_id::text = $1)
-         AND (ii.status = 'in_storage' OR (ii.status = 'checked_out' AND lower(ii.holder_email) = lower($2)))
-       ORDER BY ii.status = 'checked_out' DESC, ii.name, ii.serial_number`,
-      [model, (req as any).user?.email || ""]
+         AND (ii.status = 'in_storage' OR (ii.status = 'reserved' AND ii.project_id::text = $2))
+       ORDER BY ii.status = 'reserved' DESC, ii.name, ii.serial_number`,
+      [model, dev.rows[0].project_id ? String(dev.rows[0].project_id) : ""]
     );
     res.json({ matchedModel: !!model, units: result.rows.map((r) => mapItem(r, isTech(req))) });
   } catch (err) {
@@ -270,7 +270,8 @@ router.post("/zones/:zoneId/devices/:deviceId/unit", async (req: Request, res: R
     if (!unit) throw new InventoryError("Unit not found", 404);
     if (device.device_store_ref && String(unit.device_id) !== String(device.device_store_ref)) throw new InventoryError("That unit is a different model");
     const email = String((req as any).user?.email || "").toLowerCase();
-    if (unit.status === "checked_out" && String(unit.holder_email || "").toLowerCase() !== email) throw new InventoryError("That unit is checked out to someone else", 409);
+    // EEST-009: a unit in storage, or reserved for this project (not for another one).
+    if (unit.status === "reserved" && String(unit.project_id) !== String(device.project_id)) throw new InventoryError("That unit is reserved for another project", 409);
     const already = await client.query(`SELECT id FROM inventory_items WHERE install_device_id = $1 AND id <> $2`, [device.id, unit.id]);
     if (already.rows.length) throw new InventoryError("This device already has a unit installed", 409);
 
@@ -293,8 +294,8 @@ router.post("/zones/:zoneId/devices/:deviceId/unit", async (req: Request, res: R
 });
 
 // DELETE /api/install/zones/:zoneId/devices/:deviceId?returnUnit=1 — removes a device from the
-// project. Its inventory unit (if any) is logged as removed from site, and with returnUnit it is
-// also checked back in to Storage.
+// project. Its inventory unit (if any) is logged as removed from site (back to Reserved for the
+// project), and with returnUnit it is also returned to Storage.
 router.delete("/zones/:zoneId/devices/:deviceId", async (req: Request, res: Response) => {
   const client = await pool.connect();
   try {

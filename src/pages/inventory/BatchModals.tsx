@@ -3,8 +3,7 @@ import { motion } from "motion/react";
 import { toast } from "sonner";
 import { AlertTriangle, CheckCircle2, FileDown, Loader2, Upload, X } from "lucide-react";
 import { API, ApiError } from "../../api";
-import { G, TEAM_ALPHABETICAL } from "../../lib/constants";
-import { isTechRole, useRole, useSessionUser } from "../../lib/contexts";
+import { G } from "../../lib/constants";
 import { downloadCSV } from "../../lib/utils";
 import type { InventoryBatchAction, InventoryImportCheck, InventoryItem, Project } from "../../types";
 import { itemTitle } from "./shared";
@@ -28,82 +27,90 @@ function Shell({ title, onClose, children, width = 560 }: { title: string; onClo
   );
 }
 
-// Batch check out / check in (and, for admins, reserve for a project). Check-out asks who takes the
-// items (Tech: only themselves), an optional project and a purpose; check-in asks who returned them.
-// Bulk items ask for a quantity each.
+// Several items at once (EEST-009): Assign to project (admins), Return to storage, or Report a
+// problem. Counted stock asks for a quantity each; returning counted stock asks which project it
+// comes back from (if it's assigned to one).
 export function BatchActionModal({ action, items, fixedProjectId, onClose, onDone }: { action: InventoryBatchAction; items: InventoryItem[]; fixedProjectId?: string; onClose: () => void; onDone: () => void }) {
-  const tech = isTechRole(useRole());
-  const me = useSessionUser();
-  const team = TEAM_ALPHABETICAL.map((t) => t.name);
-  const [holder, setHolder] = useState(team.includes(me.name) ? me.name : "");
   const [projectId, setProjectId] = useState(fixedProjectId ?? "");
-  const [purpose, setPurpose] = useState("");
+  const [notes, setNotes] = useState("");
   const [projects, setProjects] = useState<Project[]>([]);
-  const [qty, setQty] = useState<Record<string, string>>(() => Object.fromEntries(items.filter((i) => i.kind === "bulk").map((i) => [i.id, String(action === "check_in" && i.myCheckedOut ? i.myCheckedOut : 1)])));
+  const counted = items.filter((i) => i.kind === "bulk");
+  // Projects the counted stock can come back from.
+  const fromProjects = useMemo(() => {
+    const m = new Map<string, string>();
+    for (const i of counted) for (const p of i.projects ?? []) if (p.reserved > 0) m.set(p.projectId, p.projectName);
+    return [...m.entries()];
+  }, [counted]);
+  const [qty, setQty] = useState<Record<string, string>>(() => Object.fromEntries(counted.map((i) => [i.id, "1"])));
   const [busy, setBusy] = useState(false);
-  useEffect(() => { if (action !== "check_in" && !fixedProjectId) API.projects.list().then((ps) => setProjects(ps.filter((p) => p.pipelineType === "project"))).catch(() => {}); }, [action, fixedProjectId]);
+  useEffect(() => { if (action === "reserve" && !fixedProjectId) API.projects.list().then((ps) => setProjects(ps.filter((p) => p.pipelineType === "project"))).catch(() => {}); }, [action, fixedProjectId]);
 
-  const label = action === "check_out" ? "Check out" : action === "check_in" ? "Check in" : "Reserve";
-  const needsProject = action === "reserve";
+  const label = action === "reserve" ? "Assign to project" : action === "check_in" ? "Return to storage" : "Report a problem";
   const submit = async () => {
-    if (needsProject && !projectId) { toast.error("Pick the project"); return; }
-    if (action !== "reserve" && !holder) { toast.error("Pick the person"); return; }
+    if (action === "reserve" && !projectId) { toast.error("Pick the project"); return; }
+    if (action === "mark_defective" && !notes.trim()) { toast.error("Say what's wrong"); return; }
     setBusy(true);
     try {
       await API.inventory.batchAction({
         action,
-        holder: action === "reserve" ? undefined : holder,
         projectId: projectId || undefined,
-        purpose: purpose.trim() || undefined,
+        notes: notes.trim() || undefined,
         items: items.map((i) => (i.kind === "bulk" ? { id: i.id, quantity: Number(qty[i.id]) || 0 } : { id: i.id })),
       });
       toast.success(`${label}: ${items.length} item${items.length === 1 ? "" : "s"}`);
       onDone();
-    } catch (err) { toast.error(errMsg(err, `Failed to ${label.toLowerCase()}`)); setBusy(false); }
+    } catch (err) { toast.error(errMsg(err, `Failed: ${label.toLowerCase()}`)); setBusy(false); }
+  };
+  const available = (i: InventoryItem) => {
+    if (i.kind === "unit") return i.serialNumber || "No serial number";
+    if (action === "check_in" && projectId) return `${(i.projects ?? []).find((p) => p.projectId === projectId)?.reserved ?? 0} assigned to that project`;
+    return `${i.quantityOnHand} on the shelf`;
   };
 
   return (
-    <Shell title={`${label} ${items.length} item${items.length === 1 ? "" : "s"}`} onClose={onClose}>
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-        {action !== "reserve" && (
-          <label className={labelCls}>{action === "check_out" ? "Checked out to" : "Returned by"}
-            <select value={holder} onChange={(e) => setHolder(e.target.value)} disabled={tech} className={`${inputCls} cursor-pointer disabled:opacity-70`} style={{ ...G.input, background: "#0d1117" }}>
-              {!holder && <option value="">Pick a team member</option>}
-              {(tech ? team.filter((n) => n === me.name) : team).map((n) => <option key={n} value={n}>{n}</option>)}
-            </select>
-          </label>
-        )}
-        {action !== "check_in" && !fixedProjectId && (
-          <label className={labelCls}>Project{needsProject ? "" : " (optional)"}
+    <Shell title={`${label}: ${items.length} item${items.length === 1 ? "" : "s"}`} onClose={onClose}>
+      <div className="grid grid-cols-1 gap-3">
+        {action === "reserve" && !fixedProjectId && (
+          <label className={labelCls}>Project
             <select value={projectId} onChange={(e) => setProjectId(e.target.value)} className={`${inputCls} cursor-pointer`} style={{ ...G.input, background: "#0d1117" }}>
-              <option value="">{needsProject ? "Pick a project" : "None"}</option>
+              <option value="">Pick a project</option>
               {projects.map((p) => <option key={p.id} value={p.id}>{p.name} — {p.client}</option>)}
             </select>
           </label>
         )}
-        <label className={`${labelCls} sm:col-span-2`}>Purpose
-          <input value={purpose} onChange={(e) => setPurpose(e.target.value)} placeholder={action === "check_in" ? "Optional" : "e.g. Install day 1"} className={inputCls} style={G.input} />
+        {action === "check_in" && fromProjects.length > 0 && (
+          <label className={labelCls}>Counted stock comes back from
+            <select value={projectId} onChange={(e) => setProjectId(e.target.value)} className={`${inputCls} cursor-pointer`} style={{ ...G.input, background: "#0d1117" }}>
+              <option value="">No project (extra stock)</option>
+              {fromProjects.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+            </select>
+          </label>
+        )}
+        <label className={labelCls}>{action === "mark_defective" ? "What's wrong?" : "Note (optional)"}
+          <input value={notes} onChange={(e) => setNotes(e.target.value)} placeholder={action === "mark_defective" ? "e.g. Cracked housing, no video" : ""} className={inputCls} style={G.input} />
         </label>
       </div>
       <div className="rounded-xl max-h-64 overflow-y-auto" style={G.subtle}>
         {items.map((i) => (
           <div key={i.id} className="flex items-center justify-between gap-3 px-3 py-2" style={{ borderBottom: "1px solid rgba(255,255,255,0.04)" }}>
-            <div className="min-w-0"><p className="text-white text-body font-bold truncate">{itemTitle(i)}</p><p className="text-[#8b949e] text-meta font-mono truncate">{i.kind === "unit" ? i.serialNumber || "No serial" : `${i.quantityOnHand} on hand${i.myCheckedOut ? ` · ${i.myCheckedOut} with you` : ""}`}</p></div>
+            <div className="min-w-0"><p className="text-white text-body font-bold truncate">{itemTitle(i)}</p><p className="text-[#8b949e] text-meta truncate">{available(i)}</p></div>
             {i.kind === "bulk" && <input type="number" min={1} value={qty[i.id] ?? ""} onChange={(e) => setQty({ ...qty, [i.id]: e.target.value })} className="w-20 h-8 rounded-lg px-2 text-body text-white text-right" style={G.input} aria-label={`Quantity of ${itemTitle(i)}`} />}
           </div>
         ))}
       </div>
-      <p className="text-[#8b949e] text-meta">All or nothing: if any item can't be {label.toLowerCase()}ed, nothing changes.</p>
+      <p className="text-[#8b949e] text-meta">All or nothing: if any item can't be changed, nothing changes.</p>
       <div className="flex gap-2">
         <button onClick={onClose} className="flex-1 h-10 rounded-xl text-[#8b949e] text-[14px] font-bold cursor-pointer" style={G.btn}>Cancel</button>
-        <button onClick={submit} disabled={busy} className="flex-1 h-10 rounded-xl text-white text-[14px] font-extrabold cursor-pointer disabled:opacity-50 flex items-center justify-center gap-1.5" style={{ background: "#3b82f6" }}>{busy && <Loader2 className="w-3.5 h-3.5 animate-spin" />}{label}</button>
+        <button onClick={submit} disabled={busy} className="flex-1 h-10 rounded-xl text-white text-[14px] font-extrabold cursor-pointer disabled:opacity-50 flex items-center justify-center gap-1.5" style={{ background: action === "mark_defective" ? "#e11d48" : "#3b82f6" }}>{busy && <Loader2 className="w-3.5 h-3.5 animate-spin" />}{label}</button>
       </div>
     </Shell>
   );
 }
 
-// The CSV export's columns (InventoryPage); the template and the import use the same ones.
-export const INVENTORY_CSV_COLUMNS = ["Kind", "Name", "Manufacturer", "Model", "Category", "Part number", "Size/spec", "Serial", "MAC", "Quantity", "Low-stock level", "Status", "Location", "Storage spot", "Project", "Holder", "Supplier", "Purchase date", "Warranty expiry", "Purchase cost"];
+// The CSV export's columns (InventoryPage); the template and the import use the same ones. Files
+// exported before EEST-009 also had Kind and Holder: still accepted (Kind decides when present).
+const OLD_CSV_COLUMNS = ["Kind", "Holder"];
+export const INVENTORY_CSV_COLUMNS = ["Name", "Manufacturer", "Model", "Category", "Part number", "Size/spec", "Serial", "MAC", "Quantity", "Low-stock level", "Status", "Location", "Storage spot", "Project", "Supplier", "Purchase date", "Warranty expiry", "Purchase cost"];
 
 // A small CSV parser: quoted fields, doubled quotes, commas and newlines inside quotes.
 export function parseCsv(text: string): string[][] {
@@ -147,7 +154,7 @@ export function ImportModal({ onClose, onImported }: { onClose: () => void; onIm
     const [header, ...body] = parseCsv(await file.text());
     if (!header || body.length === 0) { toast.error("The file has no rows"); setRows([]); return; }
     const cols = header.map((h) => h.trim());
-    const unknown = cols.filter((c) => c && !INVENTORY_CSV_COLUMNS.includes(c));
+    const unknown = cols.filter((c) => c && !INVENTORY_CSV_COLUMNS.includes(c) && !OLD_CSV_COLUMNS.includes(c));
     if (unknown.length) toast.warning(`Ignoring unknown columns: ${unknown.join(", ")}`);
     const parsed = body.map((r) => Object.fromEntries(cols.map((c, i) => [c, (r[i] ?? "").trim()])));
     setRows(parsed);
@@ -167,7 +174,7 @@ export function ImportModal({ onClose, onImported }: { onClose: () => void; onIm
 
   return (
     <Shell title="Import inventory from CSV" onClose={onClose} width={720}>
-      <p className="text-[#8b949e] text-body">Use the template (the same columns as Export CSV). Each row becomes a tracked unit or a bulk item, logged as received. Status, Project and Holder are ignored: everything arrives in storage.</p>
+      <p className="text-[#8b949e] text-body">Use the template (the same columns as Export CSV). Each row is logged as received. A row with a serial number is one item tracked by its serial; a row without is counted by its quantity. Status and Project are ignored: everything arrives in storage.</p>
       <div className="flex items-center gap-2 flex-wrap">
         <button onClick={() => downloadCSV("inventory-import-template.csv", [INVENTORY_CSV_COLUMNS])} className="flex items-center gap-1.5 h-9 px-3 rounded-xl text-[#c9d1d9] hover:text-white text-body font-bold cursor-pointer" style={G.btn}><FileDown className="w-3.5 h-3.5" /> Download template</button>
         <label className="flex items-center gap-1.5 h-9 px-3 rounded-xl text-white text-body font-bold cursor-pointer" style={{ background: "#3b82f6" }}><Upload className="w-3.5 h-3.5" /> {fileName ? "Choose another file" : "Upload CSV"}<input type="file" accept=".csv,text/csv" className="hidden" onChange={onFile} /></label>
@@ -182,7 +189,7 @@ export function ImportModal({ onClose, onImported }: { onClose: () => void; onIm
               <div key={c.index} className="flex items-start gap-2 px-3 py-2" style={{ borderBottom: "1px solid rgba(255,255,255,0.04)" }}>
                 {c.errors.length ? <AlertTriangle className="w-3.5 h-3.5 text-rose-400 flex-shrink-0 mt-0.5" /> : <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 flex-shrink-0 mt-0.5" />}
                 <div className="min-w-0 flex-1">
-                  <p className="text-white text-body font-bold truncate"><span className="text-[#8b949e] font-normal">Row {c.index + 2} · </span>{c.name || "(no name)"} <span className="text-[#8b949e] font-normal">· {c.kind === "unit" ? "Tracked unit" : "Bulk"}{rows[c.index]?.Serial ? ` · ${rows[c.index].Serial}` : rows[c.index]?.Quantity ? ` · qty ${rows[c.index].Quantity}` : ""}</span></p>
+                  <p className="text-white text-body font-bold truncate"><span className="text-[#8b949e] font-normal">Row {c.index + 2} · </span>{c.name || "(no name)"} <span className="text-[#8b949e] font-normal">{rows[c.index]?.Serial ? `· S/N ${rows[c.index].Serial}` : `· qty ${rows[c.index]?.Quantity || 0}`}</span></p>
                   {c.errors.map((e, i) => <p key={i} className="text-rose-400 text-meta">{e}</p>)}
                 </div>
               </div>

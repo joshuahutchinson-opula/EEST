@@ -3,9 +3,12 @@ import { signFileUrls } from "./uploads";
 
 // Inventory (F19). Tracked units have a status; bulk stock only has a quantity. Status and quantity
 // change only through an action, and every action writes one inventory_transactions row.
+// EEST-009: inventory is materials for projects only. Nothing is checked out to a person any more
+// (old check-outs were converted at startup, see db.ts); "check_in" is shown as Return to storage,
+// "reserve" as Assign to project and "mark_defective" as Report a problem.
 
 export const UNIT_STATUSES = [
-  "in_storage", "checked_out", "reserved", "installed", "defective", "under_repair", "to_be_returned", "returned_to_supplier", "retired",
+  "in_storage", "reserved", "installed", "defective", "under_repair", "to_be_returned", "returned_to_supplier", "retired",
 ] as const;
 export type UnitStatus = (typeof UNIT_STATUSES)[number];
 
@@ -14,27 +17,32 @@ export const INVENTORY_ACTIONS = [
 ] as const;
 export type InventoryAction = (typeof INVENTORY_ACTIONS)[number];
 
-// What Tech may do from the Inventory tab. Installing and removing go through the Installation tab
-// (which has its own project access checks); "received" is only ever logged by item creation.
-export const TECH_ACTIONS: InventoryAction[] = ["check_out", "check_in", "mark_defective"];
+// "check_out" stays in the list only so old history rows still read; no flow logs it any more.
+// What Tech may do from the Inventory tab: return to storage and report a problem. Installing and
+// removing go through the Installation tab (which has its own project access checks); "received"
+// is only ever logged by item creation.
+export const TECH_ACTIONS: InventoryAction[] = ["check_in", "mark_defective"];
+// Tech may return a unit to storage from these (not from defective or under repair: an admin decides).
+export const TECH_RETURN_FROM: UnitStatus[] = ["reserved", "to_be_returned"];
 // Actions offered on an item's detail page (the rest are logged by other flows).
-export const MANUAL_ACTIONS: InventoryAction[] = ["received", "check_out", "check_in", "reserve", "mark_defective", "send_for_repair", "send_to_supplier", "retire", "adjust"];
+export const MANUAL_ACTIONS: InventoryAction[] = ["received", "check_in", "reserve", "mark_defective", "send_for_repair", "send_to_supplier", "retire", "adjust"];
 
 // For each unit action: the statuses it can start from and the status it leaves the unit in.
 const UNIT_TRANSITIONS: Partial<Record<InventoryAction, { from: UnitStatus[]; to: UnitStatus }>> = {
-  check_out: { from: ["in_storage", "reserved"], to: "checked_out" },
-  check_in: { from: ["checked_out", "reserved", "to_be_returned", "under_repair", "defective"], to: "in_storage" },
+  check_in: { from: ["reserved", "to_be_returned", "under_repair", "defective"], to: "in_storage" },
   reserve: { from: ["in_storage"], to: "reserved" },
-  install: { from: ["in_storage", "checked_out", "reserved"], to: "installed" },
-  remove_from_site: { from: ["installed"], to: "to_be_returned" },
-  mark_defective: { from: ["in_storage", "checked_out", "reserved", "installed", "to_be_returned", "under_repair"], to: "defective" },
+  install: { from: ["in_storage", "reserved"], to: "installed" },
+  // Back to Reserved for the same project (EEST-009); toBeReturned (a deleted project) instead.
+  remove_from_site: { from: ["installed"], to: "reserved" },
+  mark_defective: { from: ["in_storage", "reserved", "installed", "to_be_returned", "under_repair"], to: "defective" },
   send_for_repair: { from: ["defective", "in_storage", "to_be_returned"], to: "under_repair" },
   send_to_supplier: { from: ["in_storage", "defective", "under_repair", "to_be_returned"], to: "returned_to_supplier" },
   retire: { from: ["in_storage", "defective", "under_repair", "to_be_returned", "returned_to_supplier"], to: "retired" },
 };
 // Bulk actions and the sign of their effect on quantity_on_hand ("adjust" sets an absolute count).
-// Reserving bulk stock for a project takes it off the shelf; checking it in puts it back.
-const BULK_EFFECT: Partial<Record<InventoryAction, 1 | -1 | 0>> = { received: 1, check_out: -1, check_in: 1, install: -1, reserve: -1, adjust: 0 };
+// Assigning bulk stock to a project takes it off the shelf; returning it puts it back. Reporting a
+// problem takes that many off the shelf (logged with the note).
+const BULK_EFFECT: Partial<Record<InventoryAction, 1 | -1 | 0>> = { received: 1, check_in: 1, install: -1, reserve: -1, mark_defective: -1, adjust: 0 };
 
 export interface ActionInput {
   action: InventoryAction;
@@ -45,9 +53,9 @@ export interface ActionInput {
   destination?: string | null;
   notes?: string | null;
   installDeviceId?: string | null;
-  // Check out: who takes it (default: whoever logs it). Check in: who returned it.
-  holder?: Actor | null;
-  // Shared by every item in one batch check-out / check-in (F21).
+  // remove_from_site: mark the unit To be returned instead of Reserved (the project was deleted).
+  toBeReturned?: boolean;
+  // Shared by every item in one batch action (F21).
   batchId?: string | null;
 }
 
@@ -116,27 +124,23 @@ export async function applyAction(client: PoolClient, itemId: string, input: Act
     if (!t.from.includes(item.status)) throw new InventoryError(`Can't ${action.replace(/_/g, " ")} a unit that is ${String(item.status).replace(/_/g, " ")}`, 409);
     if (action === "reserve" && !projectId) throw new InventoryError("Pick the project to reserve it for");
     if (action === "install" && !projectId) throw new InventoryError("Pick the project it is installed at");
-    statusAfter = t.to;
+    statusAfter = action === "remove_from_site" && input.toBeReturned ? "to_be_returned" : t.to;
     quantity = 1;
     quantityAfter = 1;
 
-    // Holder: whoever it was checked out to. Project: the one it's reserved for / installed at, or
-    // checked out for (a reserved unit checked out keeps its project).
-    const holding = statusAfter === "checked_out";
-    const takenBy = input.holder ?? actor;
-    const atProject = statusAfter === "reserved" || statusAfter === "installed" || (holding && !!(projectId || (item.status === "reserved" && item.project_id)));
+    // Project: the one it's reserved for / installed at (removed from site keeps its project).
+    const atProject = statusAfter === "reserved" || statusAfter === "installed";
     if (statusAfter === "in_storage" && !locationId) locationId = item.location_id || (await defaultLocationId(client));
     await client.query(
       `UPDATE inventory_items SET status = $2,
-         holder_name = $3, holder_email = $4,
-         project_id = $5,
-         install_device_id = $6,
-         location_id = COALESCE($7, location_id),
+         holder_name = NULL, holder_email = NULL,
+         project_id = $3,
+         install_device_id = $4,
+         location_id = COALESCE($5, location_id),
          updated_at = NOW()
        WHERE id = $1`,
       [
         item.id, statusAfter,
-        holding ? takenBy.name : null, holding ? takenBy.email : null,
         atProject ? projectId || item.project_id : null,
         statusAfter === "installed" ? input.installDeviceId || null : null,
         locationId,
@@ -163,26 +167,17 @@ export async function applyAction(client: PoolClient, itemId: string, input: Act
     );
   }
 
-  // clock_timestamp(), not NOW(): two actions in one transaction (removed from site, then checked
-  // in) must keep their order in the timeline.
-  const holder = action === "check_out" || action === "check_in" ? input.holder ?? actor : null;
-  // Bulk stock checked back in without a project counts against the project its holder last took it
-  // out for, so a project's inventory panel stops showing it as out.
-  let txProjectId = projectId;
-  if (!txProjectId && item.kind === "bulk" && action === "check_in" && holder?.email) {
-    txProjectId = (await client.query(
-      `SELECT project_id FROM inventory_transactions WHERE item_id = $1 AND action IN ('check_out', 'reserve') AND project_id IS NOT NULL
-         AND lower(COALESCE(holder_email, user_email)) = lower($2) ORDER BY created_at DESC LIMIT 1`,
-      [item.id, holder.email]
-    )).rows[0]?.project_id ?? null;
-  }
+  // clock_timestamp(), not NOW(): two actions in one transaction (removed from site, then returned
+  // to storage) must keep their order in the timeline. Bulk stock returned "from" a project carries
+  // that project, so the project's assigned count drops.
+  const txProjectId = projectId;
   const log = await client.query(
     `INSERT INTO inventory_transactions (item_id, user_name, user_email, action, quantity, purpose, notes, project_id, location_id, destination, install_device_id, status_after, quantity_after,
        holder_name, holder_email, batch_id, created_at)
      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, clock_timestamp()) RETURNING id`,
     [item.id, actor.name, actor.email, action, quantity, input.purpose || null, input.notes || null,
-     txProjectId || (action === "remove_from_site" || (action === "check_out" && item.kind === "unit" && item.status === "reserved") ? item.project_id : null),
-     locationId, input.destination || null, input.installDeviceId || null, statusAfter, quantityAfter, holder?.name ?? null, holder?.email ?? null, input.batchId || null]
+     txProjectId || (action === "remove_from_site" || (action === "check_in" && item.kind === "unit" && item.status === "reserved") ? item.project_id : null),
+     locationId, input.destination || null, input.installDeviceId || null, statusAfter, quantityAfter, null, null, input.batchId || null]
   );
   return log.rows[0].id;
 }
@@ -228,8 +223,6 @@ export function mapItem(row: any, tech: boolean) {
     locationId: row.location_id || undefined,
     locationName: row.location_name || undefined,
     storageSpot: row.storage_spot || undefined,
-    holderName: row.holder_name || undefined,
-    holderEmail: row.holder_email || undefined,
     projectId: row.project_id || undefined,
     projectName: row.project_name || undefined,
     installDeviceId: row.install_device_id || undefined,

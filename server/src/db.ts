@@ -573,6 +573,50 @@ export async function initDB() {
     }
     await client.query(`CREATE INDEX IF NOT EXISTS inventory_transactions_batch_idx ON inventory_transactions (batch_id) WHERE batch_id IS NOT NULL`);
 
+    // EEST-009: inventory is materials for projects, so nothing is checked out to a person any more.
+    // Once: checked-out units on a project become Reserved for it, the rest go back to storage, and
+    // counted stock checked out with no project goes back on the shelf. Each gets a history line.
+    // (Counted stock checked out for a project already counts as assigned to it.) Holder columns stay.
+    const converted = await client.query(`SELECT 1 FROM app_settings WHERE key = 'eest009_checked_out_converted'`);
+    if (!converted.rows.length) {
+      await client.query(`
+        WITH conv AS (
+          UPDATE inventory_items SET status = 'reserved', holder_name = NULL, holder_email = NULL, updated_at = NOW()
+          WHERE kind = 'unit' AND status = 'checked_out' AND project_id IS NOT NULL RETURNING id, project_id
+        )
+        INSERT INTO inventory_transactions (item_id, user_name, action, quantity, project_id, status_after, quantity_after, notes, created_at)
+        SELECT id, 'EEST', 'reserve', 1, project_id, 'reserved', 1, 'Converted from checked out to reserved for the project', clock_timestamp() FROM conv`);
+      await client.query(`
+        WITH conv AS (
+          UPDATE inventory_items SET status = 'in_storage', holder_name = NULL, holder_email = NULL, project_id = NULL,
+            location_id = COALESCE(location_id, (SELECT id FROM inventory_locations WHERE is_default LIMIT 1)), updated_at = NOW()
+          WHERE kind = 'unit' AND status = 'checked_out' RETURNING id, location_id
+        )
+        INSERT INTO inventory_transactions (item_id, user_name, action, quantity, location_id, status_after, quantity_after, notes, created_at)
+        SELECT id, 'EEST', 'check_in', 1, location_id, 'in_storage', 1, 'Converted from checked out to in storage', clock_timestamp() FROM conv`);
+      const loose = await client.query(`
+        SELECT ii.id, ii.quantity_on_hand, ii.location_id,
+               -(COALESCE(SUM(it.quantity) FILTER (WHERE it.action = 'check_out'), 0) + COALESCE(SUM(it.quantity) FILTER (WHERE it.action = 'check_in'), 0))::int AS outstanding
+        FROM inventory_items ii JOIN inventory_transactions it ON it.item_id = ii.id AND it.project_id IS NULL AND it.action IN ('check_out', 'check_in')
+        WHERE ii.kind = 'bulk' GROUP BY ii.id`);
+      for (const r of loose.rows) {
+        if (r.outstanding <= 0) continue;
+        const after = (Number(r.quantity_on_hand) || 0) + r.outstanding;
+        await client.query(`UPDATE inventory_items SET quantity_on_hand = $2, updated_at = NOW() WHERE id = $1`, [r.id, after]);
+        await client.query(
+          `INSERT INTO inventory_transactions (item_id, user_name, action, quantity, location_id, quantity_after, notes, created_at)
+           VALUES ($1, 'EEST', 'check_in', $2, $3, $4, 'Converted from checked out to in storage', clock_timestamp())`,
+          [r.id, r.outstanding, r.location_id, after]
+        );
+      }
+      await client.query(`
+        INSERT INTO inventory_transactions (item_id, user_name, action, quantity, project_id, quantity_after, notes, created_at)
+        SELECT DISTINCT ON (it.item_id, it.project_id) it.item_id, 'EEST', 'reserve', 0, it.project_id, ii.quantity_on_hand, 'Converted from checked out to reserved for the project', clock_timestamp()
+        FROM inventory_transactions it JOIN inventory_items ii ON ii.id = it.item_id
+        WHERE ii.kind = 'bulk' AND it.action = 'check_out' AND it.project_id IS NOT NULL`);
+      await client.query(`INSERT INTO app_settings (key, value, updated_by) VALUES ('eest009_checked_out_converted', 'true', 'System') ON CONFLICT (key) DO NOTHING`);
+    }
+
     // Rows imported from Microsoft Planner (scripts/seedPlanner.ts) keep their Planner id so a re-run
     // skips them.
     await client.query(`ALTER TABLE projects ADD COLUMN IF NOT EXISTS planner_task_id TEXT`);

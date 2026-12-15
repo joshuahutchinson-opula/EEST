@@ -740,7 +740,7 @@ async function seedInventory(c: PoolClient, cams: Record<"camA" | "camC" | "camD
     cIds.push(await unit({ device: cams.camC, name: "IP camera, bullet", serial: ab?.serial_number ?? `DMO-C-${2001 + i}`, mac: ab?.mac_address ?? mac(200 + i), supplier: "Island Tech Distributors", cost: 465, boughtAgo: i === 4 ? 347 : 140, warrantyIn: i === 4 ? 18 : undefined, categoryId: camerasCat }));
   }
   for (let i = 0; i < 2; i++) await act(cIds[i], { action: "install", projectId: projects.ormVss, installDeviceId: ormDone[i]?.id ?? null }, marvin, 35 - i, 14);
-  await act(cIds[2], { action: "check_out", projectId: projects.ormVss, purpose: "Spare for Docks" }, marvin, 40);
+  await act(cIds[2], { action: "reserve", projectId: projects.ormVss, purpose: "Spare for Docks" }, marvin, 40);
   await act(cIds[2], { action: "mark_defective", notes: "IR LEDs dead out of the box" }, marvin, 38);
   await act(cIds[3], { action: "install", projectId: projects.ormVss }, marvin, 34);
   await act(cIds[3], { action: "remove_from_site", notes: "Replaced under warranty: image fogging" }, marvin, 12);
@@ -752,8 +752,8 @@ async function seedInventory(c: PoolClient, cams: Record<"camA" | "camC" | "camD
     dIds.push(await unit({ device: cams.camD, name: "IP camera, PTZ", serial: `DMO-D-${3001 + i}`, mac: mac(300 + i), supplier: SUPPLIER, cost: 1240, boughtAgo: i === 3 ? 356 : 45, warrantyIn: i === 3 ? 9 : undefined, locationId: i === 3 ? van : storage, categoryId: camerasCat }));
   }
   // Marvin's batch: two of model A and one of model D, for the CBMC job.
-  for (const id of [aIds[3], aIds[4], dIds[0]]) await act(id, { action: "check_out", projectId: projects.cbmcVss, purpose: "Corridors install", holder: marvin, batchId: batch }, admin, 4, 8);
-  await act(dIds[1], { action: "check_out", projectId: projects.pdhVss, purpose: "Perimeter Fence", holder: akeem }, admin, 2, 8);
+  for (const id of [aIds[3], aIds[4], dIds[0]]) await act(id, { action: "reserve", projectId: projects.cbmcVss, purpose: "Corridors install", batchId: batch }, admin, 4, 8);
+  await act(dIds[1], { action: "reserve", projectId: projects.pdhVss, purpose: "Perimeter Fence" }, admin, 2, 8);
 
   // A tracked switch model with no Device Library entry: 1 reserved for SCPS, 3 in storage.
   const sIds: string[] = [];
@@ -782,15 +782,15 @@ async function seedInventory(c: PoolClient, cams: Record<"camA" | "camC" | "camD
     );
     bulk[name] = id;
   }
-  await act(bulk["Cat6 UTP cable, 305 m box"], { action: "check_out", quantity: 4, projectId: projects.cbmcVss, holder: akeem }, admin, 28);
-  await act(bulk["Cat6 UTP cable, 305 m box"], { action: "check_in", quantity: 1, holder: akeem, notes: "Part box returned" }, admin, 6);
-  await act(bulk["RJ45 connectors, 100 pack"], { action: "check_out", quantity: 8, projectId: projects.pdhVss, holder: marvin }, admin, 5); // leaves 2 (low: 5)
+  await act(bulk["Cat6 UTP cable, 305 m box"], { action: "reserve", quantity: 4, projectId: projects.cbmcVss }, admin, 28);
+  await act(bulk["Cat6 UTP cable, 305 m box"], { action: "check_in", quantity: 1, projectId: projects.cbmcVss, notes: "Part box returned" }, admin, 6);
+  await act(bulk["RJ45 connectors, 100 pack"], { action: "reserve", quantity: 8, projectId: projects.pdhVss }, admin, 5); // leaves 2 (low: 5)
   await act(bulk["Camera wall mount, small"], { action: "install", quantity: 10, projectId: projects.ormVss }, marvin, 33);
   await act(bulk["Camera wall mount, small"], { action: "reserve", quantity: 6, projectId: projects.cbmcVss }, admin, 20);
   await act(bulk["Camera pole mount, large"], { action: "reserve", quantity: 4, projectId: projects.pdhVss }, admin, 9);
   await act(bulk["Camera pole mount, large"], { action: "reserve", quantity: 3, projectId: projects.cbmcVss }, admin, 7); // leaves 3 (low: 3)
   await act(bulk["12V 5A power supply"], { action: "install", quantity: 6, projectId: projects.ormVss }, marvin, 32);
-  await act(bulk["12V 5A power supply"], { action: "check_out", quantity: 3, projectId: projects.cbmcVss, holder: marvin }, admin, 4); // leaves 3 (low: 4)
+  await act(bulk["12V 5A power supply"], { action: "reserve", quantity: 3, projectId: projects.cbmcVss }, admin, 4); // leaves 3 (low: 4)
   await act(bulk["24V 10A power supply"], { action: "adjust", quantity: 7, notes: "Stock count: one damaged in storage" }, admin, 15);
 
   return { units, bulk: bulkItems.length };
