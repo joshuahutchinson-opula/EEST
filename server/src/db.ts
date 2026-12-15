@@ -953,6 +953,17 @@ export async function initDB() {
     `);
     await client.query(`CREATE TABLE IF NOT EXISTS cams_sla_leads (client_id UUID NOT NULL REFERENCES clients(id) ON DELETE CASCADE, quarter TEXT NOT NULL, project_id UUID REFERENCES projects(id) ON DELETE SET NULL, devices INTEGER, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), PRIMARY KEY (client_id, quarter))`);
 
+    // The maintenance SLA's details (EEST-015): start, optional end, visits per year (sets the
+    // maintenance interval in CAMS), whether anyone has answered the SLA question for the client
+    // (existing clients start unanswered), and the end date already reminded about / turned into a
+    // lead, so each happens once per end date.
+    await client.query(`ALTER TABLE clients ADD COLUMN IF NOT EXISTS sla_start DATE`);
+    await client.query(`ALTER TABLE clients ADD COLUMN IF NOT EXISTS sla_end DATE`);
+    await client.query(`ALTER TABLE clients ADD COLUMN IF NOT EXISTS sla_visits_per_year INTEGER NOT NULL DEFAULT 4`);
+    await client.query(`ALTER TABLE clients ADD COLUMN IF NOT EXISTS sla_answered BOOLEAN NOT NULL DEFAULT FALSE`);
+    await client.query(`ALTER TABLE clients ADD COLUMN IF NOT EXISTS sla_end_reminded_for DATE`);
+    await client.query(`ALTER TABLE clients ADD COLUMN IF NOT EXISTS sla_end_lead_for DATE`);
+
     // Renewal leads (INT-4): CAMS's daily list of warranties and MSAs expiring in the next 90 days
     // becomes one sales lead per client per quarter. Each expiring item is on at most one lead
     // (keyed by CAMS item and its expiry date, so a renewed warranty can come round again).

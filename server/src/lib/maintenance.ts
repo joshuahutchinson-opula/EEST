@@ -5,17 +5,19 @@ import { supportProjectFor } from "./camsRequests";
 import { syncTaskToCalendar } from "./calendarSync";
 import { notifyTeamMembers } from "./notify";
 import { taskLink } from "./links";
+import { slaRunning } from "./sla";
 
 // Service Due becomes booked maintenance visits (INT-3). Each day CAMS sends the assets due for
 // service in the next 21 days (and any overdue), grouped by client and zone.
-// - Clients on a maintenance SLA (clients.maintenance_sla): one maintenance task per client site on
+// - Clients on a maintenance SLA that is running (clients.maintenance_sla, not past sla_end,
+//   EEST-015): one maintenance task per client site on
 //   the client's Support item, listing the devices, due on the earliest device date, assigned to
 //   the client's usual technician (the person who completed most of its support tasks in the last
 //   year; unassigned when there's none). A site with an open maintenance task gets the new devices
 //   added to it. The task is on the Calendar like any task with a due date.
 // - Clients without an SLA: one SLA sales lead per client per quarter.
 // Ticking a device off (here or in the CAMS field app) resets its Next Service Due in CAMS (today
-// + 3 months); completing the task ticks off the rest.
+// + the client's maintenance interval, 3 months or its SLA's); completing the task ticks off the rest.
 
 export interface DueAsset { type: string; id: number; name: string; next_service_due: string | null; eest_device_id?: string | null }
 export interface DueZone { zone_id?: number | null; zone: string; assets: DueAsset[] }
@@ -43,13 +45,13 @@ const describe = (items: { name: string; zone: string | null; due_date: string |
 export async function ingestServiceDue(clients: DueClient[]): Promise<{ tasksCreated: number; tasksUpdated: number; devicesAdded: number; leads: number; unlinked: number }> {
   const out = { tasksCreated: 0, tasksUpdated: 0, devicesAdded: 0, leads: 0, unlinked: 0 };
   for (const dc of clients) {
-    const client = (await pool.query(`SELECT id, name, maintenance_sla, is_demo, archived FROM clients WHERE cams_client_id = $1`, [dc.cams_client_id])).rows[0];
+    const client = (await pool.query(`SELECT id, name, maintenance_sla, sla_end, is_demo, archived FROM clients WHERE cams_client_id = $1`, [dc.cams_client_id])).rows[0];
     if (!client || client.is_demo || client.archived) { out.unlinked++; continue; }
     const zones = (dc.zones || []).map((z) => ({ ...z, assets: (z.assets || []).filter((a) => ASSET_TYPES.has(a.type) && Number.isInteger(Number(a.id))) })).filter((z) => z.assets.length);
     const total = zones.reduce((n, z) => n + z.assets.length, 0);
     if (!total) continue;
 
-    if (!client.maintenance_sla) {
+    if (!slaRunning(client)) {
       // One SLA lead per client per quarter.
       const quarter = quarterOf();
       if ((await pool.query(`SELECT 1 FROM cams_sla_leads WHERE client_id = $1 AND quarter = $2`, [client.id, quarter])).rows.length) continue;

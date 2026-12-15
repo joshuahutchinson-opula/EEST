@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { motion } from "motion/react";
+import { clsx } from "clsx";
 import { AlertTriangle, Loader2, Plus, Trash2, X } from "lucide-react";
 import { API, ApiError } from "../../api";
 import { G } from "../../lib/constants";
 import { clientLabel, clientMatches } from "../../lib/utils";
-import type { ClientContact, ClientMergePreview, ClientSummary } from "../../types";
+import type { ClientContact, ClientMergePreview, ClientSlaInput, ClientSummary } from "../../types";
 
 export const apiErrorText = (err: unknown, fallback: string) => (err instanceof ApiError ? (err.body as { error?: string } | null)?.error : null) || fallback;
 
@@ -29,25 +30,88 @@ export function Modal({ title, onClose, children, width = 480 }: { title: string
 
 const blankContact = (): ClientContact => ({ name: "", title: "", email: "", phone: "" });
 
+// The maintenance SLA question (EEST-015): Yes / No (No by default); for Yes, a start date, an
+// optional end date and visits per year (4 = every 3 months). Used by Add client, Edit and the
+// client page's SLA switch.
+export interface SlaDraft { has: boolean; start: string; end: string; visitsPerYear: number }
+export const SLA_VISIT_OPTIONS: [number, string][] = [[12, "12 (monthly)"], [6, "6 (every 2 months)"], [4, "4 (every 3 months)"], [3, "3 (every 4 months)"], [2, "2 (every 6 months)"], [1, "1 (yearly)"]];
+export const slaDraftOf = (c?: ClientSummary): SlaDraft => ({ has: !!c?.sla?.on, start: c?.sla?.start ?? "", end: c?.sla?.end ?? "", visitsPerYear: c?.sla?.visitsPerYear ?? 4 });
+export const slaInputOf = (d: SlaDraft): ClientSlaInput => (d.has ? { has: true, start: d.start, end: d.end || null, visitsPerYear: d.visitsPerYear } : { has: false });
+export const slaDraftError = (d: SlaDraft) => (!d.has ? null : !d.start ? "Enter the SLA's start date" : d.end && d.end < d.start ? "The SLA can't end before it starts" : null);
+
+export function SlaFields({ value, onChange }: { value: SlaDraft; onChange: (d: SlaDraft) => void }) {
+  return (
+    <div className="space-y-2">
+      <p className="text-white text-body font-extrabold">Does this client have a maintenance SLA?</p>
+      <div className="flex gap-2">
+        {([[false, "No"], [true, "Yes"]] as const).map(([v, label]) => (
+          <button key={label} type="button" onClick={() => onChange({ ...value, has: v })} className={clsx("h-8 px-4 rounded-lg text-body font-bold cursor-pointer", value.has === v ? "text-white" : "text-[#8b949e]")} style={value.has === v ? { background: "#3b82f6" } : G.btn}>{label}</button>
+        ))}
+      </div>
+      {value.has && (
+        <div className="grid grid-cols-3 gap-2">
+          <div><label className={labelCls}>Start *</label><input type="date" value={value.start} onChange={(e) => onChange({ ...value, start: e.target.value })} className={inputCls} style={G.input} /></div>
+          <div><label className={labelCls}>End</label><input type="date" value={value.end} onChange={(e) => onChange({ ...value, end: e.target.value })} className={inputCls} style={G.input} /></div>
+          <div><label className={labelCls}>Visits per year</label>
+            <select value={value.visitsPerYear} onChange={(e) => onChange({ ...value, visitsPerYear: Number(e.target.value) })} className={clsx(inputCls, "cursor-pointer")} style={{ ...G.input, background: "#0d1117" }}>
+              {SLA_VISIT_OPTIONS.map(([n, label]) => <option key={n} value={n}>{label}</option>)}
+            </select>
+          </div>
+        </div>
+      )}
+      {value.has && <p className="text-[#8b949e] text-meta">Sent to CAMS, where it sets how often this client's devices are due for service. Leave End empty for an SLA with no end date.</p>}
+    </div>
+  );
+}
+
+// The client page's SLA switch opens this: the same fields, saved on their own.
+export function SlaModal({ client, onClose, onSaved }: { client: ClientSummary; onClose: () => void; onSaved: () => void }) {
+  const [sla, setSla] = useState<SlaDraft>(() => slaDraftOf(client));
+  const [saving, setSaving] = useState(false);
+  const error = slaDraftError(sla);
+  const save = async () => {
+    if (error || saving) return;
+    setSaving(true);
+    try { await API.clients.update(client.id, { sla: slaInputOf(sla) }); toast.success("Maintenance SLA saved"); onSaved(); }
+    catch (err) { toast.error(apiErrorText(err, "Failed to save the SLA")); setSaving(false); }
+  };
+  return (
+    <Modal title={`Maintenance SLA: ${client.name}`} onClose={onClose}>
+      <div className="space-y-4">
+        <SlaFields value={sla} onChange={setSla} />
+        {error && <p className="text-amber-300 text-meta">{error}</p>}
+        <div className="flex gap-2 pt-1">
+          <button type="button" onClick={onClose} className="flex-1 h-10 rounded-xl text-[#8b949e] text-[14px] font-bold cursor-pointer" style={G.btn}>Cancel</button>
+          <button type="button" onClick={save} disabled={!!error || saving} className="flex-1 h-10 rounded-xl text-white text-[14px] font-extrabold cursor-pointer disabled:opacity-40 flex items-center justify-center gap-1.5" style={{ background: "#3b82f6" }}>{saving && <Loader2 className="w-3.5 h-3.5 animate-spin" />}Save</button>
+        </div>
+      </div>
+    </Modal>
+  );
+}
+
 // Add client and Edit client share one short form (EEST-010): name, code and contacts, each with a
-// "receives approval requests" tick; adding also takes a first site.
+// "receives approval requests" tick, and the maintenance SLA question (EEST-015); adding also takes
+// a first site.
 export function ClientFormModal({ client, onClose, onSaved }: { client?: ClientSummary; onClose: () => void; onSaved: (c: ClientSummary) => void }) {
   const editing = !!client;
   const [name, setName] = useState(client?.name ?? "");
   const [code, setCode] = useState(client?.code ?? "");
   const [contacts, setContacts] = useState<ClientContact[]>(() => (client?.contacts.length ? client.contacts.map((c) => ({ ...c })) : [blankContact()]));
   const [site, setSite] = useState({ name: "", address: "" });
+  const [sla, setSla] = useState<SlaDraft>(() => slaDraftOf(client));
   const [saving, setSaving] = useState(false);
+  const slaError = slaDraftError(sla);
   const setContact = (i: number, patch: Partial<ClientContact>) => setContacts(contacts.map((c, j) => (j === i ? { ...c, ...patch } : c)));
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim() || saving) return;
+    if (slaError) { toast.error(slaError); return; }
     setSaving(true);
     const list = contacts.filter((c) => c.name.trim()).map((c) => ({ name: c.name.trim(), title: (c.title || "").trim(), email: (c.email || "").trim(), phone: (c.phone || "").trim(), ...(c.approver ? { approver: true } : {}) }));
     try {
       const c = editing
-        ? await API.clients.update(client!.id, { name: name.trim(), code: code.trim(), contacts: list })
-        : await API.clients.create({ name: name.trim(), code: code.trim() || undefined, contacts: list, site: site.name.trim() ? { name: site.name.trim(), address: site.address.trim() } : undefined });
+        ? await API.clients.update(client!.id, { name: name.trim(), code: code.trim(), contacts: list, sla: slaInputOf(sla) })
+        : await API.clients.create({ name: name.trim(), code: code.trim() || undefined, contacts: list, sla: slaInputOf(sla), site: site.name.trim() ? { name: site.name.trim(), address: site.address.trim() } : undefined });
       toast.success(editing ? "Client saved" : "Client added");
       onSaved(c);
     } catch (err) { toast.error(apiErrorText(err, editing ? "Failed to save client" : "Failed to add client")); setSaving(false); }
@@ -79,6 +143,7 @@ export function ClientFormModal({ client, onClose, onSaved }: { client?: ClientS
             <button type="button" onClick={() => setContacts([...contacts, blankContact()])} className="text-blue-400 text-meta font-bold cursor-pointer flex items-center gap-1"><Plus className="w-3 h-3" /> Add contact</button>
           </div>
         </div>
+        <SlaFields value={sla} onChange={setSla} />
         {!editing && (
           <div>
             <p className="text-white text-body font-extrabold mb-2">First site</p>

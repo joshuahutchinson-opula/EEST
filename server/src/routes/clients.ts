@@ -5,6 +5,7 @@ import { loadProjectWorkbook } from "../lib/workbookData";
 import { TECH_HIDDEN_AUDIT_EVENTS, TECH_HIDDEN_AUDIT_FIELDS } from "./audit";
 import { demoClause } from "../lib/demo";
 import { queueCams } from "../lib/camsSync";
+import { mapSla, parseSla, SlaError, slaRunning, type SlaInput } from "../lib/sla";
 
 // Client records: name and short code, contacts, sites, with the client's projects, summary numbers
 // and recent activity. Tech sees only clients they have a project with (Projects pipeline), never
@@ -57,8 +58,10 @@ const mapClient = (row: any, tech: boolean, sites: any[] = []) => {
     code: row.code || undefined,
     archived: row.archived === true,
     isDemo: row.is_demo === true || undefined,
-    // On a maintenance SLA: CAMS Service Due books visits instead of making a lead (INT-3).
-    maintenanceSla: row.maintenance_sla === true,
+    // On a maintenance SLA that is running: CAMS Service Due books visits instead of making a lead
+    // (INT-3); an SLA past its end date counts as none (EEST-015). The SLA's details for admins.
+    maintenanceSla: slaRunning(row),
+    ...(tech ? {} : { sla: mapSla(row) }),
     camsLinked: row.cams_client_id != null,
     contacts,
     mainContact: contacts[0],
@@ -198,19 +201,25 @@ router.get("/:id", async (req: Request, res: Response) => {
   }
 });
 
-// POST /api/clients { name, code?, contacts?, site?: { name, address } } — the Add client form.
+// An SLA's audit line.
+const slaText = (s: SlaInput) => (s.has ? `maintenance SLA yes, from ${s.start}${s.end ? ` until ${s.end}` : ""}, ${s.visitsPerYear} visit${s.visitsPerYear === 1 ? "" : "s"} a year` : "maintenance SLA no");
+
+// POST /api/clients { name, code?, contacts?, sla?: { has, start?, end?, visitsPerYear? }, site?: { name, address } }
+// — the Add client form, which always answers the SLA question (EEST-015).
 router.post("/", requireAdmin, async (req: Request, res: Response) => {
   const name = typeof req.body.name === "string" ? req.body.name.trim() : "";
   if (!name) return res.status(400).json({ error: "name is required" });
   const db = await pool.connect();
   try {
     const code = cleanCode(req.body.code) ?? null;
+    const sla = parseSla(req.body.sla);
     const siteName = text(req.body.site?.name, 200);
     await db.query("BEGIN");
     const result = await db.query(
-      `INSERT INTO clients (name, code, contacts) VALUES ($1, $2, $3) RETURNING *`,
-      [name.slice(0, 200), code, JSON.stringify(cleanContacts(req.body.contacts) || [])]
+      `INSERT INTO clients (name, code, contacts, maintenance_sla, sla_start, sla_end, sla_visits_per_year, sla_answered) VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING *`,
+      [name.slice(0, 200), code, JSON.stringify(cleanContacts(req.body.contacts) || []), sla?.has ?? false, sla?.start ?? null, sla?.end ?? null, sla?.visitsPerYear ?? 4, sla !== undefined]
     );
+    if (sla) await db.query(`INSERT INTO audit_logs (project_id, event, details, user_name) VALUES (NULL, 'Client updated', $1, $2)`, [`${result.rows[0].name}: ${slaText(sla)}`, sessionUserName(req)]);
     const sites = siteName
       ? (await db.query(`INSERT INTO client_sites (client_id, name, address) VALUES ($1, $2, $3) RETURNING *`, [result.rows[0].id, siteName, text(req.body.site?.address, 500) || null])).rows
       : [];
@@ -221,7 +230,7 @@ router.post("/", requireAdmin, async (req: Request, res: Response) => {
     res.status(201).json(mapClient(result.rows[0], false, sites));
   } catch (err: any) {
     await db.query("ROLLBACK").catch(() => {});
-    if (err instanceof BadRequest) return res.status(400).json({ error: err.message });
+    if (err instanceof BadRequest || err instanceof SlaError) return res.status(400).json({ error: err.message });
     const msg = conflict(err);
     if (msg) return res.status(409).json({ error: msg });
     console.error("POST /clients error:", err);
@@ -231,7 +240,7 @@ router.post("/", requireAdmin, async (req: Request, res: Response) => {
   }
 });
 
-// PATCH /api/clients/:id { name?, code?, contacts?, archived? } — renaming also updates the client
+// PATCH /api/clients/:id { name?, code?, contacts?, archived?, sla? } — renaming also updates the client
 // name shown on its projects. Archiving hides the client from the list and picker; its projects are
 // unaffected.
 router.patch("/:id", requireAdmin, async (req: Request, res: Response) => {
@@ -243,6 +252,7 @@ router.patch("/:id", requireAdmin, async (req: Request, res: Response) => {
   const db = await pool.connect();
   try {
     const code = cleanCode(req.body.code);
+    const sla = parseSla(req.body.sla);
     await db.query("BEGIN");
     const result = await db.query(
       `UPDATE clients SET name = COALESCE($2, name), contacts = COALESCE($3, contacts), archived = COALESCE($4, archived),
@@ -251,17 +261,28 @@ router.patch("/:id", requireAdmin, async (req: Request, res: Response) => {
       [req.params.id, name ?? null, contacts ? JSON.stringify(contacts) : null, archived, code !== undefined, code ?? null, maintenanceSla]
     );
     if (result.rows.length === 0) { await db.query("ROLLBACK"); return res.status(404).json({ error: "Client not found" }); }
+    if (sla) {
+      // Answering the SLA question (EEST-015). A new end date can be reminded about / turned into a
+      // lead again.
+      result.rows[0] = (await db.query(
+        `UPDATE clients SET maintenance_sla = $2, sla_start = $3, sla_end = $4, sla_visits_per_year = $5, sla_answered = TRUE,
+                sla_end_reminded_for = CASE WHEN sla_end IS DISTINCT FROM $4::date THEN NULL ELSE sla_end_reminded_for END,
+                sla_end_lead_for = CASE WHEN sla_end IS DISTINCT FROM $4::date THEN NULL ELSE sla_end_lead_for END, updated_at = NOW()
+         WHERE id = $1 RETURNING *`, [result.rows[0].id, sla.has, sla.start, sla.end, sla.visitsPerYear])).rows[0];
+      await db.query(`INSERT INTO audit_logs (project_id, event, details, user_name) VALUES (NULL, 'Client updated', $1, $2)`, [`${result.rows[0].name}: ${slaText(sla)}`, sessionUserName(req)]);
+    }
     if (maintenanceSla !== null) await db.query(`INSERT INTO audit_logs (project_id, event, details, user_name) VALUES (NULL, 'Client updated', $1, $2)`,
       [`${result.rows[0].name}: maintenance SLA ${maintenanceSla ? "on" : "off"}`, sessionUserName(req)]);
     if (name) await db.query(`UPDATE projects SET client = $2, updated_at = NOW() WHERE client_id = $1`, [result.rows[0].id, name]);
     await db.query("COMMIT");
     // EEST owns the name: a linked client is renamed in CAMS too (INT-1). An unlinked one isn't sent
     // (it would make a second client there); it's matched on Clients › CAMS first.
-    if (name && result.rows[0].cams_client_id) queueCams("client", result.rows[0].id, sessionUserName(req));
+    // Its SLA goes to CAMS too (EEST-015).
+    if ((name || sla) && result.rows[0].cams_client_id) queueCams("client", result.rows[0].id, sessionUserName(req));
     res.json(mapClient(result.rows[0], false));
   } catch (err: any) {
     await db.query("ROLLBACK").catch(() => {});
-    if (err instanceof BadRequest) return res.status(400).json({ error: err.message });
+    if (err instanceof BadRequest || err instanceof SlaError) return res.status(400).json({ error: err.message });
     const msg = conflict(err);
     if (msg) return res.status(409).json({ error: msg });
     console.error("PATCH /clients/:id error:", err);

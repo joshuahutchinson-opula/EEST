@@ -48,6 +48,7 @@ import portalAdminRouter from "./routes/portalAdmin";
 import { startOverdueChecks } from "./lib/alerts";
 import { startLateOrderChecks } from "./lib/procurement";
 import { startClientReminderChecks } from "./lib/clientReminders";
+import { startSlaChecks } from "./lib/sla";
 import { startCamsCloseRetries } from "./lib/camsRequests";
 import { requireWorkbook } from "./lib/features";
 
@@ -108,6 +109,7 @@ initDB()
     startOverdueChecks();
     startLateOrderChecks();
     startClientReminderChecks();
+    startSlaChecks();
     startCamsOutbox();
     startCamsCloseRetries();
     app.listen(PORT, () => {

@@ -281,9 +281,13 @@ export interface AsBuilt { serialNumber: string | null; macAddress: string | nul
 // approver: "receives approval requests" (change order emails, EEST-010).
 export interface ClientContact { name: string; title?: string; email?: string; phone?: string; approver?: boolean }
 export interface ClientSiteRef { id: string; name: string; address: string }
+// A client's maintenance SLA (EEST-015). running: on and not past its end date. answered: someone
+// has answered the SLA question (existing clients start unanswered).
+export interface ClientSla { on: boolean; start: string | null; end: string | null; visitsPerYear: number; answered: boolean; running: boolean }
+export interface ClientSlaInput { has: boolean; start?: string | null; end?: string | null; visitsPerYear?: number }
 // Contacts, mainContact and openDealValue are empty/absent for Tech (the server leaves them out).
 export interface ClientSummary {
-  id: string; name: string; code?: string; archived: boolean; isDemo?: boolean; maintenanceSla?: boolean; camsLinked?: boolean; contacts: ClientContact[]; mainContact?: ClientContact; sites: ClientSiteRef[];
+  id: string; name: string; code?: string; archived: boolean; isDemo?: boolean; maintenanceSla?: boolean; sla?: ClientSla; camsLinked?: boolean; contacts: ClientContact[]; mainContact?: ClientContact; sites: ClientSiteRef[];
   projectCount: number; activeProjects: number; openDeals: number; openDealValue?: number; lastActivity: string | null;
 }
 export interface ClientInstalledDevice { id: string; name: string; type: string; serialNumber?: string; projectId: string; projectName: string }

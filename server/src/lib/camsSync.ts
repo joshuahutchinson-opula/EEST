@@ -1,5 +1,6 @@
 import pool from "../db";
 import { cams, CamsError, isCamsConfigured } from "./cams";
+import { camsSlaFields } from "./sla";
 
 // One client list with CAMS (INT-1). EEST owns the client record: a client created or renamed
 // here, and a site created or renamed here, is sent to CAMS (as a client / zone) and linked by id
@@ -39,16 +40,17 @@ type Sender = (ref: string, actor?: string, payload?: any) => Promise<void>;
 export function registerCamsSender(kind: CamsOutboxKind, send: Sender): void { SENDERS[kind] = send; }
 
 const SENDERS: Partial<Record<CamsOutboxKind, Sender>> = {
-  // New client: created in CAMS and linked. Renamed: renamed in CAMS (EEST owns the name).
+  // New client: created in CAMS and linked. Renamed or its SLA changed: updated in CAMS (EEST owns
+  // the name and the maintenance SLA, EEST-015).
   async client(ref, actor) {
-    const c = (await pool.query(`SELECT id, name, cams_client_id, is_demo FROM clients WHERE id::text = $1`, [ref])).rows[0];
+    const c = (await pool.query(`SELECT id, name, cams_client_id, is_demo, maintenance_sla, sla_start, sla_end, sla_visits_per_year FROM clients WHERE id::text = $1`, [ref])).rows[0];
     if (!c || c.is_demo) return;
     if (c.cams_client_id) {
-      await cams("PUT", `/clients/${c.cams_client_id}`, { name: c.name, eest_client_id: c.id }, actor);
+      await cams("PUT", `/clients/${c.cams_client_id}`, { name: c.name, eest_client_id: c.id, ...camsSlaFields(c) }, actor);
       return;
     }
     try {
-      const r = await cams<{ id: number }>("POST", "/clients", { name: c.name, eest_client_id: c.id }, actor);
+      const r = await cams<{ id: number }>("POST", "/clients", { name: c.name, eest_client_id: c.id, ...camsSlaFields(c) }, actor);
       await pool.query(`UPDATE clients SET cams_client_id = NULL WHERE cams_client_id = $1 AND id <> $2`, [r.id, c.id]);
       await pool.query(`UPDATE clients SET cams_client_id = $1 WHERE id = $2`, [r.id, c.id]);
       await logCamsLink("CAMS link", `Client ${c.name} created in CAMS and linked (CAMS client ${r.id}).`);
