@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { Bar, BarChart, CartesianGrid, Cell, ComposedChart, LabelList, Line, Pie, PieChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { AlertTriangle, CheckSquare, LifeBuoy, PackageMinus, Truck } from "lucide-react";
+import { AlertTriangle, CheckSquare, FolderKanban, LifeBuoy, PackageMinus, Truck } from "lucide-react";
 import { clsx } from "clsx";
 import { API } from "../../api";
 import { ANIMATION_MS, Avatar, BentoGrid, CHART, ChancePill, KpiStrip, KpiTile, LegendDot, ListRow, Widget, axisProps, pct, tooltipProps, usd, usdFull } from "../../components/charts";
@@ -57,11 +57,6 @@ export function useDashboardCharts() {
 
 const openProject = (navigate: Nav, id: string, tab?: string) => { localStorage.setItem("active_project_id", id); if (tab) localStorage.setItem("pd_tab", tab); navigate("project-detail"); };
 const openPipeline = (navigate: Nav, type: "sales" | "project") => { localStorage.setItem("pipeline_type", type); localStorage.setItem("pipeline_forecast", "0"); navigate("pipeline"); };
-// The Projects pipeline filtered to some projects (Upcoming deadlines' title).
-const openProjectList = (navigate: Nav, ids: string[], label: string) => {
-  localStorage.setItem(PIPELINE_FILTER_KEY, JSON.stringify({ stage: "all", ids, label, pipelineType: "project" }));
-  openPipeline(navigate, "project");
-};
 const openSalesStage = (navigate: Nav, stage: string, ids?: string[], label?: string) => {
   localStorage.setItem(PIPELINE_FILTER_KEY, JSON.stringify({ stage, ids, label }));
   openPipeline(navigate, "sales");
@@ -302,6 +297,7 @@ export function SalesTab({ data, navigate, animate }: { data: Data; navigate: Na
 // ---- Projects -------------------------------------------------------------------------------
 
 function attentionChip(a: DashAttention): [string, "red" | "amber"] {
+  if (a.kind === "project") return a.status === "overdue" ? [`${a.days}d overdue`, "red"] : ["Behind", "amber"];
   if (a.kind === "low-stock") return ["Low stock", "amber"];
   if (a.kind === "arriving") return [a.days === 0 ? "Today" : `in ${-a.days}d`, "amber"];
   return [`${a.days}d late`, "red"];
@@ -325,12 +321,9 @@ export function ProjectsTab({ data, navigate, animate, calendar, me }: { data: D
   const anim = { isAnimationActive: animate, animationDuration: ANIMATION_MS };
   const pctDelta = (n: number) => `${Math.round(n * 100)} pts`;
   const ribbonTotal = (p?.byStage ?? []).reduce((t, x) => t + x.count, 0);
-  // Upcoming deadlines (EEST-002); a tech sees only the projects they're on.
-  const [allDeadlines, setAllDeadlines] = useState(false);
-  const deadlines = (p?.deadlines ?? []).filter((d) => !me || d.team.includes(me));
-  const dueSoon = deadlines.filter((d) => d.daysLeft >= 0).length;
-  const behind = deadlines.filter((d) => d.status === "behind").length;
-  const attention = p?.attention ?? [];
+  // Needs attention (EEST-014): overdue and behind projects first; a tech sees only the project rows
+  // for projects they're on.
+  const attention = (p?.attention ?? []).filter((a) => a.kind !== "project" || !me || (a.team ?? []).includes(me));
   // Waiting on the client (EEST-007); a tech sees only the projects they're on.
   const [allWaiting, setAllWaiting] = useState(false);
   const waiting = (p?.waiting ?? []).filter((w) => !me || w.team.includes(me));
@@ -388,13 +381,13 @@ export function ProjectsTab({ data, navigate, animate, calendar, me }: { data: D
           </Rows>
         </Widget>
 
-        <Widget span={5} size={allAttention ? "auto" : "medium"} title="Needs attention" loading={loading} empty={!attention.length} emptyText="Nothing overdue, late or low"
-          viewAll={p && p.attentionCount > 6 ? { count: p.attentionCount, open: allAttention, onClick: () => setAllAttention(!allAttention) } : undefined}
-          figure={p && p.attentionCount <= 6 && p.attentionCount > 0 ? `${p.attentionCount}` : undefined} className={allAttention ? "min-h-[280px]" : undefined}>
+        <Widget span={5} size={allAttention ? "auto" : "medium"} title="Needs attention" loading={loading} empty={!attention.length} emptyText="Nothing overdue, behind, late or low"
+          viewAll={p && attention.length > 6 ? { count: attention.length, open: allAttention, onClick: () => setAllAttention(!allAttention) } : undefined}
+          figure={p && attention.length <= 6 && attention.length > 0 ? `${attention.length}` : undefined} className={allAttention ? "min-h-[280px]" : undefined}>
           <AttentionList rows={allAttention ? attention : attention.slice(0, 6)} navigate={navigate} me={me} />
         </Widget>
 
-        <Widget span={4} size="small" title="Procurement" onTitle={() => openProcurement(navigate)} figure={p ? `${p.procurement.stages.reduce((t, x) => t + x.count, 0)} orders` : undefined} loading={loading}>
+        <Widget span="half" size="small" title="Procurement" onTitle={() => openProcurement(navigate)} figure={p ? `${p.procurement.stages.reduce((t, x) => t + x.count, 0)} orders` : undefined} loading={loading}>
           <div className="h-full flex flex-col justify-between">
             <div className="relative flex justify-between pt-1">
               <span className="absolute left-4 right-4 top-[21px] h-[2px]" style={{ background: "rgba(255,255,255,0.08)" }} />
@@ -422,14 +415,7 @@ export function ProjectsTab({ data, navigate, animate, calendar, me }: { data: D
           </div>
         </Widget>
 
-        <Widget span={4} size={allDeadlines ? "auto" : "small"} title="Upcoming deadlines" onTitle={() => openProjectList(navigate, deadlines.map((d) => d.id), "Due in the next 30 days")}
-          figure={p ? `${dueSoon} due${behind ? ` · ${behind} behind` : ""}` : undefined} figureTitle="Projects due in the next 30 days" loading={loading}
-          empty={!deadlines.length} emptyText="Nothing due in the next 30 days"
-          viewAll={deadlines.length > 6 ? { count: deadlines.length, open: allDeadlines, onClick: () => setAllDeadlines(!allDeadlines) } : undefined}>
-          <DeadlineList rows={allDeadlines ? deadlines : deadlines.slice(0, 6)} navigate={navigate} />
-        </Widget>
-
-        <Widget span={4} size="small" title="Team workload" figure={p ? `${p.workload.reduce((t, x) => t + x.open, 0)} open` : undefined} loading={loading} empty={!p?.workload.length} emptyText="No open tasks"
+        <Widget span="half" size="small" title="Team workload" figure={p ? `${p.workload.reduce((t, x) => t + x.open, 0)} open` : undefined} loading={loading} empty={!p?.workload.length} emptyText="No open tasks"
           legend={<><LegendDot color={CHART.series1} label="Open" /><LegendDot color={CHART.lost} label="Overdue" /></>}>
           <LoadBars rows={p?.workload ?? []} me={me} />
         </Widget>
@@ -443,25 +429,6 @@ export function ProjectsTab({ data, navigate, animate, calendar, me }: { data: D
       </BentoGrid>
       {calendar && <CalendarSection />}
     </div>
-  );
-}
-
-const DEADLINE_TONE = { "on-track": "green", behind: "amber", overdue: "red" } as const;
-const DEADLINE_LABEL = { "on-track": "On track", behind: "Behind", overdue: "Overdue" } as const;
-function DeadlineList({ rows, navigate }: { rows: NonNullable<Data>["projects"]["deadlines"]; navigate: Nav }) {
-  return (
-    <Rows>
-      {rows.map((d) => (
-        <ListRow key={d.id} onClick={() => openProject(navigate, d.id)} className="h-[34px]">
-          <span className="flex-1 min-w-0 truncate text-meta" title={`${d.name} · ${d.client} · due ${shortDay(d.due)} · ${d.installedPct === null ? "no devices" : `${d.installedPct}% installed, ${d.timeUsedPct}% of the time used`}`}>
-            <span className="text-white font-bold">{d.name}</span> <span className="text-[#8b949e]">· {d.client}</span>
-          </span>
-          <span className="text-meta text-[#a3acb9] tabular-nums whitespace-nowrap">{d.daysLeft < 0 ? `${-d.daysLeft} day${d.daysLeft === -1 ? "" : "s"} overdue` : d.daysLeft === 0 ? "today" : `in ${d.daysLeft} day${d.daysLeft === 1 ? "" : "s"}`}</span>
-          <span className="text-meta text-[#c9d1d9] tabular-nums whitespace-nowrap w-[72px] text-right">{d.installedPct === null ? "No devices" : `${d.installedPct}%`}</span>
-          <span className={chipClass(DEADLINE_TONE[d.status])}>{DEADLINE_LABEL[d.status]}</span>
-        </ListRow>
-      ))}
-    </Rows>
   );
 }
 
@@ -489,6 +456,20 @@ function AttentionList({ rows, navigate, me }: { rows: DashAttention[]; navigate
     <Rows>
       {rows.map((a) => {
         const [text, tone] = attentionChip(a);
+        if (a.kind === "project") {
+          const extra = [a.overdueTasks ? `${a.overdueTasks} overdue task${a.overdueTasks === 1 ? "" : "s"}` : "", a.lateOrders ? `${a.lateOrders} late order${a.lateOrders === 1 ? "" : "s"}` : ""].filter(Boolean).join(", ");
+          return (
+            <ListRow key={`project-${a.id}`} onClick={() => openProject(navigate, a.projectId)} className="h-[34px]">
+              <FolderKanban className={clsx("w-3.5 h-3.5 flex-shrink-0", tone === "red" ? "text-rose-400" : "text-amber-300")} />
+              <span className="flex-1 min-w-0 truncate text-meta" title={`${a.label} · ${a.project} · due ${a.due ? shortDay(a.due) : ""}${a.installedPct == null ? " · no devices" : ` · ${a.installedPct}% installed`}${extra ? ` · ${extra}` : ""}`}>
+                <span className="text-white font-bold">{a.label}</span> <span className="text-[#8b949e]">· {a.project}</span>{extra && <span className="text-[#c9d1d9]"> · {extra}</span>}
+              </span>
+              <span className="text-meta text-[#a3acb9] tabular-nums whitespace-nowrap hidden sm:inline">Due {a.due ? shortDay(a.due) : ""}</span>
+              <span className="text-meta text-[#c9d1d9] tabular-nums whitespace-nowrap w-[64px] text-right">{a.installedPct == null ? "No devices" : `${a.installedPct}%`}</span>
+              <span className={chipClass(tone)}>{text}</span>
+            </ListRow>
+          );
+        }
         const Icon = a.kind === "task" ? CheckSquare : a.kind === "low-stock" ? PackageMinus : Truck;
         return (
           <ListRow key={`${a.kind}-${a.id}-${a.projectId}`} highlight={!!me && a.assignee === me} onClick={() => openProject(navigate, a.projectId, a.kind === "task" ? "tasks" : a.kind === "low-stock" ? "inventory" : "procurement")} className="h-[34px]">

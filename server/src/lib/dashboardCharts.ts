@@ -241,7 +241,6 @@ async function projectsData(req: Request) {
   )).rows.map((i) => ({ kind: "low-stock" as const, id: i.id as string, label: `${i.name} (${i.quantity_on_hand} left)`, assignee: "", projectId: i.project_id as string, project: i.project as string, days: 0 }));
   const late = orders.filter((o) => o.days > 0).map((o) => ({ kind: "late-order" as const, ...o, assignee: "" }));
   const arriving = orders.filter((o) => o.days <= 0).map((o) => ({ kind: "arriving" as const, ...o, assignee: "" }));
-  const attention = [...[...tasks, ...late].sort((a, b) => b.days - a.days), ...lowStock, ...arriving.sort((a, b) => b.days - a.days)];
 
   // Procurement: orders on projects that aren't complete, by stage.
   const proc = (await pool.query(
@@ -253,11 +252,11 @@ async function projectsData(req: Request) {
   )).rows;
   const nextArrival = proc.map((r) => iso(r.next)).filter(Boolean).sort()[0] ?? null;
 
-  // Upcoming deadlines (EEST-002): active projects due in the next 30 days, plus any past due and not
+  // Deadlines (EEST-002): active projects due in the next 30 days, plus any past due and not
   // complete, soonest first. On track when the share of devices installed is at least the share of
   // time used (from the first move into Installation, or creation, to the due date); behind when more
-  // than 15 points under; overdue once past due. Each row carries its team, so a tech's dashboard can
-  // show only their own projects.
+  // than 15 points under; overdue once past due. Only overdue and behind projects are kept: they join
+  // Needs attention (EEST-014).
   const deadlines = (await pool.query(
     `WITH ${histCte(ACTIVE)}
      SELECT p.id, p.name, p.client, p.due_date, ${LOCAL_TODAY} - p.due_date AS overdue_days,
@@ -284,8 +283,26 @@ async function projectsData(req: Request) {
     };
   });
 
+  // Needs attention (EEST-014), each item once: overdue projects, then behind projects (soonest due
+  // first), each with its overdue tasks and late orders folded in; then other overdue tasks and late
+  // orders (most late first), low stock reserved for an active project, and orders arriving in the
+  // next 7 days. Project rows carry their team, so a tech's dashboard can show only their own.
+  const flagged = deadlines.filter((d) => d.status !== "on-track");
+  const flaggedIds = new Set(flagged.map((d) => d.id));
+  const projectRows = [...flagged.filter((d) => d.status === "overdue"), ...flagged.filter((d) => d.status === "behind")].map((d) => ({
+    kind: "project" as const, id: d.id, label: d.name, assignee: "", projectId: d.id, project: d.client, days: -d.daysLeft,
+    status: d.status as "overdue" | "behind", due: d.due, installedPct: d.installedPct, team: d.team,
+    overdueTasks: tasks.filter((t) => t.projectId === d.id).length, lateOrders: late.filter((o) => o.projectId === d.id).length,
+  }));
+  const attention = [
+    ...projectRows,
+    ...[...tasks, ...late].filter((x) => !flaggedIds.has(x.projectId)).sort((a, b) => b.days - a.days),
+    ...lowStock,
+    ...arriving.sort((a, b) => b.days - a.days),
+  ];
+
   // Waiting on the client (EEST-007): change orders sent to the client and not yet approved or
-  // declined, longest waiting first. No prices. Each row carries its team, as deadlines do.
+  // declined, longest waiting first. No prices. Each row carries its team, as project rows do.
   const waiting = (await pool.query(
     `SELECT co.id, co.title, p.id AS project_id, p.name, p.client, COALESCE(co.submitted_at, co.updated_at) AS sent_at,
        FLOOR(EXTRACT(EPOCH FROM (NOW() - COALESCE(co.submitted_at, co.updated_at))) / 86400)::int AS days, p.assignee_name,
@@ -321,7 +338,6 @@ async function projectsData(req: Request) {
     byStage, active: active.slice(0, 6), activeCount: active.length,
     attention, attentionCount: attention.length,
     procurement: { stages: ["ordered", "shipped", "arrived_jamaica", "received", "on_site"].map((stage) => ({ stage, count: proc.find((r) => r.stage === stage)?.n ?? 0 })), late: late.length, nextArrival },
-    deadlines,
     waiting,
     workload,
   };

@@ -37,11 +37,12 @@ export const usdFull = (n: number | null | undefined) => compact(n);
 export const pct = (n: number | null | undefined) => (n == null ? "" : `${Math.round(n * 100)}%`);
 
 // ---- Grid --------------------------------------------------------------------------------------
-export type Span = 3 | 4 | 5 | 6 | 7 | 8 | 12;
-// md has 6 columns: wide widgets take the row, narrow ones half of it.
+export type Span = 3 | 4 | 5 | 6 | 7 | 8 | 12 | "half";
+// md has 6 columns: wide widgets take the row, narrow ones half of it. "half" is half a row at md
+// and xl alike.
 const SPAN: Record<Span, string> = {
   3: "md:col-span-3 xl:col-span-3", 4: "md:col-span-3 xl:col-span-4", 5: "md:col-span-6 xl:col-span-5",
-  6: "md:col-span-6 xl:col-span-6", 7: "md:col-span-6 xl:col-span-7", 8: "md:col-span-6 xl:col-span-8", 12: "md:col-span-6 xl:col-span-12",
+  6: "md:col-span-6 xl:col-span-6", half: "md:col-span-3 xl:col-span-6", 7: "md:col-span-6 xl:col-span-7", 8: "md:col-span-6 xl:col-span-8", 12: "md:col-span-6 xl:col-span-12",
 };
 export const HEIGHT = { small: "h-[220px]", medium: "h-[280px]", auto: "" } as const;
 
