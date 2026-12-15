@@ -123,6 +123,9 @@ const ADMIN_EMAILS = new Set(
 
 export type Role = "admin" | "tech";
 
+// Who is Admin, for the "Admins: …" line admins see in their menu.
+export const adminEmailList = (): string[] => [...ADMIN_EMAILS].sort();
+
 export function getRoleForEmail(email: string | null | undefined): Role {
   return email && ADMIN_EMAILS.has(email.trim().toLowerCase()) ? "admin" : "tech";
 }

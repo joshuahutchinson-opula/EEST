@@ -98,7 +98,7 @@ export function downloadBlob(blob: Blob, filename: string) {
 
 export const API = {
   auth: {
-    me: () => apiFetch<{ email: string; name: string; displayName?: string; oid: string; role: "admin" | "tech"; allowedDomain: string; workbookEnabled?: boolean }>("/auth/me"),
+    me: () => apiFetch<{ email: string; name: string; displayName?: string; oid: string; role: "admin" | "tech"; admins?: string[]; allowedDomain: string; workbookEnabled?: boolean }>("/auth/me"),
   },
   tutorials: {
     list: () => apiFetch<string[]>("/users/me/tutorials"),

@@ -1,7 +1,7 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { motion } from "motion/react";
 import { ChevronDown, FlaskConical, LogOut } from "lucide-react";
-import { setShowDemoData, showDemoData } from "../api";
+import { API, setShowDemoData, showDemoData } from "../api";
 import { isTechRole, useRole, useSessionUser } from "../lib/contexts";
 import { teamMemberFor } from "../lib/utils";
 
@@ -10,6 +10,9 @@ export function UserMenu() {
   const session = useSessionUser();
   const me = teamMemberFor(session);
   const role = useRole();
+  // EEST-013: admins can see who is Admin (from ADMIN_EMAILS), fetched when the menu opens.
+  const [admins, setAdmins] = useState<string[] | null>(null);
+  useEffect(() => { if (open && !isTechRole(role) && admins === null) API.auth.me().then((u) => setAdmins(u.admins ?? [])).catch(() => {}); }, [open, role, admins]);
   return (
     <div className="relative">
       <button onClick={() => setOpen(!open)} className="flex items-center gap-2 h-8 pl-1.5 pr-2.5 rounded-xl hover:bg-white/[0.06] transition-colors cursor-pointer min-h-[44px] md:min-h-0">
@@ -25,6 +28,9 @@ export function UserMenu() {
               <div className="w-8 h-8 rounded-full flex items-center justify-center text-white text-body font-extrabold flex-shrink-0" style={{ background: "linear-gradient(135deg, #3b82f6, #8b5cf6)", boxShadow: "0 0 12px rgba(139,92,246,0.5)" }}>{me.initials}</div>
               <div><p className="text-white text-[14px] font-bold">{session.displayName || session.name || me.name}</p><p className="text-[#8b949e] text-meta">{isTechRole(role) ? "Technician" : "Administrator"}</p></div>
             </div>
+            {!isTechRole(role) && admins && admins.length > 0 && (
+              <p className="px-4 py-2 text-[#8b949e] text-meta" style={{ borderBottom: "1px solid rgba(255,255,255,0.07)" }}>Admins: {admins.map((e) => e.split("@")[0]).map((n) => n.charAt(0).toUpperCase() + n.slice(1)).join(", ")}</p>
+            )}
             <div className="py-1">
               {/* Per browser; the page reloads so every list is fetched again with or without demo rows. */}
               <button role="switch" aria-checked={showDemoData()} onClick={() => { setShowDemoData(!showDemoData()); window.location.reload(); }} className="w-full flex items-center gap-2.5 px-4 py-2.5 text-[#8b949e] hover:text-white hover:bg-white/[0.05] transition-colors text-left cursor-pointer min-h-[44px] text-[14px] font-bold">

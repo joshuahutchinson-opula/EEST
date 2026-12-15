@@ -7,6 +7,7 @@ import {
   verifyMicrosoftIdToken,
   isAllowedDomain,
   getRoleForEmail,
+  adminEmailList,
   signSessionToken,
   verifySessionToken,
   isRetiredDemoSession,
@@ -99,7 +100,8 @@ router.get("/me", async (req: Request, res: Response) => {
     if (isRetiredDemoSession(payload as any) || !isAllowedDomain(String(payload.email || ""))) return res.status(401).json({ error: "Invalid or expired session" });
     // Tokens issued before team names went into the session carry the display name as `name`.
     const { name, displayName } = sessionIdentity(payload.email, payload.displayName ?? payload.name);
-    res.json({ email: payload.email, name, displayName, oid: payload.oid, role: getRoleForEmail(payload.email), allowedDomain: ALLOWED_EMAIL_DOMAIN, workbookEnabled: workbookEnabled() });
+    const role = getRoleForEmail(payload.email);
+    res.json({ email: payload.email, name, displayName, oid: payload.oid, role, ...(role === "admin" ? { admins: adminEmailList() } : {}), allowedDomain: ALLOWED_EMAIL_DOMAIN, workbookEnabled: workbookEnabled() });
   } catch {
     res.status(401).json({ error: "Invalid or expired session" });
   }
