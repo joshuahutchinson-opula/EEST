@@ -29,8 +29,9 @@ function layout(heading: string, rows: [string, string][], footer: string, open:
 </div>`;
 }
 
-// A one-off alert in the standard layout (e.g. a client's answer from CAMS).
-export async function emailAlert(to: string[], subject: string, heading: string, rows: [string, string][], footer: string, open: { label: string; path: string }): Promise<void> {
+// A one-off alert in the standard layout (e.g. a client's answer from CAMS). Never for a demo project.
+export async function emailAlert(to: string[], subject: string, heading: string, rows: [string, string][], footer: string, open: { label: string; path: string }, projectId?: string): Promise<void> {
+  if (await isDemoProjectId(projectId)) return;
   await sendMail(to, subject, layout(heading, rows, footer, open));
 }
 
@@ -67,7 +68,12 @@ async function deliverMail(to: string[], subject: string, html: string): Promise
 const dateText = (d: unknown) => (d ? new Date(String(d)).toLocaleDateString("en-JM", { day: "numeric", month: "short", year: "numeric" }) : "No due date");
 
 async function taskWithProject(taskId: string) {
-  return (await pool.query(`SELECT t.*, p.name AS project_name FROM tasks t JOIN projects p ON p.id = t.project_id WHERE t.id = $1`, [taskId])).rows[0];
+  return (await pool.query(`SELECT t.*, p.name AS project_name, p.is_demo AS project_is_demo FROM tasks t JOIN projects p ON p.id = t.project_id WHERE t.id = $1`, [taskId])).rows[0];
+}
+// Nothing is ever emailed about a demo project (EEST-016).
+async function isDemoProjectId(projectId: string | null | undefined): Promise<boolean> {
+  if (!projectId) return false;
+  return (await pool.query(`SELECT is_demo FROM projects WHERE id::text = $1`, [projectId])).rows[0]?.is_demo === true;
 }
 
 // A task was created with, or reassigned to, someone: tell them.
@@ -75,7 +81,7 @@ export async function notifyTaskAssigned(taskId: string, assignedBy: string): Pr
   if (!isMailConfigured()) return;
   try {
     const t = await taskWithProject(taskId);
-    const to = t && emailForTeamMember(t.assignee);
+    const to = t && !t.project_is_demo && emailForTeamMember(t.assignee);
     if (!to) return;
     await sendMail([to], `Task assigned: ${t.title}`, layout("You've been assigned a task", [
       ["Task", t.title], ["Project", t.project_name], ["Priority", t.priority], ["Due", dateText(t.due_date)], ["Assigned by", assignedBy],
@@ -87,7 +93,7 @@ export async function notifyTaskAssigned(taskId: string, assignedBy: string): Pr
 
 // A client approved a quote or change order from the share link: tell the admins.
 export async function notifyClientApproval(details: { projectName: string; what: string; signerName: string; projectId: string; changeOrderId: string }): Promise<void> {
-  if (!isMailConfigured()) return;
+  if (!isMailConfigured() || await isDemoProjectId(details.projectId)) return;
   await sendMail(adminEmails(), `Client approval: ${details.what} — ${details.projectName}`, layout("A client approved online", [
     ["Project", details.projectName], ["Approved", details.what], ["Signed by", details.signerName], ["When", new Date().toLocaleString("en-JM")],
   ], "Sent to E-Tech admins when a client approves through a project share link.", { label: "View the change order", path: changeOrderLink(details.projectId, details.changeOrderId) }));

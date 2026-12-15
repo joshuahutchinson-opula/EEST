@@ -24,9 +24,11 @@ export async function notifyEmails(emails: (string | null | undefined)[], n: Not
     const except = opts.exceptEmail?.toLowerCase();
     let to = [...new Set(emails.filter((e): e is string => !!e).map((e) => e.toLowerCase()))].filter((e) => e !== except);
     if (!to.length) return;
-    // Tech never sees the Sales pipeline, so they aren't told about Sales deals.
+    // Tech never sees the Sales pipeline, so they aren't told about Sales deals. Nothing is ever
+    // sent for a demo project (EEST-016).
     if (n.projectId) {
-      const p = (await pool.query(`SELECT pipeline_type FROM projects WHERE id = $1`, [n.projectId])).rows[0];
+      const p = (await pool.query(`SELECT pipeline_type, is_demo FROM projects WHERE id::text = $1`, [n.projectId])).rows[0];
+      if (p?.is_demo) return;
       if (p && p.pipeline_type !== "project") to = to.filter((e) => getRoleForEmail(e) === "admin");
     }
     for (const email of to) {

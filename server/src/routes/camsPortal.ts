@@ -18,6 +18,9 @@ const STAGES = ["planning", "procurement", "installation", "commissioning", "han
 const STAGE_LABELS: Record<string, string> = { planning: "Planning", procurement: "Procurement", installation: "Installation", commissioning: "Commissioning", handover: "Handover", complete: "Complete", support: "Support" };
 const day = (v: any) => (v ? new Date(v).toISOString().slice(0, 10) : null);
 const PROJECTS = `p.deleted_at IS NULL AND p.pipeline_type = 'project' AND NOT COALESCE(p.is_demo, FALSE)`;
+// With ?demo=1 (the client's demo switch is on in CAMS, FEAT-007) the client's demo projects are
+// included too, tagged isDemo (EEST-016).
+const projectsWhere = (req: Request) => (req.query.demo === "1" ? `p.deleted_at IS NULL AND p.pipeline_type = 'project'` : PROJECTS);
 
 async function clientOf(req: Request, res: Response) {
   const c = (await pool.query(`SELECT id, name FROM clients WHERE id::text = $1 AND NOT archived`, [req.params.clientId])).rows[0];
@@ -54,9 +57,9 @@ router.get("/client/:clientId/projects", keyed, async (req: Request, res: Respon
     const c = await clientOf(req, res);
     if (!c) return;
     const rows = (await pool.query(
-      `SELECT p.id, p.name, p.project_stage, p.due_date, p.created_at, p.completed_at, COALESCE(s.name, p.location, '') AS site, s.cams_zone_id
+      `SELECT p.id, p.name, p.project_stage, p.due_date, p.created_at, p.completed_at, COALESCE(s.name, p.location, '') AS site, s.cams_zone_id, p.is_demo
        FROM projects p LEFT JOIN client_sites s ON s.id = p.site_id
-       WHERE p.client_id = $1 AND ${PROJECTS} ORDER BY (p.project_stage = 'complete'), (p.project_stage = 'support'), p.updated_at DESC`, [c.id])).rows;
+       WHERE p.client_id = $1 AND ${projectsWhere(req)} ORDER BY (p.project_stage = 'complete'), (p.project_stage = 'support'), p.updated_at DESC`, [c.id])).rows;
     const ids = rows.map((r) => r.id);
     const [progress, orders, waiting, visits, installs] = await Promise.all([
       progressFor(ids),
@@ -79,7 +82,7 @@ router.get("/client/:clientId/projects", keyed, async (req: Request, res: Respon
         const devices = zones.reduce((s, z) => s + z.devices, 0), installed = zones.reduce((s, z) => s + z.installed, 0);
         const arriving = open.filter((o) => o.projectId === r.id && o.expectedArrival).sort((a, b) => a.expectedArrival!.localeCompare(b.expectedArrival!))[0];
         return {
-          id: r.id, name: r.name, site: r.site, camsZoneId: r.cams_zone_id ?? null, stage: r.project_stage || "planning", stageLabel: STAGE_LABELS[r.project_stage || "planning"] || r.project_stage,
+          id: r.id, name: r.name, site: r.site, camsZoneId: r.cams_zone_id ?? null, ...(r.is_demo ? { isDemo: true } : {}), stage: r.project_stage || "planning", stageLabel: STAGE_LABELS[r.project_stage || "planning"] || r.project_stage,
           devices, installed, dueDate: day(r.due_date), startedAt: day(r.created_at), completed: r.project_stage === "complete", completedAt: day(r.completed_at),
           waiting: waiting.rows.filter((w) => w.project_id === r.id).length,
           equipment: arriving ? { expectedArrival: arriving.expectedArrival, late: arriving.late } : open.some((o) => o.projectId === r.id) ? { expectedArrival: null, late: false } : null,
@@ -100,7 +103,7 @@ router.get("/client/:clientId/projects", keyed, async (req: Request, res: Respon
 async function projectOf(req: Request, res: Response, clientId: string) {
   const p = (await pool.query(
     `SELECT p.*, COALESCE(s.name, p.location, '') AS site, s.cams_zone_id FROM projects p LEFT JOIN client_sites s ON s.id = p.site_id
-     WHERE p.id::text = $1 AND p.client_id = $2 AND ${PROJECTS}`, [req.params.projectId, clientId])).rows[0];
+     WHERE p.id::text = $1 AND p.client_id = $2 AND ${projectsWhere(req)}`, [req.params.projectId, clientId])).rows[0];
   if (!p) res.status(404).json({ error: "Project not found" });
   return p || null;
 }

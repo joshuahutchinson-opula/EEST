@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { setUrl } from "../../lib/router";
 import { toast } from "sonner";
-import { Activity, Archive, ArchiveRestore, Briefcase, Building2, CheckCircle2, ChevronRight, Cpu, DollarSign, FolderKanban, GitMerge, History, LifeBuoy, Link2, MoreHorizontal, Pencil, Plus, Search, TrendingUp, Users } from "lucide-react";
+import { Activity, Archive, ArchiveRestore, Briefcase, Building2, CheckCircle2, ChevronRight, Cpu, DollarSign, FlaskConical, FolderKanban, GitMerge, History, LifeBuoy, Link2, MoreHorizontal, Pencil, Plus, Search, TrendingUp, Trash2, Users } from "lucide-react";
 import { clsx } from "clsx";
 import { API } from "../../api";
 import { ContactLinks } from "../../components/ContactLinks";
@@ -9,6 +9,7 @@ import { EmptyState } from "../../components/EmptyState";
 import { SELECTION_CHANGED } from "../../components/GlobalSearch";
 import { DemoChip } from "../../components/DemoChip";
 import { Skeleton } from "../../components/Skeleton";
+import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { ContractorCompaniesPanel } from "./PortalAccess";
 import { CamsRequestsPanel } from "./CamsRequests";
 import { G } from "../../lib/constants";
@@ -25,7 +26,7 @@ const ACTIVE_ONLY_KEY = "clients_active_only";
 
 export const CLIENTS_STEPS: TutorialStep[] = [
   { target: "clients-list", title: "Your Clients", description: "Search by name or code, keep Active only on to see clients with live projects or open deals, and sort by name, last activity or open value. Each row shows whether the client is linked to CAMS and on a Maintenance SLA. Archived clients are under More." },
-  { target: "client-header", title: "A Client's Page", description: "The header shows the CAMS link and the Maintenance SLA: click it to set whether there's an SLA, its start and end dates and visits per year, which CAMS uses for the client's service dates. Edit changes the name, code, contacts (tick who receives approval requests for change orders) and the SLA. Merge a duplicate and Archive are under More." },
+  { target: "client-header", title: "A Client's Page", description: "The header shows the CAMS link and the Maintenance SLA: click it to set whether there's an SLA, its start and end dates and visits per year, which CAMS uses for the client's service dates. Edit changes the name, code, contacts (tick who receives approval requests for change orders) and the SLA. Merge a duplicate and Archive are under More, with Add demo projects (3 demo projects for showing the client's CAMS portal, never emailed or sent anywhere) and Remove demo projects." },
   { target: "client-tabs", title: "Overview, Projects, Activity", description: "Overview has the contacts and sites (with each site's CAMS zone), Projects lists every project and deal for the client, and Activity shows what happened recently. Clients follow their work in CAMS, their portal." },
 ];
 
@@ -52,6 +53,8 @@ export function ClientsPage({ navigate }: { navigate: (p: Page) => void }) {
   const [clientMenu, setClientMenu] = useState(false);
   const [unmatched, setUnmatched] = useState(0);
   const [slaFor, setSlaFor] = useState<ClientSummary | null>(null);
+  // Demo projects for the client's CAMS portal (EEST-016).
+  const [demoConfirm, setDemoConfirm] = useState<"add" | "remove" | null>(null);
   // One-time list (EEST-015): linked clients nobody has answered the SLA question for yet.
   const [slaListHidden, setSlaListHidden] = useState(() => localStorage.getItem("clients_sla_list_hidden") === "1");
   const [slaListOpen, setSlaListOpen] = useState(false);
@@ -113,6 +116,16 @@ export function ClientsPage({ navigate }: { navigate: (p: Page) => void }) {
     catch (err) { toast.error(apiErrorText(err, "Failed to update client")); }
   };
 
+  const changeDemo = async (action: "add" | "remove") => {
+    setDemoConfirm(null);
+    if (!detail) return;
+    try {
+      if (action === "add") { const r = await API.clients.addDemo(detail.id); toast.success(`${r.projects} demo projects added`); }
+      else { const r = await API.clients.removeDemo(detail.id); toast.success(`${r.projects} demo project${r.projects === 1 ? "" : "s"} removed`); }
+      refresh();
+    } catch (err) { toast.error(apiErrorText(err, "Failed to update demo projects")); }
+  };
+
   const btn = "flex items-center gap-1.5 h-8 px-3 rounded-lg text-body font-bold cursor-pointer";
   const menuBox = "absolute right-0 top-full mt-1 z-50 w-56 rounded-xl overflow-hidden py-1";
   const menuStyle = { background: "#0d1117", border: "1px solid rgba(255,255,255,0.12)" };
@@ -154,6 +167,12 @@ export function ClientsPage({ navigate }: { navigate: (p: Page) => void }) {
       {form === "add" && <ClientFormModal onClose={() => setForm(null)} onSaved={(c) => { setForm(null); loadList(); setSelectedId(c.id); }} />}
       {form === "edit" && detail && <ClientFormModal client={detail} onClose={() => setForm(null)} onSaved={() => { setForm(null); refresh(); }} />}
       {slaFor && <SlaModal client={slaFor} onClose={() => setSlaFor(null)} onSaved={() => { setSlaFor(null); refresh(); }} />}
+      <ConfirmDialog open={demoConfirm === "add"} title="Add demo projects?" danger={false} confirmLabel="Add demo projects"
+        message={`Adds 3 demo projects for ${detail?.name ?? "this client"} (installation, procurement with a change order, and one completed), so its CAMS portal has something to show while its demo switch is on in CAMS. Nothing is emailed or sent for them.`}
+        onConfirm={() => changeDemo("add")} onCancel={() => setDemoConfirm(null)} />
+      <ConfirmDialog open={demoConfirm === "remove"} title="Remove demo projects?" confirmLabel="Remove"
+        message={`Deletes ${detail?.name ?? "this client"}'s ${detail?.demoProjects ?? ""} demo project${detail?.demoProjects === 1 ? "" : "s"} and everything attached (tasks, orders, change orders, documents). Real projects are untouched.`}
+        onConfirm={() => changeDemo("remove")} onCancel={() => setDemoConfirm(null)} />
       {showMerge && detail && <MergeClientModal client={detail} onClose={() => setShowMerge(false)} onMerged={() => { setShowMerge(false); refresh(); }} />}
       <div className="space-y-3" data-tour="clients-list">
         {viewToggle}
@@ -253,6 +272,9 @@ export function ClientsPage({ navigate }: { navigate: (p: Page) => void }) {
                       <div className={menuBox} style={menuStyle}>
                         {menuItem(<><GitMerge className="w-3.5 h-3.5" /> Merge a duplicate</>, () => setShowMerge(true), () => setClientMenu(false))}
                         {menuItem(detail.archived ? <><ArchiveRestore className="w-3.5 h-3.5" /> Restore</> : <><Archive className="w-3.5 h-3.5" /> Archive</>, () => setArchived(!detail.archived), () => setClientMenu(false))}
+                        {!detail.isDemo && !detail.archived && (detail.demoProjects
+                          ? menuItem(<><Trash2 className="w-3.5 h-3.5" /> Remove demo projects</>, () => setDemoConfirm("remove"), () => setClientMenu(false))
+                          : menuItem(<><FlaskConical className="w-3.5 h-3.5" /> Add demo projects</>, () => setDemoConfirm("add"), () => setClientMenu(false)))}
                       </div>
                     </>)}
                   </div>

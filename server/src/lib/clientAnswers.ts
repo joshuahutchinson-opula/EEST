@@ -99,7 +99,7 @@ export async function recordSiteAccess(clientId: string, projectId: string, body
     await emailAlert([lead], `${title}: ${p.name}`, title, [
       ["Project", p.name], ["Site", p.site || "—"], ["Installation starts", dateText(start)], ["From", `${user.name} <${user.email}>`],
       ...(note ? [["Note", note] as [string, string]] : []),
-    ], "Sent from the client's CAMS portal.", { label: "Open the project", path: projectLink(p.id) });
+    ], "Sent from the client's CAMS portal.", { label: "Open the project", path: projectLink(p.id) }, p.id);
   }
   return stored;
 }

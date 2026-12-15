@@ -192,6 +192,8 @@ export const API = {
     updateSite: (siteId: string, data: Partial<{ name: string; address: string; notes: string; contacts: ClientContact[]; archived: boolean }>) => apiFetch<ClientSite>(`/clients/sites/${siteId}`, { method: "PATCH", body: JSON.stringify(data) }),
     mergePreview: (id: string, fromId: string) => apiFetch<ClientMergePreview>(`/clients/${id}/merge-preview?from=${encodeURIComponent(fromId)}`),
     merge: (id: string, fromId: string) => apiFetch<{ success: boolean; movedProjects: number; movedSites: number; addedContacts: number }>(`/clients/${id}/merge`, { method: "POST", body: JSON.stringify({ from: fromId }) }),
+    addDemo: (id: string) => apiFetch<{ projects: number }>(`/clients/${id}/demo`, { method: "POST" }),
+    removeDemo: (id: string) => apiFetch<{ projects: number }>(`/clients/${id}/demo`, { method: "DELETE" }),
   },
   calendar: {
     employees: () => apiFetch<{ configured: boolean; employees: TeamMemberInfo[] }>("/calendar/employees"),
