@@ -2,28 +2,26 @@ import pool from "../db";
 import { cams, CamsError, CamsImportType, camsTypeFor } from "./cams";
 import { Permanent, queueCams, registerCamsSender } from "./camsSync";
 import { absoluteLink, projectLink } from "./links";
+import { DOOR_CONTROLLER_TYPES, DOOR_LOCK_TYPES, DoorPart, doorPartOf, doorsByDevice } from "./installDoors";
 
 // Commissioning fills CAMS directly (INT-2). A device that passes commissioning is sent to CAMS
 // within a minute (through the CAMS outbox), on its client and zone from the client link (INT-1),
 // and sent again when its details change. CAMS updates the asset it made before (matched on
 // eest_device_id), never adding it twice. A sent device deleted here is reported to CAMS, which
-// flags the asset for review. Never for demo projects.
+// flags the asset for review. Never for demo projects. Every installable device goes: cameras,
+// recorders and storage, servers, switches, intrusion, workstations, monitors, software, and the
+// parts of a door (a reader, lock, controller or other door hardware fills in its door's record;
+// lib/installDoors.ts). Materials don't; anything that can't be mapped is listed with the reason.
 
-// CAMS's own dropdown values, so nothing is mapped or guessed.
-export const DOOR_LOCK_TYPES = ["Maglock", "Wireless", "Door Stripe"];
-export const DOOR_ACCESS_TYPES = ["Read In", "Read In/Read Out", "Read In/RTE Out", "APB Free Flow"];
-export const DOOR_SWINGS = ["Swing In", "Swing Out"];
-export const DOOR_CONTROLLER_TYPES = ["1DBC", "2DBC", "4DBC", "8DBC", "8DC", "Area Controller", "Door Controller", "ISC", "RIM", "Gateway"];
-
+// A door part's own details (its door's swing, access type and anti-passback are on the door), and
+// the camera login.
 export interface CamsDetails {
-  reader: string | null; lockType: string | null; doorSwing: string | null; accessType: string | null;
-  antiPassback: string | null; controllerType: string | null; cameraUsername: string | null; cameraPassword: string | null;
+  reader: string | null; lockType: string | null; controllerType: string | null; cameraUsername: string | null; cameraPassword: string | null;
 }
 const DETAIL_COLUMNS: Record<keyof CamsDetails, string> = {
-  reader: "door_reader", lockType: "door_lock_type", doorSwing: "door_swing", accessType: "door_access_type",
-  antiPassback: "door_anti_passback", controllerType: "door_controller_type", cameraUsername: "camera_username", cameraPassword: "camera_password",
+  reader: "door_reader", lockType: "door_lock_type", controllerType: "door_controller_type", cameraUsername: "camera_username", cameraPassword: "camera_password",
 };
-const CHOICES: Partial<Record<keyof CamsDetails, string[]>> = { lockType: DOOR_LOCK_TYPES, accessType: DOOR_ACCESS_TYPES, doorSwing: DOOR_SWINGS, controllerType: DOOR_CONTROLLER_TYPES };
+const CHOICES: Partial<Record<keyof CamsDetails, string[]>> = { lockType: DOOR_LOCK_TYPES, controllerType: DOOR_CONTROLLER_TYPES };
 
 export const mapCamsDetails = (row: any): CamsDetails =>
   Object.fromEntries(Object.entries(DETAIL_COLUMNS).map(([k, col]) => [k, row[col] || null])) as unknown as CamsDetails;
@@ -48,15 +46,24 @@ export function camsDetailSets(input: unknown, firstParam: number): { sets: stri
 export const DEVICE_KIND_SQL = `
   LEFT JOIN project_assets pa ON pa.id = idv.project_asset_id
   LEFT JOIN devices dv ON dv.id::text = pa.device_store_ref`;
-export const camsKindOf = (row: { type: string; asset_category: string | null; catalog_category: string | null }): CamsImportType | null => {
-  const t = camsTypeFor({ type: row.type, assetCategory: row.asset_category, catalogCategory: row.catalog_category });
+export const DEVICE_KIND_COLUMNS = `pa.category AS asset_category, dv.category AS catalog_category, NULLIF(trim(concat_ws(' ', dv.manufacturer, dv.model)), '') AS catalog_model`;
+type KindRow = { type: string; name?: string | null; asset_category: string | null; catalog_category: string | null; catalog_model?: string | null };
+export const camsTypeOfRow = (row: KindRow) =>
+  camsTypeFor({ type: row.type, assetCategory: row.asset_category, catalogCategory: row.catalog_category, name: row.name, model: row.catalog_model });
+export const camsKindOf = (row: KindRow): CamsImportType | null => {
+  const t = camsTypeOfRow(row);
   return "type" in t ? t.type : null;
 };
+export const NO_DOOR_REASON = "Pick the door it belongs to (As-built details) before it can go to CAMS";
 
 const jamaicaDate = (v: unknown) => (v ? new Date(v as string).toLocaleDateString("en-CA", { timeZone: "America/Jamaica" }) : null);
 const isoDate = (v: unknown) => (v ? new Date(v as string).toISOString().slice(0, 10) : null);
 
 export interface DeviceTarget { clientId: number; zoneName?: string | null }
+
+// A sensor type for CAMS's intrusion list, from the device's name.
+const sensorTypeFor = (name: string) =>
+  /keypad/i.test(name) ? "Keypad" : /siren|strobe|sounder/i.test(name) ? "Siren" : /panel/i.test(name) ? "Panel" : /pir|motion|sensor|detector|contact|glass/i.test(name) ? "Sensor" : "";
 
 // What CAMS needs for one device: { payload } or { skip } with the reason. target overrides the
 // CAMS client and zone (the manual Send to CAMS picks them); otherwise they come from the links.
@@ -64,7 +71,7 @@ export async function devicePayload(deviceId: string, actor?: string, target?: D
   const d = (await pool.query(
     `SELECT idv.*, z.name AS zone_name, z.project_id, p.name AS project_name, p.is_demo, p.client_id,
             c.cams_client_id AS client_cams_id, cpc.cams_client_id AS override_cams_id, cs.cams_zone_id,
-            pa.category AS asset_category, dv.category AS catalog_category, dv.manufacturer, dv.model, dv.resolution
+            ${DEVICE_KIND_COLUMNS}, dv.manufacturer, dv.model, dv.resolution
      FROM install_devices idv JOIN install_zones z ON z.id = idv.zone_id JOIN projects p ON p.id = z.project_id
      LEFT JOIN clients c ON c.id = p.client_id
      LEFT JOIN client_sites cs ON cs.id = p.site_id
@@ -73,8 +80,11 @@ export async function devicePayload(deviceId: string, actor?: string, target?: D
      WHERE idv.id::text = $1`, [deviceId])).rows[0];
   if (!d) return { skip: "The device no longer exists", permanent: true };
   if (d.is_demo) return { skip: "Demo project", permanent: true };
-  const type = camsKindOf(d);
-  if (!type) return { skip: "CAMS doesn't track this kind of device", permanent: true };
+  const kind = camsTypeOfRow(d);
+  if ("skip" in kind) return { skip: kind.skip, permanent: true };
+  const type = kind.type;
+  const doors = type === "doors" ? (await doorsByDevice([d.id])).get(d.id) || [] : [];
+  if (type === "doors" && !doors.length) return { skip: NO_DOOR_REASON, permanent: true };
   const clientId: number | null = target?.clientId ?? d.override_cams_id ?? d.client_cams_id ?? null;
   if (!clientId) return { skip: "The project's client isn't linked to a CAMS client (Clients › CAMS)", permanent: true };
   // Zone: the one picked on a send, else one remembered for this install zone, else the project's
@@ -85,16 +95,36 @@ export async function devicePayload(deviceId: string, actor?: string, target?: D
   const installedOn = jamaicaDate(d.completed_at) || jamaicaDate(new Date().toISOString());
   const s = (v: unknown) => (v == null ? "" : String(v));
   const common = { name: d.name, comments: s(d.notes) };
-  const fields: Record<string, string> =
-    type === "cameras" ? { ...common, model: s(d.model), manufacturer: s(d.manufacturer), resolution: s(d.resolution), ip_address: s(d.ip_address), mac_address: s(d.mac_address), warranty: s(isoDate(d.warranty_expiry)), login_username: s(d.camera_username), login_password: s(d.camera_password) }
-    : type === "doors" ? { ...common, tech: s(d.assignee || actor), reader: s(d.door_reader), lock_type: s(d.door_lock_type), ip_address: s(d.ip_address), controller_type: s(d.door_controller_type), door_swing: s(d.door_swing), access_type: s(d.door_access_type), anti_passback: s(d.door_anti_passback), install_date: s(installedOn), controller_warranty_expiry: s(isoDate(d.warranty_expiry)) }
-    : type === "servers" ? { ...common, make: s(d.manufacturer), model: s(d.model), serial: s(d.serial_number), warranty_expiry: s(isoDate(d.warranty_expiry)) }
-    : type === "switches" ? { ...common, model: s(d.model), firmware: s(d.firmware), ip_address: s(d.ip_address), mac_address: s(d.mac_address), warranty_expiry: s(isoDate(d.warranty_expiry)) }
-    : { ...common, vendor: s(d.manufacturer), version: s(d.firmware), warranty_expiry: s(isoDate(d.warranty_expiry)) };
+  const warranty = s(isoDate(d.warranty_expiry));
+  const make = s(d.manufacturer);
+  let part: DoorPart | null = null;
+  let fields: Record<string, string>;
+  switch (type) {
+    case "cameras": fields = { ...common, model: s(d.model), manufacturer: make, resolution: s(d.resolution), ip_address: s(d.ip_address), mac_address: s(d.mac_address), warranty, login_username: s(d.camera_username), login_password: s(d.camera_password) }; break;
+    case "doors": {
+      // One part of the door(s): its own fields, and who installed it and when (kept only while the door has none).
+      part = doorPartOf({ door_part: d.door_part, name: d.name, model: d.catalog_model });
+      const base = { tech: s(d.assignee || actor), install_date: s(installedOn) };
+      fields = part === "reader" ? { ...base, reader: s(d.door_reader || d.catalog_model), reader_warranty_expiry: warranty }
+        : part === "lock" ? { ...base, lock_type: s(d.door_lock_type), lock_warranty_expiry: warranty }
+        : part === "controller" ? { ...base, controller_type: s(d.door_controller_type), ip_address: s(d.ip_address), mac_address: s(d.mac_address), controller_warranty_expiry: warranty }
+        : base;
+      break;
+    }
+    case "servers": fields = { ...common, make, model: s(d.model), serial: s(d.serial_number), warranty_expiry: warranty }; break;
+    case "storage": fields = { ...common, type: d.catalog_category === "nvr" ? "NVR" : "", make, model: s(d.model), serial: s(d.serial_number), warranty_expiry: warranty }; break;
+    case "switches": fields = { ...common, model: s(d.model), firmware: s(d.firmware), ip_address: s(d.ip_address), mac_address: s(d.mac_address), warranty_expiry: warranty }; break;
+    case "intrusion": fields = { ...common, module: s(d.model), sensor_type: sensorTypeFor(d.name), ip_address: s(d.ip_address), warranty_expiry: warranty }; break;
+    // Stations and monitors have no comments in CAMS.
+    case "stations": fields = { name: d.name, make, model: s(d.model), ip_address: s(d.ip_address), install_date: s(installedOn), warranty_expiry: warranty }; break;
+    case "monitors": fields = { name: d.name, make, model: s(d.model), install_date: s(installedOn), warranty_expiry: warranty }; break;
+    default: fields = { ...common, vendor: make, version: s(d.firmware), warranty_expiry: warranty };
+  }
   return {
     projectId: d.project_id, name: d.name,
     payload: {
       eest_device_id: d.id, type, client_id: clientId, ...(zoneId ? { zone_id: zoneId } : {}), zone: zoneName || d.zone_name, fields,
+      ...(part ? { part, doors: doors.map((x) => ({ eest_door_id: x.id, name: x.name, door_swing: s(x.doorSwing), access_type: s(x.accessType), anti_passback: s(x.antiPassback) })) } : {}),
       source: { installed_by: d.assignee || actor || "", installed_on: installedOn, project_id: d.project_id, project_name: d.project_name, project_url: absoluteLink(projectLink(d.project_id)), serial: s(d.serial_number), firmware: s(d.firmware) },
     },
   };
@@ -115,6 +145,14 @@ export async function upsertInCams(payloads: any[], actor?: string): Promise<Ups
 // Queues a device to be sent (it passed commissioning, or its details changed after it was sent).
 export function queueDeviceToCams(deviceId: string, actor?: string | null): void {
   queueCams("device", deviceId, actor);
+}
+// Queues each device that's in CAMS already or has passed commissioning (after its door changed).
+export async function queueReadyDevices(deviceIds: string[], actor?: string | null): Promise<void> {
+  if (!deviceIds.length) return;
+  const rows = (await pool.query(
+    `SELECT d.id FROM install_devices d WHERE d.id::text = ANY($1::text[])
+       AND (d.cams_sent_at IS NOT NULL OR EXISTS (SELECT 1 FROM commissioning_checklists cc WHERE cc.device_id = d.id::text AND cc.status = 'pass'))`, [deviceIds])).rows;
+  for (const r of rows) queueDeviceToCams(r.id, actor);
 }
 // Queues each device that's already in CAMS (after a change to its details).
 export async function queueSentDevices(deviceIds: string[], actor?: string | null): Promise<void> {

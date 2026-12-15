@@ -8,7 +8,7 @@ import { EmptyState } from "../../components/EmptyState";
 import { Skeleton } from "../../components/Skeleton";
 import { G, TEAM_ALPHABETICAL } from "../../lib/constants";
 import { isTechRole, useAutoTutorial, useRole } from "../../lib/contexts";
-import type { IconType, InstallStatus, InstallZone, InventoryItem, Page, Project, TaskPriority, TutorialStep, AsBuilt, InstallDevice, Subcontractor } from "../../types";
+import type { IconType, InstallStatus, InstallZone, InventoryItem, Page, Project, TaskPriority, TutorialStep, AsBuilt, InstallDevice, Subcontractor, DoorInput } from "../../types";
 import { cacheData, isNetworkError, readCachedData, submit } from "../../lib/offlineQueue";
 import { AsBuiltModal } from "../../components/AsBuiltModal";
 import { CamsSendModal } from "./CamsSendModal";
@@ -27,7 +27,7 @@ export const INSTALL_TRACKER_STEPS: TutorialStep[] = [
   { target: "it-filter", title: "Status Filter", description: "Narrow the device list down to just one status." },
   { target: "it-project-row", title: "Projects & Zones", description: "Click a project to expand its zones and devices. \"Task\" adds a quick task (title, priority, due date) directly to that project." },
   { target: "it-device-row", title: "Device Status", description: "Each device has its own assignee, its contractor when the project has one, and a status dropdown — Pending, In Progress, Complete, or Failed — that updates immediately. Assign devices one at a time. On a phone the dropdowns sit under the device name." },
-  { target: "it-device-photo", title: "As-Installed Photo", description: "Attach a photo of the device as it was actually installed — separate from the pre-install coverage photo on Project Assets. When a device passes commissioning it goes to CAMS on its own; Send to CAMS is there for a manual resend, and updates devices already in CAMS instead of adding them twice." },
+  { target: "it-device-photo", title: "As-Installed Photo", description: "Attach a photo of the device as it was actually installed — separate from the pre-install coverage photo on Project Assets. When a device passes commissioning it goes to CAMS on its own: cameras, recorders, servers, switches, intrusion, workstations, monitors and software (materials such as cable and brackets stay in inventory). Readers, locks and controllers are parts of a door: in As-built details, pick which part it is and its door (or type a new one; a controller can serve several), and it fills in that door in CAMS. Send to CAMS is there for a manual resend, lists anything that can't go with the reason, and updates devices already in CAMS instead of adding them twice." },
 ];
 
 // The stages whose projects this page lists, in order — the same projects CAMS mobile shows as jobs.
@@ -97,11 +97,13 @@ export function InstallTracker({ navigate: _navigate }: { navigate: (p: Page) =>
   }, [projects]);
 
   const [asBuiltFor, setAsBuiltFor] = useState<{ zoneId: string; device: InstallDevice } | null>(null);
-  const saveAsBuilt = async (zoneId: string, deviceId: string, asBuilt: AsBuilt) => {
+  const saveAsBuilt = async (zoneId: string, deviceId: string, asBuilt: AsBuilt, door?: DoorInput) => {
     setAsBuiltFor(null);
     try {
-      await submit({ kind: "request", label: "as-built details", path: `/install/zones/${zoneId}/devices/${deviceId}`, method: "PATCH", body: { asBuilt } });
-      setZones((prev) => prev.map((z) => z.id !== zoneId ? z : { ...z, devices: z.devices.map((d) => d.id !== deviceId ? d : { ...d, asBuilt }) }));
+      await submit({ kind: "request", label: "as-built details", path: `/install/zones/${zoneId}/devices/${deviceId}`, method: "PATCH", body: { asBuilt, ...(door ? { door } : {}) } });
+      setZones((prev) => prev.map((z) => z.id !== zoneId ? z : { ...z, devices: z.devices.map((d) => d.id !== deviceId ? d : { ...d, asBuilt, ...(door && d.door ? { door: { part: door.part ?? d.door.part, doors: door.doors ?? d.door.doors } } : {}) }) }));
+      // The zone's door list (a new door, new door details).
+      if (door) fetchData();
     } catch (err) { toast.error(((err instanceof ApiError ? (err.body as { error?: string } | null)?.error : null)) || "Failed to save as-built details"); }
   };
 
@@ -210,7 +212,7 @@ export function InstallTracker({ navigate: _navigate }: { navigate: (p: Page) =>
       {camsProject && <CamsSendModal projectId={camsProject.id} projectName={camsProject.name} onClose={() => setCamsProject(null)} onSent={() => { API.install.zones().then(setZones).catch(() => {}); }} />}
       {unitPick && <UnitPickerModal deviceName={unitPick.device.name} units={unitPick.units} matchedModel={unitPick.matchedModel} busy={unitBusy} onPick={pickUnit} onClose={() => setUnitPick(null)} />}
       {removeFor && <RemoveDeviceModal device={removeFor.device} busy={removing} onConfirm={removeDevice} onClose={() => setRemoveFor(null)} />}
-      {asBuiltFor && <AsBuiltModal deviceName={asBuiltFor.device.name} value={asBuiltFor.device.asBuilt} onClose={() => setAsBuiltFor(null)} onSave={(v) => saveAsBuilt(asBuiltFor.zoneId, asBuiltFor.device.id, v)} />}
+      {asBuiltFor && <AsBuiltModal deviceName={asBuiltFor.device.name} value={asBuiltFor.device.asBuilt} camsKind={asBuiltFor.device.door ? "door" : undefined} door={asBuiltFor.device.door} zoneDoors={zones.find((z) => z.id === asBuiltFor.zoneId)?.doors} onClose={() => setAsBuiltFor(null)} onSave={(v, _d, door) => saveAsBuilt(asBuiltFor.zoneId, asBuiltFor.device.id, v, door)} />}
       <div className="mb-4 md:mb-6 flex items-center justify-between">
         <div><h1 className="text-white font-extrabold text-2xl md:text-3xl tracking-tight">Installation</h1><p className="text-[#8b949e] text-body mt-0.5">{projects.length} project{projects.length === 1 ? "" : "s"} · {total} devices across {listedZones.length} zones</p></div>
       </div>
@@ -288,7 +290,7 @@ export function InstallTracker({ navigate: _navigate }: { navigate: (p: Page) =>
                             selects join the grid (display: contents), with a contractor column only when there is one. */}
                         <div className="grid gap-2 px-3 py-3 items-center grid-cols-[36px_minmax(0,1fr)] sm:[grid-template-columns:var(--it-cols)]" style={{ "--it-cols": showContractor ? "36px minmax(0,2fr) minmax(0,1fr) minmax(0,1fr) 140px" : "36px minmax(0,2fr) minmax(0,1fr) 140px" } as React.CSSProperties}>
                           <div className="w-7 h-7 rounded-xl flex items-center justify-center" style={{ background: "rgba(255,255,255,0.04)" }}><TypeIcon className="w-3.5 h-3.5 text-[#8b949e]" /></div>
-                          <div className="min-w-0"><p className="text-white text-body font-bold truncate">{device.name}</p><p className="text-[#8b949e] text-meta">{device.location}</p></div>
+                          <div className="min-w-0"><p className="text-white text-body font-bold truncate">{device.name}</p><p className="text-[#8b949e] text-meta">{device.location}{device.door && <>{device.location ? " · " : ""}{device.door.doors.length ? `${device.door.part === "controller" ? "Doors" : "Door"}: ${device.door.doors.join(", ")}` : <span className="text-amber-400">No door yet</span>}</>}</p></div>
                           <div className="col-span-2 flex flex-wrap gap-2 sm:contents">
                           <select value={device.assignee || ""} onChange={(e) => assignDevice(zone.id, device, e.target.value)} className="flex-1 min-w-[120px] sm:min-w-0 sm:w-full h-7 rounded-xl px-2 text-meta font-bold cursor-pointer truncate" style={{ ...G.input, background: "#0d1117", color: device.assignee ? "#e6edf3" : "#8b949e" }} title="Assigned to">
                             <option value="">Unassigned</option>

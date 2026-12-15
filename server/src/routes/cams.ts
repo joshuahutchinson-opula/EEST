@@ -3,7 +3,8 @@ import pool from "../db";
 import { requireAdmin, requireProjectAccess, sessionUserName } from "../lib/roles";
 import { assignCamsClient, closeInCams, importOpenCamsRequests } from "../lib/camsRequests";
 import { CAMS_IMPORT_TYPES, CamsError, CamsImportType, cams, camsTypeFor, isCamsConfigured } from "../lib/cams";
-import { devicePayload, queueDeviceToCams, upsertInCams } from "../lib/camsDevices";
+import { NO_DOOR_REASON, devicePayload, queueDeviceToCams, upsertInCams } from "../lib/camsDevices";
+import { doorsByDevice } from "../lib/installDoors";
 import { isDemoProject } from "../lib/demo";
 import { camsSyncStatus, logCamsLink, retryCamsOutbox, sendClientNow } from "../lib/camsSync";
 
@@ -36,7 +37,12 @@ async function projectDevices(projectId: string) {
      ORDER BY z.sort_order, z.name, d.name`,
     [projectId]
   );
-  return result.rows.map((d) => ({ ...d, cams: camsTypeFor({ type: d.type, assetCategory: d.asset_category, catalogCategory: d.catalog_category }) }));
+  // A door part with no door yet can't go (it fills in its door's record in CAMS).
+  const doors = await doorsByDevice(result.rows.map((d) => d.id));
+  return result.rows.map((d) => {
+    const cams = camsTypeFor({ type: d.type, assetCategory: d.asset_category, catalogCategory: d.catalog_category, name: d.name, model: [d.manufacturer, d.model].filter(Boolean).join(" ") });
+    return { ...d, cams: "type" in cams && cams.type === "doors" && !doors.get(d.id)?.length ? { skip: NO_DOOR_REASON } : cams };
+  });
 }
 
 async function zoneChoicesFor(camsClientId: number | null): Promise<Record<string, string>> {

@@ -929,6 +929,45 @@ export async function initDB() {
     await client.query(`ALTER TABLE install_devices ADD COLUMN IF NOT EXISTS cams_asset_type TEXT`);
     await client.query(`ALTER TABLE install_devices ADD COLUMN IF NOT EXISTS cams_asset_id INTEGER`);
 
+    // Doors (Item A): a door isn't a device. Readers, locks, controllers and other door hardware are,
+    // and each belongs to a door by name in its zone (a controller to one or more). The door keeps
+    // its swing, access type and anti-passback. install_devices.door_part is reader, lock,
+    // controller or other (NULL: guessed from the name until someone picks).
+    await client.query(`ALTER TABLE install_devices ADD COLUMN IF NOT EXISTS door_part TEXT`);
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS install_doors (
+        id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+        zone_id UUID NOT NULL REFERENCES install_zones(id) ON DELETE CASCADE,
+        name TEXT NOT NULL,
+        door_swing TEXT,
+        door_access_type TEXT,
+        door_anti_passback TEXT,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+      CREATE UNIQUE INDEX IF NOT EXISTS install_doors_zone_name_key ON install_doors (zone_id, (lower(name)));
+      CREATE TABLE IF NOT EXISTS install_device_doors (
+        device_id UUID NOT NULL REFERENCES install_devices(id) ON DELETE CASCADE,
+        door_id UUID NOT NULL REFERENCES install_doors(id) ON DELETE CASCADE,
+        PRIMARY KEY (device_id, door_id)
+      );
+      CREATE INDEX IF NOT EXISTS install_device_doors_door_idx ON install_device_doors (door_id);
+    `);
+    // Devices sent to CAMS as whole doors before this: each becomes the "other" hardware of a door
+    // of its own name, with the door details it had, so CAMS goes on updating the same door. Once.
+    await client.query(`
+      INSERT INTO install_doors (zone_id, name, door_swing, door_access_type, door_anti_passback)
+      SELECT DISTINCT ON (zone_id, lower(name)) zone_id, name, door_swing, door_access_type, door_anti_passback
+      FROM install_devices WHERE cams_asset_type = 'doors' AND door_part IS NULL AND COALESCE(name, '') <> ''
+      ORDER BY zone_id, lower(name), cams_sent_at DESC NULLS LAST
+      ON CONFLICT (zone_id, (lower(name))) DO NOTHING`);
+    await client.query(`
+      INSERT INTO install_device_doors (device_id, door_id)
+      SELECT d.id, x.id FROM install_devices d JOIN install_doors x ON x.zone_id = d.zone_id AND lower(x.name) = lower(d.name)
+      WHERE d.cams_asset_type = 'doors' AND d.door_part IS NULL
+      ON CONFLICT DO NOTHING`);
+    await client.query(`UPDATE install_devices SET door_part = 'other' WHERE cams_asset_type = 'doors' AND door_part IS NULL`);
+
     // Service Due becomes booked maintenance visits (INT-3). Clients on a maintenance SLA get one
     // maintenance task per site (tasks.maintenance_key) listing the CAMS assets due; ticking one off
     // resets its Next Service Due in CAMS. Clients without an SLA get one SLA sales lead a quarter.

@@ -10,7 +10,8 @@ import { logProjectAudit } from "../lib/audit";
 import { isTeamName } from "../lib/team";
 import { notifyTeamMembers } from "../lib/notify";
 import { demoClause } from "../lib/demo";
-import { queueDeviceRemovals, queueSentDevices } from "../lib/camsDevices";
+import { camsKindOf, DEVICE_KIND_COLUMNS, DEVICE_KIND_SQL, queueDeviceRemovals, queueReadyDevices, queueSentDevices } from "../lib/camsDevices";
+import { DoorInputError, devicesOnDoors, doorPartOf, doorsByDevice, doorsByZone, setDeviceDoors } from "../lib/installDoors";
 
 const router = Router();
 
@@ -42,17 +43,22 @@ router.get("/zones", async (req: Request, res: Response) => {
     const units = await pool.query(`SELECT id, install_device_id FROM inventory_items WHERE install_device_id IS NOT NULL`);
     const unitByDevice = new Map(units.rows.map((u) => [u.install_device_id, u.id]));
     const zones = [];
+    // Door parts (Item A): each one's part and door(s), and each zone's doors to pick from.
+    const zoneDoors = await doorsByZone(zonesResult.rows.map((z) => z.id));
     for (const z of zonesResult.rows) {
       // "Make Model #2" before "Make Model #10".
       const devicesResult = await pool.query(
-        `SELECT * FROM install_devices WHERE zone_id = $1 ORDER BY regexp_replace(name, ' #[0-9]+$', ''), NULLIF(substring(name from '#([0-9]+)$'), '')::int NULLS FIRST, id`,
+        `SELECT idv.*, ${DEVICE_KIND_COLUMNS} FROM install_devices idv ${DEVICE_KIND_SQL} WHERE idv.zone_id = $1
+         ORDER BY regexp_replace(idv.name, ' #[0-9]+$', ''), NULLIF(substring(idv.name from '#([0-9]+)$'), '')::int NULLS FIRST, idv.id`,
         [z.id]
       );
+      const doorOf = await doorsByDevice(devicesResult.rows.map((d) => d.id));
       zones.push({
         id: z.id,
         name: z.name,
         projectId: z.project_id || undefined,
         isQuickSupport: z.is_quick_support,
+        doors: zoneDoors.get(z.id) || [],
         devices: devicesResult.rows.map((d) => ({
           id: d.id,
           name: d.name,
@@ -67,6 +73,7 @@ router.get("/zones", async (req: Request, res: Response) => {
           inventoryUnitId: unitByDevice.get(d.id) || undefined,
           projectAssetId: d.project_asset_id || undefined,
           subcontractorId: d.subcontractor_id || undefined,
+          ...(camsKindOf(d) === "doors" ? { door: { part: doorPartOf({ door_part: d.door_part, name: d.name, model: d.catalog_model }), doors: (doorOf.get(d.id) || []).map((x) => x.name) } } : {}),
         })),
       });
     }
@@ -171,7 +178,17 @@ router.post("/zones/:zoneId/devices", async (req: Request, res: Response) => {
 router.patch("/zones/:zoneId/devices/:deviceId", async (req: Request, res: Response) => {
   try {
     const { zoneId, deviceId } = req.params;
-    const { status, addPhoto, asBuilt, assignee, subcontractorId } = req.body;
+    const { status, addPhoto, asBuilt, assignee, subcontractorId, door } = req.body;
+    // door: a door part's part and door(s), and its door's details (Item A).
+    if (door !== undefined) {
+      const owned = (await pool.query(`SELECT 1 FROM install_devices WHERE id::text = $1 AND zone_id::text = $2`, [deviceId, zoneId])).rows.length;
+      if (!owned) return res.status(404).json({ error: "Device not found" });
+      let touched: string[];
+      try { touched = await devicesOnDoors(await setDeviceDoors(deviceId, door)); }
+      catch (e) { if (e instanceof DoorInputError) return res.status(400).json({ error: e.message }); throw e; }
+      await queueReadyDevices([deviceId], sessionUserName(req));
+      await queueSentDevices(touched.filter((id) => id !== deviceId), sessionUserName(req));
+    }
     // subcontractorId: one of this project's subcontractor rows (its contractor company's portal
     // users can then mark the device installed and add photos, F25), or null. Admin only.
     if (subcontractorId !== undefined) {

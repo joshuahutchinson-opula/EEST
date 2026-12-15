@@ -6,7 +6,7 @@ import { API, downloadBlob, fileHref, ApiError } from "../../api";
 import { EmptyState } from "../../components/EmptyState";
 import { Skeleton } from "../../components/Skeleton";
 import { G } from "../../lib/constants";
-import type { CommissioningItem, AsBuilt, CamsDetails } from "../../types";
+import type { CommissioningItem, AsBuilt, CamsDetails, DoorInput } from "../../types";
 import { cacheData, isNetworkError, readCachedData, submit } from "../../lib/offlineQueue";
 import { AsBuiltModal } from "../../components/AsBuiltModal";
 
@@ -84,11 +84,13 @@ export function CommissioningTab({ projectId }: { projectId: string }) {
   };
 
   const [asBuiltFor, setAsBuiltFor] = useState<CommissioningItem | null>(null);
-  const saveAsBuilt = async (item: CommissioningItem, asBuilt: AsBuilt, camsDetails?: Partial<CamsDetails>) => {
+  const saveAsBuilt = async (item: CommissioningItem, asBuilt: AsBuilt, camsDetails?: Partial<CamsDetails>, door?: DoorInput) => {
     setAsBuiltFor(null);
     try {
-      await submit({ kind: "request", label: "as-built details", path: `/commissioning/${projectId}/${item.deviceId}`, method: "PATCH", body: { asBuilt, ...(camsDetails ? { camsDetails } : {}) } });
-      setChecklist(prev => prev.map(x => x.id === item.id ? { ...x, asBuilt, ...(camsDetails && x.camsDetails ? { camsDetails: { ...x.camsDetails, ...camsDetails } as CamsDetails } : {}) } : x));
+      await submit({ kind: "request", label: "as-built details", path: `/commissioning/${projectId}/${item.deviceId}`, method: "PATCH", body: { asBuilt, ...(camsDetails ? { camsDetails } : {}), ...(door ? { door } : {}) } });
+      setChecklist(prev => prev.map(x => x.id === item.id ? { ...x, asBuilt, ...(camsDetails && x.camsDetails ? { camsDetails: { ...x.camsDetails, ...camsDetails } as CamsDetails } : {}), ...(door && x.door ? { door: { part: door.part ?? x.door.part, doors: door.doors ?? x.door.doors } } : {}) } : x));
+      // A new door or new door details show up for the zone's other devices too.
+      if (door) API.commissioning.list(projectId).then((data) => { setChecklist(data); cacheData(`commissioning:${projectId}`, data); }).catch(() => {});
     } catch (err) { toast.error(((err instanceof ApiError ? (err.body as { error?: string } | null)?.error : null)) || "Failed to save as-built details"); }
   };
 
@@ -121,7 +123,7 @@ export function CommissioningTab({ projectId }: { projectId: string }) {
 
   return (
     <div className="space-y-3">
-      {asBuiltFor && <AsBuiltModal deviceName={asBuiltFor.deviceName} value={asBuiltFor.asBuilt} camsKind={asBuiltFor.camsKind} camsDetails={asBuiltFor.camsDetails} onClose={() => setAsBuiltFor(null)} onSave={(v, d) => saveAsBuilt(asBuiltFor, v, d)} />}
+      {asBuiltFor && <AsBuiltModal deviceName={asBuiltFor.deviceName} value={asBuiltFor.asBuilt} camsKind={asBuiltFor.camsKind} camsDetails={asBuiltFor.camsDetails} door={asBuiltFor.door} zoneDoors={asBuiltFor.zoneDoors} onClose={() => setAsBuiltFor(null)} onSave={(v, d, dr) => saveAsBuilt(asBuiltFor, v, d, dr)} />}
       <div className="flex items-center justify-between">
         <p className="text-[#8b949e] text-body">{checklist.length} devices{selectedDevices.size > 0 && ` · ${selectedDevices.size} selected`}</p>
         <div className="flex gap-2">

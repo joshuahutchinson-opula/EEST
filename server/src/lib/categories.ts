@@ -7,12 +7,14 @@ export type DeviceCategory = "camera" | "access-control" | "nvr" | "analytics" |
 export type AssetCategoryId = "camera" | "access-control" | "network-hardware" | "cable-wire" | "intercom" | "software" | "other";
 export type QuoteSystem = "VSS" | "EAC" | "Intercom";
 export type InstallDeviceType = "camera" | "access" | "nvr" | "door" | "panel" | "power" | "server" | "intercom" | "software";
-export type CamsType = "cameras" | "doors" | "servers" | "switches" | "software";
+export type CamsType = "cameras" | "doors" | "servers" | "storage" | "switches" | "intrusion" | "stations" | "monitors" | "software";
 
 interface Mapping {
   sections: Record<QuoteSystem, number>; // Workbook section number per system
   installType: InstallDeviceType | null;  // null: no install device (cable runs)
-  cams: CamsType | null;                   // null: not tracked in CAMS
+  // null: not a CAMS asset by its category alone. lib/cams.ts then goes by the device's name and
+  // model (intrusion, workstations, monitors…), or says why it isn't sent (materials, intercoms).
+  cams: CamsType | null;
 }
 
 // Section numbers (see workbookSections.ts): VSS 100 software, 200 compute & storage, 400 video
@@ -27,7 +29,7 @@ const CABLE = { VSS: 600, EAC: 1100, Intercom: 1600 };
 export const DEVICE_CATEGORIES: Record<DeviceCategory, Mapping & { assetCategory: AssetCategoryId; inventoryCategory: string }> = {
   camera: { assetCategory: "camera", sections: HARDWARE, installType: "camera", inventoryCategory: "Cameras", cams: "cameras" },
   "access-control": { assetCategory: "access-control", sections: HARDWARE, installType: "access", inventoryCategory: "Access Control", cams: "doors" },
-  nvr: { assetCategory: "network-hardware", sections: COMPUTE, installType: "nvr", inventoryCategory: "Servers & Recorders", cams: "servers" },
+  nvr: { assetCategory: "network-hardware", sections: COMPUTE, installType: "nvr", inventoryCategory: "Servers & Recorders", cams: "storage" },
   server: { assetCategory: "network-hardware", sections: COMPUTE, installType: "server", inventoryCategory: "Servers & Recorders", cams: "servers" },
   switch: { assetCategory: "network-hardware", sections: NETWORK, installType: "panel", inventoryCategory: "Network", cams: "switches" },
   "poe-injector": { assetCategory: "network-hardware", sections: NETWORK, installType: "panel", inventoryCategory: "Network", cams: "switches" },

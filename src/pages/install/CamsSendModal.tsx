@@ -6,7 +6,7 @@ import { API, ApiError } from "../../api";
 import { G } from "../../lib/constants";
 import type { CamsImportType, CamsPlan, CamsSendResult } from "../../types";
 
-const TYPE_LABEL: Record<CamsImportType, string> = { cameras: "Cameras", doors: "Doors", servers: "Servers", switches: "Switches", software: "Software" };
+const TYPE_LABEL: Record<CamsImportType, string> = { cameras: "Cameras", doors: "Door parts", servers: "Servers", storage: "Recorders & storage", switches: "Switches", intrusion: "Intrusion", stations: "Workstations", monitors: "Monitors", software: "Software" };
 const errorText = (err: unknown, fallback: string) => (err instanceof ApiError ? (err.body as { error?: string } | null)?.error : null) || fallback;
 
 // Sends a project's completed install devices into CAMS (through EEST's server). Pick the CAMS

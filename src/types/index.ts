@@ -190,10 +190,10 @@ export interface QuoteCtx {
 
 export type InstallStatus = "pending" | "in-progress" | "complete" | "failed";
 
-export interface InstallDevice { id: string; name: string; type: "camera" | "access" | "nvr" | "door" | "panel" | "power" | "server" | "intercom" | "software"; location: string; status: InstallStatus; assignee: string; notes?: string; installedPhotos?: string[]; asBuilt?: AsBuilt; projectAssetId?: string; camsSentAt?: string; inventoryUnitId?: string; subcontractorId?: string; }
+export interface InstallDevice { id: string; name: string; type: "camera" | "access" | "nvr" | "door" | "panel" | "power" | "server" | "intercom" | "software"; location: string; status: InstallStatus; assignee: string; notes?: string; installedPhotos?: string[]; asBuilt?: AsBuilt; projectAssetId?: string; camsSentAt?: string; inventoryUnitId?: string; subcontractorId?: string; door?: DoorAssignment; }
 
 // Send to CAMS (routes/cams.ts).
-export type CamsImportType = "cameras" | "doors" | "servers" | "switches" | "software";
+export type CamsImportType = "cameras" | "doors" | "servers" | "storage" | "switches" | "intrusion" | "stations" | "monitors" | "software";
 export interface CamsPlan {
   camsClientId: number | null;
   zoneChoices: Record<string, string>;
@@ -201,7 +201,7 @@ export interface CamsPlan {
 }
 export interface CamsSendResult { imported: Partial<Record<CamsImportType, number>>; total: number; created?: number; updated?: number; errors: { type: CamsImportType; error: string }[]; createdZones: string[] }
 
-export interface InstallZone { id: string; name: string; devices: InstallDevice[]; projectId?: string; isQuickSupport?: boolean; }
+export interface InstallZone { id: string; name: string; devices: InstallDevice[]; projectId?: string; isQuickSupport?: boolean; doors?: InstallDoor[] }
 
 export type DeviceTag = "LPR" | "Night Vision" | "Thermal" | "PTZ" | "Panoramic" | "WDR" | "Lightfinder" | "IR" | "4K" | "8MP" | "Indoor" | "Outdoor";
 
@@ -370,8 +370,14 @@ export interface Subcontractor { id: string; projectId: string; name: string; tr
 
 export interface PublicApproval { signerName: string; approvedAt: string }
 // What CAMS needs beyond the as-built details (INT-2): door details with CAMS's own values, and the camera login.
-export interface CamsDetails { reader: string | null; lockType: string | null; doorSwing: string | null; accessType: string | null; antiPassback: string | null; controllerType: string | null; cameraUsername: string | null; cameraPassword: string | null }
-export interface CommissioningItem { id: string; projectId: string; deviceId?: string; deviceName: string; location?: string; status: "pending" | "pass" | "fail"; notes?: string; photos?: string[]; createdAt?: string; updatedAt?: string; asBuilt?: AsBuilt; camsKind?: "door" | "camera" | "other"; camsDetails?: CamsDetails; camsSentAt?: string; }
+export interface CamsDetails { reader: string | null; lockType: string | null; controllerType: string | null; cameraUsername: string | null; cameraPassword: string | null }
+// Door parts (Item A): a reader, lock, controller or other door hardware belongs to a door by name in
+// its zone (a controller to one or more); the door keeps its swing, access type and anti-passback.
+export type DoorPart = "reader" | "lock" | "controller" | "other";
+export interface DoorAssignment { part: DoorPart; doors: string[] }
+export interface InstallDoor { id: string; name: string; doorSwing: string | null; accessType: string | null; antiPassback: string | null }
+export interface DoorInput { part?: DoorPart; doors?: string[]; doorSwing?: string; accessType?: string; antiPassback?: string }
+export interface CommissioningItem { id: string; projectId: string; deviceId?: string; deviceName: string; location?: string; status: "pending" | "pass" | "fail"; notes?: string; photos?: string[]; createdAt?: string; updatedAt?: string; asBuilt?: AsBuilt; camsKind?: "door" | "camera" | "other"; camsDetails?: CamsDetails; door?: DoorAssignment; zoneDoors?: InstallDoor[]; camsSentAt?: string; }
 
 export interface TutorialStep { target: string; title: string; description: string }
 

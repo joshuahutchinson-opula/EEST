@@ -5,7 +5,8 @@ import { buildCommissioningReportDocx } from "../lib/docxDocuments";
 import { requireProjectAccess } from "../lib/roles";
 import { signFileUrls, toStoredFileUrl, toStoredFileUrls } from "../lib/uploads";
 import { mapAsBuilt, parseAsBuilt } from "../lib/asBuilt";
-import { camsDetailSets, camsKindOf, DEVICE_KIND_SQL, mapCamsDetails, queueDeviceToCams, queueSentDevices } from "../lib/camsDevices";
+import { camsDetailSets, camsKindOf, DEVICE_KIND_COLUMNS, DEVICE_KIND_SQL, mapCamsDetails, queueDeviceToCams, queueReadyDevices, queueSentDevices } from "../lib/camsDevices";
+import { DoorInputError, devicesOnDoors, doorPartOf, doorsByDevice, doorsByZone, setDeviceDoors } from "../lib/installDoors";
 import { sessionUserName } from "../lib/roles";
 
 const withSignedPhotos = (row: any) => ({ ...row, photos: signFileUrls(row.photos) });
@@ -23,8 +24,8 @@ router.get("/:projectId", async (req: Request, res: Response) => {
               cc.device_name AS "deviceName", cc.location, cc.status, cc.notes, cc.photos,
               cc.created_at AS "createdAt", cc.updated_at AS "updatedAt",
               idv.id AS install_device_id, idv.serial_number, idv.mac_address, idv.ip_address, idv.firmware, idv.warranty_expiry,
-              idv.type AS idv_type, idv.cams_sent_at, idv.door_reader, idv.door_lock_type, idv.door_swing, idv.door_access_type, idv.door_anti_passback,
-              idv.door_controller_type, idv.camera_username, idv.camera_password, pa.category AS asset_category, dv.category AS catalog_category
+              idv.type AS idv_type, idv.name AS idv_name, idv.zone_id AS idv_zone_id, idv.door_part, idv.cams_sent_at, idv.door_reader, idv.door_lock_type,
+              idv.door_controller_type, idv.camera_username, idv.camera_password, ${DEVICE_KIND_COLUMNS}
        FROM commissioning_checklists cc
        LEFT JOIN install_devices idv ON idv.id::text = cc.device_id
        ${DEVICE_KIND_SQL}
@@ -32,16 +33,21 @@ router.get("/:projectId", async (req: Request, res: Response) => {
        ORDER BY cc.created_at`,
       [projectId]
     );
-    // As-built details live on the install device; items added by hand have none. Doors and cameras
-    // also carry what CAMS needs (INT-2): door details, and the camera login.
-    res.json(result.rows.map(({ install_device_id, serial_number, mac_address, ip_address, firmware, warranty_expiry, idv_type, cams_sent_at, asset_category, catalog_category,
-      door_reader, door_lock_type, door_swing, door_access_type, door_anti_passback, door_controller_type, camera_username, camera_password, ...row }) => {
-      const kind = install_device_id ? camsKindOf({ type: idv_type, asset_category, catalog_category }) : null;
+    // As-built details live on the install device; items added by hand have none. Door parts and
+    // cameras also carry what CAMS needs (INT-2): the part, its door(s) and its details, or the
+    // camera login. A door part lists its zone's doors to pick from.
+    const deviceIds = result.rows.map((r) => r.install_device_id).filter(Boolean);
+    const [doorsOf, zoneDoors] = await Promise.all([doorsByDevice(deviceIds), doorsByZone([...new Set(result.rows.map((r) => r.idv_zone_id).filter(Boolean))])]);
+    res.json(result.rows.map(({ install_device_id, serial_number, mac_address, ip_address, firmware, warranty_expiry, idv_type, idv_name, idv_zone_id, door_part, cams_sent_at, asset_category, catalog_category, catalog_model,
+      door_reader, door_lock_type, door_controller_type, camera_username, camera_password, ...row }) => {
+      const kind = install_device_id ? camsKindOf({ type: idv_type, name: idv_name, asset_category, catalog_category, catalog_model }) : null;
       return withSignedPhotos({
         ...row,
         asBuilt: install_device_id ? mapAsBuilt({ serial_number, mac_address, ip_address, firmware, warranty_expiry }) : undefined,
         camsKind: kind === "doors" ? "door" : kind === "cameras" ? "camera" : kind ? "other" : undefined,
-        camsDetails: kind === "doors" || kind === "cameras" ? mapCamsDetails({ door_reader, door_lock_type, door_swing, door_access_type, door_anti_passback, door_controller_type, camera_username, camera_password }) : undefined,
+        camsDetails: kind === "doors" || kind === "cameras" ? mapCamsDetails({ door_reader, door_lock_type, door_controller_type, camera_username, camera_password }) : undefined,
+        door: kind === "doors" ? { part: doorPartOf({ door_part, name: idv_name, model: catalog_model }), doors: (doorsOf.get(install_device_id) || []).map((x) => x.name) } : undefined,
+        zoneDoors: kind === "doors" ? zoneDoors.get(idv_zone_id) || [] : undefined,
         camsSentAt: cams_sent_at || undefined,
       });
     }));
@@ -107,7 +113,15 @@ router.post("/:projectId", async (req: Request, res: Response) => {
 router.patch("/:projectId/:deviceId", async (req: Request, res: Response) => {
   try {
     const { projectId, deviceId } = req.params;
-    const { status, notes, photos, addPhoto, asBuilt, camsDetails } = req.body;
+    const { status, notes, photos, addPhoto, asBuilt, camsDetails, door } = req.body;
+    // A door part's part and door(s), and its door's details (Item A).
+    let doorDevices: string[] = [];
+    if (door !== undefined) {
+      const owned = (await pool.query(`SELECT 1 FROM install_devices WHERE id::text = $2 AND zone_id IN (SELECT id FROM install_zones WHERE project_id = $1)`, [projectId, deviceId])).rows.length;
+      if (!owned) return res.status(400).json({ error: "Doors can only be set for devices from the install tracker" });
+      try { doorDevices = await devicesOnDoors(await setDeviceDoors(deviceId, door)); }
+      catch (e) { if (e instanceof DoorInputError) return res.status(400).json({ error: e.message }); throw e; }
+    }
     // Door details and the camera login, with CAMS's own values (INT-2).
     if (camsDetails !== undefined) {
       const built = camsDetailSets(camsDetails, 3);
@@ -145,6 +159,11 @@ router.patch("/:projectId/:deviceId", async (req: Request, res: Response) => {
     // Passing commissioning sends the device to CAMS; a later change to its details updates it there.
     if (status === "pass" && before?.status !== "pass") queueDeviceToCams(deviceId, sessionUserName(req));
     else if (asBuilt !== undefined || camsDetails !== undefined) await queueSentDevices([deviceId], sessionUserName(req));
+    // A door change: this device once it's ready, and every device already sent on its door(s).
+    if (door !== undefined) {
+      if (!(status === "pass" && before?.status !== "pass")) await queueReadyDevices([deviceId], sessionUserName(req));
+      await queueSentDevices(doorDevices.filter((id) => id !== deviceId), sessionUserName(req));
+    }
     res.json(withSignedPhotos(result.rows[0]));
   } catch (err) {
     console.error("PATCH /commissioning/:projectId/:deviceId error:", err);
