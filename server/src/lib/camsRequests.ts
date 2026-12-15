@@ -207,6 +207,27 @@ export function startCamsCloseRetries(): void {
   setInterval(() => { void retryCamsCloses(); }, 5 * 60 * 1000);
 }
 
+// A message from the CAMS request's chat (FEAT-005). A repeat delivery changes nothing.
+export async function saveCamsMessage(m: { messageId: number; requestId: number; side: "etech" | "client"; author: string | null; body: string; sentAt: string | null }): Promise<void> {
+  await pool.query(
+    `INSERT INTO cams_request_messages (cams_message_id, cams_request_id, side, author, body, sent_at) VALUES ($1, $2, $3, $4, $5, $6)
+     ON CONFLICT (cams_message_id) DO NOTHING`,
+    [m.messageId, m.requestId, m.side, m.author, m.body, m.sentAt]
+  );
+}
+
+// A CAMS task's messages as comments, oldest first: "Client: …" / "E-Tech: …".
+export async function camsMessagesFor(requestId: number) {
+  const rows = (await pool.query(
+    `SELECT cams_message_id, side, author, body, COALESCE(sent_at, received_at) AS at FROM cams_request_messages WHERE cams_request_id = $1 ORDER BY cams_message_id`,
+    [requestId]
+  )).rows;
+  return rows.map((r) => ({ id: r.cams_message_id, side: r.side, author: r.author || null, comment: `${r.side === "client" ? "Client" : "E-Tech"}: ${r.body}`, at: r.at }));
+}
+
+// For the task list query: how many CAMS messages each task's request has.
+export const CAMS_MESSAGE_COUNT = `(SELECT COUNT(*) FROM cams_request_messages crm WHERE crm.cams_request_id = tasks.cams_request_id) AS cams_messages`;
+
 // What the task list shows about a CAMS task.
 export const mapCamsFields = (row: any) =>
   row.cams_request_id
@@ -214,7 +235,7 @@ export const mapCamsFields = (row: any) =>
         cams: {
           requestId: row.cams_request_id, srCode: row.cams_sr_code || null, url: row.cams_url || null, requester: row.cams_requester || null,
           camsStatus: row.cams_status || null, syncStatus: row.cams_sync_status || null, syncError: row.cams_sync_error || null,
-          syncAttempts: row.cams_sync_attempts || 0, syncAt: row.cams_sync_at || null,
+          syncAttempts: row.cams_sync_attempts || 0, syncAt: row.cams_sync_at || null, messages: Number(row.cams_messages ?? 0),
         },
       }
     : {};

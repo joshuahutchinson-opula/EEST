@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { AnimatePresence, motion } from "motion/react";
-import { CheckCircle2, ExternalLink, LifeBuoy, Link2, Plus, Trash2, Users, Wrench } from "lucide-react";
+import { CheckCircle2, ExternalLink, LifeBuoy, Link2, MessageSquare, Plus, Trash2, Users, Wrench } from "lucide-react";
 import { copyLink, projectPath, queryParam, setUrl, taskPath } from "../lib/router";
 import { ItemGone } from "./NoAccess";
 import { clsx } from "clsx";
@@ -11,11 +11,43 @@ import { Skeleton } from "./Skeleton";
 import { G, TEAM, TEAM_ALPHABETICAL } from "../lib/constants";
 import { fmtDay } from "../lib/utils";
 import { isTechRole, useRole } from "../lib/contexts";
-import type { MaintenanceItem, Subcontractor, Task, TaskPriority, TaskStatus } from "../types";
+import type { CamsTaskMessage, MaintenanceItem, Subcontractor, Task, TaskPriority, TaskStatus } from "../types";
+
+// The CAMS request's chat with the client (CAMS FEAT-005), as comments. Read-only here.
+function CamsMessages({ projectId, task }: { projectId: string; task: Task }) {
+  const [open, setOpen] = useState(false);
+  const [items, setItems] = useState<CamsTaskMessage[] | null>(null);
+  useEffect(() => {
+    if (open && !items) API.tasks.camsMessages(projectId, task.id).then(setItems).catch(() => toast.error("Could not load the messages"));
+  }, [open, items, projectId, task.id]);
+  const n = task.cams?.messages || 0;
+  if (!n) return null;
+  return (
+    <div className="text-meta" onClick={(e) => e.stopPropagation()}>
+      <button onClick={() => setOpen(!open)} className="font-bold px-1.5 py-0.5 rounded flex items-center gap-1 cursor-pointer" style={{ background: "rgba(6,182,212,0.15)", color: "#22d3ee" }}>
+        <MessageSquare className="w-2.5 h-2.5" /> {n} {n === 1 ? "message" : "messages"} in CAMS {open ? "▴" : "▾"}
+      </button>
+      {open && (
+        <div className="mt-1.5 rounded-lg p-2 space-y-1.5" style={G.subtle}>
+          {!items ? <Skeleton className="h-4 w-40" /> : items.map((m) => (
+            <div key={m.id}>
+              <p className="text-[#e6edf3] whitespace-pre-wrap break-words">{m.comment}</p>
+              <p className="text-[#8b949e]">{[m.author, m.at ? new Date(m.at).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }) : null].filter(Boolean).join(" · ")}</p>
+            </div>
+          ))}
+          {task.cams?.url && <a href={task.cams.url} target="_blank" rel="noreferrer" className="text-[#58a6ff] hover:underline flex items-center gap-0.5">Reply in CAMS <ExternalLink className="w-2.5 h-2.5" /></a>}
+        </div>
+      )}
+    </div>
+  );
+}
 
 // A CAMS service request task (F26): the SR, who raised it, and whether closing it in CAMS went through.
 function CamsBadge({ task, admin, onRetry }: { task: Task; admin: boolean; onRetry: () => void }) {
   const c = task.cams!;
+  // CAMS statuses that matter while the task is open: E-Tech asked the client a question, or the request is on hold.
+  const camsHold = !c.syncStatus && (c.camsStatus === "Waiting on client" || c.camsStatus === "Pending")
+    ? { text: c.camsStatus === "Pending" ? "On hold in CAMS" : "Waiting on client in CAMS", color: "#fbbf24" } : null;
   const sync = c.syncStatus === "pending" ? { text: "Closing in CAMS…", color: "#fbbf24" }
     : c.syncStatus === "failed" ? { text: `CAMS close failed (${c.syncAttempts} ${c.syncAttempts === 1 ? "try" : "tries"}), retrying`, color: "#f87171" }
     : c.syncStatus === "done" ? { text: "Closed in CAMS", color: "#34d399" }
@@ -25,6 +57,7 @@ function CamsBadge({ task, admin, onRetry }: { task: Task; admin: boolean; onRet
       <span className="font-bold px-1.5 py-0.5 rounded flex items-center gap-1" style={{ background: "rgba(6,182,212,0.15)", color: "#22d3ee" }}><LifeBuoy className="w-2.5 h-2.5" /> CAMS {c.srCode || `#${c.requestId}`}</span>
       {c.requester && <span className="text-[#8b949e]">from {c.requester}</span>}
       {c.url && <a href={c.url} target="_blank" rel="noreferrer" className="text-[#58a6ff] hover:underline flex items-center gap-0.5">Open in CAMS <ExternalLink className="w-2.5 h-2.5" /></a>}
+      {camsHold && <span className="font-bold" style={{ color: camsHold.color }}>{camsHold.text}</span>}
       {sync && <span className="font-bold" style={{ color: sync.color }} title={c.syncError || undefined}>{sync.text}</span>}
       {admin && c.syncStatus === "failed" && <button onClick={onRetry} className="text-[#58a6ff] hover:underline cursor-pointer">Retry now</button>}
     </span>
@@ -240,6 +273,7 @@ export function TaskList({ projectId }: { projectId: string }) {
                       {task.dueDate && <span className="text-[#8b949e] text-meta">{fmtDay(task.dueDate)}</span>}
                     </div>
                     {task.cams && <div className="mt-1"><CamsBadge task={task} admin={admin} onRetry={() => retryCams(task.id)} /></div>}
+                    {task.cams && <div className="mt-1"><CamsMessages projectId={projectId} task={task} /></div>}
                     {task.maintenance && <div className="mt-1"><MaintenanceChecklist projectId={projectId} task={task} onChanged={(serviced, total) => setTasks((ts) => ts.map((t) => t.id === task.id ? { ...t, maintenance: { serviced, total } } : t))} /></div>}
                   </div>
                   <button onClick={(e) => { e.stopPropagation(); copyLink(taskPath(projectId, task.id)); }} title="Copy a link to this task" className="opacity-0 group-hover:opacity-100 w-6 h-6 rounded-lg hover:bg-white/[0.06] flex items-center justify-center cursor-pointer"><Link2 className="w-3 h-3 text-[#8b949e]" /></button>

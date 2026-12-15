@@ -6,7 +6,7 @@ import { notifyTaskAssigned } from "../lib/alerts";
 import { notifyTeamMembers } from "../lib/notify";
 import { removeTaskFromCalendar, syncTaskToCalendar } from "../lib/calendarSync";
 import { patchSets } from "../lib/patch";
-import { mapCamsFields, taskStatusChanged } from "../lib/camsRequests";
+import { CAMS_MESSAGE_COUNT, camsMessagesFor, mapCamsFields, taskStatusChanged } from "../lib/camsRequests";
 import { maintenanceItems, setServiced } from "../lib/maintenance";
 
 const router = Router();
@@ -45,7 +45,7 @@ router.get("/:projectId", async (req: Request, res: Response) => {
   try {
     const { projectId } = req.params;
     const result = await pool.query(
-      `SELECT tasks.*, ${MAINT_COUNTS} FROM tasks WHERE project_id = $1 ORDER BY created_at DESC`,
+      `SELECT tasks.*, ${MAINT_COUNTS}, ${CAMS_MESSAGE_COUNT} FROM tasks WHERE project_id = $1 ORDER BY created_at DESC`,
       [projectId]
     );
     res.json(result.rows.map(mapRow));
@@ -116,6 +116,18 @@ router.patch("/:projectId/:id", async (req: Request, res: Response) => {
   } catch (err) {
     console.error("PATCH /tasks/:projectId/:id error:", err);
     res.status(500).json({ error: "Failed to update task" });
+  }
+});
+
+// GET /api/tasks/:projectId/:id/cams-messages — the CAMS request's chat as comments (CAMS FEAT-005).
+router.get("/:projectId/:id/cams-messages", async (req: Request, res: Response) => {
+  try {
+    const t = (await pool.query(`SELECT cams_request_id FROM tasks WHERE id::text = $1 AND project_id = $2 AND cams_request_id IS NOT NULL`, [req.params.id, req.params.projectId])).rows[0];
+    if (!t) return res.status(404).json({ error: "CAMS task not found" });
+    res.json(await camsMessagesFor(t.cams_request_id));
+  } catch (err) {
+    console.error("GET /tasks/:projectId/:id/cams-messages error:", err);
+    res.status(500).json({ error: "Failed to load the messages" });
   }
 });
 

@@ -1036,6 +1036,20 @@ export async function initDB() {
       "cams_close_by TEXT", "cams_close_notes TEXT",
     ]) await client.query(`ALTER TABLE tasks ADD COLUMN IF NOT EXISTS ${col}`);
     await client.query(`CREATE UNIQUE INDEX IF NOT EXISTS tasks_cams_request_id_key ON tasks (cams_request_id) WHERE cams_request_id IS NOT NULL`);
+    // CAMS service request chat (CAMS FEAT-005): each message, shown on the request's support task.
+    // Keyed by the CAMS request, so a message that arrives before its task still shows once it exists.
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS cams_request_messages (
+        cams_message_id INTEGER PRIMARY KEY,
+        cams_request_id INTEGER NOT NULL,
+        side TEXT NOT NULL,
+        author TEXT,
+        body TEXT NOT NULL,
+        sent_at TIMESTAMPTZ,
+        received_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      )
+    `);
+    await client.query(`CREATE INDEX IF NOT EXISTS cams_request_messages_request_idx ON cams_request_messages (cams_request_id, cams_message_id)`);
     // Requests whose CAMS client isn't linked to an EEST client yet, until an admin assigns it.
     await client.query(`
       CREATE TABLE IF NOT EXISTS cams_unmatched_requests (

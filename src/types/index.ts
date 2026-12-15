@@ -114,7 +114,9 @@ export type ForecastField = "leadName" | "contactName" | "contactPhone" | "conta
 
 // A task made from a CAMS service request (F26). syncStatus: closing the request in CAMS after the
 // task is completed here (pending, failed, done), or closed_in_cams when CAMS closed it first.
-export interface TaskCams { requestId: number; srCode: string | null; url: string | null; requester: string | null; camsStatus: string | null; syncStatus: "pending" | "failed" | "done" | "closed_in_cams" | null; syncError: string | null; syncAttempts: number; syncAt: string | null; }
+export interface TaskCams { requestId: number; srCode: string | null; url: string | null; requester: string | null; camsStatus: string | null; syncStatus: "pending" | "failed" | "done" | "closed_in_cams" | null; syncError: string | null; syncAttempts: number; syncAt: string | null; messages?: number; }
+// A message from the CAMS request's chat, shown on its task (CAMS FEAT-005).
+export interface CamsTaskMessage { id: number; side: "etech" | "client"; author: string | null; comment: string; at: string; }
 export interface Task { id: string; projectId: string; title: string; description?: string; assignee?: string; subcontractorId?: string; status: TaskStatus; priority: TaskPriority; dueDate?: string; createdAt: string; updatedAt: string; cams?: TaskCams; completionNotes?: string; maintenance?: { total: number; serviced: number }; }
 // One device on a maintenance visit booked from CAMS Service Due (INT-3).
 export interface MaintenanceItem { id: string; name: string; zone: string; type: string; dueDate: string | null; servicedAt: string | null; servicedBy: string | null; syncedToCams: boolean; }
