@@ -6,7 +6,7 @@ import { taskStatusChanged } from "../lib/camsRequests";
 import { documentUpload } from "./documents";
 import { SET_INSTALL_STATUS } from "../lib/installStatus";
 import { DecisionError, approvalInputError, clientProcurement, decideChangeOrder, progressFor } from "../lib/clientProjects";
-import { CLIENT_PORTAL_MOVED, PortalError, camsPortalUrl, companyFor, isClientPortalEmail, isEmail, portalUrl, requestCode, teamCard, verifyCode } from "../lib/portal";
+import { CLIENT_PORTAL_MOVED, PortalError, camsPortalUrl, companyFor, isClientPortalEmail, isEmail, portalUrl, requestCode, sendInvite, teamCard, verifyCode } from "../lib/portal";
 import { signFileUrl, signFileUrls } from "../lib/uploads";
 
 // /api/portal/* (F25): the only routes client and contractor accounts reach (middleware/auth.ts).
@@ -15,7 +15,7 @@ import { signFileUrl, signFileUrls } from "../lib/uploads";
 
 const router = Router();
 
-type PortalUser = { email: string; name: string; role: "client" | "contractor"; extUserId: string; companyId: string; showDemo: boolean };
+type PortalUser = { email: string; name: string; role: "client" | "contractor"; extUserId: string; companyId: string; showDemo: boolean; isMainContact?: boolean };
 const who = (req: Request) => (req as any).user as PortalUser;
 const ipOf = (req: Request) => (req.headers["x-forwarded-for"] as string | undefined)?.split(",")[0].trim() || req.socket.remoteAddress || null;
 
@@ -63,7 +63,7 @@ router.get("/me", async (req: Request, res: Response) => {
     const u = who(req);
     const company = await companyFor(u.role, u.companyId);
     if (!company) return res.status(403).json({ error: "Your company no longer has access" });
-    res.json({ email: u.email, name: u.name, role: u.role, company: { id: company.id, name: company.name } });
+    res.json({ email: u.email, name: u.name, role: u.role, isMainContact: u.isMainContact === true, company: { id: company.id, name: company.name } });
   } catch (err) {
     sendError(res, err, "Failed to load your account", "GET /portal/me");
   }
@@ -383,6 +383,68 @@ router.post("/contractor/projects/:id/documents", onlyRole("contractor"), docume
   } catch (err) {
     discard(req);
     sendError(res, err, "Failed to upload", "POST /portal/contractor/projects/:id/documents");
+  }
+});
+
+// ── Your team (Item D) ─────────────────────────────────────────────────────
+// The company's main contact adds and removes the company's own people (named people only). Removing
+// someone signs them out at once. Nobody else at the company sees these routes.
+const mainContactOnly = (req: Request, res: Response, next: NextFunction) =>
+  who(req)?.role === "contractor" && who(req)?.isMainContact ? next() : res.status(403).json({ error: "Only your company's main contact can manage its people" });
+const mapTeamMember = (m: any) => ({ id: m.id, name: m.name || "", email: m.email, isMainContact: m.is_main_contact === true, lastLogin: m.last_login || null, invitedAt: m.invited_at || null });
+
+router.get("/team", mainContactOnly, async (req: Request, res: Response) => {
+  try {
+    const rows = (await pool.query(
+      `SELECT id, name, email, is_main_contact, last_login, invited_at FROM external_users WHERE contractor_company_id::text = $1 AND role = 'contractor' AND active ORDER BY is_main_contact DESC, lower(coalesce(name, email))`,
+      [who(req).companyId]
+    )).rows;
+    res.json(rows.map(mapTeamMember));
+  } catch (err) {
+    sendError(res, err, "Failed to load your team", "GET /portal/team");
+  }
+});
+
+// POST /api/portal/team { name, email } — gives a colleague access and emails them an invite.
+router.post("/team", mainContactOnly, async (req: Request, res: Response) => {
+  try {
+    const u = who(req);
+    const name = typeof req.body?.name === "string" ? req.body.name.trim().slice(0, 120) : "";
+    const email = typeof req.body?.email === "string" ? req.body.email.trim().toLowerCase() : "";
+    if (!name) return res.status(400).json({ error: "Enter their name" });
+    if (!isEmail(email)) return res.status(400).json({ error: "Enter a valid email address" });
+    const company = await companyFor("contractor", u.companyId);
+    if (!company) return res.status(403).json({ error: "Your company no longer has access" });
+    const existing = (await pool.query(`SELECT id, contractor_company_id, active FROM external_users WHERE lower(email) = $1`, [email])).rows[0];
+    if (existing && String(existing.contractor_company_id) !== String(u.companyId)) return res.status(409).json({ error: "That address can't be added here. Ask your E-Tech contact for help." });
+    if (existing?.active) return res.status(409).json({ error: "They already have access" });
+    const invitedBy = `${u.name} (${company.name})`;
+    const row = existing
+      ? (await pool.query(`UPDATE external_users SET active = TRUE, name = $2, invited_by = $3, invited_at = NOW(), needs_access_review = FALSE WHERE id = $1 RETURNING *`, [existing.id, name, invitedBy])).rows[0]
+      : (await pool.query(
+          `INSERT INTO external_users (email, name, role, contractor_company_id, invited_by, invited_at, needs_access_review) VALUES ($1, $2, 'contractor', $3, $4, NOW(), FALSE) RETURNING *`,
+          [email, name, u.companyId, invitedBy]
+        )).rows[0];
+    const emailed = await sendInvite({ email, name }, company.name, u.name, { fromCompany: true });
+    res.status(201).json({ ...mapTeamMember(row), emailed });
+  } catch (err) {
+    sendError(res, err, "Failed to add them", "POST /portal/team");
+  }
+});
+
+// DELETE /api/portal/team/:userId — removes a colleague's access (not your own, not the main contact).
+router.delete("/team/:userId", mainContactOnly, async (req: Request, res: Response) => {
+  try {
+    const u = who(req);
+    if (req.params.userId === String(u.extUserId)) return res.status(400).json({ error: "You can't remove yourself" });
+    const row = (await pool.query(
+      `UPDATE external_users SET active = FALSE, needs_access_review = FALSE WHERE id::text = $1 AND contractor_company_id::text = $2 AND role = 'contractor' AND active AND NOT is_main_contact RETURNING id`,
+      [req.params.userId, u.companyId]
+    )).rows[0];
+    if (!row) return res.status(404).json({ error: "Person not found" });
+    res.json({ success: true });
+  } catch (err) {
+    sendError(res, err, "Failed to remove them", "DELETE /portal/team/:userId");
   }
 });
 

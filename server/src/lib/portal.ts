@@ -74,11 +74,14 @@ export function brandedEmail(heading: string, paragraphs: string[], extra = "", 
 }
 
 // ── Invites ────────────────────────────────────────────────────────────────
-export async function sendInvite(u: { email: string; name: string | null }, companyName: string, invitedBy: string): Promise<boolean> {
+// invitedBy is an E-Tech admin, or (fromCompany) a colleague at the contractor company.
+export async function sendInvite(u: { email: string; name: string | null }, companyName: string, invitedBy: string, opts: { fromCompany?: boolean } = {}): Promise<boolean> {
   const link = `${portalUrl()}/portal/login?email=${encodeURIComponent(u.email)}`;
   const html = brandedEmail("You're invited to the E-Tech portal", [
     `Hello${u.name ? ` ${u.name}` : ""},`,
-    `${invitedBy} at E-Tech Systems has given you access to ${companyName}'s projects on the E-Tech portal.`,
+    opts.fromCompany
+      ? `${invitedBy} has given you access to ${companyName}'s projects with E-Tech Systems on the E-Tech portal.`
+      : `${invitedBy} at E-Tech Systems has given you access to ${companyName}'s projects on the E-Tech portal.`,
     "Sign in with this email address. We'll email you a 6-digit code each time; no password needed.",
   ], "", { label: "Open the E-Tech portal", href: link });
   const sent = await sendExternalMail(u.email, "Your access to the E-Tech portal", html);
@@ -90,9 +93,10 @@ export async function sendInvite(u: { email: string; name: string | null }, comp
 const hashCode = (email: string, code: string) =>
   crypto.createHmac("sha256", process.env.SESSION_JWT_SECRET || "insecure-dev-only-secret-set-SESSION_JWT_SECRET").update(`${email.toLowerCase()}:${code}`).digest("hex");
 
-// Sends a code if the address belongs to an active portal user whose company still allows its
-// domain. Says nothing either way (the route always answers the same). Rate limits count every
-// request, known address or not.
+// Sends a code if the address belongs to an active, named portal user of an active contractor
+// company (no domain-based access, Item D). Says nothing either way (the route always answers the
+// same). Rate limits count every request, known address or not. Codes are single-use and work for
+// CODE_TTL_MINUTES.
 export async function requestCode(rawEmail: string, ip: string | null): Promise<void> {
   const email = rawEmail.trim().toLowerCase();
   const recent = (await pool.query(
@@ -106,7 +110,7 @@ export async function requestCode(rawEmail: string, ip: string | null): Promise<
   // Only contractors sign in to the EEST portal; clients use CAMS (EEST-010).
   const u = (await pool.query(`SELECT * FROM external_users WHERE lower(email) = $1 AND active AND role = 'contractor'`, [email])).rows[0];
   const company = u ? await companyFor(u.role, u.client_id || u.contractor_company_id) : null;
-  const ok = !!(u && company && domainAllowed(email, company.domains));
+  const ok = !!(u && company);
   const code = ok ? String(crypto.randomInt(0, 1_000_000)).padStart(6, "0") : null;
   await pool.query(
     `INSERT INTO portal_login_codes (email, ip, external_user_id, code_hash, expires_at) VALUES ($1, $2, $3, $4, NOW() + make_interval(mins => $5))`,
@@ -123,7 +127,7 @@ export async function requestCode(rawEmail: string, ip: string | null): Promise<
 }
 
 // Checks a code: the latest unexpired one for the address, at most CODE_MAX_TRIES tries. Returns a
-// 7-day session token.
+// 14-day session token (ended sooner if the person or company is deactivated).
 export async function verifyCode(rawEmail: string, rawCode: string): Promise<{ token: string; role: ExternalRole }> {
   const email = rawEmail.trim().toLowerCase();
   const code = String(rawCode || "").replace(/\D/g, "");
@@ -143,9 +147,33 @@ export async function verifyCode(rawEmail: string, rawCode: string): Promise<{ t
   const u = (await pool.query(`SELECT * FROM external_users WHERE id = $1 AND active AND role = 'contractor'`, [row.external_user_id])).rows[0];
   const companyId = u?.client_id || u?.contractor_company_id;
   const company = u ? await companyFor(u.role, companyId) : null;
-  if (!u || !company || !domainAllowed(email, company.domains)) throw fail;
+  if (!u || !company) throw fail;
   await pool.query(`UPDATE external_users SET last_login = NOW() WHERE id = $1`, [u.id]);
   return { token: await signExternalToken({ email: u.email, name: u.name || u.email, role: u.role, extUserId: u.id, companyId: String(companyId) }), role: u.role };
+}
+
+// "You've been added to <project>" (Item D): to the company's active portal people, once per project
+// and company. No money, and nothing for demo projects or companies. Returns how many were emailed.
+export async function notifyContractorAddedToProject(projectId: string, companyId: string | null): Promise<number> {
+  if (!companyId) return 0;
+  const p = (await pool.query(`SELECT id, name, location, is_demo, deleted_at FROM projects WHERE id::text = $1`, [projectId])).rows[0];
+  const company = (await pool.query(`SELECT id, name, archived, is_demo FROM contractor_companies WHERE id::text = $1`, [companyId])).rows[0];
+  if (!p || p.is_demo || p.deleted_at || !company || company.archived || company.is_demo) return 0;
+  const people = (await pool.query(`SELECT email, name FROM external_users WHERE contractor_company_id = $1 AND active AND role = 'contractor' ORDER BY is_main_contact DESC, lower(email)`, [company.id])).rows;
+  if (!people.length) return 0;
+  const first = (await pool.query(`INSERT INTO contractor_project_notices (project_id, contractor_company_id) VALUES ($1, $2) ON CONFLICT DO NOTHING RETURNING 1`, [p.id, company.id])).rows.length > 0;
+  if (!first) return 0;
+  let sent = 0;
+  for (const person of people) {
+    const html = brandedEmail(`You've been added to ${p.name}`, [
+      `Hello${person.name ? ` ${person.name}` : ""},`,
+      `E-Tech Systems has added ${company.name} to ${p.name}${p.location ? ` (${p.location})` : ""}.`,
+      "Sign in to the E-Tech portal to see the devices and tasks assigned to you, mark work done and upload paperwork.",
+    ], "", { label: "Open the E-Tech portal", href: `${portalUrl()}/portal/login?email=${encodeURIComponent(person.email)}` });
+    if (await sendExternalMail(person.email, `You've been added to ${p.name}`, html)) sent++;
+    else console.log(`[portal] "Added to ${p.name}" for ${person.email} not emailed (Graph or MAIL_SENDER not set)`);
+  }
+  return sent;
 }
 
 // ── "Your E-Tech team" ─────────────────────────────────────────────────────

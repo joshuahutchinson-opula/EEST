@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { toast, Toaster } from "sonner";
-import { AlertTriangle, ArrowLeft, CalendarClock, Camera, CheckCircle2, ChevronRight, ClipboardList, FileText, FileUp, Hammer, ImagePlus, LogOut, Mail, MapPin, Phone, Truck, Undo2, Upload, User, Wrench } from "lucide-react";
+import { AlertTriangle, ArrowLeft, CalendarClock, Camera, CheckCircle2, ChevronRight, ClipboardList, FileText, FileUp, Hammer, ImagePlus, LogOut, Mail, MapPin, Phone, Plus, Truck, Undo2, Upload, User, Users, Wrench, X } from "lucide-react";
 import logoImg from "../assets/2026-06-14_21.13.34_e-techsystemsja.com_2f51395e09e8-removebg-preview (1).png";
 import { API_BASE, fileHref } from "../api";
 import { ApprovalDialog } from "../pages/public/ApprovalDialog";
@@ -36,7 +36,7 @@ async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
   return body as T;
 }
 
-interface Me { email: string; name: string; role: "client" | "contractor"; company: { id: string; name: string } }
+interface Me { email: string; name: string; role: "client" | "contractor"; isMainContact?: boolean; company: { id: string; name: string } }
 interface TeamContact { name: string; role: string; initials: string; color: string; email: string | null; phone: string | null }
 
 // ── Shell ──────────────────────────────────────────────────────────────────
@@ -309,7 +309,51 @@ function Stat({ label, value, warn }: { label: string; value: number; warn?: boo
   );
 }
 
-function ContractorHome() {
+// The main contact adds and removes their own company's people (Item D). Each person gets an invite
+// email and signs in with a code; removing someone signs them out at once.
+interface TeamMember { id: string; name: string; email: string; isMainContact: boolean; lastLogin: string | null; invitedAt: string | null }
+function YourTeam({ me }: { me: Me }) {
+  const [people, setPeople] = useState<TeamMember[] | null>(null);
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
+  const [busy, setBusy] = useState(false);
+  const load = useCallback(() => call<TeamMember[]>("/team").then(setPeople).catch(() => setPeople([])), []);
+  useEffect(() => { load(); }, [load]);
+  const add = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    try { const r = await call<TeamMember & { emailed: boolean }>("/team", { method: "POST", body: JSON.stringify({ name, email }) }); toast.success(r.emailed ? `Invite emailed to ${r.email}` : `${r.email} can now sign in`); setName(""); setEmail(""); load(); }
+    catch (err) { toast.error((err as Error).message); }
+    finally { setBusy(false); }
+  };
+  const remove = async (m: TeamMember) => {
+    if (!window.confirm(`Remove ${m.name || m.email}? They'll be signed out and can't sign in.`)) return;
+    try { await call(`/team/${m.id}`, { method: "DELETE" }); toast.success("Removed"); load(); }
+    catch (err) { toast.error((err as Error).message); }
+  };
+  const field = "h-12 rounded-xl border border-slate-300 px-4 text-[16px] bg-white w-full";
+  return (
+    <Card>
+      <H2 icon={Users}>Your team at {me.company.name}</H2>
+      <p className="text-body text-slate-500 mb-3">You're the main contact, so you choose who from your company can sign in. Each person gets an email invite.</p>
+      {people === null ? <Empty>Loading…</Empty> : (
+        <ul className="divide-y divide-slate-100 mb-4">{people.map((m) => (
+          <li key={m.id} className="py-2.5 flex items-center justify-between gap-3">
+            <div className="min-w-0"><p className="font-bold text-[15px] truncate">{m.name || m.email}{m.isMainContact && <span className="ml-2 text-meta font-bold text-sky-700">Main contact</span>}</p><p className="text-meta text-slate-500 truncate">{m.email} · {m.lastLogin ? `last signed in ${fmtWhen(m.lastLogin)}` : "not signed in yet"}</p></div>
+            {!m.isMainContact && m.email !== me.email && <button onClick={() => remove(m)} className="h-10 px-3 rounded-lg text-body font-bold border border-slate-200 flex items-center gap-1 cursor-pointer shrink-0"><X className="w-4 h-4" /> Remove</button>}
+          </li>
+        ))}</ul>
+      )}
+      <form onSubmit={add} className="grid sm:grid-cols-[1fr_1fr_auto] gap-2">
+        <input required value={name} onChange={(e) => setName(e.target.value)} placeholder="Their name" className={field} />
+        <input required type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Their email" className={field} />
+        <button disabled={busy} className={`${bigBtn} text-white`} style={{ background: BLUE }}><Plus className="w-4 h-4" /> Add</button>
+      </form>
+    </Card>
+  );
+}
+
+function ContractorHome({ me }: { me: Me }) {
   const [data, setData] = useState<ContractorHomeData | null>(null);
   const [failed, setFailed] = useState(false);
   const [open, setOpen] = useState<{ id: string; tab: CTab } | null>(null);
@@ -363,6 +407,7 @@ function ContractorHome() {
           })}</div>
         )}
       </section>
+      {me.isMainContact && <YourTeam me={me} />}
     </div>
   );
 }
@@ -511,7 +556,7 @@ export function PortalApp() {
       <Toaster position="top-center" richColors />
       {me === undefined ? <Shell><Empty>Loading…</Empty></Shell>
         : me === null ? <Login onSignedIn={() => setMe(undefined)} />
-        : <Shell me={me} onSignOut={signOut}>{me.role === "client" ? <ClientHome /> : <ContractorHome />}</Shell>}
+        : <Shell me={me} onSignOut={signOut}>{me.role === "client" ? <ClientHome /> : <ContractorHome me={me} />}</Shell>}
     </>
   );
 }

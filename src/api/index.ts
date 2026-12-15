@@ -1,4 +1,4 @@
-import type { AsBuilt, AuditLogEntry, CatalogDevice, ChangeOrder, CommissioningItem, DocumentItem, InstallDevice, InstallStatus, InstallZone, InventoryActionInput, InventoryBatchAction, InventoryCategory, InventoryImportCheck, ProjectInventory, InventoryItem, InventoryItemDetail, InventoryLocation, InventoryTransaction, NotificationItem, Project, ProjectAsset, Quote, QuoteLineItem, Subcontractor, SynthesisOverride, Task, MaintenanceItem, CamsTaskMessage, WorkbookAuditEntry, WorkbookSettings, AuditTarget, CalendarEvent, TeamMemberInfo, ClientContact, ClientDetail, ClientSlaInput, ClientMergePreview, ClientSite, ClientSummary, SearchResults, CamsPlan, CamsSendResult, CamsUnmatchedRequest, CamsClientLinks, CamsSyncStatus, ExportInfo, DashboardCharts, OpsDashboardData, ForecastField, ForecastRow, PoStage, PurchaseOrder, PurchaseOrderInput, StockGroup, ReceivePreviewLine, OrderInventoryItem, OrderDocument, ContractorCompany, PortalAccess, PortalUser, PaperworkRequest } from "../types";
+import type { AsBuilt, AuditLogEntry, CatalogDevice, ChangeOrder, CommissioningItem, DocumentItem, InstallDevice, InstallStatus, InstallZone, InventoryActionInput, InventoryBatchAction, InventoryCategory, InventoryImportCheck, ProjectInventory, InventoryItem, InventoryItemDetail, InventoryLocation, InventoryTransaction, NotificationItem, Project, ProjectAsset, Quote, QuoteLineItem, Subcontractor, SynthesisOverride, Task, MaintenanceItem, CamsTaskMessage, WorkbookAuditEntry, WorkbookSettings, AuditTarget, CalendarEvent, TeamMemberInfo, ClientContact, ClientDetail, ClientSlaInput, ClientMergePreview, ClientSite, ClientSummary, SearchResults, CamsPlan, CamsSendResult, CamsUnmatchedRequest, CamsClientLinks, CamsSyncStatus, ExportInfo, DashboardCharts, OpsDashboardData, ForecastField, ForecastRow, PoStage, PurchaseOrder, PurchaseOrderInput, StockGroup, ReceivePreviewLine, OrderInventoryItem, OrderDocument, ContractorCompany, ContractorInput, PortalAccess, PortalReviewUser, PortalUser, PaperworkRequest } from "../types";
 
 export const API_BASE = import.meta.env.VITE_API_URL || "/api";
 
@@ -321,12 +321,13 @@ export const API = {
   // Portal access for clients and contractor companies (F25, admin only).
   externalAccess: {
     contractors: () => apiFetch<ContractorCompany[]>("/external-access/contractors"),
-    createContractor: (name: string, emailDomains: string) => apiFetch<ContractorCompany>("/external-access/contractors", { method: "POST", body: JSON.stringify({ name, emailDomains }) }),
-    updateContractor: (id: string, data: { name?: string; archived?: boolean }) => apiFetch<ContractorCompany>(`/external-access/contractors/${id}`, { method: "PATCH", body: JSON.stringify(data) }),
+    createContractor: (data: ContractorInput) => apiFetch<ContractorCompany & { emailed: boolean }>("/external-access/contractors", { method: "POST", body: JSON.stringify(data) }),
+    updateContractor: (id: string, data: Partial<ContractorInput> & { archived?: boolean }) => apiFetch<ContractorCompany>(`/external-access/contractors/${id}`, { method: "PATCH", body: JSON.stringify(data) }),
+    review: () => apiFetch<PortalReviewUser[]>("/external-access/review"),
     get: (kind: "clients" | "contractors", id: string) => apiFetch<PortalAccess>(`/external-access/${kind}/${id}`),
     setDomains: (kind: "clients" | "contractors", id: string, emailDomains: string) => apiFetch<{ emailDomains: string[] }>(`/external-access/${kind}/${id}/domains`, { method: "PUT", body: JSON.stringify({ emailDomains }) }),
     invite: (kind: "clients" | "contractors", id: string, email: string, name: string) => apiFetch<PortalUser & { emailed: boolean }>(`/external-access/${kind}/${id}/users`, { method: "POST", body: JSON.stringify({ email, name }) }),
-    updateUser: (userId: string, data: { active?: boolean; showDemo?: boolean }) => apiFetch<PortalUser>(`/external-access/users/${userId}`, { method: "PATCH", body: JSON.stringify(data) }),
+    updateUser: (userId: string, data: { active?: boolean; showDemo?: boolean; reviewed?: boolean; isMainContact?: boolean }) => apiFetch<PortalUser>(`/external-access/users/${userId}`, { method: "PATCH", body: JSON.stringify(data) }),
     resend: (userId: string) => apiFetch<{ emailed: boolean }>(`/external-access/users/${userId}/resend`, { method: "POST" }),
   },
 };

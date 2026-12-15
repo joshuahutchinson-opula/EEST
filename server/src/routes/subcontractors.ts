@@ -2,7 +2,7 @@ import { Router, Request, Response } from "express";
 import pool from "../db";
 import { isTech, requireAdmin, requireProjectAccess, sessionUserName } from "../lib/roles";
 import { signFileUrl, toStoredFileUrl } from "../lib/uploads";
-import { portalUrl } from "../lib/portal";
+import { notifyContractorAddedToProject, portalUrl } from "../lib/portal";
 
 const withSignedDocs = (row: any) => ({ ...row, documents: (row.documents || []).map((d: any) => ({ ...d, fileUrl: signFileUrl(d.fileUrl) })) });
 
@@ -71,11 +71,13 @@ router.post("/:projectId", async (req: Request, res: Response) => {
       return res.status(400).json({ error: "name is required" });
     }
     const result = await pool.query(
-      `INSERT INTO subcontractors (project_id, name, trade, email)
-       VALUES ($1, $2, $3, $4)
+      `INSERT INTO subcontractors (project_id, name, trade, email, contractor_company_id)
+       VALUES ($1, $2, $3, $4, $5)
        RETURNING id, project_id AS "projectId", name, trade, email, contractor_company_id AS "contractorCompanyId", created_at AS "createdAt", '[]'::jsonb AS documents`,
       [projectId, name.trim(), trade || null, email || null, companyId]
     );
+    // The company is emailed "You've been added to <project>" (once per project; Item D).
+    if (companyId) await notifyContractorAddedToProject(projectId, companyId).catch((e) => console.error("[portal] Added-to-project email failed:", e));
     res.status(201).json(result.rows[0]);
   } catch (err) {
     console.error("POST /subcontractors/:projectId error:", err);
@@ -92,10 +94,13 @@ router.patch("/:subId", requireAdmin, async (req: Request, res: Response) => {
     if (companyId !== null && typeof companyId !== "string") return res.status(400).json({ error: "contractorCompanyId must be an id or null" });
     const result = await pool.query(
       `UPDATE subcontractors SET contractor_company_id = $2 WHERE id = $1
-       RETURNING id, contractor_company_id AS "contractorCompanyId", (SELECT name FROM contractor_companies WHERE id = $2) AS "contractorCompanyName"`,
+       RETURNING id, project_id, contractor_company_id AS "contractorCompanyId", (SELECT name FROM contractor_companies WHERE id = $2) AS "contractorCompanyName"`,
       [req.params.subId, companyId || null]
     );
     if (result.rows.length === 0) return res.status(404).json({ error: "Subcontractor not found" });
+    const { project_id: projectId, ...linked } = result.rows[0];
+    if (companyId) await notifyContractorAddedToProject(projectId, companyId).catch((e) => console.error("[portal] Added-to-project email failed:", e));
+    result.rows[0] = linked;
     res.json(result.rows[0]);
   } catch (err) {
     if ((err as { code?: string })?.code === "23503") return res.status(400).json({ error: "Unknown contractor company" });

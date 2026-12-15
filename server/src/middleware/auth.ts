@@ -50,16 +50,18 @@ export async function authMiddleware(req: Request, res: Response, next: NextFunc
   // Client portal accounts were closed when clients moved to CAMS (EEST-010).
   if (role === "client") return res.status(401).json({ error: "Your project portal has moved to CAMS", movedToCams: true });
   if (role === "contractor") {
-    // External account: portal routes only, and only while the account is still active and its
-    // company is unchanged (deactivating someone signs them out at once).
+    // External account: portal routes only, and only while the account is still active, its
+    // company is unchanged and the company isn't deactivated (deactivating either signs them out at once).
     if (!EXTERNAL_PATH_PATTERNS.some((rx) => rx.test(req.path))) return res.status(403).json({ error: "Forbidden for this role" });
     try {
       const u = (await pool.query(
-        `SELECT id, email, name, role, COALESCE(client_id, contractor_company_id) AS company_id, show_demo FROM external_users WHERE id::text = $1 AND active`,
+        `SELECT u.id, u.email, u.name, u.role, COALESCE(u.client_id, u.contractor_company_id) AS company_id, u.show_demo, u.is_main_contact
+         FROM external_users u JOIN contractor_companies k ON k.id = u.contractor_company_id
+         WHERE u.id::text = $1 AND u.active AND NOT k.archived`,
         [String((payload as any).extUserId || "")]
       )).rows[0];
       if (!u || u.role !== role || String(u.company_id) !== String((payload as any).companyId)) return res.status(401).json({ error: "Invalid or expired session" });
-      (req as any).user = { email: u.email, name: u.name || u.email, displayName: u.name || u.email, role: u.role, extUserId: u.id, companyId: u.company_id, showDemo: u.show_demo === true };
+      (req as any).user = { email: u.email, name: u.name || u.email, displayName: u.name || u.email, role: u.role, extUserId: u.id, companyId: u.company_id, showDemo: u.show_demo === true, isMainContact: u.is_main_contact === true };
       return next();
     } catch (err) {
       console.error("authMiddleware external user check error:", err);

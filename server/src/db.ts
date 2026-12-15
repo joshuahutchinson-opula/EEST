@@ -900,6 +900,28 @@ export async function initDB() {
       );
       CREATE INDEX IF NOT EXISTS contractor_paperwork_requests_sub_idx ON contractor_paperwork_requests (subcontractor_id);
     `);
+    // Contractor onboarding (Item D): the company's trade, main contact, other contacts (records,
+    // not portal access), insurance certificate expiry (admins are reminded 30 days before, once per
+    // expiry date) and notes. Portal access is for named people only: each person is invited by an
+    // E-Tech admin or the company's main contact. People who had access through the old domain rule
+    // are flagged once (NULL -> TRUE on the first boot only) for an admin to review.
+    for (const col of ["trade TEXT", "contact_name TEXT", "contact_email TEXT", "contact_phone TEXT", "other_contacts JSONB NOT NULL DEFAULT '[]'", "insurance_expiry DATE", "insurance_reminded_for DATE", "notes TEXT"]) {
+      await client.query(`ALTER TABLE contractor_companies ADD COLUMN IF NOT EXISTS ${col}`);
+    }
+    await client.query(`ALTER TABLE external_users ADD COLUMN IF NOT EXISTS is_main_contact BOOLEAN NOT NULL DEFAULT FALSE`);
+    await client.query(`ALTER TABLE external_users ADD COLUMN IF NOT EXISTS needs_access_review BOOLEAN`);
+    await client.query(`UPDATE external_users SET needs_access_review = (role = 'contractor') WHERE needs_access_review IS NULL`);
+    await client.query(`ALTER TABLE external_users ALTER COLUMN needs_access_review SET DEFAULT FALSE`);
+    await client.query(`ALTER TABLE external_users ALTER COLUMN needs_access_review SET NOT NULL`);
+    // "You've been added to <project>": sent once per project and contractor company.
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS contractor_project_notices (
+        project_id UUID NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+        contractor_company_id UUID NOT NULL REFERENCES contractor_companies(id) ON DELETE CASCADE,
+        sent_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        PRIMARY KEY (project_id, contractor_company_id)
+      )
+    `);
     // Waiting on the client (EEST-007): when a change order was sent to the client, the 3- and 7-day
     // reminders sent for it (each once), and a per-project switch to stop client reminders. Change
     // orders already waiting when this arrived count as reminded, so the first run doesn't email

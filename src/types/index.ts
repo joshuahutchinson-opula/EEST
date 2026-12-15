@@ -110,8 +110,18 @@ export interface ReceivePreviewLine { itemId: string; description: string; quant
 export interface OrderInventoryItem { id: string; name: string; kind: "unit" | "bulk"; serialNumber?: string; quantity: number }
 export interface OrderDocument { id: string; filename: string; fileUrl: string; fileType?: string; fileSize?: number; uploadedBy?: string; createdAt: string }
 // Portal access (F25).
-export interface ContractorCompany { id: string; name: string; emailDomains: string[]; archived: boolean; isDemo?: boolean; activeUsers?: number; projects?: { id: string; name: string }[] }
-export interface PortalUser { id: string; email: string; name: string; role: "client" | "contractor"; active: boolean; showDemo: boolean; invitedBy?: string; invitedAt?: string; lastLogin?: string }
+// A contractor company (F25, Item D): its main contact is also a portal person (isMainContact);
+// other contacts are records only. Portal access is for named people only.
+export interface ContractorContact { name: string; role: string; email: string; phone: string }
+export interface ContractorCompany {
+  id: string; name: string; trade?: string; contactName?: string; contactEmail?: string; contactPhone?: string;
+  otherContacts?: ContractorContact[]; insuranceExpiry?: string | null; notes?: string;
+  emailDomains: string[]; archived: boolean; isDemo?: boolean; activeUsers?: number; reviewCount?: number; projects?: { id: string; name: string }[];
+}
+export interface ContractorInput { name: string; trade?: string; contactName: string; contactEmail: string; contactPhone?: string; otherContacts?: ContractorContact[]; insuranceExpiry?: string | null; notes?: string }
+export interface PortalUser { id: string; email: string; name: string; role: "client" | "contractor"; active: boolean; showDemo: boolean; isMainContact?: boolean; needsAccessReview?: boolean; invitedBy?: string; invitedAt?: string; lastLogin?: string }
+// Someone who had portal access through their company's email domain, waiting for an admin to keep or remove them.
+export interface PortalReviewUser extends PortalUser { companyId: string; companyName: string }
 export interface PortalAccess { id: string; name: string; emailDomains: string[]; users: PortalUser[] }
 export type ForecastField = "leadName" | "contactName" | "contactPhone" | "contactEmail" | "leadSource" | "leadOwner" | "systemType" | "value" | "chance" | "closeMonth";
 

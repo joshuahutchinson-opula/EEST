@@ -157,7 +157,7 @@ export async function signExternalToken(s: ExternalSession): Promise<string> {
   return new SignJWT({ email: s.email, name: s.name, role: s.role, extUserId: s.extUserId, companyId: s.companyId, external: true })
     .setProtectedHeader({ alg: "HS256" })
     .setIssuedAt()
-    .setExpirationTime("7d")
+    .setExpirationTime("14d") // contractor sessions end after 14 days, or sooner on deactivation (middleware/auth.ts)
     .sign(sessionSecretKey);
 }
 
