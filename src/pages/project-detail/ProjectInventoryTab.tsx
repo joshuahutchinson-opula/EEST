@@ -1,69 +1,16 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { motion } from "motion/react";
 import { toast } from "sonner";
-import { Boxes, Loader2, Package, PackageOpen, Plus, Search, X } from "lucide-react";
+import { Loader2, Search, X } from "lucide-react";
 import { API, ApiError } from "../../api";
-import { EmptyState } from "../../components/EmptyState";
 import { G } from "../../lib/constants";
-import { actionLabel, itemTitle, UNIT_STATUS_META } from "../inventory/shared";
-import type { InventoryItem, InventoryTransaction, ProjectInventory } from "../../types";
+import { itemTitle } from "../inventory/shared";
+import type { InventoryItem } from "../../types";
 
-const when = (d: string) => new Date(d).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
-const latestText = (t?: InventoryTransaction) => (t ? `${actionLabel(t)} ${when(t.createdAt)} by ${t.userName}` : "");
-
-// Everything in inventory linked to the project (EEST-009 wording): items reserved for it or
-// installed there, and counted stock assigned to it or installed, each with its latest log entry.
-// Admins assign more from what's in storage.
-export function ProjectInventoryTab({ projectId, tech }: { projectId: string; tech: boolean }) {
-  const [data, setData] = useState<ProjectInventory | null>(null);
-  const [reserving, setReserving] = useState(false);
-  const load = useCallback(() => API.inventory.forProject(projectId).then(setData).catch(() => { setData({ units: [], bulk: [] }); toast.error("Failed to load inventory"); }), [projectId]);
-  useEffect(() => { load(); }, [load]);
-
-  if (!data) return <div className="flex justify-center py-10"><Loader2 className="w-5 h-5 text-blue-400 animate-spin" /></div>;
-  const empty = data.units.length === 0 && data.bulk.length === 0;
-  return (
-    <div className="space-y-3">
-      {reserving && <ReserveModal projectId={projectId} onClose={() => setReserving(false)} onDone={() => { setReserving(false); load(); }} />}
-      <div className="flex items-center justify-between">
-        <p className="text-[#8b949e] text-body">{data.units.length + data.bulk.length} item{data.units.length + data.bulk.length === 1 ? "" : "s"} for this project</p>
-        {!tech && <button onClick={() => setReserving(true)} className="flex items-center gap-1.5 h-8 px-3 rounded-xl text-white text-body font-extrabold cursor-pointer" style={{ background: "#8b5cf6" }}><Plus className="w-3 h-3" /> Assign from inventory</button>}
-      </div>
-      {empty ? <EmptyState icon={PackageOpen} title="Nothing linked yet" description={tech ? "Items assigned to or installed at this project show here." : "Assign items from storage to this project, here or from the Inventory page."} /> : (
-        <div className="rounded-2xl overflow-hidden" style={G.card}>
-          {data.units.map((u) => {
-            const meta = u.status ? UNIT_STATUS_META[u.status] : null;
-            return (
-              <div key={u.id} className="flex items-center gap-3 px-4 py-2.5" style={{ borderBottom: "1px solid rgba(255,255,255,0.04)" }}>
-                <Package className="w-4 h-4 text-[#8b949e] flex-shrink-0" />
-                <div className="min-w-0 flex-1">
-                  <p className="text-white text-body font-bold truncate">{itemTitle(u)} <span className="text-[#8b949e] font-mono font-normal">{u.serialNumber}</span></p>
-                  <p className="text-[#8b949e] text-meta truncate">{latestText(u.latest)}</p>
-                  {u.assetLabel && <p className="text-blue-300 text-meta truncate">For asset: {u.assetLabel}</p>}
-                </div>
-                {meta && <span className="px-2 py-0.5 rounded-lg text-meta font-extrabold whitespace-nowrap" style={{ background: meta.bg, color: meta.color }}>{meta.label}</span>}
-              </div>
-            );
-          })}
-          {data.bulk.map((b) => (
-            <div key={b.id} className="flex items-center gap-3 px-4 py-2.5" style={{ borderBottom: "1px solid rgba(255,255,255,0.04)" }}>
-              <Boxes className="w-4 h-4 text-[#8b949e] flex-shrink-0" />
-              <div className="min-w-0 flex-1">
-                <p className="text-white text-body font-bold truncate">{b.name}</p>
-                <p className="text-[#8b949e] text-meta truncate">{latestText(b.latest)}</p>
-                {b.assetLabel && <p className="text-blue-300 text-meta truncate">For asset: {b.assetLabel}</p>}
-              </div>
-              <span className="text-[#c9d1d9] text-meta font-bold whitespace-nowrap">{[b.reserved && `${b.reserved} reserved`, b.installed && `${b.installed} installed`].filter(Boolean).join(" · ")}</span>
-            </div>
-          ))}
-        </div>
-      )}
-    </div>
-  );
-}
-
+// Assigning stock to a project from storage (was the project Inventory tab, EEST-009); used by the
+// Equipment list (EEST-040).
 // Admin: pick items in storage (counted stock with quantities) to assign to the project.
-function ReserveModal({ projectId, onClose, onDone }: { projectId: string; onClose: () => void; onDone: () => void }) {
+export function ReserveModal({ projectId, onClose, onDone }: { projectId: string; onClose: () => void; onDone: () => void }) {
   const [items, setItems] = useState<InventoryItem[] | null>(null);
   const [q, setQ] = useState("");
   const [picked, setPicked] = useState<Record<string, string>>({});

@@ -17,9 +17,8 @@ import { ExportsTab } from "./ExportsTab";
 import { CamsSendModal } from "../install/CamsSendModal";
 import { INSTALL_EXPAND_PROJECT_KEY } from "../install/InstallTracker";
 import { ProjectAssetsTab } from "./ProjectAssetsTab";
-import { OrderFormModal, ProcurementTab } from "../../components/Procurement";
+import { OrderFormModal } from "../../components/Procurement";
 import { ChangeOrderExtras } from "./ChangeOrderExtras";
-import { ProjectInventoryTab } from "./ProjectInventoryTab";
 import { ProjectTeamCard } from "./ProjectTeamCard";
 import { SubcontractorTab } from "./SubcontractorTab";
 import type { AuditLogEntry, ChangeOrder, InstallZone, Page, Project, ProjectAsset, Quote, SynthesisOverride, TutorialStep } from "../../types";
@@ -29,12 +28,12 @@ import { copyLink, groupOfTab, PROJECT_TAB_GROUPS, projectPath, queryParam, setU
 import { Link2 } from "lucide-react";
 
 export const PD_OVERVIEW_STEPS: TutorialStep[] = [
-  { target: "pd-stats", title: "Key Stats", description: "Value, live camera and device counts (pulled straight from the Assets tab), due date, and install progress." },
-  { target: "pd-tabs", title: "Everything About This Project", description: "Five tabs: Overview; Work (Tasks; commissioning is done on the Installation page, device by device); Equipment (Assets, Inventory, Procurement); Documents (Files, Change orders, Exports); and People & history (Subcontractors, Audit log). Tasks works like Microsoft Planner: buckets on a Board (drag tasks between them and within them, + Add task at the top of each, or group by progress, due date, person or priority), a Grid and a Schedule calendar (drag to reschedule), each with filters. Open a task for several assignees, start and due dates, repeat, notes, a checklist, attachments, comments with @mentions and its activity; tick several to move, assign, date, complete or delete them at once. On Subcontractors, open a company's paperclip to ask a portal contractor for paperwork: it shows under Needs you in their portal until they upload it. Counts show open tasks, change orders waiting on the client and late orders. Each change order card holds its documents (drop in the revised quote, drawings or photos; admins choose which the client sees in CAMS and mark files with prices as admins only), a Show cost to client switch (off by default: the client sees no amount), and once approved a Create order button that links the order back to the change order. Send a change order to the client from its card: while any is undecided the header shows Waiting on client, and the client is reminded by email after 3 and 7 days (admins can turn reminders off in Change orders). A maintenance visit booked from CAMS Service Due shows its devices under the task: tick each one as it's serviced and CAMS resets its next service date. A CAMS service request task shows the request's messages with the client (reply in CAMS), and Waiting on client or On hold while CAMS has it that way. The client confirms maintenance visits (or suggests another date) in CAMS, and the answer shows under the visit. Set Installation starts when editing the project: 7 days before, the client is asked in CAMS to confirm site access, and the project lead is emailed their answer." },
+  { target: "pd-stats", title: "Key Stats", description: "Value, live camera and device counts (pulled straight from the Equipment list), due date, and install progress." },
+  { target: "pd-tabs", title: "Everything About This Project", description: "Five tabs: Overview; Work (Tasks; commissioning is done on the Installation page, device by device); Equipment (one list: what's needed, in stock, on order and installed); Documents (Files, Change orders, Exports); and People & history (Subcontractors, Audit log). Tasks works like Microsoft Planner: buckets on a Board (drag tasks between them and within them, + Add task at the top of each, or group by progress, due date, person or priority), a Grid and a Schedule calendar (drag to reschedule), each with filters. Open a task for several assignees, start and due dates, repeat, notes, a checklist, attachments, comments with @mentions and its activity; tick several to move, assign, date, complete or delete them at once. On Subcontractors, open a company's paperclip to ask a portal contractor for paperwork: it shows under Needs you in their portal until they upload it. Counts show open tasks, change orders waiting on the client and late orders. Each change order card holds its documents (drop in the revised quote, drawings or photos; admins choose which the client sees in CAMS and mark files with prices as admins only), a Show cost to client switch (off by default: the client sees no amount), and once approved a Create order button that links the order back to the change order. Send a change order to the client from its card: while any is undecided the header shows Waiting on client, and the client is reminded by email after 3 and 7 days (admins can turn reminders off in Change orders). A maintenance visit booked from CAMS Service Due shows its devices under the task: tick each one as it's serviced and CAMS resets its next service date. A CAMS service request task shows the request's messages with the client (reply in CAMS), and Waiting on client or On hold while CAMS has it that way. The client confirms maintenance visits (or suggests another date) in CAMS, and the answer shows under the visit. Set Installation starts when editing the project: 7 days before, the client is asked in CAMS to confirm site access, and the project lead is emailed their answer." },
   { target: "pd-scope", title: "Project Scope", description: "A written summary of what this project covers." },
   { target: "pd-team", title: "Team", description: "Everyone assigned to this project and their role." },
   { target: "pd-timeline", title: "Stage Timeline", description: "The full history of stage changes this project has gone through, with dates." },
-  { target: "pd-quick-actions", title: "Quick Actions", description: "Jump straight to the Assets tab or the Installation page for this project, or copy a link to the tab you're on to share it. Clients follow progress on the E-Tech portal." },
+  { target: "pd-quick-actions", title: "Quick Actions", description: "Jump straight to the Equipment list or the Installation page for this project, or copy a link to the tab you're on to share it. Clients follow progress on the E-Tech portal." },
 ];
 
 export function ProjectDetail({ navigate }: { navigate: (p: Page) => void }) {
@@ -151,7 +150,7 @@ export function ProjectDetail({ navigate }: { navigate: (p: Page) => void }) {
   // Five tabs with sub-tabs (EEST-005); every tab is visible to techs, as before (money stays hidden inside).
   const activeGroup = groupOfTab(activeTab);
   const waitingCOs = changeOrders.filter((co) => co.status === "submitted").length;
-  const subBadge: Record<string, { n: number; warn?: boolean }> = { tasks: { n: openTasks }, "change-orders": { n: waitingCOs, warn: true }, procurement: { n: lateOrders, warn: true } };
+  const subBadge: Record<string, { n: number; warn?: boolean }> = { tasks: { n: openTasks }, "change-orders": { n: waitingCOs, warn: true }, equipment: { n: lateOrders, warn: true } };
   const groupBadge = (gid: string) => { const g = PROJECT_TAB_GROUPS.find((x) => x.id === gid)!; return g.subs.reduce((acc, sub) => { const b = subBadge[sub.id]; return b && b.n ? { n: acc.n + b.n, warn: acc.warn || !!b.warn } : acc; }, { n: 0, warn: false }); };
   const openGroup = (gid: string) => setActiveTab(tabFromSegment(gid));
   const Badge = ({ b }: { b: { n: number; warn?: boolean } }) => b.n ? <span className="ml-1.5 min-w-[18px] h-[18px] px-1 rounded-full text-[11px] font-extrabold inline-flex items-center justify-center" style={b.warn ? { background: "rgba(244,63,94,0.18)", color: "#fb7185" } : { background: "rgba(59,130,246,0.18)", color: "#93c5fd" }}>{b.n}</span> : null;
@@ -188,7 +187,7 @@ export function ProjectDetail({ navigate }: { navigate: (p: Page) => void }) {
           <p className="text-[#8b949e] text-[14px] md:text-[15px] flex items-center gap-1.5"><Building2 className="w-3.5 h-3.5" /> {p.clientId && !tech ? <button onClick={() => { localStorage.setItem("active_client_id", p.clientId!); navigate("clients"); }} className="hover:text-white underline-offset-2 hover:underline cursor-pointer">{p.client}</button> : p.client} · <MapPin className="w-3.5 h-3.5 ml-1" /> {p.location}</p>
         </div>
         <div data-tour="pd-quick-actions" className="flex items-center gap-2 flex-shrink-0 flex-wrap">
-          {[{ label: "Assets", icon: Package, action: () => setActiveTab("assets") },{ label: "Installation", icon: CheckSquare, action: () => { localStorage.setItem(INSTALL_EXPAND_PROJECT_KEY, p.id); navigate("install-tracker"); } }].map(({ label, icon: Icon, action }) => (
+          {[{ label: "Equipment", icon: Package, action: () => setActiveTab("equipment") },{ label: "Installation", icon: CheckSquare, action: () => { localStorage.setItem(INSTALL_EXPAND_PROJECT_KEY, p.id); navigate("install-tracker"); } }].map(({ label, icon: Icon, action }) => (
             <button key={label} onClick={action} className="flex items-center gap-1.5 h-9 px-3 md:px-4 rounded-xl text-white text-body md:text-[14px] font-bold hover:bg-white/[0.10] cursor-pointer min-h-[44px]" style={G.btn}><Icon className="w-3.5 h-3.5" /> {label}</button>
           ))}
           <button onClick={() => copyLink(projectPath(p.id, activeTab))} className="flex items-center gap-1.5 h-9 px-3 rounded-xl text-white text-body font-bold cursor-pointer" style={G.btn} title="Copy a link to this project tab"><Link2 className="w-3.5 h-3.5" /> Copy link</button>
@@ -289,9 +288,7 @@ export function ProjectDetail({ navigate }: { navigate: (p: Page) => void }) {
           )}
         </div>
       )}
-      {activeTab === "assets" && <ProjectAssetsTab projectId={p.id} projectName={p.name} clientName={p.client} />}
-      {activeTab === "inventory" && <ProjectInventoryTab key={p.id} projectId={p.id} tech={tech} />}
-      {activeTab === "procurement" && <ProcurementTab key={p.id} projectId={p.id} />}
+      {activeTab === "equipment" && <ProjectAssetsTab key={p.id} projectId={p.id} projectName={p.name} clientName={p.client} />}
       {activeTab === "subcontractors" && <SubcontractorTab projectId={p.id} />}
       {activeTab === "exports" && <ExportsTab projectId={p.id} closeoutReady={!tech && isProjPipe && (p.projectStage === "commissioning" || p.projectStage === "complete")} />}
     </div>

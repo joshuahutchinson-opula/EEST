@@ -11,6 +11,7 @@ import { projectClientLogo } from "../lib/clientLogos";
 import { syncAssetLineItem, removeAssetLineItem } from "../lib/assetSync";
 import { releaseAssetDevices, syncAssetDevices } from "../lib/installSync";
 import { signFileUrls, toStoredFileUrls } from "../lib/uploads";
+import { equipmentList, equipmentLog } from "../lib/equipmentList";
 
 const router = Router();
 router.param("projectId", requireProjectAccess());
@@ -67,6 +68,23 @@ router.get("/:projectId/assets/equipment-summary", async (req: Request, res: Res
     console.error("GET /projects/:projectId/assets/equipment-summary error:", err);
     res.status(500).json({ error: "Failed to generate equipment summary" });
   }
+});
+
+// GET /api/projects/:projectId/assets/equipment — the Equipment list's numbers (EEST-040): needed,
+// in stock, on order and installed per asset, plus ordered items and reserved stock matching no
+// asset. No money, so the same for admins and techs.
+router.get("/:projectId/assets/equipment", async (req: Request, res: Response) => {
+  try { res.json(await equipmentList(req.params.projectId)); }
+  catch (err) { console.error("GET /projects/:projectId/assets/equipment error:", err); res.status(500).json({ error: "Failed to load the equipment list" }); }
+});
+
+// GET /api/projects/:projectId/assets/:assetId/log — the inventory log of the asset's stock.
+router.get("/:projectId/assets/:assetId/log", async (req: Request, res: Response) => {
+  try {
+    const row = (await equipmentList(req.params.projectId)).rows.find((r) => r.assetId === req.params.assetId);
+    if (!row) return res.status(404).json({ error: "Asset not found" });
+    res.json(await equipmentLog(req.params.projectId, row.itemIds));
+  } catch (err) { console.error("GET /projects/:projectId/assets/:assetId/log error:", err); res.status(500).json({ error: "Failed to load the inventory log" }); }
 });
 
 // GET /api/projects/:projectId/assets

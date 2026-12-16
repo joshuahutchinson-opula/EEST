@@ -1,15 +1,21 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
-import { ArrowDown, ArrowUp, Download, FileDown, Loader2, MapPin, Package, Pencil, Plus, Search, Trash2, Upload } from "lucide-react";
+import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, Download, ExternalLink, FileDown, Loader2, MapPin, Package, PackageCheck, Pencil, Plus, Search, ShoppingCart, Trash2, Upload, X } from "lucide-react";
+import { clsx } from "clsx";
 import { API, downloadBlob, fileHref } from "../../api";
 import { EmptyState } from "../../components/EmptyState";
 import { InlineEditCell } from "../../components/InlineEditCell";
 import { Skeleton } from "../../components/Skeleton";
+import { OrderCard, OrderFormModal, Overlay, STAGE_COLOR } from "../../components/Procurement";
 import { ASSET_CATEGORY_LABELS, G } from "../../lib/constants";
 import { ASSET_CATEGORIES, deviceCategoriesForAsset, installTypeFor } from "../../../server/src/lib/categories";
+import { PO_STAGE_LABELS } from "../../../server/src/lib/procurementMath";
 import { isTechRole, useAutoTutorial, useCurrency, useRole } from "../../lib/contexts";
-import type { AssetCategory, CatalogDevice, InstallZone, ProjectAsset, SystemType, TutorialStep } from "../../types";
+import { fmtDay } from "../../lib/utils";
+import { actionLabel } from "../inventory/shared";
+import type { AssetCategory, CatalogDevice, EquipmentList, EquipmentRow, EquipmentStatus, InstallZone, InventoryTransaction, ProjectAsset, PurchaseOrder, PurchaseOrderItem, SystemType, TutorialStep } from "../../types";
 import { AddAssetModal, type AddAssetResult } from "./AddAssetModal";
+import { ReserveModal } from "./ProjectInventoryTab";
 
 // Device Library categories offered for each asset category, and each asset's install device type,
 // come from the one category mapping shared with the server (server/src/lib/categories.ts).
@@ -22,42 +28,59 @@ export const INSTALL_DEVICE_TYPE_FOR_ASSET = (asset: ProjectAsset, storeDevices:
 export const DEFAULT_SYSTEM_FOR_ASSET: Record<AssetCategory, SystemType> = { camera: "VSS", "access-control": "EAC", "network-hardware": "VSS", "cable-wire": "VSS", intercom: "Intercom", software: "VSS", other: "VSS" };
 
 export const ASSETS_TAB_STEPS: TutorialStep[] = [
-  { target: "assets-add", title: "Add Asset", description: "Add from Inventory (stock we have, reserved to this project), from the Device Library (to be ordered), or manually — including cable runs." },
-  { target: "assets-search", title: "Search & Filter", description: "Search by item, location, or purpose, or filter down to a single category." },
+  { target: "assets-add", title: "Add", description: "Add from Inventory (stock we have, reserved to this project), from the Device Library (to be ordered), or manually — including cable runs." },
+  { target: "assets-summary", title: "Equipment Status", description: "One row per item: how many are needed, in stock for the project, on order (with the order's step and expected date) and installed. The chips filter the list: Need to order, On order, Ready (stock and installed cover what's needed) and Installed." },
+  { target: "assets-row", title: "Rows", description: "Reserve from stock takes what's still needed from Inventory; Order (admins) starts a new order with the item and missing quantity filled in; View order opens it. Click a row for its install devices, its orders with their timeline and its inventory log. Ordered items and reserved stock that match no row are listed at the bottom." },
   { target: "assets-export", title: "Export", description: "Download the full equipment list as a CSV, or a branded Word equipment summary for the client." },
-  { target: "assets-row", title: "Asset Rows", description: "Click any asset to edit it. Update its unit price inline, upload coverage photos, or delete it. Each row shows its Installation zone, and whether it's reserved from Inventory or still to be ordered." },
 ];
 
-export function ProjectAssetsTab({ projectId, projectName, clientName }: { projectId: string; projectName: string; clientName: string }) {
+const STATUS_META: Record<EquipmentStatus, { label: string; color: string; bg: string }> = {
+  need: { label: "Need to order", color: "#fbbf24", bg: "rgba(245,158,11,0.14)" },
+  on_order: { label: "On order", color: "#60a5fa", bg: "rgba(59,130,246,0.14)" },
+  ready: { label: "Ready", color: "#34d399", bg: "rgba(16,185,129,0.14)" },
+  installed: { label: "Installed", color: "#2dd4bf", bg: "rgba(20,184,166,0.16)" },
+};
+const FILTERS: ("all" | EquipmentStatus)[] = ["all", "need", "on_order", "ready", "installed"];
+const DEVICE_STATUS: Record<string, string> = { complete: "Complete", "in-progress": "In progress", failed: "Failed", pending: "Pending" };
+
+// A project's Equipment (EEST-040): one list for what the project needs, what's in stock for it,
+// on order and installed. It replaced the Assets, Inventory and Procurement sub-tabs.
+export function ProjectAssetsTab({ projectId, projectName }: { projectId: string; projectName: string; clientName?: string }) {
   const { fmt } = useCurrency();
   const tech = isTechRole(useRole());
   useAutoTutorial("project-detail.assets", ASSETS_TAB_STEPS);
   const [assets, setAssets] = useState<ProjectAsset[]>([]);
+  const [equipment, setEquipment] = useState<EquipmentList>({ rows: [], otherOrdered: [], otherReserved: [] });
+  const [orders, setOrders] = useState<PurchaseOrder[]>([]);
   const [storeDevices, setStoreDevices] = useState<CatalogDevice[]>([]);
   const [zones, setZones] = useState<InstallZone[]>([]);
   const [loading, setLoading] = useState(true);
   const [showForm, setShowForm] = useState(false);
   const [editingAssetId, setEditingAssetId] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
   const [search, setSearch] = useState("");
-  const [categoryFilter, setCategoryFilter] = useState<AssetCategory | "all">("all");
-  const [uploadingPhoto, setUploadingPhoto] = useState<string | null>(null);
-
+  const [filter, setFilter] = useState<"all" | EquipmentStatus>("all");
+  const [openRow, setOpenRow] = useState<string | null>(null);
   const [newZoneName, setNewZoneName] = useState("");
   // Removing an asset (or lowering it) that reserved stock asks whether the stock goes back (EEST-003).
   const [removing, setRemoving] = useState<ProjectAsset | null>(null);
   const [renamingZone, setRenamingZone] = useState<{ id: string; name: string } | null>(null);
+  const [ordering, setOrdering] = useState<PurchaseOrderItem[] | null>(null);
+  const [viewOrders, setViewOrders] = useState<string[] | null>(null);
+  const [reserving, setReserving] = useState(false);
 
-
+  const fetchNumbers = useCallback(() => Promise.all([
+    API.projectAssets.list(projectId).then(setAssets),
+    API.projectAssets.equipment(projectId).then(setEquipment),
+    API.procurement.forProject(projectId).then(setOrders),
+  ]).catch(() => toast.error("Couldn't load the equipment list")), [projectId]);
   const fetchAll = useCallback(async () => {
     setLoading(true);
     try {
-      const [assetData, deviceData, zoneData] = await Promise.all([API.projectAssets.list(projectId), API.devices.list(), API.install.zones()]);
-      setAssets(assetData);
+      const [deviceData, zoneData] = await Promise.all([API.devices.list(), API.install.zones(), fetchNumbers()]);
       setStoreDevices(deviceData);
       setZones(zoneData.filter(z => z.projectId === projectId));
-    } catch { setAssets([]); } finally { setLoading(false); }
-  }, [projectId]);
+    } catch { /* fetchNumbers says so */ } finally { setLoading(false); }
+  }, [projectId, fetchNumbers]);
   useEffect(() => { fetchAll(); }, [fetchAll]);
   const refreshZones = () => API.install.zones().then(z => setZones(z.filter(x => x.projectId === projectId))).catch(() => {});
   const showWarnings = (warnings?: string[]) => (warnings || []).forEach(w => toast.warning(w, { duration: 10000 }));
@@ -101,15 +124,15 @@ export function ProjectAssetsTab({ projectId, projectName, clientName }: { proje
   const closeForm = () => { setShowForm(false); setEditingAssetId(null); };
   const onAdded = (r: AddAssetResult & { edited?: ProjectAsset }) => {
     if (r.edited) setAssets(prev => prev.map(a => a.id === r.edited!.id ? { ...a, ...r.edited } : a));
-    if (r.assets.length || r.edited) fetchAssets();
+    if (r.assets.length || r.edited) fetchNumbers();
     showWarnings(r.warnings);
     refreshZones();
     if (!r.keepOpen) closeForm();
   };
-  const fetchAssets = () => API.projectAssets.list(projectId).then(setAssets).catch(() => {});
-  const takeStock = async (asset: ProjectAsset) => {
-    const want = asset.quantity - (asset.linkedQuantity ?? 0);
-    try { const r = await API.projectAssets.takeStock(projectId, asset.id, Math.min(want, asset.availableInStock ?? want)); toast.success(`${r.taken} reserved from Inventory`); fetchAssets(); }
+  // Reserve from stock: the existing take-from-Inventory flow, up to what's still needed.
+  const reserveQty = (asset: ProjectAsset, row?: EquipmentRow) => Math.max(0, Math.min((row ? row.needed - row.inStock - row.installed : asset.quantity), asset.availableInStock ?? 0));
+  const takeStock = async (asset: ProjectAsset, quantity: number) => {
+    try { const r = await API.projectAssets.takeStock(projectId, asset.id, quantity); toast.success(`${r.taken} reserved from Inventory`); fetchNumbers(); }
     catch (err) { toast.error(errorText(err, "Couldn't take it from Inventory")); }
   };
 
@@ -122,6 +145,7 @@ export function ProjectAssetsTab({ projectId, projectName, clientName }: { proje
       toast.success("Asset removed");
       showWarnings(r?.warnings);
       refreshZones();
+      fetchNumbers();
     } catch { toast.error("Failed to remove asset"); }
   };
 
@@ -134,41 +158,25 @@ export function ProjectAssetsTab({ projectId, projectName, clientName }: { proje
       } else {
         updated = await API.projectAssets.update(projectId, asset.id, { unitCost: newPrice });
       }
-      setAssets(prev => prev.map(a => a.id === asset.id ? updated : a));
+      setAssets(prev => prev.map(a => a.id === asset.id ? { ...a, ...updated } : a));
       toast.success("Price updated");
     } catch { toast.error("Failed to update price"); }
   };
 
-  const handlePhotoUpload = async (asset: ProjectAsset, e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    setUploadingPhoto(asset.id);
-    try {
-      const result = await API.documents.upload(projectId, file, "photo");
-      const photos = [...(asset.coveragePhotos || []), result.fileUrl];
-      const updated = await API.projectAssets.update(projectId, asset.id, { coveragePhotos: photos });
-      setAssets(prev => prev.map(a => a.id === asset.id ? updated : a));
-      toast.success("Photo uploaded");
-    } catch { toast.error("Upload failed"); }
-    setUploadingPhoto(null);
-    e.target.value = "";
-  };
-
+  const rowOf = useMemo(() => new Map(equipment.rows.map((r) => [r.assetId, r])), [equipment]);
+  const statusOf = (a: ProjectAsset): EquipmentStatus => rowOf.get(a.id)?.status ?? "need";
+  const counts = useMemo(() => {
+    const c: Record<"all" | EquipmentStatus, number> = { all: assets.length, need: 0, on_order: 0, ready: 0, installed: 0 };
+    for (const a of assets) c[rowOf.get(a.id)?.status ?? "need"] += 1;
+    return c;
+  }, [assets, rowOf]);
   const filtered = useMemo(() => {
-    let result = assets;
-    if (categoryFilter !== "all") result = result.filter(a => a.category === categoryFilter);
+    let result = filter === "all" ? assets : assets.filter((a) => (rowOf.get(a.id)?.status ?? "need") === filter);
     if (search.trim()) { const q = search.toLowerCase(); result = result.filter(a => describeAsset(a, storeDevices).toLowerCase().includes(q) || a.location.toLowerCase().includes(q) || a.purpose.toLowerCase().includes(q)); }
     return result;
-  }, [assets, storeDevices, categoryFilter, search]);
+  }, [assets, rowOf, filter, search, storeDevices]);
 
-  const grouped = useMemo(() => {
-    const map = new Map<AssetCategory, ProjectAsset[]>();
-    filtered.forEach(a => { const list = map.get(a.category) || []; list.push(a); map.set(a.category, list); });
-    return map;
-  }, [filtered]);
-
-  const exportRows = () => filtered.map(a => ({ category: ASSET_CATEGORY_LABELS[a.category], item: describeAsset(a, storeDevices), qty: a.quantity, location: a.location, purpose: a.purpose }));
-
+  const exportRows = () => assets.map(a => ({ category: ASSET_CATEGORY_LABELS[a.category], item: describeAsset(a, storeDevices), qty: a.quantity, location: a.location, purpose: a.purpose }));
   const exportCsv = () => {
     const rows = exportRows();
     const csv = ["Category,Item,Qty,Location,Purpose", ...rows.map(r => [r.category, r.item, r.qty, r.location, r.purpose].map(v => `"${String(v).replace(/"/g, '""')}"`).join(","))].join("\n");
@@ -178,7 +186,6 @@ export function ProjectAssetsTab({ projectId, projectName, clientName }: { proje
     a.href = url; a.download = `${projectName.replace(/\s+/g, "-")}-equipment-list.csv`; a.click();
     URL.revokeObjectURL(url);
   };
-
   const exportEquipmentSummary = async () => {
     try {
       const { blob, filename } = await API.projectAssets.equipmentSummary(projectId);
@@ -186,25 +193,146 @@ export function ProjectAssetsTab({ projectId, projectName, clientName }: { proje
     } catch { toast.error("Failed to generate equipment summary"); }
   };
 
-
   if (loading) return <div className="space-y-3"><Skeleton className="h-10 w-48" /><Skeleton className="h-40 rounded-2xl" /></div>;
+
+  const ready = counts.ready + counts.installed;
+  const ordersById = new Map(orders.map((o) => [o.id, o]));
+  const grid = tech ? "lg:grid-cols-[minmax(0,2.4fr)_70px_80px_minmax(0,1.3fr)_80px_120px_minmax(0,1.4fr)]" : "lg:grid-cols-[minmax(0,2.2fr)_70px_80px_minmax(0,1.2fr)_80px_120px_minmax(0,1fr)_minmax(0,1.5fr)]";
 
   return (
     <div className="space-y-4">
       <div className="flex items-center gap-2 flex-wrap">
-        <button data-tour="assets-add" onClick={openAddForm} className="flex items-center gap-1.5 h-9 px-3 rounded-xl text-white text-body font-extrabold cursor-pointer" style={{ background: "#3b82f6" }}><Plus className="w-3.5 h-3.5" /> Add Asset</button>
-        <div data-tour="assets-search" className="relative"><Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3 h-3 text-[#8b949e]" /><input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search assets…" className="h-9 rounded-xl pl-7 pr-3 text-body text-[#e6edf3] focus:outline-none w-48" style={G.input} /></div>
-        <select value={categoryFilter} onChange={e => setCategoryFilter(e.target.value as AssetCategory | "all")} className="h-9 rounded-xl px-2 text-body cursor-pointer" style={{ ...G.input, background: "#0d1117", color: "#e6edf3" }}>
-          <option value="all">All Categories</option>
-          {(Object.keys(ASSET_CATEGORY_LABELS) as AssetCategory[]).map(c => <option key={c} value={c}>{ASSET_CATEGORY_LABELS[c]}</option>)}
-        </select>
+        <button data-tour="assets-add" onClick={openAddForm} className="flex items-center gap-1.5 h-9 px-3 rounded-xl text-white text-body font-extrabold cursor-pointer" style={{ background: "#3b82f6" }}><Plus className="w-3.5 h-3.5" /> Add</button>
+        <div className="relative"><Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3 h-3 text-[#8b949e]" /><input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search equipment…" className="h-9 rounded-xl pl-7 pr-3 text-body text-[#e6edf3] focus:outline-none w-48" style={G.input} /></div>
         <div className="flex-1" />
-        <span className="text-[#8b949e] text-body">{filtered.length} assets</span>
         <div data-tour="assets-export" className="flex items-center gap-2">
           <button onClick={exportCsv} className="flex items-center gap-1.5 h-9 px-3 rounded-xl text-[#8b949e] hover:text-white text-body font-bold cursor-pointer" style={G.btn}><Download className="w-3.5 h-3.5" /> CSV</button>
           <button onClick={exportEquipmentSummary} className="flex items-center gap-1.5 h-9 px-3 rounded-xl text-[#8b949e] hover:text-white text-body font-bold cursor-pointer" style={G.btn}><FileDown className="w-3.5 h-3.5" /> Equipment Summary</button>
         </div>
       </div>
+
+      <div data-tour="assets-summary" className="space-y-2">
+        <p className="text-white text-[15px] font-extrabold">{ready} of {assets.length} item{assets.length === 1 ? "" : "s"} ready · {counts.installed} installed</p>
+        <div className="flex items-center gap-1.5 flex-wrap">
+          {FILTERS.map((f) => (
+            <button key={f} onClick={() => setFilter(f)} className={clsx("h-8 px-3 rounded-full text-meta font-bold cursor-pointer flex items-center gap-1.5", filter === f ? "text-white" : "text-[#a3acb9]")} style={filter === f ? { background: f === "all" ? "rgba(255,255,255,0.12)" : STATUS_META[f].bg, color: f === "all" ? "#fff" : STATUS_META[f].color } : G.btn}>
+              {f === "all" ? "All" : STATUS_META[f].label} <span className="tabular-nums opacity-80">{counts[f]}</span>
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {showForm && <AddAssetModal projectId={projectId} tech={tech} devices={storeDevices} zones={pickableZones} createZone={createZone} editing={editingAssetId ? assets.find(a => a.id === editingAssetId) ?? null : null} onDone={onAdded} onClose={closeForm} />}
+      {ordering && <OrderFormModal projectId={projectId} initialItems={ordering} onClose={() => setOrdering(null)} onSaved={() => { setOrdering(null); fetchNumbers(); }} />}
+      {viewOrders && (
+        <Overlay onClose={() => setViewOrders(null)} wide>
+          <div className="flex items-center justify-between"><h3 className="text-white text-[16px] font-extrabold">{viewOrders.length === 1 ? "Order" : "Orders"}</h3><button onClick={() => setViewOrders(null)} className="w-8 h-8 rounded-xl flex items-center justify-center hover:bg-white/[0.08] cursor-pointer"><X className="w-4 h-4 text-[#8b949e]" /></button></div>
+          {viewOrders.map((id) => ordersById.get(id)).filter((o): o is PurchaseOrder => !!o).map((o) => (
+            <OrderCard key={o.id} order={o} onChanged={(n) => { setOrders((p) => p.map((x) => (x.id === n.id ? n : x))); fetchNumbers(); }} onDeleted={(id) => { setViewOrders((v) => (v ?? []).filter((x) => x !== id)); fetchNumbers(); }} />
+          ))}
+        </Overlay>
+      )}
+      {reserving && <ReserveModal projectId={projectId} onClose={() => setReserving(false)} onDone={() => { setReserving(false); fetchNumbers(); }} />}
+      {removing && (
+        <div className="fixed inset-0 z-[400] flex items-center justify-center p-4" onClick={() => setRemoving(null)}>
+          <div className="absolute inset-0" style={{ background: "rgba(0,0,0,0.65)", backdropFilter: "blur(8px)" }} />
+          <div onClick={e => e.stopPropagation()} className="relative z-10 w-full max-w-[420px] rounded-2xl p-6 space-y-3" style={G.liquidGlass}>
+            <h3 className="text-white text-[16px] font-extrabold">Return the reserved stock to storage?</h3>
+            <p className="text-[#a3acb9] text-[14px]">{describeAsset(removing, storeDevices)} has {removing.linkedQuantity} reserved from Inventory. Removing the asset can put it back in storage, or keep it reserved for this project.</p>
+            <div className="flex flex-col gap-2 pt-1">
+              <button onClick={() => handleDelete(removing, true)} className="h-10 rounded-xl text-white text-[14px] font-extrabold cursor-pointer" style={{ background: "#3b82f6" }}>Remove and return to storage</button>
+              <button onClick={() => handleDelete(removing, false)} className="h-10 rounded-xl text-white text-[14px] font-bold cursor-pointer" style={G.btn}>Remove, keep it reserved for the project</button>
+              <button onClick={() => setRemoving(null)} className="h-10 rounded-xl text-[#a3acb9] text-[14px] font-bold cursor-pointer">Cancel</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {assets.length === 0 ? (
+        <EmptyState icon={Package} title="No equipment yet" description="Add cameras, access control, network hardware, or cable runs to this project." action={{ label: "Add", onClick: openAddForm }} />
+      ) : (
+        <div className="rounded-2xl overflow-hidden" style={G.card}>
+          <div className={clsx("hidden lg:grid gap-3 px-4 py-2 text-[#8b949e] text-label font-extrabold uppercase tracking-wider", grid)} style={{ borderBottom: "1px solid rgba(255,255,255,0.06)", background: "rgba(255,255,255,0.02)" }}>
+            <span>Item</span><span className="text-right">Needed</span><span className="text-right">In stock</span><span>On order</span><span className="text-right">Installed</span><span>Status</span>{!tech && <span>Unit price · Total</span>}<span className="text-right">Actions</span>
+          </div>
+          {filtered.length === 0 && <p className="px-4 py-6 text-center text-[#8b949e] text-body">Nothing matches.</p>}
+          {filtered.map((asset) => {
+            const row = rowOf.get(asset.id);
+            const st = STATUS_META[statusOf(asset)];
+            const sd = asset.deviceStoreRef ? storeDevices.find((d) => d.id === asset.deviceStoreRef) : undefined;
+            const open = row?.orders.filter((o) => o.open) ?? [];
+            const toOrder = row ? row.needed - row.inStock - row.onOrder - row.installed : asset.quantity;
+            const canReserve = !tech && !!asset.deviceStoreRef && reserveQty(asset, row) > 0;
+            const orderIds = [...new Set((row?.orders ?? []).map((o) => o.orderId))];
+            const expanded = openRow === asset.id;
+            return (
+              <div key={asset.id} data-tour="assets-row" style={{ borderBottom: "1px solid rgba(255,255,255,0.04)" }}>
+                <div onClick={() => setOpenRow(expanded ? null : asset.id)} className={clsx("grid grid-cols-2 gap-x-3 gap-y-1.5 px-4 py-3 items-center cursor-pointer hover:bg-white/[0.02]", grid)}>
+                  <div className="col-span-2 lg:col-span-1 min-w-0 flex items-start gap-2">
+                    {expanded ? <ChevronDown className="w-4 h-4 text-[#8b949e] mt-0.5 flex-shrink-0" /> : <ChevronRight className="w-4 h-4 text-[#8b949e] mt-0.5 flex-shrink-0" />}
+                    <div className="min-w-0">
+                      <p className="text-white text-body font-bold truncate">{describeAsset(asset, storeDevices)}</p>
+                      <p className="text-[#8b949e] text-meta truncate">{sd ? `${sd.manufacturer} · ${sd.model}` : ASSET_CATEGORY_LABELS[asset.category]}{asset.location ? ` · ${asset.location}` : ""}</p>
+                    </div>
+                  </div>
+                  <Num label="Needed" n={row?.needed ?? asset.quantity} />
+                  <Num label="In stock" n={row?.inStock ?? 0} />
+                  <div className="min-w-0">
+                    <span className="lg:hidden text-[#8b949e] text-meta mr-1">On order</span>
+                    <span className="text-white text-body font-bold tabular-nums">{row?.onOrder ?? 0}</span>
+                    {open[0] && <p className={clsx("text-meta truncate", open[0].late ? "text-rose-400 font-bold" : "text-[#8b949e]")}>{PO_STAGE_LABELS[open[0].stage]} · {open[0].expectedArrival ? `ETA ${fmtDay(open[0].expectedArrival)}` : "No ETA"}{open[0].late ? " · Late" : ""}{open.length > 1 ? ` · +${open.length - 1} more` : ""}</p>}
+                  </div>
+                  <Num label="Installed" n={row?.installed ?? 0} />
+                  <span><span className="inline-flex items-center h-6 px-2.5 rounded-full text-meta font-extrabold whitespace-nowrap" style={{ background: st.bg, color: st.color }}>{st.label}</span></span>
+                  {!tech && (
+                    <div className="flex items-center gap-1.5 min-w-0" onClick={(e) => e.stopPropagation()}>
+                      <InlineEditCell type="number" value={assetUnitCost(asset, storeDevices)} onChange={(val) => handlePriceUpdate(asset, parseFloat(val) || 0)} />
+                      <span className="text-[#8b949e] text-meta whitespace-nowrap">· {fmt(assetUnitCost(asset, storeDevices) * asset.quantity)}</span>
+                    </div>
+                  )}
+                  <div className="col-span-2 lg:col-span-1 flex items-center gap-1 flex-wrap lg:justify-end" onClick={(e) => e.stopPropagation()}>
+                    {canReserve && <button onClick={() => takeStock(asset, reserveQty(asset, row))} title={`${asset.availableInStock} in storage`} className="h-7 px-2 rounded-lg text-meta font-bold text-emerald-300 cursor-pointer flex items-center gap-1" style={{ background: "rgba(16,185,129,0.12)" }}><PackageCheck className="w-3 h-3" /> Reserve {reserveQty(asset, row)}</button>}
+                    {!tech && toOrder > 0 && <button onClick={() => setOrdering([{ description: describeAsset(asset, storeDevices), quantity: toOrder, unitCost: null, deviceId: asset.deviceStoreRef, projectAssetId: asset.id }])} className="h-7 px-2 rounded-lg text-meta font-bold text-amber-300 cursor-pointer flex items-center gap-1" style={{ background: "rgba(245,158,11,0.12)" }}><ShoppingCart className="w-3 h-3" /> Order {toOrder}</button>}
+                    {orderIds.length > 0 && <button onClick={() => setViewOrders(orderIds)} className="h-7 px-2 rounded-lg text-meta font-bold text-blue-300 cursor-pointer flex items-center gap-1" style={{ background: "rgba(59,130,246,0.12)" }}><ExternalLink className="w-3 h-3" /> View order{orderIds.length > 1 ? "s" : ""}</button>}
+                    <button onClick={() => openEditForm(asset)} title="Edit" className="w-7 h-7 rounded-lg flex items-center justify-center hover:bg-white/[0.06] cursor-pointer"><Pencil className="w-3.5 h-3.5 text-[#8b949e]" /></button>
+                    <button onClick={() => handleDelete(asset)} title="Remove" className="w-7 h-7 rounded-lg flex items-center justify-center hover:bg-rose-500/10 cursor-pointer"><Trash2 className="w-3.5 h-3.5 text-rose-400" /></button>
+                  </div>
+                </div>
+                {expanded && <RowDetail projectId={projectId} asset={asset} row={row} orders={orderIds.map((id) => ordersById.get(id)).filter((o): o is PurchaseOrder => !!o)} zones={zones} storeDevices={storeDevices} onAssetChanged={(a) => setAssets((p) => p.map((x) => (x.id === a.id ? { ...x, ...a } : x)))} />}
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {equipment.otherOrdered.length > 0 && (
+        <div className="rounded-2xl overflow-hidden" style={G.card}>
+          <div className="px-4 py-2.5" style={{ borderBottom: "1px solid rgba(255,255,255,0.06)", background: "rgba(255,255,255,0.02)" }}><h3 className="text-white text-[14px] font-extrabold">Other ordered items <span className="text-[#8b949e] text-meta font-semibold">· on this project's orders, not on the list</span></h3></div>
+          {equipment.otherOrdered.map((l) => (
+            <div key={l.lineId} className="flex items-center gap-3 px-4 py-2.5" style={{ borderBottom: "1px solid rgba(255,255,255,0.04)" }}>
+              <div className="flex-1 min-w-0"><p className="text-white text-body font-bold truncate">{l.quantity} × {l.description}</p><p className={clsx("text-meta truncate", l.late ? "text-rose-400" : "text-[#8b949e]")}>{l.supplier || "Supplier not set"}{l.poNumber ? ` · PO ${l.poNumber}` : ""} · {PO_STAGE_LABELS[l.stage]}{l.open ? (l.expectedArrival ? ` · ETA ${fmtDay(l.expectedArrival)}` : " · No ETA") : ""}{l.late ? " · Late" : ""}</p></div>
+              <button onClick={() => setViewOrders([l.orderId])} className="h-7 px-2 rounded-lg text-meta font-bold text-blue-300 cursor-pointer" style={{ background: "rgba(59,130,246,0.12)" }}>View order</button>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {(equipment.otherReserved.length > 0 || !tech) && (
+        <div className="rounded-2xl overflow-hidden" style={G.card}>
+          <div className="px-4 py-2.5 flex items-center gap-2" style={{ borderBottom: "1px solid rgba(255,255,255,0.06)", background: "rgba(255,255,255,0.02)" }}>
+            <h3 className="flex-1 text-white text-[14px] font-extrabold">Other reserved stock <span className="text-[#8b949e] text-meta font-semibold">· reserved for this project, not on the list</span></h3>
+            {!tech && <button onClick={() => setReserving(true)} className="flex items-center gap-1 h-7 px-2.5 rounded-lg text-white text-meta font-extrabold cursor-pointer" style={{ background: "#8b5cf6" }}><Plus className="w-3 h-3" /> Assign from inventory</button>}
+          </div>
+          {equipment.otherReserved.length === 0 && <p className="px-4 py-3 text-[#8b949e] text-meta">None.</p>}
+          {equipment.otherReserved.map((s) => (
+            <div key={s.id} className="flex items-center gap-3 px-4 py-2.5" style={{ borderBottom: "1px solid rgba(255,255,255,0.04)" }}>
+              <Package className="w-4 h-4 text-[#8b949e] flex-shrink-0" />
+              <p className="flex-1 min-w-0 text-white text-body font-bold truncate">{s.name} {s.serialNumber && <span className="text-[#8b949e] font-mono font-normal">{s.serialNumber}</span>}</p>
+              <span className="text-[#c9d1d9] text-meta font-bold">{s.quantity} reserved</span>
+            </div>
+          ))}
+        </div>
+      )}
 
       <div className="rounded-2xl p-4" style={G.card}>
         <div className="flex items-center gap-2 mb-3"><MapPin className="w-3.5 h-3.5 text-blue-400" /><h3 className="text-white text-[14px] font-extrabold">Install Zones</h3><span className="text-[#8b949e] text-meta">Each asset unit becomes a device in its zone on the Installation page</span></div>
@@ -226,71 +354,73 @@ export function ProjectAssetsTab({ projectId, projectName, clientName }: { proje
           </form>
         </div>
       </div>
+    </div>
+  );
+}
 
-      {showForm && <AddAssetModal projectId={projectId} tech={tech} devices={storeDevices} zones={pickableZones} createZone={createZone} editing={editingAssetId ? assets.find(a => a.id === editingAssetId) ?? null : null} onDone={onAdded} onClose={closeForm} />}
-      {removing && (
-        <div className="fixed inset-0 z-[400] flex items-center justify-center p-4" onClick={() => setRemoving(null)}>
-          <div className="absolute inset-0" style={{ background: "rgba(0,0,0,0.65)", backdropFilter: "blur(8px)" }} />
-          <div onClick={e => e.stopPropagation()} className="relative z-10 w-full max-w-[420px] rounded-2xl p-6 space-y-3" style={G.liquidGlass}>
-            <h3 className="text-white text-[16px] font-extrabold">Return the reserved stock to storage?</h3>
-            <p className="text-[#a3acb9] text-[14px]">{describeAsset(removing, storeDevices)} has {removing.linkedQuantity} reserved from Inventory. Removing the asset can put it back in storage, or keep it reserved for this project.</p>
-            <div className="flex flex-col gap-2 pt-1">
-              <button onClick={() => handleDelete(removing, true)} className="h-10 rounded-xl text-white text-[14px] font-extrabold cursor-pointer" style={{ background: "#3b82f6" }}>Remove and return to storage</button>
-              <button onClick={() => handleDelete(removing, false)} className="h-10 rounded-xl text-white text-[14px] font-bold cursor-pointer" style={G.btn}>Remove, keep it reserved for the project</button>
-              <button onClick={() => setRemoving(null)} className="h-10 rounded-xl text-[#a3acb9] text-[14px] font-bold cursor-pointer">Cancel</button>
-            </div>
-          </div>
-        </div>
-      )}
+function Num({ label, n }: { label: string; n: number }) {
+  return <span className="lg:text-right"><span className="lg:hidden text-[#8b949e] text-meta mr-1">{label}</span><span className="text-white text-body font-bold tabular-nums">{n}</span></span>;
+}
 
-      {filtered.length === 0 ? (
-        <EmptyState icon={Package} title="No assets yet" description="Add cameras, access control, network hardware, or cable runs to this project." action={{ label: "Add Asset", onClick: openAddForm }} />
-      ) : (
-        Array.from(grouped.entries()).map(([cat, items]) => (
-          <div key={cat} className="rounded-2xl overflow-hidden" style={G.card}>
-            <div className="px-4 py-3 flex items-center gap-2" style={{ borderBottom: "1px solid rgba(255,255,255,0.06)", background: "rgba(255,255,255,0.02)" }}><h3 className="text-white text-[14px] font-extrabold">{ASSET_CATEGORY_LABELS[cat]}</h3><span className="text-[#8b949e] text-meta">({items.length})</span></div>
-            <div className="divide-y" style={{ borderColor: "rgba(255,255,255,0.04)" }}>
-              {items.map(asset => (
-                <div key={asset.id} data-tour="assets-row" onClick={() => openEditForm(asset)} className="px-4 py-3 flex items-start justify-between gap-3 cursor-pointer hover:bg-white/[0.02]" title="Click to edit asset">
-                  <div className="flex-1 min-w-0">
-                    <p className="text-white text-body font-bold">{describeAsset(asset, storeDevices)} <span className="text-[#8b949e] font-semibold">×{asset.quantity}</span></p>
-                    <p className="text-[#8b949e] text-meta mt-0.5">{asset.location || "No location set"}{asset.purpose ? ` · ${asset.purpose}` : ""}</p>
-                    {(asset.linkedQuantity ?? 0) > 0 && <p className="text-emerald-400 text-meta font-bold mt-0.5">{asset.linkedQuantity === asset.quantity ? "Reserved from Inventory" : `${asset.linkedQuantity} of ${asset.quantity} reserved from Inventory`}</p>}
-                    {asset.deviceStoreRef && (asset.linkedQuantity ?? 0) < asset.quantity && (
-                      <p className="text-meta mt-0.5 flex items-center gap-2 flex-wrap" onClick={e => e.stopPropagation()}>
-                        <span className="text-amber-300 font-bold">Not in stock</span>
-                        {(asset.availableInStock ?? 0) > 0 && <span className="text-[#a3acb9]">{asset.availableInStock} available in Inventory</span>}
-                        {!tech && (asset.availableInStock ?? 0) > 0 && <button onClick={() => takeStock(asset)} className="text-blue-400 font-bold hover:underline cursor-pointer">Take {Math.min(asset.quantity - (asset.linkedQuantity ?? 0), asset.availableInStock ?? 0)} from Inventory</button>}
-                      </p>
-                    )}
-                    {!tech && (
-                      <div className="flex items-center gap-1.5 mt-1.5" onClick={e => e.stopPropagation()}>
-                        <span className="text-[#8b949e] text-label font-extrabold uppercase tracking-widest">Unit Price</span>
-                        <InlineEditCell type="number" value={assetUnitCost(asset, storeDevices)} onChange={(val) => handlePriceUpdate(asset, parseFloat(val) || 0)} />
-                        <span className="text-[#8b949e] text-meta">· Total {fmt(assetUnitCost(asset, storeDevices) * asset.quantity)}</span>
-                      </div>
-                    )}
-                    {INSTALL_DEVICE_TYPE_FOR_ASSET(asset, storeDevices) && <p className="text-[#8b949e] text-meta mt-0.5">Zone: {(asset.zoneId && zones.find(z => z.id === asset.zoneId)?.name) || "Unassigned"} · {asset.quantity} install device{asset.quantity === 1 ? "" : "s"}</p>}
-                    {asset.notes && <p className="text-[#8b949e] text-meta mt-0.5 italic">{asset.notes}</p>}
-                    {asset.category === "camera" && asset.coveragePhotos && asset.coveragePhotos.length > 0 && (
-                      <div className="flex gap-2 mt-2 flex-wrap">
-                        {asset.coveragePhotos.map((p, i) => (
-                          <div key={i} className="relative group/photo">
-                            <img src={fileHref(p)} alt="" className="w-14 h-14 rounded-lg object-cover" style={{ border: "1px solid rgba(255,255,255,0.10)" }} />
-                            <img src={fileHref(p)} alt="" className="hidden group-hover/photo:block absolute z-50 pointer-events-none rounded-xl object-cover" style={{ bottom: "calc(100% + 8px)", left: 0, width: "220px", height: "220px", border: "2px solid rgba(255,255,255,0.20)", boxShadow: "0 12px 40px rgba(0,0,0,0.6)" }} />
-                          </div>
-                        ))}
-                      </div>
-                    )}
-                    {asset.category === "camera" && <label onClick={e => e.stopPropagation()} className="inline-flex items-center gap-1 mt-2 text-meta text-blue-400 cursor-pointer">{uploadingPhoto === asset.id ? <Loader2 className="w-3 h-3 animate-spin" /> : <Upload className="w-3 h-3" />} {uploadingPhoto === asset.id ? "Uploading…" : "Add coverage photo"}<input type="file" accept="image/*" className="hidden" onChange={e => handlePhotoUpload(asset, e)} disabled={uploadingPhoto === asset.id} /></label>}
-                  </div>
-                  <button onClick={(e) => { e.stopPropagation(); handleDelete(asset); }} className="w-8 h-8 rounded-lg flex items-center justify-center hover:bg-rose-500/10 cursor-pointer flex-shrink-0"><Trash2 className="w-3.5 h-3.5 text-rose-400" /></button>
-                </div>
-              ))}
-            </div>
+// A row, opened: its install devices, its orders with their timeline, its inventory log, and the
+// asset's purpose, zone, notes and coverage photos.
+function RowDetail({ projectId, asset, row, orders, zones, storeDevices, onAssetChanged }: { projectId: string; asset: ProjectAsset; row?: EquipmentRow; orders: PurchaseOrder[]; zones: InstallZone[]; storeDevices: CatalogDevice[]; onAssetChanged: (a: ProjectAsset) => void }) {
+  const [log, setLog] = useState<InventoryTransaction[] | null>(null);
+  const [uploading, setUploading] = useState(false);
+  useEffect(() => { API.projectAssets.log(projectId, asset.id).then(setLog).catch(() => setLog([])); }, [projectId, asset.id, row?.inStock]);
+  const addPhoto = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setUploading(true);
+    try {
+      const result = await API.documents.upload(projectId, file, "photo");
+      const updated = await API.projectAssets.update(projectId, asset.id, { coveragePhotos: [...(asset.coveragePhotos || []), result.fileUrl] });
+      onAssetChanged(updated);
+      toast.success("Photo uploaded");
+    } catch { toast.error("Upload failed"); }
+    setUploading(false);
+    e.target.value = "";
+  };
+  const section = "text-[#8b949e] text-label font-extrabold uppercase tracking-widest mb-1.5";
+  return (
+    <div className="px-4 pb-4 pl-10 grid gap-4 lg:grid-cols-3" style={{ background: "rgba(255,255,255,0.015)" }}>
+      <div className="space-y-1">
+        <p className={section}>Install devices</p>
+        {!row?.devices.length ? <p className="text-[#8b949e] text-meta">{INSTALL_DEVICE_TYPE_FOR_ASSET(asset, storeDevices) ? "None yet." : "This item has no install devices."}</p> : row.devices.map((d) => (
+          <p key={d.id} className="text-body text-[#c9d1d9] flex items-center gap-2"><span className="flex-1 min-w-0 truncate">{d.name} <span className="text-[#8b949e] text-meta">· {d.zone}</span></span><span className={clsx("text-meta font-bold", d.status === "complete" ? "text-emerald-400" : d.status === "failed" ? "text-rose-400" : "text-[#8b949e]")}>{DEVICE_STATUS[d.status] ?? d.status}</span></p>
+        ))}
+        <p className="text-[#8b949e] text-meta pt-2">Zone: {(asset.zoneId && zones.find(z => z.id === asset.zoneId)?.name) || "Unassigned"}{asset.purpose ? ` · ${asset.purpose}` : ""}</p>
+        {asset.notes && <p className="text-[#8b949e] text-meta italic">{asset.notes}</p>}
+        {asset.category === "camera" && (
+          <div className="pt-2 space-y-1.5">
+            {asset.coveragePhotos && asset.coveragePhotos.length > 0 && <div className="flex gap-2 flex-wrap">{asset.coveragePhotos.map((p, i) => <img key={i} src={fileHref(p)} alt="" className="w-14 h-14 rounded-lg object-cover" style={{ border: "1px solid rgba(255,255,255,0.10)" }} />)}</div>}
+            <label className="inline-flex items-center gap-1 text-meta text-blue-400 cursor-pointer">{uploading ? <Loader2 className="w-3 h-3 animate-spin" /> : <Upload className="w-3 h-3" />} {uploading ? "Uploading…" : "Add coverage photo"}<input type="file" accept="image/*" className="hidden" onChange={addPhoto} disabled={uploading} /></label>
           </div>
-        ))
-      )}
+        )}
+      </div>
+      <div className="space-y-2">
+        <p className={section}>Orders</p>
+        {orders.length === 0 ? <p className="text-[#8b949e] text-meta">No orders for this item.</p> : orders.map((o) => {
+          const lines = row?.orders.filter((x) => x.orderId === o.id) ?? [];
+          return (
+            <div key={o.id} className="rounded-xl p-2.5" style={G.subtle}>
+              <p className="text-white text-body font-bold">{o.supplier || "Supplier not set"}{o.poNumber ? ` · PO ${o.poNumber}` : ""} <span className="text-[#8b949e] font-normal">· {lines.reduce((s, l) => s + l.quantity, 0)} for this item</span></p>
+              <p className={clsx("text-meta", o.late ? "text-rose-400 font-bold" : "text-[#8b949e]")}>{o.expectedArrival ? `ETA ${fmtDay(o.expectedArrival, { year: true })}` : "No ETA"}{o.late ? " · Late" : ""}</p>
+              <ol className="mt-1.5 ml-1 border-l pl-3 space-y-1" style={{ borderColor: "rgba(255,255,255,0.12)" }}>
+                {o.events.map((e) => (
+                  <li key={e.id} className="relative text-meta"><span className="absolute -left-[17px] top-1 w-2 h-2 rounded-full" style={{ background: STAGE_COLOR[e.stage] }} /><span className="text-white font-bold">{PO_STAGE_LABELS[e.stage]}</span> <span className="text-[#8b949e]">· {fmtDay(e.occurredAt.slice(0, 10), { year: true })}{e.location ? ` · ${e.location}` : ""}</span></li>
+                ))}
+              </ol>
+            </div>
+          );
+        })}
+      </div>
+      <div className="space-y-1">
+        <p className={section}>Inventory log</p>
+        {!log ? <Loader2 className="w-4 h-4 text-blue-400 animate-spin" /> : log.length === 0 ? <p className="text-[#8b949e] text-meta">No stock for this item yet.</p> : log.slice(0, 30).map((t) => (
+          <p key={t.id} className="text-meta text-[#c9d1d9]"><span className="font-bold">{actionLabel(t)}</span> · {t.itemName}{t.quantity && Math.abs(t.quantity) !== 1 ? ` · ${Math.abs(t.quantity)}` : ""} <span className="text-[#8b949e]">· {new Date(t.createdAt).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })} · {t.userName}</span></p>
+        ))}
+      </div>
     </div>
   );
 }

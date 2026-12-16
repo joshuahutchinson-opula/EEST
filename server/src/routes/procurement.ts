@@ -31,7 +31,7 @@ function money(v: unknown, label: string): number | null {
   return n;
 }
 
-interface ItemInput { description: string; quantity: number; unitCost: number | null; deviceId: string | null; partNumber?: string | null }
+interface ItemInput { description: string; quantity: number; unitCost: number | null; deviceId: string | null; partNumber?: string | null; projectAssetId?: string | null }
 function parseItems(v: unknown): ItemInput[] {
   if (!Array.isArray(v)) throw new InventoryError("Add at least one item");
   const items = v.map((i: any) => {
@@ -39,7 +39,7 @@ function parseItems(v: unknown): ItemInput[] {
     const quantity = Number(i?.quantity ?? 1);
     if (!description) throw new InventoryError("Each item needs a description");
     if (!Number.isInteger(quantity) || quantity < 1) throw new InventoryError("Quantities must be whole numbers of 1 or more");
-    return { description, quantity, unitCost: money(i?.unitCost, "Unit cost"), deviceId: text(i?.deviceId, 64), ...(i?.partNumber !== undefined ? { partNumber: text(i.partNumber, 120) } : {}) };
+    return { description, quantity, unitCost: money(i?.unitCost, "Unit cost"), deviceId: text(i?.deviceId, 64), ...(i?.partNumber !== undefined ? { partNumber: text(i.partNumber, 120) } : {}), projectAssetId: text(i?.projectAssetId, 64) };
   });
   if (!items.length) throw new InventoryError("Add at least one item");
   return items;
@@ -119,6 +119,12 @@ router.get("/project/:projectId", requireProjectAccess(), async (req: Request, r
   }
 });
 
+// An order line's project asset (EEST-040): kept only when it's an asset of the order's project.
+async function assetOf(client: any, projectId: string | null, assetId?: string | null): Promise<string | null> {
+  if (!projectId || !assetId) return null;
+  return (await client.query(`SELECT id FROM project_assets WHERE id::text = $1 AND project_id = $2`, [assetId, projectId])).rows[0]?.id ?? null;
+}
+
 // Inserts a new order at Ordered with its items and first timeline event (inside the caller's transaction).
 async function insertOrder(client: any, req: Request, pid: string | null, f: Record<string, unknown>, items: ItemInput[]): Promise<string> {
     const cols = Object.keys(f);
@@ -128,7 +134,7 @@ async function insertOrder(client: any, req: Request, pid: string | null, f: Rec
     );
     const id = created.rows[0].id;
     for (const [n, it] of items.entries()) {
-      await client.query(`INSERT INTO purchase_order_items (order_id, description, quantity, unit_cost, device_id, sort_order, part_number) VALUES ($1, $2, $3, $4, $5, $6, $7)`, [id, it.description, it.quantity, it.unitCost, it.deviceId, n, it.partNumber ?? null]);
+      await client.query(`INSERT INTO purchase_order_items (order_id, description, quantity, unit_cost, device_id, sort_order, part_number, project_asset_id) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`, [id, it.description, it.quantity, it.unitCost, it.deviceId, n, it.partNumber ?? null, await assetOf(client, pid, it.projectAssetId)]);
     }
     await client.query(
       `INSERT INTO purchase_order_events (order_id, stage, occurred_at, logged_by, logged_by_email) VALUES ($1, 'ordered', COALESCE($2::date::timestamptz, NOW()), $3, $4)`,
@@ -345,7 +351,7 @@ router.patch("/:id", requireAdmin, async (req: Request, res: Response) => {
       const oldParts = new Map<string, string>((await client.query(`SELECT description, part_number FROM purchase_order_items WHERE order_id = $1 AND part_number IS NOT NULL`, [row.id])).rows.map((r: any) => [r.description.toLowerCase(), r.part_number]));
       await client.query(`DELETE FROM purchase_order_items WHERE order_id = $1`, [row.id]);
       for (const [n, it] of items.entries()) {
-        await client.query(`INSERT INTO purchase_order_items (order_id, description, quantity, unit_cost, device_id, sort_order, part_number) VALUES ($1, $2, $3, $4, $5, $6, $7)`, [row.id, it.description, it.quantity, it.unitCost, it.deviceId, n, it.partNumber !== undefined ? it.partNumber : oldParts.get(it.description.toLowerCase()) ?? null]);
+        await client.query(`INSERT INTO purchase_order_items (order_id, description, quantity, unit_cost, device_id, sort_order, part_number, project_asset_id) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`, [row.id, it.description, it.quantity, it.unitCost, it.deviceId, n, it.partNumber !== undefined ? it.partNumber : oldParts.get(it.description.toLowerCase()) ?? null, await assetOf(client, row.project_id, it.projectAssetId)]);
       }
       await client.query(`UPDATE purchase_orders SET updated_at = NOW() WHERE id = $1`, [row.id]);
     }

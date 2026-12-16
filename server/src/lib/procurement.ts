@@ -15,7 +15,7 @@ export const todayISO = () => new Date().toISOString().slice(0, 10);
 export const ORDER_SELECT = `
   SELECT po.*, p.name AS project_name, p.client AS project_client, p.assignee_name AS project_assignee, p.pipeline_type AS project_pipeline, p.is_demo AS project_is_demo,
     COALESCE((SELECT json_agg(json_build_object('id', i.id, 'description', i.description, 'quantity', i.quantity, 'unitCost', i.unit_cost,
-        'deviceId', i.device_id, 'deviceName', NULLIF(concat_ws(' ', d.manufacturer, d.model), ''), 'receivedAt', i.received_at) ORDER BY i.sort_order, i.description)
+        'deviceId', i.device_id, 'deviceName', NULLIF(concat_ws(' ', d.manufacturer, d.model), ''), 'receivedAt', i.received_at, 'projectAssetId', i.project_asset_id) ORDER BY i.sort_order, i.description)
       FROM purchase_order_items i LEFT JOIN devices d ON d.id = i.device_id WHERE i.order_id = po.id), '[]') AS items,
     COALESCE((SELECT json_agg(json_build_object('id', e.id, 'stage', e.stage, 'occurredAt', e.occurred_at, 'location', e.location, 'note', e.note, 'loggedBy', e.logged_by)
         ORDER BY e.occurred_at, e.created_at)
@@ -27,7 +27,7 @@ export const ORDER_SELECT = `
 // out, not nulled).
 export function mapOrder(row: any, tech: boolean) {
   const items = (row.items || []).map((i: any) => {
-    const item: Record<string, unknown> = { id: i.id, description: i.description, quantity: Number(i.quantity), deviceId: i.deviceId || undefined, deviceName: i.deviceName || undefined, receivedAt: i.receivedAt || undefined };
+    const item: Record<string, unknown> = { id: i.id, description: i.description, quantity: Number(i.quantity), deviceId: i.deviceId || undefined, deviceName: i.deviceName || undefined, receivedAt: i.receivedAt || undefined, projectAssetId: i.projectAssetId || undefined };
     if (!tech) item.unitCost = num(i.unitCost);
     return item;
   });

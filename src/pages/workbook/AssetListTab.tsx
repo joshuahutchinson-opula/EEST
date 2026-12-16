@@ -10,7 +10,7 @@ import type { AssetListItem, QuoteCategory, SystemType, TutorialStep } from "../
 
 export const ASSET_LIST_STEPS: TutorialStep[] = [
   { target: "wb-al-toggle", title: "Internal / Client View", description: "Toggle Client View to hide cost, markup, and profit columns — exactly what a client should see. Client View can be exported as a CSV." },
-  { target: "wb-al-assets-table", title: "Line Items", description: "Every line item in this system's quote: rows synced from the project's Assets tab (labelled Asset, kept in sync automatically) and rows added by hand in the Workbook (labelled Manual)." },
+  { target: "wb-al-assets-table", title: "Line Items", description: "Every line item in this system's quote: rows synced from the project's Equipment list (labelled Asset, kept in sync automatically) and rows added by hand in the Workbook (labelled Manual)." },
 ];
 
 export function AssetListTab({ quoteCategories, fmt, systemFilter, onSystemFilterChange, exportName }: { quoteCategories: QuoteCategory[]; fmt: (n: number, compact?: boolean) => string; systemFilter: SystemType; onSystemFilterChange: (s: SystemType) => void; exportName: string; }) {

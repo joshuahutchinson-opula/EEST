@@ -93,7 +93,8 @@ export function pathFor(page: Page): string {
 export const PROJECT_TAB_GROUPS: { id: string; label: string; subs: { id: string; seg: string; label: string }[] }[] = [
   { id: "overview", label: "Overview", subs: [{ id: "overview", seg: "", label: "Overview" }] },
   { id: "work", label: "Work", subs: [{ id: "tasks", seg: "tasks", label: "Tasks" }] },
-  { id: "equipment", label: "Equipment", subs: [{ id: "assets", seg: "assets", label: "Assets" }, { id: "inventory", seg: "inventory", label: "Inventory" }, { id: "procurement", seg: "procurement", label: "Procurement" }] },
+  // EEST-040: one Equipment list (it replaced the Assets, Inventory and Procurement sub-tabs).
+  { id: "equipment", label: "Equipment", subs: [{ id: "equipment", seg: "", label: "Equipment" }] },
   { id: "documents", label: "Documents", subs: [{ id: "documents", seg: "files", label: "Files" }, { id: "change-orders", seg: "change-orders", label: "Change orders" }, { id: "exports", seg: "exports", label: "Exports" }] },
   { id: "people", label: "People & history", subs: [{ id: "subcontractors", seg: "subcontractors", label: "Subcontractors" }, { id: "audit-log", seg: "audit-log", label: "Audit log" }] },
 ];
@@ -101,7 +102,9 @@ export const groupOfTab = (tab: string) => PROJECT_TAB_GROUPS.find((g) => g.subs
 // Tabs that were removed, and the tab their old links and remembered values open instead
 // (EEST-038: Work › Schedule opens Work › Tasks). Commissioning links open the Installation page
 // (readLocation); a remembered Commissioning tab opens Tasks.
-const MOVED_TABS: Record<string, string> = { gantt: "tasks", schedule: "tasks", "work/schedule": "tasks", "work/gantt": "tasks", commissioning: "tasks", "work/commissioning": "tasks" };
+const MOVED_TABS: Record<string, string> = { gantt: "tasks", schedule: "tasks", "work/schedule": "tasks", "work/gantt": "tasks", commissioning: "tasks", "work/commissioning": "tasks",
+  // EEST-040: the Assets, Inventory and Procurement sub-tabs open the Equipment list.
+  assets: "equipment", inventory: "equipment", procurement: "equipment", "equipment/assets": "equipment", "equipment/inventory": "equipment", "equipment/procurement": "equipment" };
 // EEST-039: commissioning moved onto the Installation page.
 const COMMISSIONING_TABS = new Set(["commissioning", "work/commissioning"]);
 // A tab id from what pd_tab or an address holds: "work/tasks", an old flat id ("assets"), or a group ("work").
@@ -123,7 +126,8 @@ export function projectPath(projectId: string, tab = "overview") {
   const id = tabFromSegment(tab);
   if (id === "overview") return `/projects/${projectId}`;
   const g = groupOfTab(id);
-  return `/projects/${projectId}/${g.id}/${g.subs.find((s) => s.id === id)!.seg}`;
+  const seg = g.subs.find((s) => s.id === id)!.seg;
+  return seg ? `/projects/${projectId}/${g.id}/${seg}` : `/projects/${projectId}/${g.id}`;
 }
 // A task, opened: its project's Tasks tab with ?task=<id>.
 export const taskPath = (projectId: string, taskId: string) => `${projectPath(projectId, "tasks")}?task=${taskId}`;

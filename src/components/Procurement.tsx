@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { motion } from "motion/react";
 import { AlertTriangle, ExternalLink, FileText, Loader2, MapPin, Pencil, Plus, Trash2, Truck, Upload, X } from "lucide-react";
@@ -9,13 +9,12 @@ import { isTechRole, useCurrency, useRole } from "../lib/contexts";
 import { fmtDay } from "../lib/utils";
 import { CARRIERS, PO_STAGES, PO_STAGE_LABELS, stageIndex } from "../../server/src/lib/procurementMath";
 import { ConfirmDialog } from "./ConfirmDialog";
-import { EmptyState } from "./EmptyState";
 import { AddToLibrary, ColumnMapper, DOC_TYPE_LABELS } from "./OrderFiles";
 import { ACCEPT, errText, readRing, warnRing } from "./orderFileUtils";
 import type { CatalogDevice, InventoryLocation, PoStage, Project, PurchaseOrder, PurchaseOrderInput, PurchaseOrderItem, ReceivePreviewLine, OrderDocType, OrderFileRead, ImportColumns } from "../types";
 
 // Procurement tracking (F27): a shipment-style card per order, the stage log, and the admin order
-// form. Used by Project Detail's Procurement tab and the Procurement page (EEST-001). Costs only ever
+// form. Used by the Procurement page and a project's Equipment list (EEST-001, EEST-040). Costs only ever
 // arrive for admins (the server leaves them out for Tech).
 
 export const orderProjectLabel = (o: PurchaseOrder) => o.projectId ? (o.projectName || "Project") : "Stock (no project)";
@@ -112,7 +111,8 @@ export function StageModal({ order, admin, onClose, onSaved }: { order: Purchase
 type FormItem = PurchaseOrderItem & { partNumber?: string; fromFile?: boolean };
 const READ_KEYS = ["supplier", "poNumber", "orderedDate", "expectedArrival", "carrier", "trackingNumber", "shippingCost", "otherCosts"] as const;
 type ReadKey = (typeof READ_KEYS)[number];
-export function OrderFormModal({ projectId, order, onClose, onSaved, pickProject, changeOrder, onUpdateExisting }: { projectId: string | null; order?: PurchaseOrder; onClose: () => void; onSaved: (o: PurchaseOrder) => void; pickProject?: boolean; changeOrder?: { id: string; title: string }; onUpdateExisting?: (orderId: string, docId: string) => void }) {
+// initialItems: a new order's lines filled in (the Equipment list's Order, EEST-040).
+export function OrderFormModal({ projectId, order, onClose, onSaved, pickProject, changeOrder, onUpdateExisting, initialItems }: { projectId: string | null; order?: PurchaseOrder; onClose: () => void; onSaved: (o: PurchaseOrder) => void; pickProject?: boolean; changeOrder?: { id: string; title: string }; onUpdateExisting?: (orderId: string, docId: string) => void; initialItems?: PurchaseOrderItem[] }) {
   const [projects, setProjects] = useState<Project[]>([]);
   const [chosenProject, setChosenProject] = useState<string>(projectId ?? "");
   useEffect(() => { if (pickProject && !order) API.projects.list().then((ps) => setProjects(ps.filter((p) => p.pipelineType === "project" && p.projectStage !== "complete").sort((a, b) => a.name.localeCompare(b.name)))).catch(() => setProjects([])); }, [pickProject, order]);
@@ -121,7 +121,7 @@ export function OrderFormModal({ projectId, order, onClose, onSaved, pickProject
     orderedDate: order?.orderedDate ?? new Date().toISOString().slice(0, 10), expectedArrival: order?.expectedArrival ?? "", notes: order?.notes ?? "",
     shippingCost: order?.shippingCost ?? null, otherCosts: order?.otherCosts ?? null,
   }));
-  const [items, setItems] = useState<FormItem[]>(() => order?.items.map((i) => ({ ...i })) ?? [{ description: "", quantity: 1, unitCost: null }]);
+  const [items, setItems] = useState<FormItem[]>(() => order?.items.map((i) => ({ ...i })) ?? (initialItems?.length ? initialItems.map((i) => ({ ...i })) : [{ description: "", quantity: 1, unitCost: null }]));
   const [devices, setDevices] = useState<CatalogDevice[]>([]);
   const [saving, setSaving] = useState(false);
   const itemsLocked = !!order?.items.some((i) => i.receivedAt);
@@ -184,7 +184,7 @@ export function OrderFormModal({ projectId, order, onClose, onSaved, pickProject
   };
 
   const save = async () => {
-    const lineItems = items.filter((i) => i.description.trim()).map((i) => ({ description: i.description, quantity: Number(i.quantity) || 1, unitCost: i.unitCost ?? null, deviceId: i.deviceId || undefined, ...(i.partNumber ? { partNumber: i.partNumber } : {}) }));
+    const lineItems = items.filter((i) => i.description.trim()).map((i) => ({ description: i.description, quantity: Number(i.quantity) || 1, unitCost: i.unitCost ?? null, deviceId: i.deviceId || undefined, ...(i.partNumber ? { partNumber: i.partNumber } : {}), ...(i.projectAssetId ? { projectAssetId: i.projectAssetId } : {}) }));
     const body: PurchaseOrderInput = { ...f, ...(changeOrder && !order ? { changeOrderId: changeOrder.id } : {}), ...(itemsLocked ? {} : { items: lineItems }) };
     if (!itemsLocked && !body.items?.length) { toast.error("Add at least one item"); return; }
     if (readRes && items.some((i) => i.description.trim() && (!Number.isInteger(Number(i.quantity)) || Number(i.quantity) < 1))) { toast.error("Each line needs a quantity of 1 or more"); return; }
@@ -387,27 +387,6 @@ export function OrderCard({ order, showProject, onChanged, onDeleted }: { order:
           ))}
         </ol>
       )}
-    </div>
-  );
-}
-
-// Project Detail → Procurement.
-export function ProcurementTab({ projectId }: { projectId: string }) {
-  const admin = !isTechRole(useRole());
-  const [orders, setOrders] = useState<PurchaseOrder[] | null>(null);
-  const [adding, setAdding] = useState(false);
-  const load = useCallback(() => { API.procurement.forProject(projectId).then(setOrders).catch(() => { setOrders([]); toast.error("Failed to load orders"); }); }, [projectId]);
-  useEffect(() => { load(); }, [load]);
-  const changed = (o: PurchaseOrder) => setOrders((p) => (p ?? []).map((x) => (x.id === o.id ? o : x)));
-  return (
-    <div className="px-3 md:px-5 py-4 space-y-3">
-      {adding && <OrderFormModal projectId={projectId} onClose={() => setAdding(false)} onSaved={(o) => { setAdding(false); setOrders((p) => [o, ...(p ?? [])]); }} />}
-      <div className="flex items-center justify-between">
-        <p className="text-[#8b949e] text-body">{orders ? `${orders.length} order${orders.length === 1 ? "" : "s"}${orders.some((o) => o.late) ? ` · ${orders.filter((o) => o.late).length} late` : ""}` : "Loading…"}</p>
-        {admin && <button onClick={() => setAdding(true)} className="flex items-center gap-1.5 h-8 px-3 rounded-xl text-white text-body font-extrabold cursor-pointer" style={{ background: "#3b82f6" }}><Plus className="w-3.5 h-3.5" /> New order</button>}
-      </div>
-      {orders && orders.length === 0 && <EmptyState icon={Truck} title="No orders yet" description={admin ? "Add an order to track it from the supplier to site." : "An admin adds orders here."} />}
-      {orders?.map((o) => <OrderCard key={o.id} order={o} onChanged={changed} onDeleted={(id) => setOrders((p) => (p ?? []).filter((x) => x.id !== id))} />)}
     </div>
   );
 }

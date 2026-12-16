@@ -101,7 +101,12 @@ export interface ForecastRow {
 }
 // Procurement (F27). Costs (unitCost, shippingCost, otherCosts, total) come back for admins only.
 export type PoStage = "ordered" | "shipped" | "arrived_jamaica" | "received" | "on_site";
-export interface PurchaseOrderItem { id?: string; description: string; quantity: number; unitCost?: number | null; deviceId?: string; deviceName?: string; receivedAt?: string; }
+export interface PurchaseOrderItem { id?: string; description: string; quantity: number; unitCost?: number | null; deviceId?: string; deviceName?: string; receivedAt?: string; projectAssetId?: string; }
+// A project's Equipment list (EEST-040). No money: prices come from the asset list (admins only).
+export type EquipmentStatus = "need" | "on_order" | "ready" | "installed";
+export interface EquipmentOrderRef { orderId: string; lineId: string; quantity: number; stage: PoStage; expectedArrival: string | null; late: boolean; poNumber: string; supplier: string; open: boolean }
+export interface EquipmentRow { assetId: string; needed: number; inStock: number; onOrder: number; installed: number; status: EquipmentStatus; orders: EquipmentOrderRef[]; devices: { id: string; name: string; zone: string; status: string }[]; itemIds: string[] }
+export interface EquipmentList { rows: EquipmentRow[]; otherOrdered: (EquipmentOrderRef & { description: string })[]; otherReserved: { id: string; name: string; serialNumber?: string; kind: "unit" | "bulk"; quantity: number }[] }
 export interface PurchaseOrderEvent { id: string; stage: PoStage; occurredAt: string; location?: string; note?: string; loggedBy?: string; }
 export interface PurchaseOrder {
   // projectId null: a stock order for the warehouse (EEST-001).
