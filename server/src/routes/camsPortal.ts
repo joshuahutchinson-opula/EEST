@@ -1,7 +1,7 @@
 import { Router, Request, Response, NextFunction } from "express";
 import pool from "../db";
 import { checkIntegrationKey } from "../lib/integrationKey";
-import { DecisionError, approvalInputError, clientProcurement, decideChangeOrder, progressFor } from "../lib/clientProjects";
+import { DecisionError, NOT_SUPPORT, approvalInputError, clientProcurement, decideChangeOrder, progressFor } from "../lib/clientProjects";
 import { teamCard } from "../lib/portal";
 import { signFileUrl } from "../lib/uploads";
 import { todayISO } from "../lib/procurement";
@@ -17,10 +17,12 @@ const keyed = (req: Request, res: Response, next: NextFunction) => { if (checkIn
 const STAGES = ["planning", "procurement", "installation", "commissioning", "handover"] as const;
 const STAGE_LABELS: Record<string, string> = { planning: "Planning", procurement: "Procurement", installation: "Installation", commissioning: "Commissioning", handover: "Handover", complete: "Complete", support: "Support" };
 const day = (v: any) => (v ? new Date(v).toISOString().slice(0, 10) : null);
-const PROJECTS = `p.deleted_at IS NULL AND p.pipeline_type = 'project' AND NOT COALESCE(p.is_demo, FALSE)`;
+// Support items (service requests, maintenance visits: the Support stage or a support type) aren't
+// client projects (EEST-021); they reach the client as service requests and visits instead.
+const PROJECTS = `p.deleted_at IS NULL AND p.pipeline_type = 'project' AND ${NOT_SUPPORT} AND NOT COALESCE(p.is_demo, FALSE)`;
 // With ?demo=1 (the client's demo switch is on in CAMS, FEAT-007) the client's demo projects are
 // included too, tagged isDemo (EEST-016).
-const projectsWhere = (req: Request) => (req.query.demo === "1" ? `p.deleted_at IS NULL AND p.pipeline_type = 'project'` : PROJECTS);
+const projectsWhere = (req: Request) => (req.query.demo === "1" ? `p.deleted_at IS NULL AND p.pipeline_type = 'project' AND ${NOT_SUPPORT}` : PROJECTS);
 
 async function clientOf(req: Request, res: Response) {
   const c = (await pool.query(`SELECT id, name FROM clients WHERE id::text = $1 AND NOT archived`, [req.params.clientId])).rows[0];

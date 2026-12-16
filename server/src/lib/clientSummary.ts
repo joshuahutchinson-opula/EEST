@@ -1,4 +1,5 @@
 import pool from "../db";
+import { NOT_SUPPORT } from "./clientProjects";
 
 // What CAMS's monthly client report shows from EEST (INT-6), for one client and one month
 // (YYYY-MM, Jamaica time). Client-facing: no prices, costs, suppliers or internal notes.
@@ -29,7 +30,7 @@ export async function clientSummary(clientId: string, month: string) {
             (SELECT COUNT(*) FROM install_devices d JOIN install_zones z ON z.id = d.zone_id WHERE z.project_id = p.id) AS devices,
             (SELECT COUNT(*) FROM install_devices d JOIN install_zones z ON z.id = d.zone_id WHERE z.project_id = p.id AND d.status = 'complete') AS installed
      FROM projects p LEFT JOIN client_sites s ON s.id = p.site_id
-     WHERE p.client_id = $1 AND p.pipeline_type = 'project' AND p.deleted_at IS NULL AND NOT COALESCE(p.is_demo, FALSE)
+     WHERE p.client_id = $1 AND p.pipeline_type = 'project' AND p.deleted_at IS NULL AND NOT COALESCE(p.is_demo, FALSE) AND ${NOT_SUPPORT}
        AND COALESCE(p.project_stage, 'planning') NOT IN ('complete', 'support')
      ORDER BY p.name`, [clientId])).rows;
   const waiting = active.length ? (await pool.query(
@@ -37,7 +38,7 @@ export async function clientSummary(clientId: string, month: string) {
      WHERE project_id = ANY($1::uuid[]) AND status = 'submitted' ORDER BY sent`, [active.map((p) => p.id)])).rows : [];
   const completed = (await pool.query(
     `SELECT p.name, COALESCE(s.name, p.location, '') AS site, p.completed_at FROM projects p LEFT JOIN client_sites s ON s.id = p.site_id
-     WHERE p.client_id = $1 AND p.pipeline_type = 'project' AND p.deleted_at IS NULL AND NOT COALESCE(p.is_demo, FALSE)
+     WHERE p.client_id = $1 AND p.pipeline_type = 'project' AND p.deleted_at IS NULL AND NOT COALESCE(p.is_demo, FALSE) AND ${NOT_SUPPORT}
        AND p.project_stage = 'complete' AND p.completed_at >= $2 AND p.completed_at < $3 ORDER BY p.completed_at`, [clientId, b.start, b.end])).rows;
 
   const visitsDone = (await pool.query(

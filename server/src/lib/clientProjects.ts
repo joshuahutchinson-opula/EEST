@@ -9,6 +9,12 @@ import { todayISO } from "./procurement";
 // client portal (INT-5, /api/integrations/cams/client). Never money: no prices, costs, quotes,
 // margins, suppliers, PO numbers, tracking or internal notes.
 
+// Support items (the Support stage: CAMS service-request tasks, maintenance visits and other
+// support work, or anything with a support type) are not client projects (EEST-021). Every list of
+// a client's projects for CAMS (Projects tab, dashboard card, counts, Needs your attention, monthly
+// report) leaves them out; they reach the client as service requests and maintenance visits.
+export const NOT_SUPPORT = `COALESCE(p.project_stage, '') <> 'support' AND NULLIF(TRIM(COALESCE(p.support_type, '')), '') IS NULL`;
+
 export type ZoneProgress = { name: string; devices: number; installed: number; commissioned: number };
 
 // Installed (status complete) and commissioned (checklist pass) per zone, and the percentage:

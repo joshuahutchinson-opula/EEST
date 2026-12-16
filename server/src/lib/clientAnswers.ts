@@ -1,4 +1,5 @@
 import pool from "../db";
+import { NOT_SUPPORT } from "./clientProjects";
 import { emailForTeamMember } from "./team";
 import { notifyAdmins, notifyTeamMembers } from "./notify";
 import { emailAlert } from "./alerts";
@@ -31,7 +32,7 @@ export async function upcomingInstalls(clientId: string) {
   const rows = (await pool.query(
     `SELECT p.id, p.name, COALESCE(s.name, p.location, '') AS site, s.cams_zone_id, p.client_access_answer, ${INSTALL_START_SQL} AS start
      FROM projects p LEFT JOIN client_sites s ON s.id = p.site_id
-     WHERE p.client_id = $1 AND p.deleted_at IS NULL AND p.pipeline_type = 'project' AND NOT COALESCE(p.is_demo, FALSE)
+     WHERE p.client_id = $1 AND p.deleted_at IS NULL AND p.pipeline_type = 'project' AND NOT COALESCE(p.is_demo, FALSE) AND ${NOT_SUPPORT}
        AND COALESCE(p.project_stage, 'planning') NOT IN ('complete', 'support')`, [clientId])).rows;
   const last = addDays(today, INSTALL_NOTICE_DAYS);
   return rows
@@ -77,7 +78,7 @@ export async function recordSiteAccess(clientId: string, projectId: string, body
   const p = (await pool.query(
     `SELECT p.id, p.name, p.assignee_name, COALESCE(s.name, p.location, '') AS site, ${INSTALL_START_SQL} AS start
      FROM projects p LEFT JOIN client_sites s ON s.id = p.site_id
-     WHERE p.id::text = $1 AND p.client_id = $2 AND p.deleted_at IS NULL AND p.pipeline_type = 'project' AND NOT COALESCE(p.is_demo, FALSE)`, [projectId, clientId])).rows[0];
+     WHERE p.id::text = $1 AND p.client_id = $2 AND p.deleted_at IS NULL AND p.pipeline_type = 'project' AND NOT COALESCE(p.is_demo, FALSE) AND ${NOT_SUPPORT}`, [projectId, clientId])).rows[0];
   if (!p) throw new AnswerError(404, "Project not found");
   const start = isoDay(p.start);
   if (!start) throw new AnswerError(409, "This project has no installation date");
