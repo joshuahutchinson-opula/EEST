@@ -54,8 +54,8 @@ export function KpiStrip({ children }: { children: ReactNode }) {
 }
 
 // A widget: title (opens its list) and one key figure in a 20px header, then the body.
-export function Widget({ span, size, title, onTitle, figure, figureTitle, legend, viewAll, loading, empty, emptyText, className, children }: {
-  span: Span; size: keyof typeof HEIGHT; title: string; onTitle?: () => void; figure?: ReactNode; figureTitle?: string; legend?: ReactNode;
+export function Widget({ span, size, title, onTitle, figure, figureTitle, legend, viewAll, loading, empty, emptyText, className, children, action }: {
+  span: Span; size: keyof typeof HEIGHT; title: string; onTitle?: () => void; figure?: ReactNode; figureTitle?: string; legend?: ReactNode; action?: ReactNode;
   viewAll?: { count: number; onClick: () => void; open?: boolean }; loading?: boolean; empty?: boolean; emptyText?: string; className?: string; children?: ReactNode;
 }) {
   return (
@@ -70,6 +70,7 @@ export function Widget({ span, size, title, onTitle, figure, figureTitle, legend
           <button onClick={viewAll.onClick} className="text-[#58a6ff] text-meta font-bold hover:underline cursor-pointer whitespace-nowrap">{viewAll.open ? "Show fewer" : `View all (${viewAll.count})`}</button>
         )}
         {figure != null && figure !== "" && !loading && <span className="text-white text-body font-bold tabular-nums whitespace-nowrap" title={figureTitle}>{figure}</span>}
+        {action && !loading && action}
       </header>
       <div className="flex-1 min-h-0 mt-2 relative">
         {loading ? <Skeleton className="absolute inset-0 rounded-lg" />

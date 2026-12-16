@@ -14,7 +14,15 @@ import { forecastSummary, isWon, monthlyForecast, weightedForecast } from "./for
 const TZ = "America/Jamaica";
 const LOCAL_TODAY = `(NOW() AT TIME ZONE '${TZ}')::date`;
 const localDate = (col: string) => `(${col} AT TIME ZONE '${TZ}')::date`;
-const STALE_DAYS = 30;
+// EEST-026: a deal is stale after this many days in Proposal / Negotiation. One shared setting
+// (app_settings 'sales.stale_days'), sent to the widget with the figures; admins change it there.
+export type StaleDays = { proposal: number; negotiation: number };
+export const STALE_DEFAULT: StaleDays = { proposal: 90, negotiation: 90 };
+export async function loadStaleDays(): Promise<StaleDays> {
+  const v = (await pool.query(`SELECT value FROM app_settings WHERE key = 'sales.stale_days'`)).rows[0]?.value ?? {};
+  const pick = (n: unknown, d: number) => (Number.isInteger(n) && (n as number) > 0 ? (n as number) : d);
+  return { proposal: pick(v.proposal, STALE_DEFAULT.proposal), negotiation: pick(v.negotiation, STALE_DEFAULT.negotiation) };
+}
 const num = (v: unknown) => (v == null ? null : Number(v));
 const iso = (v: unknown) => (v ? (v instanceof Date ? v.toISOString() : String(v)).slice(0, 10) : null);
 
@@ -109,6 +117,7 @@ async function salesData(req: Request) {
        ${LOCAL_TODAY} - COALESCE((SELECT h.d FROM hist h WHERE h.id = p.id AND h.stage = p.stage ORDER BY h.d DESC, h.n DESC LIMIT 1), ${localDate("p.created_at")}) AS days
      FROM projects p WHERE ${SALES} AND p.stage IN ('proposal', 'negotiation') ORDER BY p.value DESC NULLS LAST`
   )).rows.map((d) => ({ id: d.id as string, name: d.name as string, client: (d.client || "") as string, stage: d.stage as string, value: num(d.value), chance: num(d.chance), days: Math.max(0, Number(d.days)) }));
+  const staleDays = await loadStaleDays();
   const stages = (["proposal", "negotiation"] as const).map((stage) => {
     const ds = deals.filter((d) => d.stage === stage);
     const valued = ds.filter((d) => d.value != null);
@@ -116,7 +125,8 @@ async function salesData(req: Request) {
       stage, count: ds.length, value: valued.reduce((s, d) => s + d.value!, 0), withoutValue: ds.length - valued.length,
       weighted: ds.reduce((s, d) => s + (d.chance == null ? 0 : (d.value ?? 0) * d.chance), 0),
       avgDays: ds.length ? Math.round(ds.reduce((s, d) => s + d.days, 0) / ds.length) : null,
-      stale: ds.filter((d) => d.days > STALE_DAYS).map((d) => d.id),
+      staleDays: staleDays[stage],
+      stale: ds.filter((d) => d.days > staleDays[stage]).map((d) => d.id),
       deals: ds.map(({ id, client, name, value, days }) => ({ id, client, name, value, days })),
     };
   });
@@ -412,6 +422,7 @@ async function supportData(req: Request) {
 // Cached per role (and demo setting) for 60 seconds.
 const CACHE_MS = 60_000;
 const cache = new Map<string, { at: number; data: Promise<unknown> }>();
+export const clearDashboardCache = () => cache.clear();
 
 export async function dashboardCharts(req: Request) {
   const tech = isTech(req);
