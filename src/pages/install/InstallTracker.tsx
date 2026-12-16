@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useState } from "react";
 import { ItemGone } from "../../components/NoAccess";
 import { toast } from "sonner";
-import { AlertCircle, AlertTriangle, AppWindow, Camera, CloudUpload, CheckCircle2, CheckSquare, ChevronDown, ChevronUp, Clock, Cpu, DoorOpen, Key, Loader2, Package, PanelRight, Phone, Plus, Server, Trash2, Upload, Zap, ClipboardList } from "lucide-react";
+import { AlertCircle, AlertTriangle, AppWindow, Camera, CloudUpload, CheckCircle2, CheckSquare, ChevronDown, ChevronUp, Clock, Cpu, DoorOpen, Key, Loader2, Package, PanelRight, Phone, Plus, Server, Trash2, Upload, Zap, ClipboardList, X } from "lucide-react";
 import { clsx } from "clsx";
 import { API, fileHref, ApiError } from "../../api";
 import { EmptyState } from "../../components/EmptyState";
 import { Skeleton } from "../../components/Skeleton";
 import { G, TEAM_ALPHABETICAL } from "../../lib/constants";
-import { isTechRole, useAutoTutorial, useRole } from "../../lib/contexts";
+import { isTechRole, useAutoTutorial, useRole, useSessionUser } from "../../lib/contexts";
 import type { IconType, InstallStatus, InstallZone, InventoryItem, Page, Project, TaskPriority, TutorialStep, AsBuilt, InstallDevice, Subcontractor, DoorInput } from "../../types";
 import { cacheData, isNetworkError, readCachedData, submit } from "../../lib/offlineQueue";
 import { AsBuiltModal } from "../../components/AsBuiltModal";
@@ -51,6 +51,10 @@ export function InstallTracker({ navigate: _navigate }: { navigate: (p: Page) =>
     return id;
   });
   const [statusFilter, setStatusFilter] = useState<InstallStatus | "all">("all");
+  // EEST-032: My Tasks links here with ?mine=1 to show only the devices assigned to you.
+  const myName = useSessionUser().name.trim().toLowerCase();
+  const [mineOnly, setMineOnly] = useState(() => { const on = localStorage.getItem("install_mine_only") === "1"; localStorage.removeItem("install_mine_only"); return on; });
+  const shows = (d: InstallDevice) => (statusFilter === "all" || d.status === statusFilter) && (!mineOnly || (d.assignee || "").trim().toLowerCase() === myName);
   const [addTaskProjectId, setAddTaskProjectId] = useState<string | null>(null);
   const [taskTitle, setTaskTitle] = useState("");
   const [taskPriority, setTaskPriority] = useState<TaskPriority>("medium");
@@ -236,6 +240,7 @@ export function InstallTracker({ navigate: _navigate }: { navigate: (p: Page) =>
             {(["all","pending","in-progress","complete","failed"] as const).map(s => (
               <button key={s} onClick={() => setStatusFilter(s)} className={clsx("h-7 px-2.5 rounded-lg text-meta font-bold cursor-pointer", statusFilter === s ? "text-white" : "text-[#8b949e]")} style={statusFilter === s ? { background: "rgba(255,255,255,0.10)" } : G.btn}>{s === "all" ? "All" : s === "in-progress" ? "In Progress" : s.charAt(0).toUpperCase() + s.slice(1)}</button>
             ))}
+            {mineOnly && <button onClick={() => setMineOnly(false)} title="Show everyone's devices" className="ml-2 h-7 px-2.5 rounded-lg text-meta font-bold text-white cursor-pointer flex items-center gap-1" style={{ background: "rgba(59,130,246,0.25)" }}>Only your devices <X className="w-3 h-3" /></button>}
           </div>
           <div className="space-y-5">
             {INSTALL_PAGE_STAGES.map((stage) => {
@@ -247,7 +252,7 @@ export function InstallTracker({ navigate: _navigate }: { navigate: (p: Page) =>
               <div className="space-y-3">
             {stageProjects.map((project) => {
               const projectZones = zones.filter((z) => z.projectId === project.id);
-              const projectDevices = projectZones.flatMap((z) => z.devices).filter(d => statusFilter === "all" || d.status === statusFilter);
+              const projectDevices = projectZones.flatMap((z) => z.devices).filter(shows);
               const isExpanded = expandedProject === project.id;
               return (
                 <div key={project.id} data-tour="it-project-row" className="rounded-2xl overflow-hidden" style={G.card}>
@@ -272,8 +277,8 @@ export function InstallTracker({ navigate: _navigate }: { navigate: (p: Page) =>
                     </div>
                   )}
                   {isExpanded && projectZones.map((zone) => {
-                    const zoneDevices = zone.devices.filter(d => statusFilter === "all" || d.status === statusFilter);
-                    if (zoneDevices.length === 0 && statusFilter !== "all") return null;
+                    const zoneDevices = zone.devices.filter(shows);
+                    if (zoneDevices.length === 0 && (statusFilter !== "all" || mineOnly)) return null;
                     return (
                       <div key={zone.id}>
                         <div className="flex items-center gap-2 px-4 py-2" style={{ borderTop: "1px solid rgba(255,255,255,0.06)", background: "rgba(255,255,255,0.02)" }}>

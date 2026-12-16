@@ -11,7 +11,9 @@ import { Skeleton } from "../../components/Skeleton";
 import { TaskDetailsPanel } from "../../components/tasks/TaskDetails";
 import { DUE_GROUPS, PRIORITY, PROGRESS, dueGroup, isOverdue, priorityOf, progressOf, selectCls, selectStyle } from "../../components/tasks/taskPlanUtils";
 import { ClosingNotesDialog } from "../../components/tasks/taskPlanUi";
-import type { MyTask, MyTasksData, Page, PrivateTask, Subcontractor, Task, TaskPlan, TaskPriority, TaskStatus, TutorialStep } from "../../types";
+import type { MyTask, MyTasksData, MyTasksHome as HomeData, Page, PrivateTask, Subcontractor, Task, TaskPlan, TaskPriority, TaskStatus, TutorialStep } from "../../types";
+import { MyTasksHome } from "./MyTasksHome";
+import { type HomeFilter, type Row, filterLabel, inFilter } from "./homeUtils";
 
 // My Tasks (EEST-019), for technicians only: every task assigned to them across projects, the tasks
 // they created, and their private tasks (personal to-dos, seen only by them), grouped by due date.
@@ -23,7 +25,6 @@ export const MY_TASKS_STEPS: TutorialStep[] = [
 ];
 
 type View = "assigned" | "created" | "important";
-type Row = (MyTask & { private?: false }) | PrivateTask;
 const isPrivate = (r: Row): r is PrivateTask => r.private === true;
 
 export function MyTasksPage(_props: { navigate: (p: Page) => void }) {
@@ -37,7 +38,13 @@ export function MyTasksPage(_props: { navigate: (p: Page) => void }) {
   const [openPrivate, setOpenPrivate] = useState<string | null>(null);
   const [openTask, setOpenTask] = useState<{ projectId: string; task: Task; plan: TaskPlan; subs: Subcontractor[] } | null>(null);
 
-  const load = useCallback(() => API.myTasks.list().then(setData).catch((e) => toast.error(e instanceof Error ? e.message : "Could not load your tasks")), []);
+  // EEST-032: the home sections above the list (read only), and the tile / day filter on the list.
+  const [home, setHome] = useState<HomeData | null>(null);
+  const [filter, setFilter] = useState<HomeFilter | null>(null);
+  const load = useCallback(() => {
+    API.myTasks.home().then(setHome).catch(() => {});
+    return API.myTasks.list().then(setData).catch((e) => toast.error(e instanceof Error ? e.message : "Could not load your tasks"));
+  }, []);
   useEffect(() => { load(); }, [load]);
 
   const rows: Row[] = useMemo(() => {
@@ -47,8 +54,10 @@ export function MyTasksPage(_props: { navigate: (p: Page) => void }) {
     const mine = view === "created" ? [] : data.private.filter((t) => view !== "important" || important(t.priority));
     return [...tasks, ...mine];
   }, [data, view]);
-  const open = rows.filter((r) => r.status !== "complete");
+  const open = rows.filter((r) => r.status !== "complete" && (!filter || inFilter(r, filter)));
   const done = rows.filter((r) => r.status === "complete");
+  const filteredDone = filter?.kind === "done" ? done.filter((r) => inFilter(r, filter)) : null;
+  const mine: Row[] = useMemo(() => (data ? [...data.tasks.filter((t) => t.assignedToMe), ...data.private] : []), [data]);
 
   const addPrivate = async () => {
     if (!title.trim()) return;
@@ -112,6 +121,7 @@ export function MyTasksPage(_props: { navigate: (p: Page) => void }) {
     <div className="px-3 md:px-5 py-4 md:py-6 max-w-[1000px] mx-auto w-full pb-24 space-y-4">
       {closing && <ClosingNotesDialog onCancel={() => setClosing(null)} onComplete={(notes) => { const r = closing; setClosing(null); toggle(r, notes); }} />}
       <div><h1 className="text-white font-extrabold text-2xl md:text-3xl tracking-tight">My Tasks</h1><p className="text-[#8b949e] text-body mt-0.5">{data ? `${data.name} · ${open.length} open` : "Your tasks across projects"}</p></div>
+      {data && <MyTasksHome name={data.name} mine={mine} rows={rows} home={home} filter={filter} setFilter={setFilter} onComplete={(r) => toggle(r)} onOpen={(r) => (isPrivate(r) ? setOpenPrivate(r.id) : openProjectTask(r))} />}
       <div className="flex items-center gap-1" data-tour="mt-views">
         {([["assigned", "Assigned to me"], ["created", "Created by me"], ["important", "Important"]] as const).map(([v, label]) => (
           <button key={v} onClick={() => setView(v)} className={clsx("h-8 px-3 rounded-lg text-meta font-bold cursor-pointer", view === v ? "text-white" : "text-[#8b949e]")} style={view === v ? { background: "rgba(255,255,255,0.10)" } : G.btn}>{label}</button>
@@ -124,6 +134,14 @@ export function MyTasksPage(_props: { navigate: (p: Page) => void }) {
       </div>
       {!data ? <div className="space-y-2">{[1, 2, 3].map((i) => <Skeleton key={i} className="h-12 rounded-xl" />)}</div> : (
         <div className="space-y-4" data-tour="mt-groups">
+          {filter && (
+            <div className="flex items-center gap-2 text-meta">
+              <span className="text-[#c9d1d9] font-bold">Showing: {filterLabel(filter)}</span>
+              <button onClick={() => setFilter(null)} className="text-blue-400 hover:text-blue-300 font-bold cursor-pointer">Clear</button>
+            </div>
+          )}
+          {filteredDone ? (filteredDone.length ? <section className="space-y-1.5">{filteredDone.map(row)}</section> : <p className="text-center py-8 text-[#8b949e] text-body">Nothing completed this week in this view.</p>) : <>
+          {filter && rows.length > 0 && open.length === 0 && <p className="text-center py-8 text-[#8b949e] text-body">Nothing matches this filter in this view.</p>}
           {rows.length === 0 && <p className="text-center py-8 text-[#8b949e] text-body">{view === "created" ? "You haven't created any tasks in the last 14 days that are still around." : view === "important" ? "Nothing Urgent or Important. Nice." : "No tasks assigned to you."}</p>}
           {DUE_GROUPS.map((g) => {
             const list = open.filter((r) => dueGroup(r.dueDate) === g).sort((a, b) => (a.dueDate || "").localeCompare(b.dueDate || "") || PRIORITY.findIndex((p) => p.id === a.priority) - PRIORITY.findIndex((p) => p.id === b.priority));
@@ -135,12 +153,13 @@ export function MyTasksPage(_props: { navigate: (p: Page) => void }) {
               </section>
             );
           })}
-          {done.length > 0 && (
+          {!filter && done.length > 0 && (
             <section className="space-y-1.5">
               <button onClick={() => setShowDone(!showDone)} className="text-label font-extrabold uppercase tracking-wide text-[#8b949e] hover:text-white cursor-pointer">{showDone ? "▾" : "▸"} Completed in the last 14 days · {done.length}</button>
               {showDone && done.map(row)}
             </section>
           )}
+          </>}
         </div>
       )}
 

@@ -181,6 +181,15 @@ export type TaskBulkAction = "bucket" | "assign" | "due" | "priority" | "label" 
 export interface MyTask { id: string; projectId: string; projectName: string; title: string; description: string; status: TaskStatus; priority: TaskPriority; dueDate: string | null; startDate: string | null; createdAt: string; completedAt: string | null; assignees: string[]; assignedToMe: boolean; createdByMe: boolean; cams: boolean }
 export interface PrivateTask { id: string; private: true; title: string; description: string; status: TaskStatus; priority: TaskPriority; dueDate: string | null; createdAt: string; completedAt: string | null }
 export interface MyTasksData { name: string; tasks: MyTask[]; private: PrivateTask[] }
+// The My Tasks home (EEST-032), read only. No money.
+export interface MyTasksHome {
+  places: Record<string, { siteName: string | null; address: string | null }>;
+  projects: { id: string; name: string; client: string; lead: string | null; openTasks: number; nextDue: string | null; devices: number; installed: number }[];
+  devicesToInstall: { projectId: string; projectName: string; zoneId: string; zoneName: string; count: number }[];
+  serviceRequests: { taskId: string; projectId: string; title: string; srCode: string; clientCode: string | null; status: string | null; url: string | null }[];
+  visits: { taskId: string; projectId: string; title: string; dueDate: string | null }[];
+  mentions: { id: string; taskId: string; projectId: string; taskTitle: string; projectName: string; author: string | null; body: string; createdAt: string }[];
+}
 // A client's answer from CAMS "Needs your attention" (CAMS FEAT-006).
 export interface ClientAnswer { status: "confirmed" | "suggested" | "problem"; date?: string | null; note?: string | null; forDate: string; by: string; email: string; at: string; }
 // One device on a maintenance visit booked from CAMS Service Due (INT-3).

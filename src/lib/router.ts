@@ -43,6 +43,8 @@ export function readLocation(pathname = window.location.pathname, search = windo
     if (project) localStorage.setItem("install_expand_project_id", project);
     const device = q.get("device");
     if (device) localStorage.setItem("install_focus_device", device); else localStorage.removeItem("install_focus_device");
+    // EEST-032: from My Tasks, only the devices assigned to you.
+    if (q.get("mine") === "1") localStorage.setItem("install_mine_only", "1"); else localStorage.removeItem("install_mine_only");
     return { page: "install-tracker" };
   }
   if (path === "/inventory") return { page: "inventory" };
