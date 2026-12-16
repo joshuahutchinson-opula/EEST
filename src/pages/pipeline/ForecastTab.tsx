@@ -130,6 +130,11 @@ export function ForecastTab() {
   const selectStyle = { ...G.input, background: "#0d1117", color: "#e6edf3" };
   const th = "px-2 py-2.5 align-bottom text-label leading-tight font-extrabold uppercase tracking-wide text-[#8b949e] cursor-help sticky top-14 z-10";
   const align = (c: Col) => (c.align === "right" ? "text-right" : c.align === "center" ? "text-center" : "text-left");
+  // EEST-024: column lines, stronger row lines, striping and a tint on the money columns, for the dark theme.
+  const LINE = "rgba(255,255,255,0.12)";
+  const money = (c: Col) => c.key === "value" || c.key === "weighted";
+  const colLine = (i: number) => (i > 0 ? { borderLeft: `1px solid ${LINE}` } : {});
+  const MONEY_TINT = "rgba(59,130,246,0.07)";
   return (
     <div className="px-3 md:px-5 py-4 md:py-5 space-y-3">
       <div className="flex items-center gap-2 flex-wrap">
@@ -151,7 +156,7 @@ export function ForecastTab() {
           <thead>
             <tr>
               {COLS.map((c, i) => (
-                <th key={c.key} title={hints[c.hint] ?? ""} className={clsx(th, align(c), i === 0 && "lg:rounded-tl-2xl", i === COLS.length - 1 && "lg:rounded-tr-2xl")} style={{ background: "#12161d", borderBottom: "1px solid rgba(255,255,255,0.08)" }}>{c.header}</th>
+                <th key={c.key} title={hints[c.hint] ?? ""} className={clsx(th, align(c), i === 0 && "lg:rounded-tl-2xl", i === COLS.length - 1 && "lg:rounded-tr-2xl")} style={{ background: money(c) ? "#1b2433" : "#1a1f27", color: "#c9d1d9", boxShadow: `inset 0 -2px 0 rgba(255,255,255,0.22)${i > 0 ? `, inset 1px 0 0 ${LINE}` : ""}` }}>{c.header}</th>
               ))}
             </tr>
           </thead>
@@ -160,12 +165,13 @@ export function ForecastTab() {
               <tr><td colSpan={COLS.length} className="py-8 text-center text-[#8b949e]">Loading…</td></tr>
             ) : visible.length === 0 ? (
               <tr><td colSpan={COLS.length} className="py-8 text-center text-[#8b949e]">No leads for {year}. Use Add lead, or set a deal's forecast close in the Sales pipeline.</td></tr>
-            ) : visible.map((r) => (
-              <tr key={r.id} className="border-t border-white/[0.05] hover:bg-white/[0.03]">
-                {COLS.map((c) => (
+            ) : visible.map((r, ri) => (
+              <tr key={r.id} className={clsx("border-t border-white/[0.1] hover:bg-white/[0.07]", ri % 2 === 1 && "bg-white/[0.025]")}>
+                {COLS.map((c, i) => (
                   <td key={c.key} onClick={() => c.key !== "weighted" && !(editing?.id === r.id && editing.key === c.key) && startEdit(r, c.key as ForecastField)}
                     title={tooltip(r, c)}
-                    className={clsx("px-2 py-2", c.wrap ? "min-w-[6rem]" : "whitespace-nowrap", align(c), c.truncate && `${c.truncate} truncate`, c.key === "leadName" ? "text-white font-bold" : "text-[#e6edf3]", c.key === "weighted" ? "cursor-default" : "cursor-text")}>
+                    className={clsx("px-2 py-2", c.wrap ? "min-w-[6rem]" : "whitespace-nowrap", align(c), c.truncate && `${c.truncate} truncate`, c.key === "leadName" ? "text-white font-bold" : "text-[#e6edf3]", c.key === "weighted" ? "cursor-default" : "cursor-text")}
+                    style={{ ...colLine(i), ...(money(c) ? { background: MONEY_TINT } : {}) }}>
                     {cell(r, c)}
                   </td>
                 ))}
@@ -174,10 +180,10 @@ export function ForecastTab() {
             {!loading && (
               <tr className="border-t-2 border-white/[0.12] font-extrabold text-white">
                 <td className="px-2 py-2.5">Total</td>
-                <td colSpan={6} className="px-2 py-2.5 text-right">Total Projected Forecast</td>
-                <td className="px-2 py-2.5 text-right whitespace-nowrap">{fmt(summary.totalProjected)}</td>
-                <td colSpan={2} className="px-2 py-2.5 text-right">Weighted Forecast</td>
-                <td className="px-2 py-2.5 text-right whitespace-nowrap">{num(summary.weighted)} USD</td>
+                <td colSpan={6} className="px-2 py-2.5 text-right" style={colLine(1)}>Total Projected Forecast</td>
+                <td className="px-2 py-2.5 text-right whitespace-nowrap" style={{ ...colLine(7), background: MONEY_TINT }}>{fmt(summary.totalProjected)}</td>
+                <td colSpan={2} className="px-2 py-2.5 text-right" style={colLine(8)}>Weighted Forecast</td>
+                <td className="px-2 py-2.5 text-right whitespace-nowrap" style={{ ...colLine(10), background: MONEY_TINT }}>{num(summary.weighted)} USD</td>
               </tr>
             )}
           </tbody>
