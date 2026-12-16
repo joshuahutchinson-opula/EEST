@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { setUrl } from "../../lib/router";
 import { toast } from "sonner";
 import { Activity, Archive, ArchiveRestore, Briefcase, Building2, CheckCircle2, ChevronRight, Cpu, DollarSign, FlaskConical, FolderKanban, GitMerge, History, LifeBuoy, Link2, MoreHorizontal, Pencil, Plus, Search, TrendingUp, Trash2, Users } from "lucide-react";
@@ -61,6 +61,9 @@ export function ClientsPage({ navigate }: { navigate: (p: Page) => void }) {
   const [slaListHidden, setSlaListHidden] = useState(() => localStorage.getItem("clients_sla_list_hidden") === "1");
   const [slaListOpen, setSlaListOpen] = useState(false);
   // Clients, the contractor companies (admins, F25), or everything CAMS (admins, F26/INT-1).
+  // The details column (scrolls on its own on desktop): back to the top for each client picked.
+  const detailScroll = useRef<HTMLDivElement>(null);
+  useEffect(() => { detailScroll.current?.scrollTo({ top: 0 }); }, [selectedId]);
   const [view, setView] = useState<"clients" | "contractors" | "users" | "cams">(() => { const v = localStorage.getItem("clients_view"); return v === "contractors" || v === "cams" || v === "users" ? v : "clients"; });
   useEffect(() => { localStorage.setItem("clients_view", view); }, [view]);
   useAutoTutorial("clients", CLIENTS_STEPS, view === "clients" && !!detail);
@@ -167,7 +170,9 @@ export function ClientsPage({ navigate }: { navigate: (p: Page) => void }) {
   ];
 
   return (
-    <div className="px-3 md:px-5 py-4 md:py-6 grid grid-cols-1 lg:grid-cols-[380px_1fr] gap-4">
+    // Desktop (lg+, EEST-022): the page fills the window under the top bar and doesn't scroll itself;
+    // the client list and the client's details each scroll on their own. Below lg: one page, as before.
+    <div className="px-3 md:px-5 py-4 md:py-6 grid grid-cols-1 lg:grid-cols-[380px_1fr] lg:grid-rows-1 lg:h-[calc(100vh-3.5rem)] lg:overflow-hidden gap-4">
       {form === "add" && <ClientFormModal onClose={() => setForm(null)} onSaved={(c) => { setForm(null); loadList(); setSelectedId(c.id); }} />}
       {form === "edit" && detail && <ClientFormModal client={detail} onClose={() => setForm(null)} onSaved={() => { setForm(null); refresh(); }} />}
       {slaFor && <SlaModal client={slaFor} onClose={() => setSlaFor(null)} onSaved={() => { setSlaFor(null); refresh(); }} />}
@@ -178,7 +183,7 @@ export function ClientsPage({ navigate }: { navigate: (p: Page) => void }) {
         message={`Deletes ${detail?.name ?? "this client"}'s ${detail?.demoProjects ?? ""} demo project${detail?.demoProjects === 1 ? "" : "s"} and everything attached (tasks, orders, change orders, documents). Real projects are untouched.`}
         onConfirm={() => changeDemo("remove")} onCancel={() => setDemoConfirm(null)} />
       {showMerge && detail && <MergeClientModal client={detail} onClose={() => setShowMerge(false)} onMerged={() => { setShowMerge(false); refresh(); }} />}
-      <div className="space-y-3" data-tour="clients-list">
+      <div className="space-y-3 lg:flex lg:flex-col lg:min-h-0" data-tour="clients-list">
         {viewToggle}
         <div className="flex items-center justify-between">
           <h1 className="text-white font-extrabold text-2xl md:text-3xl tracking-tight">Clients</h1>
@@ -220,7 +225,7 @@ export function ClientsPage({ navigate }: { navigate: (p: Page) => void }) {
           </label>
           {showArchived && <span className="text-[#8b949e]">Showing archived</span>}
         </div>
-        <div className="rounded-2xl overflow-hidden" style={G.card}>
+        <div className="rounded-2xl overflow-hidden lg:flex-1 lg:min-h-0 lg:overflow-y-auto" style={G.card}>
           {loading ? <div className="p-3 space-y-2">{[1, 2, 3].map((i) => <Skeleton key={i} className="h-12 rounded-xl" />)}</div>
             : shown.length === 0 ? <p className="text-[#8b949e] text-body p-4 text-center">{activeOnly ? "No active clients. Untick Active only to see all." : "No clients"}</p>
             : shown.map((c) => (
@@ -244,7 +249,7 @@ export function ClientsPage({ navigate }: { navigate: (p: Page) => void }) {
         </div>
       </div>
 
-      <div>
+      <div ref={detailScroll} className="lg:min-h-0 lg:overflow-y-auto">
         {!detail ? (
           <div className="rounded-2xl p-8" style={G.card}><EmptyState icon={Building2} title="Select a client" description="Pick a client to see its numbers, contacts, sites and every project." /></div>
         ) : (
