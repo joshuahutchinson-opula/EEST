@@ -1,4 +1,4 @@
-import type { AsBuilt, AuditLogEntry, CatalogDevice, ChangeOrder, CommissioningItem, DocumentItem, InstallDevice, InstallStatus, InstallZone, InventoryActionInput, InventoryBatchAction, InventoryCategory, InventoryImportCheck, ProjectInventory, InventoryItem, InventoryItemDetail, InventoryLocation, InventoryTransaction, NotificationItem, Project, ProjectAsset, Quote, QuoteLineItem, Subcontractor, SynthesisOverride, Task, MaintenanceItem, CamsTaskMessage, WorkbookAuditEntry, WorkbookSettings, AuditTarget, CalendarEvent, TeamMemberInfo, ClientContact, ClientDetail, ClientSlaInput, ClientMergePreview, ClientSite, ClientSummary, SearchResults, CamsPlan, CamsSendResult, CamsUnmatchedRequest, CamsClientLinks, CamsSyncStatus, ExportInfo, DashboardCharts, OpsDashboardData, ForecastField, ForecastRow, PoStage, PurchaseOrder, PurchaseOrderInput, StockGroup, ReceivePreviewLine, OrderInventoryItem, OrderDocument, ContractorCompany, ContractorInput, PortalAccess, PortalReviewUser, PortalUser, PaperworkRequest, CamsPortalUsers, CamsPortalRole, ClientLogos, ClientLogosInput } from "../types";
+import type { AsBuilt, AuditLogEntry, CatalogDevice, ChangeOrder, CommissioningItem, DocumentItem, InstallDevice, InstallStatus, InstallZone, InventoryActionInput, InventoryBatchAction, InventoryCategory, InventoryImportCheck, ProjectInventory, InventoryItem, InventoryItemDetail, InventoryLocation, InventoryTransaction, NotificationItem, Project, ProjectAsset, Quote, QuoteLineItem, Subcontractor, SynthesisOverride, Task, MaintenanceItem, CamsTaskMessage, WorkbookAuditEntry, WorkbookSettings, AuditTarget, CalendarEvent, TeamMemberInfo, ClientContact, ClientDetail, ClientSlaInput, ClientMergePreview, ClientSite, ClientSummary, SearchResults, CamsPlan, CamsSendResult, CamsUnmatchedRequest, CamsClientLinks, CamsSyncStatus, ExportInfo, DashboardCharts, OpsDashboardData, ForecastField, ForecastRow, PoStage, PurchaseOrder, PurchaseOrderInput, PurchaseOrderItem, StockGroup, ReceivePreviewLine, OrderInventoryItem, OrderDocument, ContractorCompany, ContractorInput, PortalAccess, PortalReviewUser, PortalUser, PaperworkRequest, CamsPortalUsers, CamsPortalRole, ClientLogos, ClientLogosInput, OrderDocType, OrderFileRead, OrderFileDiff, OrderFileApply, ImportColumns } from "../types";
 
 export const API_BASE = import.meta.env.VITE_API_URL || "/api";
 
@@ -243,7 +243,20 @@ export const API = {
     receiveItem: (id: string, itemId: string, locationId?: string) => apiFetch<PurchaseOrder>(`/procurement/${id}/items/${itemId}/receive`, { method: "POST", body: JSON.stringify({ locationId }) }),
     inventory: (id: string) => apiFetch<OrderInventoryItem[]>(`/procurement/${id}/inventory`),
     documents: (id: string) => apiFetch<OrderDocument[]>(`/procurement/${id}/documents`),
-    uploadDocument: (id: string, file: File) => { const fd = new FormData(); fd.append("file", file); return apiFetch<OrderDocument>(`/procurement/${id}/documents`, { method: "POST", body: fd }); },
+    // EEST-017: one or more files; types left out are suggested by the server.
+    uploadDocuments: (id: string, files: File[], types?: (OrderDocType | null)[]) => { const fd = new FormData(); files.forEach((f) => fd.append("files", f)); if (types) fd.append("types", JSON.stringify(types)); return apiFetch<OrderDocument[]>(`/procurement/${id}/documents`, { method: "POST", body: fd }); },
+    setDocumentType: (id: string, docId: string, docType: OrderDocType) => apiFetch<OrderDocument>(`/procurement/${id}/documents/${docId}`, { method: "PATCH", body: JSON.stringify({ docType }) }),
+    readFile: (src: { file: File } | { fileToken: string; filename: string }, docType?: OrderDocType, columns?: ImportColumns) => {
+      const fd = new FormData();
+      if ("file" in src) fd.append("file", src.file); else { fd.append("fileToken", src.fileToken); fd.append("filename", src.filename); }
+      if (docType) fd.append("docType", docType);
+      if (columns) fd.append("columns", JSON.stringify(columns));
+      return apiFetch<OrderFileRead>("/procurement/read-file", { method: "POST", body: fd });
+    },
+    createFromFile: (data: PurchaseOrderInput & { fileToken: string; filename: string; docType: OrderDocType; projectId?: string | null; columns?: ImportColumns; headers?: string[]; items: (PurchaseOrderItem & { partNumber?: string | null })[] }) => apiFetch<{ order: PurchaseOrder }>("/procurement/from-file", { method: "POST", body: JSON.stringify(data) }),
+    attachStagedFile: (orderId: string, data: { fileToken: string; filename: string; docType: OrderDocType }) => apiFetch<{ order: PurchaseOrder; document: OrderDocument }>("/procurement/from-file", { method: "POST", body: JSON.stringify({ ...data, attachTo: orderId }) }),
+    readDocument: (id: string, docId: string, columns?: ImportColumns) => apiFetch<OrderFileDiff>(`/procurement/${id}/documents/${docId}/read`, { method: "POST", body: JSON.stringify({ columns }) }),
+    applyFile: (id: string, data: OrderFileApply) => apiFetch<PurchaseOrder>(`/procurement/${id}/apply-file`, { method: "POST", body: JSON.stringify(data) }),
     deleteDocument: (id: string, docId: string) => apiFetch<void>(`/procurement/${id}/documents/${docId}`, { method: "DELETE" }),
     update: (id: string, data: PurchaseOrderInput) => apiFetch<PurchaseOrder>(`/procurement/${id}`, { method: "PATCH", body: JSON.stringify(data) }),
     delete: (id: string) => apiFetch<void>(`/procurement/${id}`, { method: "DELETE" }),

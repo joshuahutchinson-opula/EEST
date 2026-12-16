@@ -108,7 +108,27 @@ export type PurchaseOrderInput = Partial<Pick<PurchaseOrder, "supplier" | "poNum
 // Receiving an order (EEST-001): where each line will go, what it created, and its documents.
 export interface ReceivePreviewLine { itemId: string; description: string; quantity: number; kind: "unit" | "bulk"; deviceName?: string; match: { id: string; name: string } | null }
 export interface OrderInventoryItem { id: string; name: string; kind: "unit" | "bulk"; serialNumber?: string; quantity: number }
-export interface OrderDocument { id: string; filename: string; fileUrl: string; fileType?: string; fileSize?: number; uploadedBy?: string; createdAt: string }
+export interface OrderDocument { id: string; filename: string; fileUrl: string; fileType?: string; fileSize?: number; uploadedBy?: string; createdAt: string; docType: OrderDocType }
+// Order files (EEST-017), admin only.
+export type OrderDocType = "qb_po" | "supplier_quote" | "order_confirmation" | "invoice" | "packing_list" | "shipping" | "other";
+export type ImportColumnField = "supplier" | "poNumber" | "orderedDate" | "expectedArrival" | "partNumber" | "description" | "quantity" | "unitCost" | "amount";
+export type ImportColumns = Partial<Record<ImportColumnField, number>>;
+export interface ReadOrderLine { partNumber: string | null; description: string | null; quantity: number | null; unitCost: number | null; deviceId: string | null; deviceName: string | null }
+export interface ReadOrderFields { supplier: string | null; poNumber: string | null; orderedDate: string | null; expectedArrival: string | null; carrier: string | null; trackingNumber: string | null; shippingCost: number | null; otherCosts: number | null; total: number | null }
+export interface FileTable { headers: string[]; columns: ImportColumns; remembered: boolean }
+export interface OrderFileRead {
+  fileToken: string; filename: string; fileSize: number; docType: OrderDocType; read: ReadOrderFields & { lines: ReadOrderLine[] };
+  table?: FileTable; unreadable?: string; aiReady: boolean; duplicate: { id: string; poNumber: string; supplier: string; projectName: string | null } | null;
+}
+export interface OrderFileDiff {
+  docType: OrderDocType; filename: string; table?: FileTable; unreadable?: string; aiReady: boolean; stage: PoStage; offerShipped?: boolean;
+  fields: Record<string, { from: string | number | null; to: string | number }>;
+  changes: { itemId: string; description: string; received: boolean; quantity: { from: number; to: number } | null; unitCost: { from: number | null; to: number } | null }[];
+  newLines: ReadOrderLine[];
+  packing: { itemId: string; description: string; ordered: number; listed: number | null; received: boolean }[];
+  notOnOrder: { description: string | null; quantity: number | null }[];
+}
+export interface OrderFileApply { docId: string; fields?: Partial<PurchaseOrderInput>; changes?: { itemId: string; quantity?: number; unitCost?: number | null }[]; add?: (PurchaseOrderItem & { partNumber?: string | null })[]; stage?: "shipped"; receive?: string[]; locationId?: string }
 // Portal access (F25).
 // A contractor company (F25, Item D): its main contact is also a portal person (isMainContact);
 // other contacts are records only. Portal access is for named people only.

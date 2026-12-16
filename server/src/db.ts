@@ -834,6 +834,9 @@ export async function initDB() {
     // EEST-001: stock orders have no project; order documents (PO, invoice, shipping papers).
     await client.query(`ALTER TABLE purchase_orders ALTER COLUMN project_id DROP NOT NULL`);
     await client.query(`ALTER TABLE documents ADD COLUMN IF NOT EXISTS purchase_order_id UUID REFERENCES purchase_orders(id) ON DELETE CASCADE`);
+    // EEST-017: what an order file is (QuickBooks PO, invoice, packing list…), and order lines' part numbers read from files.
+    await client.query(`ALTER TABLE documents ADD COLUMN IF NOT EXISTS doc_type TEXT`);
+    await client.query(`ALTER TABLE purchase_order_items ADD COLUMN IF NOT EXISTS part_number TEXT`);
 
     // Client and contractor portal (F25). External accounts sign in with an emailed code; each
     // belongs to one client or one contractor company, and only an address at one of that company's

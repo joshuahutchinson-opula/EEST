@@ -1,18 +1,19 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { AnimatePresence, motion } from "motion/react";
-import { ArrowDown, ArrowUp, CheckCircle2, ExternalLink, FileText, FolderKanban, LayoutGrid, Link2, List, MapPin, Package, Pencil, Plus, Search, Trash2, Truck, Upload, X } from "lucide-react";
+import { ArrowDown, ArrowUp, CheckCircle2, ExternalLink, FolderKanban, LayoutGrid, Link2, List, MapPin, Package, Pencil, Plus, Search, Trash2, Truck, Upload, X } from "lucide-react";
 import { clsx } from "clsx";
 import { API } from "../../api";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { EmptyState } from "../../components/EmptyState";
 import { OrderFormModal, ReceiveInto, STAGE_COLOR, StageModal, Overlay, orderProjectLabel } from "../../components/Procurement";
+import { NewOrderFromFileModal, OrderDocuments } from "../../components/OrderFiles";
 import { G } from "../../lib/constants";
 import { isTechRole, useAutoTutorial, useCurrency, useRole, useSessionUser } from "../../lib/contexts";
 import { copyLink, goTo, setUrl } from "../../lib/router";
 import { fmtDay } from "../../lib/utils";
 import { PO_STAGES, PO_STAGE_LABELS, stageIndex } from "../../../server/src/lib/procurementMath";
-import type { OrderDocument, OrderInventoryItem, Page, PoStage, PurchaseOrder, TutorialStep } from "../../types";
+import type { OrderInventoryItem, Page, PoStage, PurchaseOrder, TutorialStep } from "../../types";
 
 // The Procurement page (EEST-001): every order in one place, as a board (a column per stage) or a
 // list, with filters, a summary strip and an order panel. Techs see Projects-pipeline and stock
@@ -23,6 +24,7 @@ export const PROCUREMENT_STEPS: TutorialStep[] = [
   { target: "proc-filters", title: "Find an order", description: "Search by PO number, tracking number, item or supplier, or filter by client, project, supplier and stage." },
   { target: "proc-views", title: "Board or list", description: "The board has a column per stage; the list is a sortable table. Your choice is remembered." },
   { target: "proc-new", title: "New order", description: "Add an order for a project, or for warehouse stock with no project. Open any order to log updates, tick items received and attach its papers." },
+  { target: "proc-from-file", title: "New order from file", description: "Upload a QuickBooks PO or a supplier's quote or confirmation. Check what was read, match the items to the Device Library, and the order is created with the file attached. On an order, Read a file to update it from a confirmation, invoice, shipping document or packing list." },
 ];
 
 type Summary = "open" | "arriving" | "delivered" | null;
@@ -64,6 +66,9 @@ export function ProcurementPage({ navigate }: { navigate: (p: Page) => void }) {
   const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 }>({ key: "expected", dir: 1 });
   const [openId, setOpenId] = useState<string | null>(() => localStorage.getItem("procurement_open_order"));
   const [adding, setAdding] = useState(false);
+  // EEST-017: New order from file, and the file to read on an order opened from it.
+  const [fromFile, setFromFile] = useState(false);
+  const [readDocId, setReadDocId] = useState<string | null>(null);
 
   const load = useCallback(() => API.procurement.list().then(setOrders).catch(() => { setOrders([]); toast.error("Failed to load orders"); }), []);
   useEffect(() => { load(); }, [load]);
@@ -130,6 +135,7 @@ export function ProcurementPage({ navigate }: { navigate: (p: Page) => void }) {
 
   return (
     <div className="px-3 md:px-5 py-4 md:py-6 max-w-[1600px] mx-auto w-full space-y-4">
+      {fromFile && <NewOrderFromFileModal onClose={() => setFromFile(false)} onCreated={(o) => { setFromFile(false); setOrders((p) => [o, ...(p ?? [])]); setOpenId(o.id); }} onUpdateExisting={(orderId, docId) => { setFromFile(false); setReadDocId(docId); setOpenId(orderId); }} />}
       {adding && <OrderFormModal projectId={null} pickProject onClose={() => setAdding(false)} onSaved={(o) => { setAdding(false); setOrders((p) => [o, ...(p ?? [])]); setOpenId(o.id); }} />}
       <div className="flex items-center justify-between gap-3 flex-wrap">
         <h1 className="text-white font-extrabold text-xl md:text-2xl tracking-tight">Procurement</h1>
@@ -139,6 +145,7 @@ export function ProcurementPage({ navigate }: { navigate: (p: Page) => void }) {
               <button key={v} onClick={() => setView(v)} className={clsx("h-9 px-3 flex items-center gap-1.5 text-body font-bold cursor-pointer", view === v ? "text-white bg-white/[0.10]" : "text-[#a3acb9]")}>{v === "board" ? <LayoutGrid className="w-3.5 h-3.5" /> : <List className="w-3.5 h-3.5" />}{v === "board" ? "Board" : "List"}</button>
             ))}
           </div>
+          {admin && <button data-tour="proc-from-file" onClick={() => setFromFile(true)} className="flex items-center gap-1.5 h-9 px-3 rounded-xl text-white text-body font-bold cursor-pointer" style={G.btn}><Upload className="w-3.5 h-3.5" /> New order from file</button>}
           {admin && <button data-tour="proc-new" onClick={() => setAdding(true)} className="flex items-center gap-1.5 h-9 px-3 rounded-xl text-white text-body font-extrabold cursor-pointer" style={{ background: "#3b82f6" }}><Plus className="w-3.5 h-3.5" /> New order</button>}
         </div>
       </div>
@@ -172,7 +179,7 @@ export function ProcurementPage({ navigate }: { navigate: (p: Page) => void }) {
         : <OrderList orders={shown} sort={sort} onSort={(key) => setSort((s) => ({ key, dir: s.key === key ? (s.dir === 1 ? -1 : 1) : 1 }))} onOpen={setOpenId} />}
 
       <AnimatePresence>
-        {open && <OrderPanel key={open.id} order={open} admin={admin} navigate={navigate} onClose={() => setOpenId(null)} onChanged={changed} onDeleted={(id) => { setOrders((p) => (p ?? []).filter((x) => x.id !== id)); setOpenId(null); }} />}
+        {open && <OrderPanel key={open.id} order={open} admin={admin} readDocId={readDocId} onReadDone={() => setReadDocId(null)} navigate={navigate} onClose={() => setOpenId(null)} onChanged={changed} onDeleted={(id) => { setOrders((p) => (p ?? []).filter((x) => x.id !== id)); setOpenId(null); }} />}
       </AnimatePresence>
       {openId && orders && !open && <OrderGone onClose={() => setOpenId(null)} />}
     </div>
@@ -270,7 +277,7 @@ function OrderGone({ onClose }: { onClose: () => void }) {
 
 // The order panel: items (tick received), timeline and Log update, shipping details, documents,
 // costs (admins), the inventory it created, and links.
-function OrderPanel({ order, admin, navigate, onClose, onChanged, onDeleted }: { order: PurchaseOrder; admin: boolean; navigate: (p: Page) => void; onClose: () => void; onChanged: (o: PurchaseOrder) => void; onDeleted: (id: string) => void }) {
+function OrderPanel({ order, admin, navigate, onClose, onChanged, onDeleted, readDocId, onReadDone }: { order: PurchaseOrder; admin: boolean; navigate: (p: Page) => void; onClose: () => void; onChanged: (o: PurchaseOrder) => void; onDeleted: (id: string) => void; readDocId?: string | null; onReadDone?: () => void }) {
   const { fmtCents } = useCurrency();
   const [logging, setLogging] = useState(false);
   const [editing, setEditing] = useState(false);
@@ -278,14 +285,11 @@ function OrderPanel({ order, admin, navigate, onClose, onChanged, onDeleted }: {
   const [receiving, setReceiving] = useState<string | null>(null);
   const [receiveAt, setReceiveAt] = useState("");
   const [busy, setBusy] = useState(false);
-  const [docs, setDocs] = useState<OrderDocument[] | null>(null);
   const [stock, setStock] = useState<OrderInventoryItem[]>([]);
-  const fileRef = useRef<HTMLInputElement>(null);
   const at = stageIndex(order.stage);
   const canLog = admin || at < PO_STAGES.length - 1;
   const loadStock = useCallback(() => { API.procurement.inventory(order.id).then(setStock).catch(() => setStock([])); }, [order.id]);
   useEffect(() => { loadStock(); }, [loadStock, order.updatedAt]);
-  useEffect(() => { if (admin) API.procurement.documents(order.id).then(setDocs).catch(() => setDocs([])); }, [admin, order.id]);
   useEffect(() => { const k = (e: KeyboardEvent) => { if (e.key === "Escape" && !logging && !editing && !receiving) onClose(); }; window.addEventListener("keydown", k); return () => window.removeEventListener("keydown", k); }, [onClose, logging, editing, receiving]);
 
   const receiveItem = async (itemId: string) => {
@@ -293,13 +297,6 @@ function OrderPanel({ order, admin, navigate, onClose, onChanged, onDeleted }: {
     try { onChanged(await API.procurement.receiveItem(order.id, itemId, receiveAt || undefined)); setReceiving(null); toast.success("Item received into inventory"); }
     catch { toast.error("Couldn't receive that item"); }
     finally { setBusy(false); }
-  };
-  const upload = async (files: FileList | null) => {
-    if (!files?.length) return;
-    for (const f of Array.from(files)) {
-      try { const d = await API.procurement.uploadDocument(order.id, f); setDocs((p) => [d, ...(p ?? [])]); toast.success(`${f.name} attached`); }
-      catch { toast.error(`Couldn't attach ${f.name}`); }
-    }
   };
   const del = async () => { setDeleting(false); try { await API.procurement.delete(order.id); onDeleted(order.id); toast.success("Order deleted"); } catch { toast.error("Failed to delete the order"); } };
   const openProject = () => { if (!order.projectId) return; localStorage.setItem("active_project_id", order.projectId); localStorage.setItem("pd_tab", "procurement"); navigate("project-detail"); };
@@ -405,22 +402,7 @@ function OrderPanel({ order, admin, navigate, onClose, onChanged, onDeleted }: {
           )}
         </div>
 
-        {admin && (
-          <div className={section} style={G.subtle}>
-            <div className="flex items-center justify-between"><p className={h}>Documents</p><button onClick={() => fileRef.current?.click()} className="h-8 px-3 rounded-lg text-white text-meta font-bold cursor-pointer flex items-center gap-1" style={G.btn}><Upload className="w-3 h-3" /> Attach</button></div>
-            <input ref={fileRef} type="file" multiple className="hidden" onChange={(e) => { upload(e.target.files); e.target.value = ""; }} />
-            {docs === null ? <p className="text-[#a3acb9] text-body">Loading…</p> : docs.length === 0 ? <p className="text-[#a3acb9] text-body">Attach the PO, invoice and shipping papers. They're kept in the project's Procurement folder.</p> : (
-              <div className="space-y-1">{docs.map((d) => (
-                <div key={d.id} className="flex items-center gap-2 text-body">
-                  <FileText className="w-3.5 h-3.5 text-blue-400 flex-shrink-0" />
-                  <a href={d.fileUrl} target="_blank" rel="noreferrer" className="truncate text-[#c9d1d9] hover:text-white hover:underline">{d.filename}</a>
-                  <span className="text-[#a3acb9] ml-auto whitespace-nowrap">{fmtDay(d.createdAt)}</span>
-                  <button onClick={async () => { try { await API.procurement.deleteDocument(order.id, d.id); setDocs((p) => (p ?? []).filter((x) => x.id !== d.id)); } catch { toast.error("Couldn't remove it"); } }} className="w-7 h-7 rounded-lg flex items-center justify-center hover:bg-rose-500/10 cursor-pointer" aria-label="Remove document"><Trash2 className="w-3 h-3 text-rose-400" /></button>
-                </div>
-              ))}</div>
-            )}
-          </div>
-        )}
+        {admin && <OrderDocuments order={order} onChanged={onChanged} readDocId={readDocId} onReadDone={onReadDone} />}
       </motion.aside>
     </div>
   );
