@@ -1,25 +1,24 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
-import { ArrowDown, ArrowUp, BarChart3, CalendarDays, CheckCircle2, ChevronLeft, ChevronRight, Columns3, Filter, LayoutGrid, LifeBuoy, ListChecks, MessageSquare, Paperclip, Pencil, Plus, Repeat, Trash2, Users, Wrench } from "lucide-react";
+import { ArrowDown, ArrowUp, CalendarDays, CheckCircle2, ChevronLeft, ChevronRight, Columns3, Filter, LayoutGrid, LifeBuoy, ListChecks, MessageSquare, Paperclip, Pencil, Plus, Repeat, Trash2, Users, Wrench } from "lucide-react";
 import { clsx } from "clsx";
-import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { API } from "../../api";
 import { G, TEAM_ALPHABETICAL } from "../../lib/constants";
 import { fmtDay, localDay } from "../../lib/utils";
 import { projectPath, queryParam, setUrl } from "../../lib/router";
 import { ItemGone } from "../NoAccess";
 import { Skeleton } from "../Skeleton";
-import { BentoGrid, CHART, LegendDot, Widget, axisProps, tooltipProps } from "../charts";
 import type { Subcontractor, Task, TaskBulkAction, TaskPlan, TaskPriority, TaskStatus } from "../../types";
 import { TaskDetailsPanel } from "./TaskDetails";
 import { Avatars, ClosingNotesDialog } from "./taskPlanUi";
 import { DUE_GROUPS, PRIORITY, PROGRESS, addDays, dueForGroup, dueGroup, isOverdue, priorityOf, progressLabel, progressOf, selectCls, selectStyle, todayYmd, ymd, type DueGroup } from "./taskPlanUtils";
 
-// A project's tasks as a plan, like Microsoft Planner (EEST-019): buckets, Board / Grid / Schedule /
-// Charts views, filters on every view, bulk actions and a details panel. Replaces the plain list on
+// A project's tasks as a plan, like Microsoft Planner (EEST-019): buckets, Board / Grid / Schedule
+// views (Charts removed in EEST-036), filters on every view, bulk actions and a details panel. Replaces the plain list on
 // the project's Work → Tasks tab (Sales deals keep their simple task list).
 
-type View = "board" | "grid" | "schedule" | "charts";
+type View = "board" | "grid" | "schedule";
+const VIEWS: View[] = ["board", "grid", "schedule"];
 type GroupBy = "bucket" | "progress" | "due" | "assignee" | "priority";
 interface Filters { q: string; due: "" | "overdue" | "today" | "week" | "none"; priority: "" | TaskPriority; assignee: string; bucket: string }
 interface Group { key: string; label: string; color?: string; tasks: Task[] }
@@ -34,7 +33,7 @@ export function TaskPlanner({ projectId }: { projectId: string }) {
   const [plan, setPlan] = useState<TaskPlan>({ buckets: [] });
   const [subcontractors, setSubcontractors] = useState<Subcontractor[]>([]);
   const [loading, setLoading] = useState(true);
-  const [view, setViewState] = useState<View>(() => (localStorage.getItem("task_view") as View) || "board");
+  const [view, setViewState] = useState<View>(() => { const v = localStorage.getItem("task_view") as View | null; return v && VIEWS.includes(v) ? v : "board"; });
   const [groupBy, setGroupByState] = useState<GroupBy>(() => { const g = localStorage.getItem("task_group") as GroupBy | null; return g && g in GROUP_LABEL ? g : "bucket"; });
   const setView = (v: View) => { setViewState(v); localStorage.setItem("task_view", v); };
   const setGroupBy = (g: GroupBy) => { setGroupByState(g); localStorage.setItem("task_group", g); };
@@ -274,7 +273,7 @@ export function TaskPlanner({ projectId }: { projectId: string }) {
 
       <div className="flex items-center gap-2 flex-wrap">
         <div className="flex items-center gap-1">
-          {([["board", "Board", Columns3], ["grid", "Grid", LayoutGrid], ["schedule", "Schedule", CalendarDays], ["charts", "Charts", BarChart3]] as const).map(([v, label, Icon]) => (
+          {([["board", "Board", Columns3], ["grid", "Grid", LayoutGrid], ["schedule", "Schedule", CalendarDays]] as const).map(([v, label, Icon]) => (
             <button key={v} onClick={() => setView(v)} className={clsx("h-7 px-2.5 rounded-lg text-meta font-bold cursor-pointer flex items-center gap-1", view === v ? "text-white" : "text-[#8b949e]")} style={view === v ? { background: "rgba(255,255,255,0.10)" } : G.btn}><Icon className="w-3 h-3" /> {label}</button>
           ))}
         </div>
@@ -372,7 +371,6 @@ export function TaskPlanner({ projectId }: { projectId: string }) {
         const shift = old && nd && t.startDate ? Math.round((nd.getTime() - old.getTime()) / 86_400_000) : 0;
         patch(t, { dueDate: due, ...(shift && t.startDate ? { startDate: ymd(addDays(localDay(t.startDate)!, shift)) } : {}) });
       }} />}
-      {view === "charts" && <ChartsView tasks={visible} plan={plan} />}
       {visible.length === 0 && view !== "board" && <p className="text-center py-6 text-[#8b949e] text-body">{tasks.length ? "No tasks match the filters" : "No tasks yet"}</p>}
 
       {open && (
@@ -543,44 +541,6 @@ function ScheduleView({ tasks, onOpen, onMove }: { tasks: Task[]; onOpen: (id: s
         <p className="text-meta text-[#8b949e] font-bold">No date ({undated.length})</p>
         {undated.map(chip)}
       </div>
-    </div>
-  );
-}
-
-// Counts by progress, bucket, priority and member, with overdue highlighted.
-function ChartsView({ tasks, plan }: { tasks: Task[]; plan: TaskPlan }) {
-  const count = (list: Task[]) => ({ overdue: list.filter(isOverdue).length, open: list.filter((t) => t.status !== "complete" && !isOverdue(t)).length, done: list.filter((t) => t.status === "complete").length });
-  const progress = PROGRESS.map((p) => ({ name: p.label, n: tasks.filter((t) => progressOf(t.status) === p.id).length, color: p.color }));
-  const overdue = tasks.filter(isOverdue).length;
-  const byBucket = plan.buckets.map((b) => ({ name: b.name, ...count(tasks.filter((t) => (t.bucketId ?? plan.buckets[0]?.id) === b.id)) }));
-  const byPriority = PRIORITY.map((p) => ({ name: p.label, ...count(tasks.filter((t) => t.priority === p.id)) }));
-  const members = TEAM_ALPHABETICAL.map((m) => m.name).filter((n) => tasks.some((t) => namesOf(t).includes(n)));
-  const byMember = [...members.map((n) => ({ name: n, ...count(tasks.filter((t) => namesOf(t).includes(n))) })), ...(tasks.some((t) => !namesOf(t).length) ? [{ name: "Unassigned", ...count(tasks.filter((t) => !namesOf(t).length)) }] : [])];
-  const legend = <><LegendDot color={CHART.lost} label="Overdue" /><LegendDot color={CHART.series1} label="Open" /><LegendDot color="#475569" label="Completed" /></>;
-  const bars = (data: { name: string; overdue: number; open: number; done: number }[]) => (
-    <ResponsiveContainer width="100%" height="100%">
-      <BarChart data={data} layout="vertical" margin={{ left: 4, right: 12, top: 4, bottom: 4 }}>
-        <CartesianGrid horizontal={false} stroke={CHART.grid} />
-        <XAxis type="number" allowDecimals={false} {...axisProps} />
-        <YAxis type="category" dataKey="name" width={96} {...axisProps} />
-        <Tooltip {...tooltipProps} />
-        <Bar dataKey="overdue" name="Overdue" stackId="a" fill={CHART.lost} />
-        <Bar dataKey="open" name="Open" stackId="a" fill={CHART.series1} />
-        <Bar dataKey="done" name="Completed" stackId="a" fill="#475569" radius={[0, 4, 4, 0]} />
-      </BarChart>
-    </ResponsiveContainer>
-  );
-  return (
-    <div className="space-y-3">
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-        {progress.map((p) => <div key={p.name} className="rounded-xl p-3" style={G.card}><p className="text-[#8b949e] text-label font-extrabold uppercase tracking-wide">{p.name}</p><p className="text-white text-[22px] font-extrabold tabular-nums" style={{ color: p.color }}>{p.n}</p></div>)}
-        <div className="rounded-xl p-3" style={G.card}><p className="text-[#8b949e] text-label font-extrabold uppercase tracking-wide">Overdue</p><p className="text-[22px] font-extrabold tabular-nums" style={{ color: overdue ? CHART.lost : "#e6edf3" }}>{overdue}</p></div>
-      </div>
-      <BentoGrid>
-        <Widget span={6} size="medium" title="By bucket" legend={legend} empty={!tasks.length}>{bars(byBucket)}</Widget>
-        <Widget span={6} size="medium" title="By priority" legend={legend} empty={!tasks.length}>{bars(byPriority)}</Widget>
-        <Widget span={12} size="medium" title="By member" legend={legend} empty={!byMember.length}>{bars(byMember)}</Widget>
-      </BentoGrid>
     </div>
   );
 }
