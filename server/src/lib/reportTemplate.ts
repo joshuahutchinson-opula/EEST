@@ -27,7 +27,7 @@ type Align = (typeof AlignmentType)[keyof typeof AlignmentType];
 
 export interface ReportOptions {
   title: string;
-  cover: { preparedFor?: string; reference?: string; date?: string };
+  cover: { preparedFor?: string; reference?: string; date?: string; clientLogo?: Buffer | null };
   body: Block[];
 }
 

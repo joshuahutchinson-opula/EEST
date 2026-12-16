@@ -3,6 +3,7 @@ import { Router, Request, Response } from "express";
 import pool from "../db";
 import { isTech, requireAdmin, requireProjectAccess, sessionUserName } from "../lib/roles";
 import { buildChangeOrderDocx } from "../lib/docxDocuments";
+import { projectClientLogo } from "../lib/clientLogos";
 import { logProjectAudit } from "../lib/audit";
 import { sendApprovalRequest } from "../lib/clientReminders";
 
@@ -157,6 +158,7 @@ router.get("/:projectId/:id/docx", requireAdmin, async (req: Request, res: Respo
     const row = coResult.rows[0];
     const buffer = await buildChangeOrderDocx({
       project: projectResult.rows[0],
+      clientLogo: await projectClientLogo(projectId),
       changeOrder: {
         id: row.id,
         title: row.title,

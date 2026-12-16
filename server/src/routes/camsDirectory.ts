@@ -5,6 +5,7 @@ import { logCamsLink } from "../lib/camsSync";
 import { ingestServiceDue } from "../lib/maintenance";
 import { ingestRenewals, requestRenewalQuote } from "../lib/renewals";
 import { clientSummary } from "../lib/clientSummary";
+import { applyCamsLogos } from "../lib/clientLogos";
 
 // One client list (INT-1), CAMS → EEST: a client or zone created in CAMS. CAMS's server calls these
 // with the shared X-Integration-Key (no user). Each returns the EEST id CAMS stores for the link.
@@ -33,6 +34,23 @@ router.post("/clients", keyed, async (req: Request, res: Response) => {
   } catch (err) {
     console.error("POST /integrations/cams/clients error:", err);
     res.status(500).json({ error: "Failed to create the client" });
+  }
+});
+
+// PUT /api/integrations/cams/clients/logos { cams_client_id, logos } — INT-7: logos changed in CAMS's
+// client form (or a client just linked). Applied when newer than EEST's own (latest change wins).
+router.put("/clients/logos", keyed, async (req: Request, res: Response) => {
+  const camsId = posInt(req.body?.cams_client_id);
+  if (!camsId) return res.status(400).json({ error: "cams_client_id is required" });
+  try {
+    const client = (await pool.query(`SELECT id, name FROM clients WHERE cams_client_id = $1`, [camsId])).rows[0];
+    if (!client) return res.status(409).json({ error: "That CAMS client isn't linked to an EEST client yet" });
+    const applied = await applyCamsLogos(client.id, req.body?.logos);
+    if (applied) await logCamsLink("CAMS link", `Logos for ${client.name} updated from CAMS.`, VIA);
+    res.json({ applied });
+  } catch (err) {
+    console.error("PUT /integrations/cams/clients/logos error:", err);
+    res.status(500).json({ error: "Failed to save the logos" });
   }
 });
 

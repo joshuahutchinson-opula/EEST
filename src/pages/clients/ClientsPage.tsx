@@ -8,6 +8,7 @@ import { ContactLinks } from "../../components/ContactLinks";
 import { EmptyState } from "../../components/EmptyState";
 import { SELECTION_CHANGED } from "../../components/GlobalSearch";
 import { DemoChip } from "../../components/DemoChip";
+import { ClientLogo } from "../../components/ClientLogo";
 import { Skeleton } from "../../components/Skeleton";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { ContractorCompaniesPanel } from "./PortalAccess";
@@ -231,7 +232,7 @@ export function ClientsPage({ navigate }: { navigate: (p: Page) => void }) {
             : shown.map((c) => (
               <button key={c.id} onClick={() => setSelectedId(c.id)} className={clsx("w-full px-4 py-2.5 text-left cursor-pointer hover:bg-white/[0.04]", selectedId === c.id && "bg-white/[0.06]")} style={{ borderBottom: "1px solid rgba(255,255,255,0.04)" }}>
                 <div className="flex items-center justify-between gap-2">
-                  <span className={clsx("text-[14px] font-bold truncate", c.archived ? "text-[#8b949e]" : "text-white")}>{clientLabel(c)}{c.archived && <span className="font-normal"> · archived</span>}</span>
+                  <span className={clsx("text-[14px] font-bold truncate flex items-center gap-2 min-w-0", c.archived ? "text-[#8b949e]" : "text-white")}><ClientLogo clientId={c.id} kind="icon" height={20} maxWidth={40} /><span className="truncate">{clientLabel(c)}{c.archived && <span className="font-normal"> · archived</span>}</span></span>
                   <span className="flex items-center gap-1.5 flex-shrink-0">
                     <DemoChip show={!!c.isDemo} />
                     {c.camsLinked && <span className="text-meta font-bold px-1.5 rounded-full bg-cyan-500/15 text-cyan-300" title="Linked to CAMS">CAMS</span>}
@@ -256,7 +257,7 @@ export function ClientsPage({ navigate }: { navigate: (p: Page) => void }) {
           <div className="space-y-4">
             <div data-tour="client-header" className="flex flex-col md:flex-row md:items-start justify-between gap-3">
               <div className="min-w-0">
-                <h2 className="text-white text-[1.5rem] font-extrabold flex items-center gap-2 flex-wrap">{clientLabel(detail)}<DemoChip show={!!detail.isDemo} />{detail.archived && <span className="text-meta font-extrabold px-2 py-0.5 rounded-full bg-white/[0.08] text-[#8b949e]">ARCHIVED</span>}</h2>
+                <h2 className="text-white text-[1.5rem] font-extrabold flex items-center gap-2 flex-wrap"><ClientLogo clientId={detail.id} kind="full" height={32} maxWidth={180} />{clientLabel(detail)}<DemoChip show={!!detail.isDemo} />{detail.archived && <span className="text-meta font-extrabold px-2 py-0.5 rounded-full bg-white/[0.08] text-[#8b949e]">ARCHIVED</span>}</h2>
                 {!tech && (
                   <div className="flex items-center gap-3 flex-wrap mt-1 text-meta">
                     {detail.camsLinked

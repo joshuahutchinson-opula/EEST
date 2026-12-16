@@ -10,11 +10,13 @@ import { fmtDay, projectStageBadge } from "../../lib/utils";
 import { daysUntil } from "../dashboard/shared";
 import type { Column, Project, ProjectColumn } from "../../types";
 import { DemoChip } from "../../components/DemoChip";
+import { ClientLogo, useClientLogos } from "../../components/ClientLogo";
 
 export function KanbanCard({ project, column, dragging, onDragStart, onDragEnd, onClick, onQuickView, onDelete, onMoveToProjects }: { project: Project; column: Column | ProjectColumn; dragging: string | null; onDragStart: (e: React.DragEvent<HTMLDivElement>, id: string) => void; onDragEnd: () => void; onClick: () => void; onQuickView: () => void; onDelete: (id: string) => void; onMoveToProjects?: (id: string) => void; }) {
   const { fmt } = useCurrency();
   const tech = isTechRole(useRole());
   const isDragging = dragging === project.id;
+  const clientLogos = useClientLogos();
   const [menuOpen, setMenuOpen] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const ls = project.leadSource ? leadSourceStyle(project.leadSource) : null;
@@ -50,7 +52,7 @@ export function KanbanCard({ project, column, dragging, onDragStart, onDragEnd, 
               )}
             </div>
           </div>
-          <div className="flex items-center gap-1.5 mb-1"><Building2 className="w-3 h-3 text-[#8b949e] flex-shrink-0" /><span className="text-[#8b949e] text-meta md:text-body font-bold truncate">{project.client}</span></div>
+          <div className="flex items-center gap-1.5 mb-1">{project.clientId && clientLogos[project.clientId] ? <ClientLogo clientId={project.clientId} kind="icon" height={14} maxWidth={36} /> : <Building2 className="w-3 h-3 text-[#8b949e] flex-shrink-0" />}<span className="text-[#8b949e] text-meta md:text-body font-bold truncate">{project.client}</span></div>
           <div className="flex items-center flex-wrap gap-1.5 mb-2">
             {isProjectPipeline ? (
               <>

@@ -1099,6 +1099,11 @@ export async function initDB() {
     // client for the client, and no other client using it). Each request is one task.
     const hadCamsClientId = (await client.query(`SELECT 1 FROM information_schema.columns WHERE table_name = 'clients' AND column_name = 'cams_client_id'`)).rows.length > 0;
     await client.query(`ALTER TABLE clients ADD COLUMN IF NOT EXISTS cams_client_id INTEGER`);
+    // INT-7: client logos (PNG data URLs), how each shows per theme, and when they last changed
+    // (the sync with CAMS: latest change wins).
+    for (const col of ["logo_full", "logo_full_dark", "logo_icon", "logo_icon_dark"]) await client.query(`ALTER TABLE clients ADD COLUMN IF NOT EXISTS ${col} TEXT`);
+    await client.query(`ALTER TABLE clients ADD COLUMN IF NOT EXISTS logo_display JSONB`);
+    await client.query(`ALTER TABLE clients ADD COLUMN IF NOT EXISTS logos_updated_at TIMESTAMPTZ`);
     await client.query(`CREATE UNIQUE INDEX IF NOT EXISTS clients_cams_client_id_key ON clients (cams_client_id) WHERE cams_client_id IS NOT NULL`);
     if (!hadCamsClientId) {
       await client.query(`

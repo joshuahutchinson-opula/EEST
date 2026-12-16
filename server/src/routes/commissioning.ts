@@ -2,6 +2,7 @@ import { contentDisposition } from "../lib/contentDisposition";
 import { Router, Request, Response } from "express";
 import pool from "../db";
 import { buildCommissioningReportDocx } from "../lib/docxDocuments";
+import { projectClientLogo } from "../lib/clientLogos";
 import { isExternal, requireProjectAccess } from "../lib/roles";
 import { signFileUrls, toStoredFileUrl, toStoredFileUrls } from "../lib/uploads";
 import { mapAsBuilt, parseAsBuilt } from "../lib/asBuilt";
@@ -224,6 +225,7 @@ router.post("/:projectId/report", async (req: Request, res: Response) => {
     const projectResult = await pool.query(`SELECT name, client FROM projects WHERE id = $1`, [projectId]);
     const reportData = {
       project: projectResult.rows[0] || null,
+      clientLogo: await projectClientLogo(projectId),
       summary: { total: result.rows.length, passed, failed, pending },
       devices: result.rows,
       generatedAt: new Date().toISOString(),

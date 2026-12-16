@@ -20,6 +20,7 @@ import { fmtMoney } from "./money";
 
 export interface CommissioningReportDocxData {
   project: { name: string; client: string } | null;
+  clientLogo?: Buffer | null; // INT-7
   summary: { total: number; passed: number; failed: number; pending: number };
   devices: { deviceName: string; location?: string; status: string; notes?: string; installedPhotos?: string[] }[];
   generatedAt: string;
@@ -56,7 +57,7 @@ export async function buildCommissioningReportDocx(data: CommissioningReportDocx
 
   return buildReport({
     title: "Commissioning Handover Report",
-    cover: { preparedFor: data.project?.client, date: new Date(data.generatedAt).toLocaleDateString() },
+    cover: { preparedFor: data.project?.client, date: new Date(data.generatedAt).toLocaleDateString(), clientLogo: data.clientLogo },
     body,
   });
 }
@@ -75,6 +76,7 @@ const ASSET_CATEGORY_LABELS: Record<string, string> = {
 
 export interface EquipmentSummaryDocxData {
   project: { name: string; client: string };
+  clientLogo?: Buffer | null; // INT-7
   assets: { category: string; quantity: number; location?: string; purpose?: string; manufacturer?: string; model?: string; cableSpec?: { cableType: string; runDescription?: string } }[];
   generatedAt: string;
 }
@@ -106,7 +108,7 @@ export function equipmentSections(assets: EquipmentSummaryDocxData["assets"]): B
 export async function buildEquipmentSummaryDocx(data: EquipmentSummaryDocxData): Promise<Buffer> {
   return buildReport({
     title: "Client Equipment Summary",
-    cover: { preparedFor: data.project.client, date: new Date(data.generatedAt).toLocaleDateString() },
+    cover: { preparedFor: data.project.client, date: new Date(data.generatedAt).toLocaleDateString(), clientLogo: data.clientLogo },
     body: [
       ...reportIntro(`${data.project.name} — ${data.project.client}`, [{ text: `Generated ${new Date(data.generatedAt).toLocaleDateString()}` }], 240),
       ...equipmentSections(data.assets),
@@ -120,6 +122,7 @@ export async function buildEquipmentSummaryDocx(data: EquipmentSummaryDocxData):
 
 export interface ChangeOrderDocxData {
   project: { name: string; client: string };
+  clientLogo?: Buffer | null; // INT-7
   changeOrder: { id: string; title: string; description: string; costImpact: number; status: string; createdBy: string; createdAt: string };
 }
 
@@ -130,7 +133,7 @@ export async function buildChangeOrderDocx(data: ChangeOrderDocxData): Promise<B
   const co = data.changeOrder;
   return buildReport({
     title: "Change Order",
-    cover: { preparedFor: data.project.client, reference: `CO-${co.id.slice(0, 8).toUpperCase()}`, date: new Date(co.createdAt).toLocaleDateString() },
+    cover: { preparedFor: data.project.client, reference: `CO-${co.id.slice(0, 8).toUpperCase()}`, date: new Date(co.createdAt).toLocaleDateString(), clientLogo: data.clientLogo },
     body: [
       ...reportIntro(`${data.project.name} — ${data.project.client}`, [], 0),
       new Paragraph({

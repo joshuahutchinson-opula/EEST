@@ -7,6 +7,7 @@ import { demoClause } from "../lib/demo";
 import { queueCams } from "../lib/camsSync";
 import { mapSla, parseSla, SlaError, slaRunning, type SlaInput } from "../lib/sla";
 import { addClientDemo, demoProjectCount, DemoError, removeClientDemo } from "../lib/clientDemo";
+import { hasLogos, LogoError, mapLogos, saveClientLogos } from "../lib/clientLogos";
 
 // Client records: name and short code, contacts, sites, with the client's projects, summary numbers
 // and recent activity. Tech sees only clients they have a project with (Projects pipeline), never
@@ -127,6 +128,36 @@ async function contractValueOf(p: { id: string; value: unknown; approved_co_tota
   if (quote == null && co === 0) return Number(p.value) || 0;
   return (quote ?? 0) + co;
 }
+
+// GET /api/clients/logos — INT-7: every client's logos, { [clientId]: logos }, for the Clients tab,
+// pipeline cards and headers. Clients with none are left out.
+router.get("/logos", async (req: Request, res: Response) => {
+  try {
+    const rows = (await pool.query(
+      `SELECT id, logo_full, logo_full_dark, logo_icon, logo_icon_dark, logo_display, logos_updated_at FROM clients c
+       WHERE (logo_full IS NOT NULL OR logo_full_dark IS NOT NULL OR logo_icon IS NOT NULL OR logo_icon_dark IS NOT NULL)${demoClause(req, "c.is_demo")}`
+    )).rows;
+    res.json(Object.fromEntries(rows.map((r) => [r.id, mapLogos(r)]).filter(([, l]) => hasLogos(l as any))));
+  } catch (err) {
+    console.error("GET /clients/logos error:", err);
+    res.status(500).json({ error: "Failed to fetch logos" });
+  }
+});
+
+// PUT /api/clients/:id/logos { full?, fullDark?, icon?, iconDark?, display? } — INT-7, admins only.
+// Files are PNG data URLs (null removes one). Goes to the linked CAMS client.
+router.put("/:id/logos", requireAdmin, async (req: Request, res: Response) => {
+  try {
+    const saved = await saveClientLogos(req.params.id, req.body);
+    if (!saved) return res.status(404).json({ error: "Client not found" });
+    queueCams("client", req.params.id, sessionUserName(req));
+    res.json(saved);
+  } catch (err) {
+    if (err instanceof LogoError) return res.status(400).json({ error: err.message });
+    console.error("PUT /clients/:id/logos error:", err);
+    res.status(500).json({ error: "Failed to save the logos" });
+  }
+});
 
 router.get("/:id", async (req: Request, res: Response) => {
   try {

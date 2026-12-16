@@ -303,6 +303,13 @@ export interface ClientSiteRef { id: string; name: string; address: string }
 export interface ClientSla { on: boolean; start: string | null; end: string | null; visitsPerYear: number; answered: boolean; running: boolean }
 export interface ClientSlaInput { has: boolean; start?: string | null; end?: string | null; visitsPerYear?: number }
 // Contacts, mainContact and openDealValue are empty/absent for Tech (the server leaves them out).
+// Client logos (INT-7): up to four PNG data URLs and how each logo shows per theme.
+export type LogoMode = "original" | "dark" | "invert" | "recolour" | "backing";
+export interface LogoChoice { mode: LogoMode; color?: string }
+export interface LogoDisplay { full?: { light?: LogoChoice; dark?: LogoChoice }; icon?: { light?: LogoChoice; dark?: LogoChoice } }
+export interface ClientLogos { full: string | null; fullDark: string | null; icon: string | null; iconDark: string | null; display: LogoDisplay | null; updatedAt: string | null }
+export type ClientLogosInput = Partial<{ full: string | null; fullDark: string | null; icon: string | null; iconDark: string | null; display: LogoDisplay | null }>;
+
 export interface ClientSummary {
   id: string; name: string; code?: string; archived: boolean; isDemo?: boolean; maintenanceSla?: boolean; sla?: ClientSla; camsLinked?: boolean; contacts: ClientContact[]; mainContact?: ClientContact; sites: ClientSiteRef[];
   projectCount: number; activeProjects: number; openDeals: number; openDealValue?: number; lastActivity: string | null;

@@ -98,7 +98,19 @@ export function emptyFooter(): Footer {
 // rule, the document title, and a centered "Prepared for / Reference / Date" info block. Used
 // as the first page's content (not a header/footer) so it can sit above the normal running
 // header/footer, which only start applying from page 2 on (see emptyHeader/emptyFooter above).
-export function buildCoverPage(title: string, info: { preparedFor?: string; reference?: string; date?: string }): Paragraph[] {
+// A PNG's size, to scale a client logo without stretching it.
+export function pngSize(png: Buffer): { width: number; height: number } | null {
+  if (png.length < 24 || png.readUInt32BE(12) !== 0x49484452) return null;
+  return { width: png.readUInt32BE(16), height: png.readUInt32BE(20) };
+}
+// Fits width × height into a box, keeping the aspect ratio.
+export function fitInto(size: { width: number; height: number }, maxW: number, maxH: number) {
+  const s = Math.min(maxW / size.width, maxH / size.height);
+  return { width: Math.max(1, Math.round(size.width * s)), height: Math.max(1, Math.round(size.height * s)) };
+}
+
+// info.clientLogo (INT-7): the client's logo (light-theme choice) beside E-Tech's.
+export function buildCoverPage(title: string, info: { preparedFor?: string; reference?: string; date?: string; clientLogo?: Buffer | null }): Paragraph[] {
   const infoRow = (label: string, value: string) =>
     new Paragraph({
       alignment: AlignmentType.CENTER,
@@ -118,7 +130,12 @@ export function buildCoverPage(title: string, info: { preparedFor?: string; refe
     new Paragraph({
       alignment: AlignmentType.CENTER,
       spacing: { after: 400 },
-      children: [new ImageRun({ type: "png", data: requireAsset(LOGO_FULL_COLOR, "etech-logo-full-color.png"), transformation: { width: 320, height: 122 } })],
+      children: [
+        new ImageRun({ type: "png", data: requireAsset(LOGO_FULL_COLOR, "etech-logo-full-color.png"), transformation: { width: 320, height: 122 } }),
+        ...(info.clientLogo && pngSize(info.clientLogo)
+          ? [new TextRun({ text: "      " }), new ImageRun({ type: "png", data: info.clientLogo, transformation: fitInto(pngSize(info.clientLogo)!, 240, 100) })]
+          : []),
+      ],
     }),
     new Paragraph({
       alignment: AlignmentType.CENTER,

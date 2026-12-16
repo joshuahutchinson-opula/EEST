@@ -8,6 +8,7 @@ import { DocumentList } from "../../components/DocumentList";
 import { EmptyState } from "../../components/EmptyState";
 import { Skeleton } from "../../components/Skeleton";
 import { DemoChip } from "../../components/DemoChip";
+import { ClientLogo } from "../../components/ClientLogo";
 import { TaskList } from "../../components/TaskList";
 import { G, leadSourceStyle, SUPPORT_TYPE_LABELS, TEAM } from "../../lib/constants";
 import { isTechRole, useAutoTutorial, useCurrency, useRole } from "../../lib/contexts";
@@ -181,7 +182,7 @@ export function ProjectDetail({ navigate }: { navigate: (p: Page) => void }) {
             {isProjPipe && p.supportType && <span className="text-meta font-extrabold px-2 py-0.5 rounded-full" style={{ background: "rgba(139,92,246,0.15)", color: "#a78bfa" }}>{SUPPORT_TYPE_LABELS[p.supportType]}</span>}
             {waitingCOs > 0 && <button onClick={() => setActiveTab("change-orders")} className="text-meta font-extrabold px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-300 hover:brightness-125 cursor-pointer" title="Change orders sent to the client and not yet approved or declined">Waiting on client · {waitingCOs}</button>}
           </div>
-          <h1 className="text-white font-extrabold text-3xl md:text-4xl tracking-tight mb-1 flex items-center gap-3 flex-wrap">{p.name}<DemoChip show={!!p.isDemo} /></h1>
+          <h1 className="text-white font-extrabold text-3xl md:text-4xl tracking-tight mb-1 flex items-center gap-3 flex-wrap"><ClientLogo clientId={p.clientId} kind="full" height={36} maxWidth={200} />{p.name}<DemoChip show={!!p.isDemo} /></h1>
           <p className="text-[#8b949e] text-[14px] md:text-[15px] flex items-center gap-1.5"><Building2 className="w-3.5 h-3.5" /> {p.clientId ? <button onClick={() => { localStorage.setItem("active_client_id", p.clientId!); navigate("clients"); }} className="hover:text-white underline-offset-2 hover:underline cursor-pointer">{p.client}</button> : p.client} · <MapPin className="w-3.5 h-3.5 ml-1" /> {p.location}</p>
         </div>
         <div data-tour="pd-quick-actions" className="flex items-center gap-2 flex-shrink-0 flex-wrap">

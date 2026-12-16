@@ -7,6 +7,8 @@ import { API, ApiError } from "../../api";
 import { G } from "../../lib/constants";
 import { clientLabel, clientMatches } from "../../lib/utils";
 import type { ClientContact, ClientMergePreview, ClientSlaInput, ClientSummary } from "../../types";
+import { setClientLogos, useClientLogos } from "../../components/ClientLogo";
+import { ClientLogoFields, logoDraftOf, logoInputOf, type LogoDraft } from "./ClientLogoFields";
 
 export const apiErrorText = (err: unknown, fallback: string) => (err instanceof ApiError ? (err.body as { error?: string } | null)?.error : null) || fallback;
 
@@ -102,6 +104,11 @@ export function ClientFormModal({ client, onClose, onSaved }: { client?: ClientS
   const [saving, setSaving] = useState(false);
   // Optional when adding (INT-8): invite the first client admin to the CAMS portal.
   const [portal, setPortal] = useState({ on: false, firstName: "", lastName: "", email: "" });
+  // INT-7: the client's logos, saved with the client.
+  const allLogos = useClientLogos();
+  const savedLogos = client ? allLogos[client.id] : undefined;
+  const [logos, setLogos] = useState<LogoDraft>(() => logoDraftOf(savedLogos));
+  useEffect(() => { if (savedLogos) setLogos((d) => (Object.keys(d.changed).length ? d : logoDraftOf(savedLogos))); }, [savedLogos]);
   const slaError = slaDraftError(sla);
   const portalError = !portal.on ? null : !portal.firstName.trim() || !portal.lastName.trim() ? "Enter the portal user's first and last name" : !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(portal.email.trim()) ? "Enter a valid email for the portal user" : null;
   const setContact = (i: number, patch: Partial<ClientContact>) => setContacts(contacts.map((c, j) => (j === i ? { ...c, ...patch } : c)));
@@ -117,6 +124,11 @@ export function ClientFormModal({ client, onClose, onSaved }: { client?: ClientS
         ? await API.clients.update(client!.id, { name: name.trim(), code: code.trim(), contacts: list, sla: slaInputOf(sla) })
         : await API.clients.create({ name: name.trim(), code: code.trim() || undefined, contacts: list, sla: slaInputOf(sla), site: site.name.trim() ? { name: site.name.trim(), address: site.address.trim() } : undefined });
       toast.success(editing ? "Client saved" : "Client added");
+      const logoInput = logoInputOf(logos);
+      if (logoInput) {
+        try { setClientLogos(c.id, await API.clients.saveLogos(c.id, logoInput)); }
+        catch (err) { toast.error(`The client was saved, but the logos weren't: ${apiErrorText(err, "Failed to save the logos")}`); }
+      }
       if (!editing && portal.on) {
         try {
           await API.camsUsers.invite({ client: c.id, firstName: portal.firstName.trim(), lastName: portal.lastName.trim(), email: portal.email.trim(), role: "client_admin" });
@@ -154,6 +166,7 @@ export function ClientFormModal({ client, onClose, onSaved }: { client?: ClientS
           </div>
         </div>
         <SlaFields value={sla} onChange={setSla} />
+        <ClientLogoFields value={logos} onChange={setLogos} />
         {!editing && (
           <div>
             <p className="text-white text-body font-extrabold mb-2">First site</p>

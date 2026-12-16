@@ -1,6 +1,6 @@
 import ExcelJS from "exceljs";
 import PDFDocument from "pdfkit";
-import { LOGO_FULL_COLOR } from "./branding";
+import { fitInto, LOGO_FULL_COLOR, pngSize } from "./branding";
 import { excelMoneyFormat, fmtMoney } from "./money";
 
 // File builders for the Exports (F29): one styled Excel layout and one PDF layout, so every export
@@ -26,11 +26,14 @@ export const generatedLine = () =>
   `Generated ${new Date().toLocaleString("en-GB", { timeZone: "America/Jamaica", day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit", hour12: true })}`;
 
 // A workbook with one sheet per entry: logo, title, subtitle lines, then a frozen, filterable header.
-export async function buildXlsx(opts: { title: string; subtitle?: string[]; sheets: XlsxSheet[] }): Promise<Buffer> {
+// clientLogo (INT-7): the client's logo (light-theme choice) beside E-Tech's, on files that name one client.
+export async function buildXlsx(opts: { title: string; subtitle?: string[]; sheets: XlsxSheet[]; clientLogo?: Buffer | null }): Promise<Buffer> {
   const book = new ExcelJS.Workbook();
   book.creator = "E-Tech Systems — Operations Center";
   book.created = new Date();
   const logo = LOGO_FULL_COLOR ? book.addImage({ buffer: LOGO_FULL_COLOR as any, extension: "png" }) : null;
+  const clientSize = opts.clientLogo ? pngSize(opts.clientLogo) : null;
+  const clientLogo = opts.clientLogo && clientSize ? book.addImage({ buffer: opts.clientLogo as any, extension: "png" }) : null;
   const subtitle = [...(opts.subtitle ?? []), generatedLine()];
 
   for (const sheet of opts.sheets) {
@@ -44,6 +47,8 @@ export async function buildXlsx(opts: { title: string; subtitle?: string[]; shee
     sheet.columns.forEach((c, i) => (ws.getColumn(i + 1).width = c.width ?? Math.max(12, Math.min(40, c.header.length + 6))));
     ws.getRow(1).height = 48;
     if (logo !== null) ws.addImage(logo, { tl: { col: 0.1, row: 0.15 }, ext: { width: 120, height: 46 } });
+    // At the top right, clear of the title.
+    if (clientLogo !== null && clientSize) ws.addImage(clientLogo, { tl: { col: Math.max(n - 1, 3), row: 0.15 }, ext: fitInto(clientSize, 140, 46) });
     const titleCell = ws.getCell(1, Math.min(3, n));
     titleCell.value = opts.title;
     titleCell.font = { name: "Calibri", size: 16, bold: true, color: { argb: NAVY } };
@@ -103,7 +108,7 @@ export function pdfMoney(usd: number | null | undefined) {
 }
 
 // An A4 report: logo and title on the first page, the blocks, and "Page n of m" footers.
-export async function buildPdf(opts: { title: string; subtitle?: string[]; blocks: PdfBlock[] }): Promise<Buffer> {
+export async function buildPdf(opts: { title: string; subtitle?: string[]; blocks: PdfBlock[]; clientLogo?: Buffer | null }): Promise<Buffer> {
   const doc = new PDFDocument({ size: "A4", margin: 40, bufferPages: true, info: { Title: opts.title, Author: "E-Tech Systems" } });
   const chunks: Buffer[] = [];
   doc.on("data", (c: Buffer) => chunks.push(c));
@@ -114,6 +119,7 @@ export async function buildPdf(opts: { title: string; subtitle?: string[]; block
   const ensure = (h: number) => { if (doc.y + h > bottom()) doc.addPage(); };
 
   if (LOGO_FULL_COLOR) doc.image(LOGO_FULL_COLOR, left, 36, { height: 40 });
+  if (opts.clientLogo) { try { doc.image(opts.clientLogo, left + width - 160, 36, { fit: [160, 40], align: "right", valign: "center" }); } catch { /* not a usable image: left out */ } }
   doc.font("Helvetica-Bold").fontSize(18).fillColor(PDF_NAVY).text(opts.title, left, 90, { width });
   const sub = [...(opts.subtitle ?? []), generatedLine()];
   doc.font("Helvetica").fontSize(9).fillColor(PDF_MUTED);

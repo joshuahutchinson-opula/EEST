@@ -7,6 +7,7 @@ import { availableStock, linkedQuantities, linkStock, releaseStock, takeStock, u
 import { InventoryError } from "../lib/inventory";
 import { DEVICE_CATEGORIES } from "../lib/categories";
 import { buildEquipmentSummaryDocx } from "../lib/docxDocuments";
+import { projectClientLogo } from "../lib/clientLogos";
 import { syncAssetLineItem, removeAssetLineItem } from "../lib/assetSync";
 import { releaseAssetDevices, syncAssetDevices } from "../lib/installSync";
 import { signFileUrls, toStoredFileUrls } from "../lib/uploads";
@@ -54,6 +55,7 @@ router.get("/:projectId/assets/equipment-summary", async (req: Request, res: Res
     );
     const buffer = await buildEquipmentSummaryDocx({
       project: projectResult.rows[0],
+      clientLogo: await projectClientLogo(projectId),
       assets: assetsResult.rows,
       generatedAt: new Date().toISOString(),
     });

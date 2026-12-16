@@ -5,6 +5,7 @@ import { demoClause } from "./demo";
 import { buildPdf, buildXlsx, PdfBlock } from "./exportFiles";
 import { PO_STAGE_LABELS, PoStage, isLate } from "./procurementMath";
 import { readStoredFile } from "./storage";
+import { projectClientLogo } from "./clientLogos";
 
 // Project exports (F35). Each export applies the same role rules as its screen, in its own queries:
 // technicians get Projects-pipeline work only, and no money, sales or client contacts.
@@ -102,7 +103,7 @@ const projectStatus: ExportDef = {
       { kind: "heading", text: "Recent photos" },
       ...(images.length ? [{ kind: "images" as const, images, captions }] : [{ kind: "text" as const, text: "No photos yet.", muted: true }]),
     ];
-    return { buffer: await buildPdf({ title: `${p.name} — Status report`, subtitle: [p.client, p.location].filter(Boolean), blocks }), filename: `${safeFile(p.name)} - Status report.pdf`, projectId: p.id };
+    return { buffer: await buildPdf({ clientLogo: await projectClientLogo(p.id), title: `${p.name} — Status report`, subtitle: [p.client, p.location].filter(Boolean), blocks }), filename: `${safeFile(p.name)} - Status report.pdf`, projectId: p.id };
   },
 };
 
@@ -124,7 +125,7 @@ const deviceList: ExportDef = {
       zone: d.zone, name: d.name, type: d.type, location: d.location, status: label(STATUS_LABELS, d.status), serial: d.serial_number, mac: d.mac_address, ip: d.ip_address,
       installedBy: d.completed_at ? d.assignee : "", installedAt: d.completed_at, commissioned: d.commissioned ? label(STATUS_LABELS, d.commissioned) : "", commissionedAt: d.commissioned === "pass" ? d.commissioned_at : null,
     }));
-    const buffer = await buildXlsx({ title: `${p.name} — Devices`, subtitle: [p.client], sheets: [{ name: "Devices", rows, columns: [
+    const buffer = await buildXlsx({ clientLogo: await projectClientLogo(p.id), title: `${p.name} — Devices`, subtitle: [p.client], sheets: [{ name: "Devices", rows, columns: [
       { header: "Zone", key: "zone", width: 20 }, { header: "Device", key: "name", width: 26 }, { header: "Type", key: "type", width: 16 }, { header: "Location", key: "location", width: 22 },
       { header: "Status", key: "status", width: 13 }, { header: "Serial", key: "serial", width: 18 }, { header: "MAC", key: "mac", width: 18 }, { header: "IP", key: "ip", width: 15 },
       { header: "Installed by", key: "installedBy", width: 15 }, { header: "Installed", key: "installedAt", type: "date", width: 13 },
@@ -147,7 +148,7 @@ const commissioningXlsx: ExportDef = {
   key: "commissioning-xlsx", label: "Commissioning results (Excel)", description: "Each device's commissioning result and notes.", format: "xlsx",
   async build(ctx) {
     const { p, rows, summary } = await commissioningData(ctx);
-    const buffer = await buildXlsx({ title: `${p.name} — Commissioning`, subtitle: [p.client, summary], sheets: [{ name: "Commissioning", rows: rows.map((r) => ({ ...r, status: label(STATUS_LABELS, r.status) })), columns: [
+    const buffer = await buildXlsx({ clientLogo: await projectClientLogo(p.id), title: `${p.name} — Commissioning`, subtitle: [p.client, summary], sheets: [{ name: "Commissioning", rows: rows.map((r) => ({ ...r, status: label(STATUS_LABELS, r.status) })), columns: [
       { header: "Device", key: "device_name", width: 28 }, { header: "Location", key: "location", width: 24 }, { header: "Result", key: "status", width: 11 },
       { header: "Notes", key: "notes", width: 50 }, { header: "Updated", key: "updated_at", type: "datetime", width: 20 },
     ] }] });
@@ -159,7 +160,7 @@ const commissioningPdf: ExportDef = {
   key: "commissioning-pdf", label: "Commissioning results (PDF)", description: "Each device's commissioning result and notes.", format: "pdf",
   async build(ctx) {
     const { p, rows, summary } = await commissioningData(ctx);
-    const buffer = await buildPdf({ title: `${p.name} — Commissioning results`, subtitle: [p.client, summary], blocks: [
+    const buffer = await buildPdf({ clientLogo: await projectClientLogo(p.id), title: `${p.name} — Commissioning results`, subtitle: [p.client, summary], blocks: [
       { kind: "table", empty: "No commissioning checks yet.", table: {
         columns: [{ header: "Device", width: 26 }, { header: "Location", width: 20 }, { header: "Result", width: 10, align: "center" }, { header: "Notes", width: 32 }, { header: "Updated", width: 14 }],
         rows: rows.map((r) => [r.device_name, r.location || "", label(STATUS_LABELS, r.status).toUpperCase(), r.notes || "", fmtDay(r.updated_at)]),
@@ -192,7 +193,7 @@ const projectProcurement: ExportDef = {
     )).rows.map((i) => ({ ...i, po_number: poNumber.get(i.order_id), unit_cost: i.unit_cost == null ? null : Number(i.unit_cost), line: i.unit_cost == null ? null : Number(i.unit_cost) * i.quantity }));
     const admin = !ctx.tech;
     const late = orders.filter((o) => o.late).length;
-    const buffer = await buildXlsx({ title: `${p.name} — Procurement`, subtitle: [p.client, `${orders.length} order${orders.length === 1 ? "" : "s"}, ${late} late`], sheets: [
+    const buffer = await buildXlsx({ clientLogo: await projectClientLogo(p.id), title: `${p.name} — Procurement`, subtitle: [p.client, `${orders.length} order${orders.length === 1 ? "" : "s"}, ${late} late`], sheets: [
       { name: "Orders", rows: orders, columns: [
         { header: "PO number", key: "po_number", width: 14 }, ...(admin ? [{ header: "Supplier", key: "supplier", width: 20 }] : []),
         { header: "Stage", key: "stage", width: 18 }, { header: "Ordered", key: "ordered_date", type: "date" as const, width: 13 },
@@ -227,7 +228,7 @@ const projectTasks: ExportDef = {
     });
     const open = rows.filter((r) => r.status !== "Complete").length;
     const overdue = rows.filter((r) => r.overdue).length;
-    const buffer = await buildXlsx({ title: `${p.name} — Tasks`, subtitle: [p.client, `${rows.length} tasks, ${open} open, ${overdue} overdue`], sheets: [{ name: "Tasks", rows, columns: [
+    const buffer = await buildXlsx({ clientLogo: await projectClientLogo(p.id), title: `${p.name} — Tasks`, subtitle: [p.client, `${rows.length} tasks, ${open} open, ${overdue} overdue`], sheets: [{ name: "Tasks", rows, columns: [
       { header: "Task", key: "title", width: 40 }, { header: "Assignee", key: "assignee", width: 16 }, { header: "Status", key: "status", width: 12 }, { header: "Priority", key: "priority", width: 10 },
       { header: "Due", key: "due_date", type: "date", width: 13 }, { header: "Overdue", key: "overdue", width: 10 }, { header: "Days overdue", key: "overdueDays", type: "number", width: 13 },
       { header: "Completed", key: "completed_at", type: "date", width: 13 }, { header: "Created", key: "created_at", type: "date", width: 13 }, { header: "Details", key: "description", width: 44 },
