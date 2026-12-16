@@ -33,11 +33,11 @@ const mapRow = (row: any) => ({
   createdAt: row.created_at,
   updatedAt: row.updated_at,
   // EEST-019 (Planner): bucket and order, several assignees (assignee is the first), start date,
-  // repeat, checklist count (and items when shown on the card), the card preview, counts.
+  // repeat, checklist count and items (always shown on the card, EEST-035), the card preview, counts.
   assignees: row.assignees?.length ? row.assignees : row.assignee ? [row.assignee] : [],
   bucketId: row.bucket_id || null, sortOrder: row.sort_order === null || row.sort_order === undefined ? null : Number(row.sort_order),
   startDate: row.start_date ? new Date(row.start_date).toISOString().slice(0, 10) : null,
-  repeat: row.repeat || null, showChecklist: row.show_checklist === true, notesInternal: row.notes_internal === true,
+  repeat: row.repeat || null, notesInternal: row.notes_internal === true,
   createdBy: row.created_by || null, completedAt: row.completed_at || null,
   ...(row.cl_total !== undefined ? { checklist: { done: Number(row.cl_done ?? 0), total: Number(row.cl_total ?? 0), items: row.cl_items || undefined } } : {}),
   ...(row.preview ? { preview: { ...row.preview, url: row.preview.kind === "file" ? signFileUrl(row.preview.url) : row.preview.url } } : {}),
@@ -52,7 +52,7 @@ const MAINT_COUNTS = `(SELECT COUNT(*) FROM maintenance_items mi WHERE mi.task_i
   (SELECT COUNT(*) FROM maintenance_items mi WHERE mi.task_id = tasks.id AND mi.serviced_at IS NOT NULL) AS maint_done`;
 const PLAN_EXTRAS = `(SELECT COUNT(*) FROM task_checklist_items c WHERE c.task_id = tasks.id) AS cl_total,
   (SELECT COUNT(*) FROM task_checklist_items c WHERE c.task_id = tasks.id AND c.done) AS cl_done,
-  CASE WHEN tasks.show_checklist THEN (SELECT COALESCE(json_agg(json_build_object('id', c.id, 'text', c.text, 'done', c.done) ORDER BY c.sort_order, c.created_at), '[]') FROM task_checklist_items c WHERE c.task_id = tasks.id) END AS cl_items,
+  (SELECT COALESCE(json_agg(json_build_object('id', c.id, 'text', c.text, 'done', c.done) ORDER BY c.sort_order, c.created_at), '[]') FROM task_checklist_items c WHERE c.task_id = tasks.id) AS cl_items,
   (SELECT json_build_object('id', a.id, 'name', a.name, 'url', a.url, 'kind', a.kind, 'fileType', a.file_type) FROM task_attachments a WHERE a.id = tasks.preview_attachment_id) AS preview,
   (SELECT COUNT(*) FROM task_comments c WHERE c.task_id = tasks.id) AS comment_count,
   (SELECT COUNT(*) FROM task_attachments a WHERE a.task_id = tasks.id) AS attachment_count`;
@@ -157,7 +157,7 @@ router.patch("/:projectId/:id", async (req: Request, res: Response) => {
       { key: "bucketId", column: "bucket_id" }, { key: "sortOrder", column: "sort_order" },
       { key: "startDate", column: "start_date", clearable: true },
       { key: "repeat", column: "repeat", clearable: true, toParam: (v: Repeat) => JSON.stringify(v) },
-      { key: "showChecklist", column: "show_checklist" }, { key: "notesInternal", column: "notes_internal" },
+      { key: "notesInternal", column: "notes_internal" },
       { key: "previewAttachmentId", column: "preview_attachment_id", clearable: true },
     ], 3);
     if (!sets.length) return res.json(mapRow(await loadTask(id)));

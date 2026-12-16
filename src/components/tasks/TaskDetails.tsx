@@ -274,7 +274,6 @@ export function TaskDetailsPanel({ projectId, task, plan, subcontractors, onChan
         <div>
           <div className="flex items-center justify-between mb-1">
             <p className={field}>Checklist {details && details.checklist.length > 0 && `${details.checklist.filter((c) => c.done).length}/${details.checklist.length}`}</p>
-            <label className="flex items-center gap-1.5 text-meta text-[#8b949e] cursor-pointer"><input type="checkbox" checked={!!task.showChecklist} onChange={(e) => save({ showChecklist: e.target.checked })} /> Show on card</label>
           </div>
           {!details ? <Skeleton className="h-6 w-full" /> : (
             <div className="space-y-1">

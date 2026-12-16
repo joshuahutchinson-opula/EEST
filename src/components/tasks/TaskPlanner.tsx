@@ -414,7 +414,7 @@ function TaskCard({ task, subcontractors, selected, selecting, onSelect, onOpen,
         <button title={task.status === "complete" ? "Mark not complete" : "Complete"} onClick={(e) => { e.stopPropagation(); onStatus(task.status === "complete" ? "todo" : "complete"); }} className={clsx("mt-0.5 w-4 h-4 rounded-full border-2 flex items-center justify-center flex-shrink-0 cursor-pointer", task.status === "complete" ? "bg-emerald-500 border-emerald-500" : "border-[#484f58] hover:border-white/50")}>{task.status === "complete" && <CheckCircle2 className="w-2.5 h-2.5 text-white" />}</button>
         <p className={clsx("flex-1 text-body font-bold break-words", task.status === "complete" ? "text-[#8b949e] line-through" : "text-white")}>{task.title}</p>
       </div>
-      {task.showChecklist && task.checklist?.items && task.checklist.items.length > 0 && (
+      {task.checklist?.items && task.checklist.items.length > 0 && (
         <div className="space-y-0.5 pl-6" onClick={(e) => e.stopPropagation()}>
           {task.checklist.items.map((c) => <label key={c.id} className="flex items-center gap-1.5 text-meta cursor-pointer"><input type="checkbox" checked={c.done} onChange={(e) => onTick(c.id, e.target.checked)} /><span className={c.done ? "text-[#8b949e] line-through" : "text-[#e6edf3]"}>{c.text}</span></label>)}
         </div>

@@ -165,7 +165,7 @@ export interface CamsTaskMessage { id: number; side: "etech" | "client"; author:
 export interface Task { id: string; projectId: string; title: string; description?: string; assignee?: string; subcontractorId?: string; status: TaskStatus; priority: TaskPriority; dueDate?: string; createdAt: string; updatedAt: string; cams?: TaskCams; completionNotes?: string; maintenance?: { total: number; serviced: number; clientAnswer?: ClientAnswer | null };
   // EEST-019 (Planner).
   assignees?: string[]; bucketId?: string | null; sortOrder?: number | null; startDate?: string | null; repeat?: TaskRepeat | null;
-  showChecklist?: boolean; notesInternal?: boolean; createdBy?: string | null; completedAt?: string | null;
+  notesInternal?: boolean; createdBy?: string | null; completedAt?: string | null;
   checklist?: { done: number; total: number; items?: { id: string; text: string; done: boolean }[] }; preview?: TaskAttachment; commentCount?: number; attachmentCount?: number;
   previewAttachmentId?: string | null; nextTask?: Task; }
 export interface TaskRepeat { freq: "daily" | "weekdays" | "weekly" | "monthly" | "yearly" | "custom"; every?: number; unit?: "day" | "week" | "month" | "year" }
