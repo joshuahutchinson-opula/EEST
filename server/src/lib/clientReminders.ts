@@ -65,7 +65,7 @@ export async function sendClientReminders(): Promise<number> {
       const details = sentTo.length
         ? `${which} reminder about change order "${co.title}" emailed to ${sentTo.join(", ")}.`
         : `${which} reminder about change order "${co.title}" not emailed (${co.client_reminders_off ? "client reminders are off for this project" : "no client contact with an email could be emailed"}).`;
-      await pool.query(`INSERT INTO audit_logs (project_id, event, details, user_name) VALUES ($1, 'Client reminder', $2, 'EEST')`, [co.project_id, details]);
+      await pool.query(`INSERT INTO audit_logs (project_id, event, details, user_name) VALUES ($1, 'Client reminder', $2, 'Operations Center')`, [co.project_id, details]);
     }
   } catch (err) {
     console.error("[client-reminders] Check failed:", err);
@@ -92,7 +92,7 @@ export async function sendApprovalRequest(changeOrderId: string): Promise<string
       ], "", { label: "Review the change order in CAMS", href: camsPortalUrl() });
       if (await sendExternalMail(u.email, `Your approval is needed: ${co.title}`, html)) sentTo.push(u.email);
     }
-    await pool.query(`INSERT INTO audit_logs (project_id, event, details, user_name) VALUES ($1, 'Client approval request', $2, 'EEST')`, [
+    await pool.query(`INSERT INTO audit_logs (project_id, event, details, user_name) VALUES ($1, 'Client approval request', $2, 'Operations Center')`, [
       co.project_id, sentTo.length ? `Approval request for change order "${co.title}" emailed to ${sentTo.join(", ")}.` : `Approval request for change order "${co.title}" not emailed (${contacts.length ? "the email couldn't be sent" : "the client has no contact with an email"}).`,
     ]);
   } catch (err) {

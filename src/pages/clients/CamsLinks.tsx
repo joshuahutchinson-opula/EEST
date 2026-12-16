@@ -93,7 +93,7 @@ export function CamsClientLinksPanel() {
     <div className="space-y-3">
       <div>
         <h2 className="text-white font-bold text-[15px]">Client links</h2>
-        <p className="text-[#8b949e] text-body mt-0.5">A client exists once and appears in both apps. EEST owns the client and its sites. CAMS shows each client by its code (the full name is shown there to staff only): changing the code here renames it in CAMS, and new clients and sites are created there. Confirm or correct each match below: nothing links until you do.</p>
+        <p className="text-[#8b949e] text-body mt-0.5">A client exists once and appears in both apps. Operations Center owns the client and its sites. CAMS shows each client by its code (the full name is shown there to staff only): changing the code here renames it in CAMS, and new clients and sites are created there. Confirm or correct each match below: nothing links until you do.</p>
       </div>
       {(data.needsCode ?? []).length > 0 && (
         <div className="rounded-2xl p-4 space-y-1" style={G.card}>
@@ -119,7 +119,7 @@ export function CamsClientLinksPanel() {
                 <div className="flex items-center gap-2">
                   <select value={value} onChange={(e) => setPick({ ...pick, [c.camsId]: e.target.value })} className={select} style={{ ...G.input, background: "#0d1117", color: "#e6edf3" }}>
                     <option value="">Pick a client…</option>
-                    <option value="new">Create "{c.camsName}" in EEST</option>
+                    <option value="new">Create "{c.camsName}" in Operations Center</option>
                     {data.unlinkedClients.map((x) => <option key={x.id} value={x.id}>{lab(x.code, x.name)}</option>)}
                   </select>
                   <button onClick={() => value && link(c.camsId, value)} disabled={!value || busy === c.camsId} className="h-8 px-3 rounded-lg text-white text-meta font-bold cursor-pointer disabled:opacity-40" style={{ background: "#10b981" }}>{busy === c.camsId ? "Linking…" : "Confirm"}</button>

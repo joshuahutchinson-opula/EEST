@@ -106,7 +106,7 @@ export async function notifyTaskAssigned(taskId: string, assignedBy: string, nam
     for (const to of new Set(who.map((n) => emailForTeamMember(n)).filter((e): e is string => !!e))) {
       await taskMail(to, `Task assigned: ${t.title}`, "You've been assigned a task", [
         ["Task", t.title], ["Project", t.project_name], ["Priority", t.priority], ["Due", dateText(t.due_date)], ["Assigned by", assignedBy],
-      ], "You're receiving this because a task was assigned to you in EEST.", { label: "Open the task", path: taskLink(t.project_id, t.id) });
+      ], "You're receiving this because a task was assigned to you in Operations Center.", { label: "Open the task", path: taskLink(t.project_id, t.id) });
     }
   } catch (err) {
     console.error(`[alerts] Task assignment alert failed for ${taskId}:`, err);
@@ -121,7 +121,7 @@ export async function emailTaskComment(taskId: string, emails: string[], heading
     if (!t || t.project_is_demo) return;
     for (const to of new Set(emails.map((e) => e.toLowerCase()))) {
       await taskMail(to, `${heading}: ${t.title}`, heading, [["Task", t.title], ["Project", t.project_name], ["From", author], ["Comment", body.slice(0, 500)]],
-        "You're receiving this because of a comment on a task in EEST.", { label: "Open the task", path: taskLink(t.project_id, t.id) });
+        "You're receiving this because of a comment on a task in Operations Center.", { label: "Open the task", path: taskLink(t.project_id, t.id) });
     }
   } catch (err) {
     console.error(`[alerts] Task comment email failed for ${taskId}:`, err);
@@ -148,9 +148,9 @@ export async function sendTaskDigests(force = false): Promise<number> {
         const url = i.link ? absoluteLink(i.link) : null;
         return `<li style="margin:4px 0">${url ? `<a href="${esc(url)}">${esc(i.line)}</a>` : esc(i.line)}</li>`;
       }).join("");
-      await sendMail([to], `Your EEST tasks: ${items.length} update${items.length === 1 ? "" : "s"}`, `<div style="font-family:Calibri,Arial,sans-serif;font-size:14px;color:#1f2937">
+      await sendMail([to], `Your Operations Center tasks: ${items.length} update${items.length === 1 ? "" : "s"}`, `<div style="font-family:Calibri,Arial,sans-serif;font-size:14px;color:#1f2937">
   <h2 style="color:#1D4D89;margin:0 0 12px">Your task updates</h2><ul style="padding-left:18px">${list}</ul>
-  <p style="color:#9ca3af;font-size:12px;margin-top:18px">You chose one daily email for task updates. Change this under the bell in EEST.</p></div>`);
+  <p style="color:#9ca3af;font-size:12px;margin-top:18px">You chose one daily email for task updates. Change this under the bell in Operations Center.</p></div>`);
       await pool.query(`UPDATE task_email_digest SET sent_at = NOW() WHERE id = ANY($1)`, [items.map((i) => i.id)]);
       sent++;
     }
@@ -184,7 +184,7 @@ export async function sendOverdueAlerts(): Promise<number> {
       for (const to of isMailConfigured() ? new Set(names.map((n) => emailForTeamMember(n)).filter((e): e is string => !!e)) : []) {
         await sendMail([to], `Overdue task: ${t.title}`, layout("A task assigned to you is overdue", [
           ["Task", t.title], ["Project", t.project_name], ["Priority", t.priority], ["Was due", dateText(t.due_date)],
-        ], "Sent once per overdue task by EEST's daily check.", { label: "Open the task", path: taskLink(t.project_id, t.id) }));
+        ], "Sent once per overdue task by Operations Center's daily check.", { label: "Open the task", path: taskLink(t.project_id, t.id) }));
         sent++;
       }
       await pool.query(`UPDATE tasks SET overdue_notified_at = NOW() WHERE id = $1`, [t.id]);

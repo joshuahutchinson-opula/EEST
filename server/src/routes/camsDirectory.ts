@@ -28,7 +28,7 @@ router.post("/clients", keyed, async (req: Request, res: Response) => {
     if (linked) return res.json({ eest_client_id: linked.id });
     // INT-9: CAMS names clients by their code, so the name is matched against codes too.
     const same = (await pool.query(`SELECT id FROM clients WHERE lower(trim(name)) = lower($1) OR lower(trim(code)) = lower($1)`, [name])).rows[0];
-    if (same) return res.status(409).json({ error: `EEST already has a client called ${name}. An admin can match them on Clients › CAMS.`, needs_match: true });
+    if (same) return res.status(409).json({ error: `Operations Center already has a client called ${name}. An admin can match them on Clients › CAMS.`, needs_match: true });
     // Its CAMS name becomes its code (when it can be one) and its name until an admin adds the full name.
     const code = codeFromCamsName(name);
     const created = (await pool.query(`INSERT INTO clients (name, code, cams_client_id, full_name_needed) VALUES ($1, $2, $3, TRUE) RETURNING id`, [name, code, camsId])).rows[0];
@@ -47,7 +47,7 @@ router.put("/clients/logos", keyed, async (req: Request, res: Response) => {
   if (!camsId) return res.status(400).json({ error: "cams_client_id is required" });
   try {
     const client = (await pool.query(`SELECT id, name FROM clients WHERE cams_client_id = $1`, [camsId])).rows[0];
-    if (!client) return res.status(409).json({ error: "That CAMS client isn't linked to an EEST client yet" });
+    if (!client) return res.status(409).json({ error: "That CAMS client isn't linked to an Operations Center client yet" });
     const applied = await applyCamsLogos(client.id, req.body?.logos);
     if (applied) await logCamsLink("CAMS link", `Logos for ${client.name} updated from CAMS.`, VIA);
     res.json({ applied });
@@ -65,7 +65,7 @@ router.post("/sites", keyed, async (req: Request, res: Response) => {
   if (!camsClientId || !zoneId || !name) return res.status(400).json({ error: "cams_client_id, cams_zone_id and name are required" });
   try {
     const client = (await pool.query(`SELECT id, name FROM clients WHERE cams_client_id = $1`, [camsClientId])).rows[0];
-    if (!client) return res.status(409).json({ error: "That CAMS client isn't linked to an EEST client yet" });
+    if (!client) return res.status(409).json({ error: "That CAMS client isn't linked to an Operations Center client yet" });
     const linked = (await pool.query(`SELECT id FROM client_sites WHERE cams_zone_id = $1`, [zoneId])).rows[0];
     if (linked) return res.json({ eest_site_id: linked.id });
     const same = (await pool.query(`SELECT id, cams_zone_id FROM client_sites WHERE client_id = $1 AND lower(trim(name)) = lower($2)`, [client.id, name])).rows[0];

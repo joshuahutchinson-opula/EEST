@@ -45,7 +45,7 @@ async function project(c: PoolClient, client: { id: string; name: string }, site
      JSON.stringify(p.team.map((n) => ({ ...member(n), role: "Collaborator" }))), JSON.stringify(p.history.map(([stage, ago]) => ({ stage, date: day(-ago) }))),
      p.stage, p.completedAgo != null ? at(-p.completedAgo, 15) : null, at(-created, 9), at(-(p.completedAgo ?? 1), 14)]
   )).rows[0].id;
-  await c.query(`INSERT INTO audit_logs (project_id, event, details, user_name, created_at) VALUES ($1, 'Demo data', 'Demo project added for the client portal (nothing is sent for it).', 'EEST', NOW())`, [id]);
+  await c.query(`INSERT INTO audit_logs (project_id, event, details, user_name, created_at) VALUES ($1, 'Demo data', 'Demo project added for the client portal (nothing is sent for it).', 'Operations Center', NOW())`, [id]);
   return id;
 }
 

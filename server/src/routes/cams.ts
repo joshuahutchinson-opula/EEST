@@ -249,7 +249,7 @@ router.post("/client-links", requireAdmin, async (req: Request, res: Response) =
       if ((await pool.query(`SELECT 1 FROM clients WHERE lower(trim(name)) = lower(trim($1)) OR lower(trim(code)) = lower(trim($1))`, [camsClient.name])).rows.length) return res.status(409).json({ error: `A client called ${camsClient.name} already exists. Pick it instead.` });
       // Its CAMS name becomes its code and its name until an admin adds the full name.
       const code = codeFromCamsName(camsClient.name);
-      if (!code) return res.status(400).json({ error: `${camsClient.name} can't be used as a code (up to 10 letters or digits). Add the client in EEST with its code, then match it here.` });
+      if (!code) return res.status(400).json({ error: `${camsClient.name} can't be used as a code (up to 10 letters or digits). Add the client in Operations Center with its code, then match it here.` });
       client = (await pool.query(`INSERT INTO clients (name, code, full_name_needed) VALUES ($1, $2, TRUE) RETURNING id, name, code, cams_client_id`, [camsClient.name, code])).rows[0];
     }
     // The client's previous CAMS client (if any) is unlinked on CAMS's side.

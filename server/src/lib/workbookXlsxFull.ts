@@ -40,7 +40,7 @@ function setFormats(ws: ExcelJS.Worksheet, formats: Record<string, string>) {
 
 export async function buildFullWorkbookXlsx(wb: ProjectWorkbook): Promise<Buffer> {
   const book = new ExcelJS.Workbook();
-  book.creator = "E-Tech Systems — EEST";
+  book.creator = "E-Tech Systems — Operations Center";
   const counted = (cat: TotalsCategory) => countedLineItems(cat.lineItems) as WorkbookLineItem[];
 
   // --- Cover ---------------------------------------------------------------------------------

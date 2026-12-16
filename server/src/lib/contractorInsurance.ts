@@ -29,7 +29,7 @@ export async function sendInsuranceReminders(): Promise<number> {
   <h2 style="color:#1D4D89;margin:0 0 12px">Contractor insurance ${c.expired ? "expired" : "expiring"}</h2>
   <p>${esc(details)} Ask them for the new certificate and update the date on Clients → Contractors.</p>
   ${url ? `<p style="margin:16px 0"><a href="${esc(url)}" style="background:#1D4D89;color:#fff;text-decoration:none;padding:9px 16px;border-radius:6px;font-weight:bold">Open Contractors</a></p>` : ""}
-  <p style="color:#9ca3af;font-size:12px;margin-top:18px">Sent once per expiry date by EEST's daily check.</p>
+  <p style="color:#9ca3af;font-size:12px;margin-top:18px">Sent once per expiry date by Operations Center's daily check.</p>
 </div>`);
       }
       await pool.query(`UPDATE contractor_companies SET insurance_reminded_for = insurance_expiry WHERE id = $1`, [c.id]);

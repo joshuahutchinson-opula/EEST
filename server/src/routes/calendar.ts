@@ -35,7 +35,7 @@ function mapEvent(e: any, email: string) {
     isAllDay: !!e.isAllDay,
     location: e.location?.displayName || "",
     notes: e.bodyPreview || "",
-    isTaskEvent: (e.categories || []).includes("EEST Task"),
+    isTaskEvent: (e.categories || []).some((c: string) => c === "Operations Center Task" || c === "EEST Task"),
     webLink: e.webLink,
   };
 }

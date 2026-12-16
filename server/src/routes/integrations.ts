@@ -25,7 +25,7 @@ router.use((req: Request, res: Response, next: NextFunction) => {
   if (!checkIntegrationKey(req, res)) return;
   const email = (req.header("x-user-email") || "").trim().toLowerCase();
   const member = email ? teamDirectory().find((m) => m.email === email) : undefined;
-  if (!member) return res.status(403).json({ error: "X-User-Email isn't an EEST team member" });
+  if (!member) return res.status(403).json({ error: "X-User-Email isn't an Operations Center team member" });
   (req as any).integrationMember = member;
   // Downstream helpers see a Tech session for this person.
   (req as any).user = { email: member.email, name: auditName(member), role: "tech" };

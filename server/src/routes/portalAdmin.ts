@@ -60,7 +60,7 @@ const mapCompany = (c: any) => ({
 });
 
 const kindOf = (req: Request): Kind | null => (req.params.kind === "clients" || req.params.kind === "contractors" ? req.params.kind : null);
-const CLIENTS_USE_CAMS = "Clients use CAMS as their portal now, so they can't be given EEST portal access";
+const CLIENTS_USE_CAMS = "Clients use CAMS as their portal now, so they can't be given Operations Center portal access";
 const NAMED_ONLY = "Contractor portal access is for named people only: invite each person by email instead";
 
 // ── Field checks ───────────────────────────────────────────────────────────

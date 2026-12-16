@@ -585,7 +585,7 @@ export async function initDB() {
           WHERE kind = 'unit' AND status = 'checked_out' AND project_id IS NOT NULL RETURNING id, project_id
         )
         INSERT INTO inventory_transactions (item_id, user_name, action, quantity, project_id, status_after, quantity_after, notes, created_at)
-        SELECT id, 'EEST', 'reserve', 1, project_id, 'reserved', 1, 'Converted from checked out to reserved for the project', clock_timestamp() FROM conv`);
+        SELECT id, 'Operations Center', 'reserve', 1, project_id, 'reserved', 1, 'Converted from checked out to reserved for the project', clock_timestamp() FROM conv`);
       await client.query(`
         WITH conv AS (
           UPDATE inventory_items SET status = 'in_storage', holder_name = NULL, holder_email = NULL, project_id = NULL,
@@ -593,7 +593,7 @@ export async function initDB() {
           WHERE kind = 'unit' AND status = 'checked_out' RETURNING id, location_id
         )
         INSERT INTO inventory_transactions (item_id, user_name, action, quantity, location_id, status_after, quantity_after, notes, created_at)
-        SELECT id, 'EEST', 'check_in', 1, location_id, 'in_storage', 1, 'Converted from checked out to in storage', clock_timestamp() FROM conv`);
+        SELECT id, 'Operations Center', 'check_in', 1, location_id, 'in_storage', 1, 'Converted from checked out to in storage', clock_timestamp() FROM conv`);
       const loose = await client.query(`
         SELECT ii.id, ii.quantity_on_hand, ii.location_id,
                -(COALESCE(SUM(it.quantity) FILTER (WHERE it.action = 'check_out'), 0) + COALESCE(SUM(it.quantity) FILTER (WHERE it.action = 'check_in'), 0))::int AS outstanding
@@ -605,13 +605,13 @@ export async function initDB() {
         await client.query(`UPDATE inventory_items SET quantity_on_hand = $2, updated_at = NOW() WHERE id = $1`, [r.id, after]);
         await client.query(
           `INSERT INTO inventory_transactions (item_id, user_name, action, quantity, location_id, quantity_after, notes, created_at)
-           VALUES ($1, 'EEST', 'check_in', $2, $3, $4, 'Converted from checked out to in storage', clock_timestamp())`,
+           VALUES ($1, 'Operations Center', 'check_in', $2, $3, $4, 'Converted from checked out to in storage', clock_timestamp())`,
           [r.id, r.outstanding, r.location_id, after]
         );
       }
       await client.query(`
         INSERT INTO inventory_transactions (item_id, user_name, action, quantity, project_id, quantity_after, notes, created_at)
-        SELECT DISTINCT ON (it.item_id, it.project_id) it.item_id, 'EEST', 'reserve', 0, it.project_id, ii.quantity_on_hand, 'Converted from checked out to reserved for the project', clock_timestamp()
+        SELECT DISTINCT ON (it.item_id, it.project_id) it.item_id, 'Operations Center', 'reserve', 0, it.project_id, ii.quantity_on_hand, 'Converted from checked out to reserved for the project', clock_timestamp()
         FROM inventory_transactions it JOIN inventory_items ii ON ii.id = it.item_id
         WHERE ii.kind = 'bulk' AND it.action = 'check_out' AND it.project_id IS NOT NULL`);
       await client.query(`INSERT INTO app_settings (key, value, updated_by) VALUES ('eest009_checked_out_converted', 'true', 'System') ON CONFLICT (key) DO NOTHING`);
@@ -1457,7 +1457,7 @@ async function moveLegacyProcurementTables(client: import("pg").PoolClient) {
         FROM procurement_orders po JOIN projects p ON p.id = po.project_id
         ON CONFLICT (legacy_id) DO NOTHING RETURNING id, stage, created_at`);
       for (const o of moved.rows) {
-        await client.query(`INSERT INTO purchase_order_events (order_id, stage, occurred_at, note, logged_by) VALUES ($1, 'ordered', $2, 'Moved from the old procurement table', 'EEST')`, [o.id, o.created_at]);
+        await client.query(`INSERT INTO purchase_order_events (order_id, stage, occurred_at, note, logged_by) VALUES ($1, 'ordered', $2, 'Moved from the old procurement table', 'Operations Center')`, [o.id, o.created_at]);
       }
       if (old.i) {
         await client.query(`

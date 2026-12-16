@@ -26,7 +26,7 @@ function taskEventBody(t: any) {
     start: { dateTime: `${start}T00:00:00`, timeZone: CALENDAR_TIME_ZONE },
     end: { dateTime: `${nextDay(due)}T00:00:00`, timeZone: CALENDAR_TIME_ZONE },
     showAs: "free",
-    categories: ["EEST Task"],
+    categories: ["Operations Center Task"],
     body: { contentType: "text", content: `${t.description || ""}\n\nProject: ${t.project_name}\nPriority: ${t.priority}\nStatus: ${t.status}${appBaseUrl() ? `\n${appBaseUrl()}` : ""}`.trim() },
   };
 }

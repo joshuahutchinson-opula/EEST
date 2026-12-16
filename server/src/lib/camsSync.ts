@@ -32,7 +32,7 @@ export function queueCams(kind: CamsOutboxKind, ref: string, actor?: string | nu
 export const codeFromCamsName = (name: string): string | null => (/^[A-Za-z0-9]{1,10}$/.test(name.trim()) ? name.trim().toUpperCase() : null);
 
 // Cross-app actions go on EEST's audit log (no project), as "<who> (via CAMS)" when CAMS did it.
-export async function logCamsLink(event: string, details: string, userName = "EEST"): Promise<void> {
+export async function logCamsLink(event: string, details: string, userName = "Operations Center"): Promise<void> {
   await pool.query(`INSERT INTO audit_logs (project_id, event, details, user_name) VALUES (NULL, $1, $2, $3)`, [event, details, userName]).catch((err) => console.error("[cams-sync] audit failed:", err));
 }
 

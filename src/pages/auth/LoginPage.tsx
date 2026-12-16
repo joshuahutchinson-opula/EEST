@@ -5,7 +5,7 @@ import logoImg from "../../assets/2026-06-14_21.13.34_e-techsystemsja.com_2f5139
 import { API_BASE } from "../../api";
 
 export const AUTH_ERROR_MESSAGES: Record<string, string> = {
-  domain_not_allowed: "Only @e-techsystemsja.com accounts can sign in to EEST.",
+  domain_not_allowed: "Only @e-techsystemsja.com accounts can sign in to Operations Center.",
   state_mismatch: "Your sign-in session expired before it could complete. Please try again.",
   missing_state: "Your sign-in session expired before it could complete. Please try again.",
   missing_code: "Microsoft didn't return a sign-in code. Please try again.",

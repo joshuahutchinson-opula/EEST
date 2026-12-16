@@ -1,4 +1,4 @@
-DEMO DOCUMENT - sample data for showcasing EEST. Not a real document.
+DEMO DOCUMENT - sample data for showcasing Operations Center. Not a real document.
 
 Kingston Fibre Splicing Co.
 OTDR test results: Coral Bay Medical Centre, Server Room to Corridors
