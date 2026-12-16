@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { AnimatePresence, motion } from "motion/react";
-import { ArrowDown, ArrowUp, CheckCircle2, ExternalLink, FolderKanban, LayoutGrid, Link2, List, MapPin, Package, Pencil, Plus, Search, Trash2, Truck, Upload, X } from "lucide-react";
+import { ArrowDown, ArrowUp, CheckCircle2, ExternalLink, FolderKanban, LayoutGrid, Link2, List, MapPin, Package, Pencil, Plus, Search, Trash2, Truck, X } from "lucide-react";
 import { clsx } from "clsx";
 import { API } from "../../api";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { EmptyState } from "../../components/EmptyState";
 import { OrderFormModal, ReceiveInto, STAGE_COLOR, StageModal, Overlay, orderProjectLabel } from "../../components/Procurement";
-import { NewOrderFromFileModal, OrderDocuments } from "../../components/OrderFiles";
+import { OrderDocuments } from "../../components/OrderFiles";
 import { G } from "../../lib/constants";
 import { isTechRole, useAutoTutorial, useCurrency, useRole, useSessionUser } from "../../lib/contexts";
 import { copyLink, goTo, setUrl } from "../../lib/router";
@@ -23,8 +23,7 @@ export const PROCUREMENT_STEPS: TutorialStep[] = [
   { target: "proc-summary", title: "At a glance", description: "Open orders, what's arriving in the next 7 days, and what reached site this month. Click one to filter the page." },
   { target: "proc-filters", title: "Find an order", description: "Search by PO number, tracking number, item or supplier, or filter by client, project, supplier and stage." },
   { target: "proc-views", title: "Board or list", description: "The board has a column per stage; the list is a sortable table. Your choice is remembered." },
-  { target: "proc-new", title: "New order", description: "Add an order for a project, or for warehouse stock with no project. Open any order to log updates, tick items received and attach its papers." },
-  { target: "proc-from-file", title: "New order from file", description: "Upload a QuickBooks PO or a supplier's quote or confirmation. Check what was read, match the items to the Device Library, and the order is created with the file attached. On an order, Read a file to update it from a confirmation, invoice, shipping document or packing list." },
+  { target: "proc-new", title: "New order", description: "Add an order for a project, or for warehouse stock with no project. Attach files at the top of the form: a QuickBooks PO or a supplier's quote or confirmation fills in the order for you to check, and every file is attached when you save. Open any order to log updates, tick items received, attach more papers, or Read a file to update it from a confirmation, invoice, shipping document or packing list." },
 ];
 
 type Summary = "open" | "arriving" | "delivered" | null;
@@ -67,7 +66,6 @@ export function ProcurementPage({ navigate }: { navigate: (p: Page) => void }) {
   const [openId, setOpenId] = useState<string | null>(() => localStorage.getItem("procurement_open_order"));
   const [adding, setAdding] = useState(false);
   // EEST-017: New order from file, and the file to read on an order opened from it.
-  const [fromFile, setFromFile] = useState(false);
   const [readDocId, setReadDocId] = useState<string | null>(null);
 
   const load = useCallback(() => API.procurement.list().then(setOrders).catch(() => { setOrders([]); toast.error("Failed to load orders"); }), []);
@@ -135,8 +133,7 @@ export function ProcurementPage({ navigate }: { navigate: (p: Page) => void }) {
 
   return (
     <div className="px-3 md:px-5 py-4 md:py-6 max-w-[1600px] mx-auto w-full space-y-4">
-      {fromFile && <NewOrderFromFileModal onClose={() => setFromFile(false)} onCreated={(o) => { setFromFile(false); setOrders((p) => [o, ...(p ?? [])]); setOpenId(o.id); }} onUpdateExisting={(orderId, docId) => { setFromFile(false); setReadDocId(docId); setOpenId(orderId); }} />}
-      {adding && <OrderFormModal projectId={null} pickProject onClose={() => setAdding(false)} onSaved={(o) => { setAdding(false); setOrders((p) => [o, ...(p ?? [])]); setOpenId(o.id); }} />}
+      {adding && <OrderFormModal projectId={null} pickProject onClose={() => setAdding(false)} onSaved={(o) => { setAdding(false); setOrders((p) => [o, ...(p ?? [])]); setOpenId(o.id); }} onUpdateExisting={(orderId, docId) => { setAdding(false); setReadDocId(docId); setOpenId(orderId); }} />}
       <div className="flex items-center justify-between gap-3 flex-wrap">
         <h1 className="text-white font-extrabold text-xl md:text-2xl tracking-tight">Procurement</h1>
         <div className="flex items-center gap-2">
@@ -145,7 +142,6 @@ export function ProcurementPage({ navigate }: { navigate: (p: Page) => void }) {
               <button key={v} onClick={() => setView(v)} className={clsx("h-9 px-3 flex items-center gap-1.5 text-body font-bold cursor-pointer", view === v ? "text-white bg-white/[0.10]" : "text-[#a3acb9]")}>{v === "board" ? <LayoutGrid className="w-3.5 h-3.5" /> : <List className="w-3.5 h-3.5" />}{v === "board" ? "Board" : "List"}</button>
             ))}
           </div>
-          {admin && <button data-tour="proc-from-file" onClick={() => setFromFile(true)} className="flex items-center gap-1.5 h-9 px-3 rounded-xl text-white text-body font-bold cursor-pointer" style={G.btn}><Upload className="w-3.5 h-3.5" /> New order from file</button>}
           {admin && <button data-tour="proc-new" onClick={() => setAdding(true)} className="flex items-center gap-1.5 h-9 px-3 rounded-xl text-white text-body font-extrabold cursor-pointer" style={{ background: "#3b82f6" }}><Plus className="w-3.5 h-3.5" /> New order</button>}
         </div>
       </div>

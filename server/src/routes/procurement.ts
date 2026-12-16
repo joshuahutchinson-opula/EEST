@@ -470,15 +470,20 @@ router.post("/from-file", requireAdmin, async (req: Request, res: Response) => {
     const items = parseItems(b.items);
     const pid = await orderProject(client, typeof b.projectId === "string" && b.projectId ? b.projectId : null);
     if (pid === undefined) return res.status(404).json({ error: "Project not found" });
+    // EEST-029: a file attached in New order opened from an approved change order keeps that link.
+    const coId = typeof b.changeOrderId === "string" && b.changeOrderId ? b.changeOrderId : null;
+    const co = coId && pid ? (await client.query(`SELECT id, title FROM change_orders WHERE id::text = $1 AND project_id = $2`, [coId, pid])).rows[0] : null;
+    if (coId && !co) return res.status(400).json({ error: "That change order isn't on this project" });
     const dup = await findDuplicate((f.supplier as string) ?? null, (f.po_number as string) ?? null);
     if (dup && !b.allowDuplicate) return res.status(409).json({ error: `${dup.supplier} ${/^p\.?o\b/i.test(dup.poNumber) ? dup.poNumber : `PO ${dup.poNumber}`} is already an order. Update that order instead.`, duplicate: dup });
     await client.query("BEGIN");
     const id = await insertOrder(client, req, pid, f, items);
+    if (co) await client.query(`UPDATE purchase_orders SET change_order_id = $2 WHERE id = $1`, [id, co.id]);
     const row = (await client.query(`SELECT id, project_id, po_number, supplier FROM purchase_orders WHERE id = $1`, [id])).rows[0];
     await attachFile(req, row, file, docType, client);
     const name = f.po_number ? (/^p\.?o\b/i.test(String(f.po_number)) ? String(f.po_number) : `PO ${f.po_number}`) : `${f.supplier || "Supplier"} order`;
     await client.query(`INSERT INTO audit_logs (project_id, event, details, user_name, user_email) VALUES ($1, 'Order Added', $2, $3, $4)`,
-      [pid, `Order ${name} created from ${ORDER_DOC_LABELS[docType]} file ${originalname}, ${items.length} item${items.length === 1 ? "" : "s"}`, actor(req).name, actor(req).email]);
+      [pid, `Order ${name} created from ${ORDER_DOC_LABELS[docType]} file ${originalname}, ${items.length} item${items.length === 1 ? "" : "s"}${co ? `, for change order "${co.title}"` : ""}`, actor(req).name, actor(req).email]);
     await client.query("COMMIT");
     // The column choice for this QuickBooks layout is remembered for next time.
     if (b.columns && Array.isArray(b.headers)) {
