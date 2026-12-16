@@ -203,7 +203,7 @@ export type InstallStatus = "pending" | "in-progress" | "complete" | "failed";
 export interface InstallDevice { id: string; name: string; type: "camera" | "access" | "nvr" | "door" | "panel" | "power" | "server" | "intercom" | "software"; location: string; status: InstallStatus; assignee: string; notes?: string; installedPhotos?: string[]; asBuilt?: AsBuilt; projectAssetId?: string; camsSentAt?: string; inventoryUnitId?: string; subcontractorId?: string; door?: DoorAssignment; }
 
 // Send to CAMS (routes/cams.ts).
-export type CamsImportType = "cameras" | "doors" | "servers" | "storage" | "switches" | "intrusion" | "stations" | "monitors" | "software";
+export type CamsImportType = "cameras" | "doors" | "servers" | "storage" | "switches" | "intrusion" | "stations" | "monitors" | "software" | "other_equipment";
 export interface CamsPlan {
   camsClientId: number | null;
   zoneChoices: Record<string, string>;

@@ -7,13 +7,14 @@ export type DeviceCategory = "camera" | "access-control" | "nvr" | "analytics" |
 export type AssetCategoryId = "camera" | "access-control" | "network-hardware" | "cable-wire" | "intercom" | "software" | "other";
 export type QuoteSystem = "VSS" | "EAC" | "Intercom";
 export type InstallDeviceType = "camera" | "access" | "nvr" | "door" | "panel" | "power" | "server" | "intercom" | "software";
-export type CamsType = "cameras" | "doors" | "servers" | "storage" | "switches" | "intrusion" | "stations" | "monitors" | "software";
+export type CamsType = "cameras" | "doors" | "servers" | "storage" | "switches" | "intrusion" | "stations" | "monitors" | "software" | "other_equipment";
 
 interface Mapping {
   sections: Record<QuoteSystem, number>; // Workbook section number per system
   installType: InstallDeviceType | null;  // null: no install device (cable runs)
-  // null: not a CAMS asset by its category alone. lib/cams.ts then goes by the device's name and
-  // model (intrusion, workstations, monitors…), or says why it isn't sent (materials, intercoms).
+  // null: not a CAMS asset type by its category alone. lib/cams.ts then goes by the device's name
+  // and model (intrusion, workstations, monitors…), else it goes to CAMS's Other equipment (R1).
+  // "other_equipment": UPS, racks, patch panels and intercoms, which have no CAMS type of their own.
   cams: CamsType | null;
 }
 
@@ -33,11 +34,11 @@ export const DEVICE_CATEGORIES: Record<DeviceCategory, Mapping & { assetCategory
   server: { assetCategory: "network-hardware", sections: COMPUTE, installType: "server", inventoryCategory: "Servers & Recorders", cams: "servers" },
   switch: { assetCategory: "network-hardware", sections: NETWORK, installType: "panel", inventoryCategory: "Network", cams: "switches" },
   "poe-injector": { assetCategory: "network-hardware", sections: NETWORK, installType: "panel", inventoryCategory: "Network", cams: "switches" },
-  "patch-panel": { assetCategory: "network-hardware", sections: NETWORK, installType: "panel", inventoryCategory: "Network", cams: null },
-  rack: { assetCategory: "network-hardware", sections: NETWORK, installType: "panel", inventoryCategory: "Mounts & Brackets", cams: null },
-  ups: { assetCategory: "network-hardware", sections: NETWORK, installType: "power", inventoryCategory: "Power (PSU/UPS)", cams: null },
+  "patch-panel": { assetCategory: "network-hardware", sections: NETWORK, installType: "panel", inventoryCategory: "Network", cams: "other_equipment" },
+  rack: { assetCategory: "network-hardware", sections: NETWORK, installType: "panel", inventoryCategory: "Mounts & Brackets", cams: "other_equipment" },
+  ups: { assetCategory: "network-hardware", sections: NETWORK, installType: "power", inventoryCategory: "Power (PSU/UPS)", cams: "other_equipment" },
   analytics: { assetCategory: "software", sections: SOFTWARE, installType: "software", inventoryCategory: "Other", cams: "software" },
-  intercom: { assetCategory: "intercom", sections: HARDWARE, installType: "intercom", inventoryCategory: "Intercom", cams: null },
+  intercom: { assetCategory: "intercom", sections: HARDWARE, installType: "intercom", inventoryCategory: "Intercom", cams: "other_equipment" },
   other: { assetCategory: "other", sections: HARDWARE, installType: "panel", inventoryCategory: "Other", cams: null },
 };
 
@@ -48,7 +49,7 @@ export const ASSET_CATEGORIES: Record<AssetCategoryId, Mapping> = {
   // Can't be told apart as a server or switch without a catalog device.
   "network-hardware": { sections: NETWORK, installType: "server", cams: null },
   "cable-wire": { sections: CABLE, installType: null, cams: null },
-  intercom: { sections: HARDWARE, installType: "intercom", cams: null },
+  intercom: { sections: HARDWARE, installType: "intercom", cams: "other_equipment" },
   software: { sections: SOFTWARE, installType: "software", cams: "software" },
   other: { sections: HARDWARE, installType: "panel", cams: null },
 };

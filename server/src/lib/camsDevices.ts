@@ -11,7 +11,8 @@ import { DOOR_CONTROLLER_TYPES, DOOR_LOCK_TYPES, DoorPart, doorPartOf, doorsByDe
 // flags the asset for review. Never for demo projects. Every installable device goes: cameras,
 // recorders and storage, servers, switches, intrusion, workstations, monitors, software, and the
 // parts of a door (a reader, lock, controller or other door hardware fills in its door's record;
-// lib/installDoors.ts). Materials don't; anything that can't be mapped is listed with the reason.
+// lib/installDoors.ts). UPS, racks, patch panels, intercoms and anything else with no CAMS type go
+// to CAMS's Other equipment (R1). Cable, wire and consumables don't.
 
 // A door part's own details (its door's swing, access type and anti-passback are on the door), and
 // the camera login.
@@ -62,6 +63,19 @@ const isoDate = (v: unknown) => (v ? new Date(v as string).toISOString().slice(0
 export interface DeviceTarget { clientId: number; zoneName?: string | null }
 
 // A sensor type for CAMS's intrusion list, from the device's name.
+// R1: what an Other equipment item is, for CAMS's Type column.
+const OTHER_TYPE: Record<string, string> = { ups: "UPS", rack: "Rack", "patch-panel": "Patch panel", intercom: "Intercom" };
+const otherTypeFor = (d: { catalog_category?: string | null; asset_category?: string | null; type?: string; name?: string | null; catalog_model?: string | null }) => {
+  if (d.catalog_category && OTHER_TYPE[d.catalog_category]) return OTHER_TYPE[d.catalog_category];
+  if (d.asset_category === "intercom" || d.type === "intercom") return "Intercom";
+  const text = `${d.name || ""} ${d.catalog_model || ""}`;
+  if (/\b(ups|power suppl(y|ies)|psus?|batter(y|ies)|transformers?)\b/i.test(text)) return /\bups\b/i.test(text) ? "UPS" : "Power supply";
+  if (/\bpatch panels?\b/i.test(text)) return "Patch panel";
+  if (/\bracks?\b/i.test(text)) return "Rack";
+  if (/\bintercoms?\b/i.test(text)) return "Intercom";
+  return "Other";
+};
+
 const sensorTypeFor = (name: string) =>
   /keypad/i.test(name) ? "Keypad" : /siren|strobe|sounder/i.test(name) ? "Siren" : /panel/i.test(name) ? "Panel" : /pir|motion|sensor|detector|contact|glass/i.test(name) ? "Sensor" : "";
 
@@ -118,6 +132,7 @@ export async function devicePayload(deviceId: string, actor?: string, target?: D
     // Stations and monitors have no comments in CAMS.
     case "stations": fields = { name: d.name, make, model: s(d.model), ip_address: s(d.ip_address), install_date: s(installedOn), warranty_expiry: warranty }; break;
     case "monitors": fields = { name: d.name, make, model: s(d.model), install_date: s(installedOn), warranty_expiry: warranty }; break;
+    case "other_equipment": fields = { ...common, type: otherTypeFor(d), make, model: s(d.model), serial: s(d.serial_number), ip_address: s(d.ip_address), mac_address: s(d.mac_address), warranty_expiry: warranty }; break;
     default: fields = { ...common, vendor: make, version: s(d.firmware), warranty_expiry: warranty };
   }
   return {
