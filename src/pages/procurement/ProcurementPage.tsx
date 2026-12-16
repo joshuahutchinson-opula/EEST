@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { AnimatePresence, motion } from "motion/react";
-import { AlertTriangle, ArrowDown, ArrowUp, CheckCircle2, ExternalLink, FileText, FolderKanban, LayoutGrid, Link2, List, MapPin, Package, Pencil, Plus, Search, Trash2, Truck, Upload, X } from "lucide-react";
+import { ArrowDown, ArrowUp, CheckCircle2, ExternalLink, FileText, FolderKanban, LayoutGrid, Link2, List, MapPin, Package, Pencil, Plus, Search, Trash2, Truck, Upload, X } from "lucide-react";
 import { clsx } from "clsx";
 import { API } from "../../api";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
@@ -19,18 +19,17 @@ import type { OrderDocument, OrderInventoryItem, Page, PoStage, PurchaseOrder, T
 // orders with no money (the server leaves costs out); admins see costs and add orders.
 
 export const PROCUREMENT_STEPS: TutorialStep[] = [
-  { target: "proc-summary", title: "At a glance", description: "Open orders, what's arriving in the next 7 days, what's late, and what reached site this month. Click one to filter the page." },
+  { target: "proc-summary", title: "At a glance", description: "Open orders, what's arriving in the next 7 days, and what reached site this month. Click one to filter the page." },
   { target: "proc-filters", title: "Find an order", description: "Search by PO number, tracking number, item or supplier, or filter by client, project, supplier and stage." },
   { target: "proc-views", title: "Board or list", description: "The board has a column per stage; the list is a sortable table. Your choice is remembered." },
   { target: "proc-new", title: "New order", description: "Add an order for a project, or for warehouse stock with no project. Open any order to log updates, tick items received and attach its papers." },
 ];
 
-type Summary = "open" | "arriving" | "late" | "delivered" | null;
-type SortKey = "po" | "project" | "client" | "supplier" | "stage" | "ordered" | "expected" | "late";
+type Summary = "open" | "arriving" | "delivered" | null;
+type SortKey = "po" | "project" | "client" | "supplier" | "stage" | "ordered" | "expected";
 const isOpen = (o: PurchaseOrder) => o.stage !== "received" && o.stage !== "on_site";
 const todayISO = () => { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 10); };
 const plusDays = (iso: string, n: number) => { const d = new Date(`${iso}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
-const daysLate = (o: PurchaseOrder) => (o.late && o.expectedArrival ? Math.round((Date.parse(todayISO()) - Date.parse(o.expectedArrival)) / 86400000) : 0);
 const itemSummary = (o: PurchaseOrder) => o.items.length === 0 ? "No items" : o.items.length === 1 ? `${o.items[0].quantity} × ${o.items[0].description}` : `${o.items[0].quantity} × ${o.items[0].description} +${o.items.length - 1} more`;
 const onSiteThisMonth = (o: PurchaseOrder) => {
   if (o.stage !== "on_site") return false;
@@ -45,12 +44,13 @@ export function ProcurementPage({ navigate }: { navigate: (p: Page) => void }) {
   const admin = !isTechRole(useRole());
   const { email } = useSessionUser();
   const [orders, setOrders] = useState<PurchaseOrder[] | null>(null);
-  // A dashboard click hands over a filter once ({ stage } or { late: true }); the address can too (?late=1, ?stage=).
-  const [handoff] = useState<{ stage?: string; late?: boolean }>(() => {
+  // A dashboard click hands over a filter once ({ stage }); the address can too (?stage=). There's no
+  // "late" on this page (EEST-018): an old ?late=1 link or a { late: true } hand-off opens it unfiltered.
+  const [handoff] = useState<{ stage?: string }>(() => {
     const q = new URLSearchParams(window.location.search);
-    let h: { stage?: string; late?: boolean } = {};
+    let h: { stage?: string } = {};
     try { h = JSON.parse(localStorage.getItem("procurement_filter_once") || "{}"); } catch { /* none */ } finally { localStorage.removeItem("procurement_filter_once"); }
-    return { stage: h.stage ?? q.get("stage") ?? undefined, late: h.late ?? q.get("late") === "1" };
+    return { stage: h.stage ?? q.get("stage") ?? undefined };
   });
   const viewKey = `procurement_view:${email || "local"}`;
   const [view, setView] = useState<"board" | "list">(() => (localStorage.getItem(viewKey) === "list" ? "list" : "board"));
@@ -60,7 +60,6 @@ export function ProcurementPage({ navigate }: { navigate: (p: Page) => void }) {
   const [project, setProject] = useState("");
   const [supplier, setSupplier] = useState("");
   const [stage, setStage] = useState<string>(handoff.stage ?? "");
-  const [lateOnly, setLateOnly] = useState(!!handoff.late);
   const [summary, setSummary] = useState<Summary>(null);
   const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 }>({ key: "expected", dir: 1 });
   const [openId, setOpenId] = useState<string | null>(() => localStorage.getItem("procurement_open_order"));
@@ -69,21 +68,20 @@ export function ProcurementPage({ navigate }: { navigate: (p: Page) => void }) {
   const load = useCallback(() => API.procurement.list().then(setOrders).catch(() => { setOrders([]); toast.error("Failed to load orders"); }), []);
   useEffect(() => { load(); }, [load]);
 
-  // The address follows the open order and the late/stage filters (/procurement/<id>?late=1).
+  // The address follows the open order and the stage filter (/procurement/<id>?stage=).
   const firstUrl = useRef(true);
   useEffect(() => {
     if (openId) localStorage.setItem("procurement_open_order", openId); else localStorage.removeItem("procurement_open_order");
-    const q = new URLSearchParams({ ...(lateOnly ? { late: "1" } : {}), ...(stage ? { stage } : {}) }).toString();
+    const q = new URLSearchParams({ ...(stage ? { stage } : {}) }).toString();
     setUrl(`/procurement${openId ? `/${openId}` : ""}${q ? `?${q}` : ""}`, firstUrl.current ? "replace" : "push");
     firstUrl.current = false;
-  }, [openId, lateOnly, stage]);
+  }, [openId, stage]);
 
   const all = useMemo(() => orders ?? [], [orders]);
   const today = todayISO();
   const counts = useMemo(() => ({
     open: all.filter(isOpen).length,
     arriving: all.filter((o) => isOpen(o) && o.expectedArrival && o.expectedArrival >= today && o.expectedArrival <= plusDays(today, 7)).length,
-    late: all.filter((o) => o.late).length,
     delivered: all.filter(onSiteThisMonth).length,
   }), [all, today]);
   const options = useMemo(() => ({
@@ -100,7 +98,6 @@ export function ProcurementPage({ navigate }: { navigate: (p: Page) => void }) {
       && (!project || (o.projectId ?? "stock") === project)
       && (!supplier || o.supplier === supplier)
       && (!stage || o.stage === stage)
-      && (!lateOnly || o.late)
       && (summary !== "open" || isOpen(o))
       && (summary !== "arriving" || (isOpen(o) && !!o.expectedArrival && o.expectedArrival >= today && o.expectedArrival <= plusDays(today, 7)))
       && (summary !== "delivered" || onSiteThisMonth(o)));
@@ -113,23 +110,21 @@ export function ProcurementPage({ navigate }: { navigate: (p: Page) => void }) {
         case "stage": return stageIndex(o.stage);
         case "ordered": return o.orderedDate || "9999";
         case "expected": return o.expectedArrival || "9999";
-        case "late": return daysLate(o);
       }
     };
     return [...list].sort((a, b) => { const x = val(a), y = val(b); return (x < y ? -1 : x > y ? 1 : 0) * sort.dir; });
-  }, [all, search, client, project, supplier, stage, lateOnly, summary, today, sort]);
+  }, [all, search, client, project, supplier, stage, summary, today, sort]);
 
   // A summary tile filters the page; clicking it again clears that filter.
-  const pickSummary = (s: Summary) => { const next = summary === s ? null : s; setSummary(next); setLateOnly(next === "late"); };
+  const pickSummary = (s: Summary) => setSummary(summary === s ? null : s);
   const changed = (o: PurchaseOrder) => setOrders((p) => (p ?? []).map((x) => (x.id === o.id ? o : x)));
   const open = all.find((o) => o.id === openId) ?? null;
-  const filtersOn = !!(search || client || project || supplier || stage || lateOnly || summary);
-  const clearFilters = () => { setSearch(""); setClient(""); setProject(""); setSupplier(""); setStage(""); setLateOnly(false); setSummary(null); };
+  const filtersOn = !!(search || client || project || supplier || stage || summary);
+  const clearFilters = () => { setSearch(""); setClient(""); setProject(""); setSupplier(""); setStage(""); setSummary(null); };
 
   const tiles: { key: Exclude<Summary, null>; label: string; value: number; color: string }[] = [
     { key: "open", label: "Open orders", value: counts.open, color: "#3b82f6" },
     { key: "arriving", label: "Arriving in 7 days", value: counts.arriving, color: "#8b5cf6" },
-    { key: "late", label: "Late", value: counts.late, color: "#f43f5e" },
     { key: "delivered", label: "Delivered to site this month", value: counts.delivered, color: "#14b8a6" },
   ];
 
@@ -148,11 +143,11 @@ export function ProcurementPage({ navigate }: { navigate: (p: Page) => void }) {
         </div>
       </div>
 
-      <div data-tour="proc-summary" className="grid grid-cols-2 md:grid-cols-4 gap-2 md:gap-3">
+      <div data-tour="proc-summary" className="grid grid-cols-3 gap-2 md:gap-3">
         {tiles.map((t) => (
           <button key={t.key} onClick={() => pickSummary(t.key)} className="rounded-2xl p-3 md:p-4 text-left cursor-pointer transition-all" style={{ ...G.card, ...(summary === t.key ? { border: `1px solid ${t.color}` } : {}) }}>
             <p className="text-[#a3acb9] text-label font-extrabold uppercase">{t.label}</p>
-            <p className="text-2xl md:text-3xl font-extrabold mt-1" style={{ color: t.key === "late" && t.value ? "#fb7185" : "#fff" }}>{orders ? t.value : "…"}</p>
+            <p className="text-2xl md:text-3xl font-extrabold mt-1" style={{ color: "#fff" }}>{orders ? t.value : "…"}</p>
           </button>
         ))}
       </div>
@@ -166,7 +161,6 @@ export function ProcurementPage({ navigate }: { navigate: (p: Page) => void }) {
         <select value={project} onChange={(e) => setProject(e.target.value)} className="h-9 rounded-xl px-2 text-body cursor-pointer max-w-[220px]" style={selectStyle}><option value="">All projects</option>{options.projects.map(([id, name]) => <option key={id} value={id}>{name}</option>)}</select>
         <select value={supplier} onChange={(e) => setSupplier(e.target.value)} className="h-9 rounded-xl px-2 text-body cursor-pointer max-w-[180px]" style={selectStyle}><option value="">All suppliers</option>{options.suppliers.map((s) => <option key={s} value={s}>{s}</option>)}</select>
         <select value={stage} onChange={(e) => setStage(e.target.value)} className="h-9 rounded-xl px-2 text-body cursor-pointer" style={selectStyle}><option value="">All stages</option>{PO_STAGES.map((s) => <option key={s} value={s}>{PO_STAGE_LABELS[s]}</option>)}</select>
-        <button onClick={() => { setLateOnly((v) => !v); if (summary === "late") setSummary(null); }} className={clsx("flex items-center gap-1 h-9 px-3 rounded-xl text-body font-bold cursor-pointer", lateOnly ? "text-white" : "text-[#a3acb9]")} style={lateOnly ? { background: "#f43f5e" } : G.btn}><AlertTriangle className="w-3.5 h-3.5" /> Late only</button>
         {filtersOn && <button onClick={clearFilters} className="h-9 px-3 rounded-xl text-body font-bold text-[#a3acb9] hover:text-white cursor-pointer">Clear</button>}
         <span className="text-[#a3acb9] text-body ml-auto">{shown.length} of {all.length} orders</span>
       </div>
@@ -185,9 +179,6 @@ export function ProcurementPage({ navigate }: { navigate: (p: Page) => void }) {
   );
 }
 
-function LateTag() {
-  return <span className="inline-flex items-center gap-1 px-2 h-5 rounded-full text-meta font-extrabold text-white" style={{ background: "#f43f5e" }}><AlertTriangle className="w-3 h-3" /> Late</span>;
-}
 
 // A column per stage; on a phone the columns scroll sideways.
 function Board({ orders, onOpen }: { orders: PurchaseOrder[]; onOpen: (id: string) => void }) {
@@ -200,11 +191,11 @@ function Board({ orders, onOpen }: { orders: PurchaseOrder[]; onOpen: (id: strin
             <div className="flex items-center gap-2 mb-2 px-1"><span className="w-2.5 h-2.5 rounded-full" style={{ background: STAGE_COLOR[s] }} /><span className="text-white text-body font-extrabold">{PO_STAGE_LABELS[s]}</span><span className="text-[#a3acb9] text-meta font-bold">{col.length}</span></div>
             <div className="space-y-2">
               {col.map((o) => (
-                <button key={o.id} onClick={() => onOpen(o.id)} className="w-full text-left rounded-xl p-3 cursor-pointer hover:bg-white/[0.04]" style={{ ...G.card, ...(o.late ? { border: "1px solid rgba(244,63,94,0.6)" } : {}) }}>
-                  <div className="flex items-center justify-between gap-2"><span className="text-white text-body font-extrabold truncate">{o.supplier || "Supplier not set"}</span>{o.late && <LateTag />}</div>
+                <button key={o.id} onClick={() => onOpen(o.id)} className="w-full text-left rounded-xl p-3 cursor-pointer hover:bg-white/[0.04]" style={G.card}>
+                  <div className="flex items-center justify-between gap-2"><span className="text-white text-body font-extrabold truncate">{o.supplier || "Supplier not set"}</span></div>
                   <p className="text-[#a3acb9] text-meta truncate mt-0.5">{orderProjectLabel(o)}{o.client ? ` · ${o.client}` : ""}</p>
                   <p className="text-[#c9d1d9] text-meta truncate mt-1">{itemSummary(o)}</p>
-                  <p className="text-meta mt-1" style={{ color: o.late ? "#fb7185" : "#a3acb9" }}>{o.poNumber ? `PO ${o.poNumber} · ` : ""}{o.expectedArrival ? `ETA ${fmtDay(o.expectedArrival)}` : "No ETA"}</p>
+                  <p className="text-meta mt-1" style={{ color: "#a3acb9" }}>{o.poNumber ? `PO ${o.poNumber} · ` : ""}{o.expectedArrival ? `ETA ${fmtDay(o.expectedArrival)}` : "No ETA"}</p>
                 </button>
               ))}
               {col.length === 0 && <p className="text-[#8b949e] text-meta px-1">None</p>}
@@ -220,7 +211,7 @@ function Board({ orders, onOpen }: { orders: PurchaseOrder[]; onOpen: (id: strin
 function OrderList({ orders, sort, onSort, onOpen }: { orders: PurchaseOrder[]; sort: { key: SortKey; dir: 1 | -1 }; onSort: (k: SortKey) => void; onOpen: (id: string) => void }) {
   const cols: { key: SortKey | null; label: string }[] = [
     { key: "po", label: "PO" }, { key: "project", label: "Project" }, { key: "client", label: "Client" }, { key: "supplier", label: "Supplier" }, { key: null, label: "Items" },
-    { key: "stage", label: "Stage" }, { key: "ordered", label: "Ordered" }, { key: "expected", label: "Expected" }, { key: "late", label: "Days late" }, { key: null, label: "Tracking" },
+    { key: "stage", label: "Stage" }, { key: "ordered", label: "Ordered" }, { key: "expected", label: "Expected" }, { key: null, label: "Tracking" },
   ];
   const Tracking = ({ o }: { o: PurchaseOrder }) => o.trackingNumber ? (o.trackingUrl ? <a href={o.trackingUrl} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()} className="inline-flex items-center gap-0.5 text-blue-400 hover:underline">{o.trackingNumber}<ExternalLink className="w-3 h-3" /></a> : <span>{o.trackingNumber}</span>) : <span className="text-[#8b949e]">—</span>;
   return (
@@ -246,8 +237,7 @@ function OrderList({ orders, sort, onSort, onOpen }: { orders: PurchaseOrder[]; 
                 <td className="px-3 py-2.5 max-w-[240px] truncate">{itemSummary(o)}</td>
                 <td className="px-3 py-2.5 whitespace-nowrap"><span className="inline-flex items-center gap-1.5"><span className="w-2 h-2 rounded-full" style={{ background: STAGE_COLOR[o.stage] }} />{PO_STAGE_LABELS[o.stage]}</span></td>
                 <td className="px-3 py-2.5 whitespace-nowrap">{fmtDay(o.orderedDate)}</td>
-                <td className="px-3 py-2.5 whitespace-nowrap" style={{ color: o.late ? "#fb7185" : undefined }}>{fmtDay(o.expectedArrival)}</td>
-                <td className="px-3 py-2.5 whitespace-nowrap">{o.late ? <span className="text-rose-400 font-bold">{daysLate(o)}</span> : <span className="text-[#8b949e]">—</span>}</td>
+                <td className="px-3 py-2.5 whitespace-nowrap">{fmtDay(o.expectedArrival)}</td>
                 <td className="px-3 py-2.5 whitespace-nowrap"><Tracking o={o} /></td>
               </tr>
             ))}
@@ -256,8 +246,8 @@ function OrderList({ orders, sort, onSort, onOpen }: { orders: PurchaseOrder[]; 
       </div>
       <div className="md:hidden space-y-2">
         {orders.map((o) => (
-          <button key={o.id} onClick={() => onOpen(o.id)} className="w-full text-left rounded-xl p-3 cursor-pointer" style={{ ...G.card, ...(o.late ? { border: "1px solid rgba(244,63,94,0.6)" } : {}) }}>
-            <div className="flex items-center justify-between gap-2"><span className="text-white text-[14px] font-extrabold truncate">{o.poNumber ? `PO ${o.poNumber}` : o.supplier || "Order"}</span>{o.late ? <span className="text-rose-400 text-meta font-bold">{daysLate(o)} days late</span> : <span className="text-[#a3acb9] text-meta">{PO_STAGE_LABELS[o.stage]}</span>}</div>
+          <button key={o.id} onClick={() => onOpen(o.id)} className="w-full text-left rounded-xl p-3 cursor-pointer" style={G.card}>
+            <div className="flex items-center justify-between gap-2"><span className="text-white text-[14px] font-extrabold truncate">{o.poNumber ? `PO ${o.poNumber}` : o.supplier || "Order"}</span><span className="text-[#a3acb9] text-meta">{PO_STAGE_LABELS[o.stage]}</span></div>
             <p className="text-[#a3acb9] text-meta mt-0.5">{orderProjectLabel(o)}{o.client ? ` · ${o.client}` : ""} · {o.supplier || "No supplier"}</p>
             <p className="text-[#c9d1d9] text-meta mt-1">{itemSummary(o)}</p>
             <p className="text-[#a3acb9] text-meta mt-1">Ordered {fmtDay(o.orderedDate)} · Expected {fmtDay(o.expectedArrival)}{o.trackingNumber ? ` · ${o.trackingNumber}` : ""}</p>
@@ -339,7 +329,7 @@ function OrderPanel({ order, admin, navigate, onClose, onChanged, onDeleted }: {
 
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
-            <div className="flex items-center gap-2 flex-wrap"><Truck className="w-4 h-4 text-[#a3acb9]" /><h2 className="text-white text-[18px] font-extrabold">{order.supplier || "Supplier not set"}</h2>{order.late && <LateTag />}</div>
+            <div className="flex items-center gap-2 flex-wrap"><Truck className="w-4 h-4 text-[#a3acb9]" /><h2 className="text-white text-[18px] font-extrabold">{order.supplier || "Supplier not set"}</h2></div>
             <p className="text-[#a3acb9] text-body mt-0.5">{order.poNumber ? `PO ${order.poNumber} · ` : ""}{orderProjectLabel(order)}{order.client ? ` · ${order.client}` : ""}</p>
           </div>
           <button onClick={onClose} className="w-9 h-9 rounded-xl flex items-center justify-center hover:bg-white/[0.08] cursor-pointer flex-shrink-0" aria-label="Close"><X className="w-4 h-4 text-[#a3acb9]" /></button>
@@ -354,7 +344,7 @@ function OrderPanel({ order, admin, navigate, onClose, onChanged, onDeleted }: {
 
         <div className="grid grid-cols-5 gap-1">
           {PO_STAGES.map((s, i) => (
-            <div key={s}><div className="h-1.5 rounded-full" style={{ background: i <= at ? (order.late ? "#f43f5e" : STAGE_COLOR[order.stage]) : "rgba(255,255,255,0.08)" }} /><p className={clsx("text-meta mt-1 truncate", i === at ? "text-white font-bold" : "text-[#a3acb9]")}>{PO_STAGE_LABELS[s]}</p></div>
+            <div key={s}><div className="h-1.5 rounded-full" style={{ background: i <= at ? STAGE_COLOR[order.stage] : "rgba(255,255,255,0.08)" }} /><p className={clsx("text-meta mt-1 truncate", i === at ? "text-white font-bold" : "text-[#a3acb9]")}>{PO_STAGE_LABELS[s]}</p></div>
           ))}
         </div>
 
@@ -376,7 +366,7 @@ function OrderPanel({ order, admin, navigate, onClose, onChanged, onDeleted }: {
             <dt className="text-[#a3acb9]">Carrier</dt><dd className="text-white">{order.carrier || "—"}</dd>
             <dt className="text-[#a3acb9]">Tracking</dt><dd className="text-white">{order.trackingNumber ? (order.trackingUrl ? <a href={order.trackingUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-blue-400 hover:underline">{order.trackingNumber}<ExternalLink className="w-3 h-3" /></a> : order.trackingNumber) : "—"}</dd>
             <dt className="text-[#a3acb9]">Ordered</dt><dd className="text-white">{fmtDay(order.orderedDate, { year: true })}</dd>
-            <dt className="text-[#a3acb9]">Expected</dt><dd style={{ color: order.late ? "#fb7185" : "#fff" }}>{fmtDay(order.expectedArrival, { year: true })}{order.late ? ` · ${daysLate(order)} days late` : ""}</dd>
+            <dt className="text-[#a3acb9]">Expected</dt><dd style={{ color: "#fff" }}>{fmtDay(order.expectedArrival, { year: true })}</dd>
           </dl>
           {order.notes && <p className="text-[#a3acb9] text-body whitespace-pre-line pt-1">{order.notes}</p>}
         </div>
