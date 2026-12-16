@@ -100,12 +100,16 @@ export function ClientFormModal({ client, onClose, onSaved }: { client?: ClientS
   const [site, setSite] = useState({ name: "", address: "" });
   const [sla, setSla] = useState<SlaDraft>(() => slaDraftOf(client));
   const [saving, setSaving] = useState(false);
+  // Optional when adding (INT-8): invite the first client admin to the CAMS portal.
+  const [portal, setPortal] = useState({ on: false, firstName: "", lastName: "", email: "" });
   const slaError = slaDraftError(sla);
+  const portalError = !portal.on ? null : !portal.firstName.trim() || !portal.lastName.trim() ? "Enter the portal user's first and last name" : !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(portal.email.trim()) ? "Enter a valid email for the portal user" : null;
   const setContact = (i: number, patch: Partial<ClientContact>) => setContacts(contacts.map((c, j) => (j === i ? { ...c, ...patch } : c)));
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim() || saving) return;
     if (slaError) { toast.error(slaError); return; }
+    if (!editing && portalError) { toast.error(portalError); return; }
     setSaving(true);
     const list = contacts.filter((c) => c.name.trim()).map((c) => ({ name: c.name.trim(), title: (c.title || "").trim(), email: (c.email || "").trim(), phone: (c.phone || "").trim(), ...(c.approver ? { approver: true } : {}) }));
     try {
@@ -113,6 +117,12 @@ export function ClientFormModal({ client, onClose, onSaved }: { client?: ClientS
         ? await API.clients.update(client!.id, { name: name.trim(), code: code.trim(), contacts: list, sla: slaInputOf(sla) })
         : await API.clients.create({ name: name.trim(), code: code.trim() || undefined, contacts: list, sla: slaInputOf(sla), site: site.name.trim() ? { name: site.name.trim(), address: site.address.trim() } : undefined });
       toast.success(editing ? "Client saved" : "Client added");
+      if (!editing && portal.on) {
+        try {
+          await API.camsUsers.invite({ client: c.id, firstName: portal.firstName.trim(), lastName: portal.lastName.trim(), email: portal.email.trim(), role: "client_admin" });
+          toast.success(`CAMS invite sent to ${portal.email.trim()}`);
+        } catch (err) { toast.error(`The client was added, but the CAMS invite wasn't sent: ${apiErrorText(err, "CAMS couldn't be reached")}. Try again from the client's Portal users tab.`); }
+      }
       onSaved(c);
     } catch (err) { toast.error(apiErrorText(err, editing ? "Failed to save client" : "Failed to add client")); setSaving(false); }
   };
@@ -148,6 +158,18 @@ export function ClientFormModal({ client, onClose, onSaved }: { client?: ClientS
           <div>
             <p className="text-white text-body font-extrabold mb-2">First site</p>
             <div className="grid grid-cols-2 gap-2">{field("Site name", site.name, (v) => setSite({ ...site, name: v }), "e.g. Head Office")}{field("Address", site.address, (v) => setSite({ ...site, address: v }))}</div>
+          </div>
+        )}
+        {!editing && (
+          <div>
+            <label className="flex items-center gap-2 text-white text-body font-extrabold cursor-pointer"><input type="checkbox" checked={portal.on} onChange={(e) => setPortal({ ...portal, on: e.target.checked })} /> Portal users: invite the first client admin to CAMS (optional)</label>
+            {portal.on && (
+              <div className="mt-2 space-y-2">
+                <div className="grid grid-cols-2 gap-2">{field("First name *", portal.firstName, (v) => setPortal({ ...portal, firstName: v }))}{field("Last name *", portal.lastName, (v) => setPortal({ ...portal, lastName: v }))}</div>
+                {field("Email *", portal.email, (v) => setPortal({ ...portal, email: v }), "name@client.com", "email")}
+                <p className="text-[#8b949e] text-meta">The client is created in CAMS and CAMS emails them an invite to set their password. More people can be added later from Portal users.</p>
+              </div>
+            )}
           </div>
         )}
         <div className="flex gap-2 pt-1">

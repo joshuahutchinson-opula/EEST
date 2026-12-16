@@ -12,6 +12,7 @@ import { Skeleton } from "../../components/Skeleton";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { ContractorCompaniesPanel } from "./PortalAccess";
 import { CamsRequestsPanel } from "./CamsRequests";
+import { AllPortalUsersPanel, ClientPortalUsers } from "./PortalUsers";
 import { G } from "../../lib/constants";
 import { isTechRole, useAutoTutorial, useCurrency, useRole } from "../../lib/contexts";
 import { clientLabel, clientMatches, fmtDateFull, NEW_PROJECT_PREFILL_KEY, projectStageBadge, stageBadge } from "../../lib/utils";
@@ -20,14 +21,14 @@ import { apiErrorText, ClientFormModal, MergeClientModal, SlaModal } from "./Cli
 import { ClientSites } from "./ClientSites";
 
 type SortKey = "name" | "activity" | "value";
-type DetailTab = "overview" | "projects" | "activity";
+type DetailTab = "overview" | "projects" | "activity" | "users";
 const SORT_KEY = "clients_sort";
 const ACTIVE_ONLY_KEY = "clients_active_only";
 
 export const CLIENTS_STEPS: TutorialStep[] = [
   { target: "clients-list", title: "Your Clients", description: "Search by name or code, keep Active only on to see clients with live projects or open deals, and sort by name, last activity or open value. Each row shows whether the client is linked to CAMS and on a Maintenance SLA. Archived clients are under More." },
   { target: "client-header", title: "A Client's Page", description: "The header shows the CAMS link and the Maintenance SLA: click it to set whether there's an SLA, its start and end dates and visits per year, which CAMS uses for the client's service dates. Edit changes the name, code, contacts (tick who receives approval requests for change orders) and the SLA. Merge a duplicate and Archive are under More, with Add demo projects (3 demo projects for showing the client's CAMS portal, never emailed or sent anywhere) and Remove demo projects." },
-  { target: "client-tabs", title: "Overview, Projects, Activity", description: "Overview has the contacts and sites (with each site's CAMS zone), Projects lists every project and deal for the client, and Activity shows what happened recently. Clients follow their work in CAMS, their portal." },
+  { target: "client-tabs", title: "Overview, Projects, Activity, Portal users", description: "Overview has the contacts and sites (with each site's CAMS zone), Projects lists every project and deal for the client, and Activity shows what happened recently. Clients follow their work in CAMS, their portal: Portal users (admins) is where you invite the client's people to CAMS, pick a client user's zones, disable, reset or remove them. The Portal users switch at the top lists everyone across all clients." },
 ];
 
 // Client records (EEST-010): the list (sortable, "Active only" by default) and a client's page with
@@ -46,7 +47,8 @@ export function ClientsPage({ navigate }: { navigate: (p: Page) => void }) {
   const [selectedId, setSelectedId] = useState<string | null>(() => localStorage.getItem("active_client_id"));
   const [detail, setDetail] = useState<ClientDetail | null>(null);
   const [selectedSiteId, setSelectedSiteId] = useState<string | null>(null);
-  const [tab, setTab] = useState<DetailTab>("overview");
+  // A link from CAMS (/clients/<id>?tab=users) opens Portal users (INT-8).
+  const [tab, setTab] = useState<DetailTab>(() => { const t = localStorage.getItem("client_tab"); localStorage.removeItem("client_tab"); return t === "users" && !tech ? "users" : "overview"; });
   const [form, setForm] = useState<"add" | "edit" | null>(null);
   const [showMerge, setShowMerge] = useState(false);
   const [listMenu, setListMenu] = useState(false);
@@ -59,7 +61,7 @@ export function ClientsPage({ navigate }: { navigate: (p: Page) => void }) {
   const [slaListHidden, setSlaListHidden] = useState(() => localStorage.getItem("clients_sla_list_hidden") === "1");
   const [slaListOpen, setSlaListOpen] = useState(false);
   // Clients, the contractor companies (admins, F25), or everything CAMS (admins, F26/INT-1).
-  const [view, setView] = useState<"clients" | "contractors" | "cams">(() => { const v = localStorage.getItem("clients_view"); return v === "contractors" || v === "cams" ? v : "clients"; });
+  const [view, setView] = useState<"clients" | "contractors" | "users" | "cams">(() => { const v = localStorage.getItem("clients_view"); return v === "contractors" || v === "cams" || v === "users" ? v : "clients"; });
   useEffect(() => { localStorage.setItem("clients_view", view); }, [view]);
   useAutoTutorial("clients", CLIENTS_STEPS, view === "clients" && !!detail);
 
@@ -145,21 +147,23 @@ export function ClientsPage({ navigate }: { navigate: (p: Page) => void }) {
 
   const viewToggle = !tech && (
     <div className="flex h-8 rounded-xl overflow-hidden w-fit" style={G.btn}>
-      {(["clients", "contractors", "cams"] as const).map((v) => (
+      {(["clients", "contractors", "users", "cams"] as const).map((v) => (
         <button key={v} onClick={() => setView(v)} className={clsx("px-3 text-body font-bold cursor-pointer flex items-center gap-1.5", view === v ? "text-white bg-white/[0.10]" : "text-[#8b949e]")}>
-          {v === "clients" ? "Clients" : v === "contractors" ? "Contractors" : "CAMS"}
+          {v === "clients" ? "Clients" : v === "contractors" ? "Contractors" : v === "users" ? "Portal users" : "CAMS"}
           {v === "cams" && unmatched > 0 && <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-amber-500/25 text-amber-300 text-meta font-extrabold flex items-center justify-center" title="Unmatched CAMS requests">{unmatched}</span>}
         </button>
       ))}
     </div>
   );
   if (!tech && view === "contractors") return <div><div className="px-3 md:px-5 pt-4">{viewToggle}</div><ContractorCompaniesPanel /></div>;
+  if (!tech && view === "users") return <div><div className="px-3 md:px-5 pt-4">{viewToggle}</div><AllPortalUsersPanel openClient={(id) => { setView("clients"); setSelectedId(id); setTab("users"); }} /></div>;
   if (!tech && view === "cams") return <div><div className="px-3 md:px-5 pt-4">{viewToggle}</div><CamsRequestsPanel /></div>;
 
   const TABS: { id: DetailTab; label: string }[] = [
     { id: "overview", label: "Overview" },
     { id: "projects", label: `Projects (${detail?.projects.length ?? 0})` },
     { id: "activity", label: "Activity" },
+    ...(!tech ? [{ id: "users" as const, label: "Portal users" }] : []),
   ];
 
   return (
@@ -336,6 +340,8 @@ export function ClientsPage({ navigate }: { navigate: (p: Page) => void }) {
                 })}
               </div>
             )}
+
+            {tab === "users" && !tech && <ClientPortalUsers key={detail.id} clientId={detail.id} clientName={detail.name} linked={!!detail.camsLinked} onLink={() => setView("cams")} />}
 
             {tab === "activity" && (
               <div className="rounded-2xl overflow-hidden" style={G.card}>

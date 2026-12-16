@@ -1,4 +1,4 @@
-import type { AsBuilt, AuditLogEntry, CatalogDevice, ChangeOrder, CommissioningItem, DocumentItem, InstallDevice, InstallStatus, InstallZone, InventoryActionInput, InventoryBatchAction, InventoryCategory, InventoryImportCheck, ProjectInventory, InventoryItem, InventoryItemDetail, InventoryLocation, InventoryTransaction, NotificationItem, Project, ProjectAsset, Quote, QuoteLineItem, Subcontractor, SynthesisOverride, Task, MaintenanceItem, CamsTaskMessage, WorkbookAuditEntry, WorkbookSettings, AuditTarget, CalendarEvent, TeamMemberInfo, ClientContact, ClientDetail, ClientSlaInput, ClientMergePreview, ClientSite, ClientSummary, SearchResults, CamsPlan, CamsSendResult, CamsUnmatchedRequest, CamsClientLinks, CamsSyncStatus, ExportInfo, DashboardCharts, OpsDashboardData, ForecastField, ForecastRow, PoStage, PurchaseOrder, PurchaseOrderInput, StockGroup, ReceivePreviewLine, OrderInventoryItem, OrderDocument, ContractorCompany, ContractorInput, PortalAccess, PortalReviewUser, PortalUser, PaperworkRequest } from "../types";
+import type { AsBuilt, AuditLogEntry, CatalogDevice, ChangeOrder, CommissioningItem, DocumentItem, InstallDevice, InstallStatus, InstallZone, InventoryActionInput, InventoryBatchAction, InventoryCategory, InventoryImportCheck, ProjectInventory, InventoryItem, InventoryItemDetail, InventoryLocation, InventoryTransaction, NotificationItem, Project, ProjectAsset, Quote, QuoteLineItem, Subcontractor, SynthesisOverride, Task, MaintenanceItem, CamsTaskMessage, WorkbookAuditEntry, WorkbookSettings, AuditTarget, CalendarEvent, TeamMemberInfo, ClientContact, ClientDetail, ClientSlaInput, ClientMergePreview, ClientSite, ClientSummary, SearchResults, CamsPlan, CamsSendResult, CamsUnmatchedRequest, CamsClientLinks, CamsSyncStatus, ExportInfo, DashboardCharts, OpsDashboardData, ForecastField, ForecastRow, PoStage, PurchaseOrder, PurchaseOrderInput, StockGroup, ReceivePreviewLine, OrderInventoryItem, OrderDocument, ContractorCompany, ContractorInput, PortalAccess, PortalReviewUser, PortalUser, PaperworkRequest, CamsPortalUsers, CamsPortalRole } from "../types";
 
 export const API_BASE = import.meta.env.VITE_API_URL || "/api";
 
@@ -183,6 +183,20 @@ export const API = {
     equipmentSummary: (projectId: string) => apiFetchBlob(`/projects/${projectId}/assets/equipment-summary`),
   },
   search: (q: string) => apiFetch<SearchResults>(`/search?q=${encodeURIComponent(q)}`),
+  // CAMS client portal users (INT-8, admins only). Everything is read live from CAMS.
+  camsUsers: {
+    forClient: (clientId: string) => apiFetch<CamsPortalUsers>(`/cams-users?client=${encodeURIComponent(clientId)}`),
+    all: () => apiFetch<CamsPortalUsers>("/cams-users"),
+    invite: (data: { client: string; firstName: string; lastName: string; email: string; role: CamsPortalRole; zoneIds?: number[] }) => apiFetch<{ success: boolean }>("/cams-users/invite", { method: "POST", body: JSON.stringify(data) }),
+    setZones: (id: number, zoneIds: number[]) => apiFetch<{ success: boolean }>(`/cams-users/${id}/zones`, { method: "PUT", body: JSON.stringify({ zoneIds }) }),
+    setName: (id: number, firstName: string, lastName: string) => apiFetch<{ success: boolean }>(`/cams-users/${id}/name`, { method: "PUT", body: JSON.stringify({ firstName, lastName }) }),
+    setStatus: (id: number, status: "active" | "disabled") => apiFetch<{ success: boolean }>(`/cams-users/${id}/status`, { method: "PUT", body: JSON.stringify({ status }) }),
+    passwordReset: (id: number) => apiFetch<{ success: boolean }>(`/cams-users/${id}/password-reset`, { method: "POST" }),
+    resetWalkthrough: (id: number) => apiFetch<{ success: boolean }>(`/cams-users/${id}/reset-walkthrough`, { method: "POST" }),
+    remove: (id: number) => apiFetch<{ success: boolean }>(`/cams-users/${id}`, { method: "DELETE" }),
+    resendInvite: (id: number) => apiFetch<{ success: boolean }>(`/cams-users/invites/${id}/resend`, { method: "POST" }),
+    revokeInvite: (id: number) => apiFetch<{ success: boolean }>(`/cams-users/invites/${id}`, { method: "DELETE" }),
+  },
   clients: {
     list: (opts?: { archived?: boolean }) => apiFetch<ClientSummary[]>(`/clients${opts?.archived ? "?archived=1" : ""}`),
     get: (id: string) => apiFetch<ClientDetail>(`/clients/${id}`),

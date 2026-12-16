@@ -23,7 +23,7 @@ export function isCamsConfigured(): boolean {
 
 // path is relative to CAMS's /api/integrations/eest, e.g. "/clients". actor names who did it in
 // EEST, for CAMS's activity log ("<actor> (via EEST)").
-export async function cams<T>(method: "GET" | "POST" | "PUT", path: string, body?: unknown, actor?: string): Promise<T> {
+export async function cams<T>(method: "GET" | "POST" | "PUT" | "DELETE", path: string, body?: unknown, actor?: string): Promise<T> {
   if (!isCamsConfigured()) throw new CamsError("CAMS isn't configured", 503);
   const c = config();
   let res: globalThis.Response;

@@ -31,7 +31,12 @@ export function readLocation(pathname = window.location.pathname, search = windo
   }
   if (path === "/pipeline") return { page: "pipeline" };
   if (path === "/clients") { localStorage.removeItem("active_client_id"); return { page: "clients" }; }
-  if ((m = new RegExp(`^/clients/(${UUID})$`, "i").exec(path))) { localStorage.setItem("active_client_id", m[1]); return { page: "clients" }; }
+  if ((m = new RegExp(`^/clients/(${UUID})$`, "i").exec(path))) {
+    localStorage.setItem("active_client_id", m[1]);
+    // CAMS links to a client's Portal users (INT-8).
+    if (q.get("tab") === "users") { localStorage.setItem("client_tab", "users"); localStorage.setItem("clients_view", "clients"); }
+    return { page: "clients" };
+  }
   if (path === "/install") {
     // A notification link (EEST-008): open that project's install list at that device.
     const project = q.get("project");
