@@ -12,6 +12,17 @@ import type { CamsClientLinks, CamsSyncStatus } from "../../types";
 
 const errText = (e: unknown, fallback: string) => (e instanceof ApiError ? (e.body as { error?: string } | null)?.error : null) || fallback;
 const KIND_LABEL: Record<string, string> = { client: "Client", site: "Site" };
+// INT-9: clients are shown "CODE · Full name"; CAMS shows them by the code.
+const lab = (code: string | null | undefined, name: string) => (code ? `${code} · ${name}` : name);
+// A client linked to CAMS needs a code first: asked for here, then saved on the client.
+async function askForCode(id: string, name: string): Promise<boolean> {
+  const v = window.prompt(`${name} needs a code first: CAMS shows clients by their code. Enter its code (up to 10 letters or digits):`, "");
+  if (v === null) return false;
+  const code = v.trim().toUpperCase();
+  if (!/^[A-Z0-9]{1,10}$/.test(code)) { toast.error("The code must be up to 10 letters or digits"); return false; }
+  try { await API.clients.update(id, { code }); return true; }
+  catch (e) { toast.error(errText(e, "Couldn't save the code")); return false; }
+}
 
 export function CamsSyncPanel() {
   const [s, setS] = useState<CamsSyncStatus | null>(null);
@@ -55,6 +66,8 @@ export function CamsClientLinksPanel() {
   useEffect(() => { load(); }, [load]);
 
   const link = async (camsId: number, clientId: string | null) => {
+    const target = clientId && clientId !== "new" ? data?.unlinkedClients.find((x) => x.id === clientId) ?? data?.camsClients.find((x) => x.linked?.id === clientId)?.linked : null;
+    if (target && !target.code && !(await askForCode(target.id, target.name))) return;
     setBusy(camsId);
     try {
       const r = await API.cams.setClientLink(camsId, clientId);
@@ -63,6 +76,8 @@ export function CamsClientLinksPanel() {
     } catch (e) { toast.error(errText(e, "Couldn't save the link")); } finally { setBusy(null); }
   };
   const createInCams = async (clientId: string) => {
+    const target = data?.unlinkedClients.find((x) => x.id === clientId);
+    if (target && !target.code && !(await askForCode(target.id, target.name))) return;
     setBusy(clientId);
     try { await API.cams.createClientInCams(clientId); toast.success("Created in CAMS and linked"); load(); }
     catch (e) { toast.error(errText(e, "Couldn't create it in CAMS")); } finally { setBusy(null); }
@@ -78,8 +93,20 @@ export function CamsClientLinksPanel() {
     <div className="space-y-3">
       <div>
         <h2 className="text-white font-bold text-[15px]">Client links</h2>
-        <p className="text-[#8b949e] text-body mt-0.5">A client exists once and appears in both apps. EEST owns the name and sites; renaming here renames it in CAMS, and new clients and sites are created there. Confirm or correct each match below: nothing links until you do.</p>
+        <p className="text-[#8b949e] text-body mt-0.5">A client exists once and appears in both apps. EEST owns the client and its sites. CAMS shows each client by its code (the full name is shown there to staff only): changing the code here renames it in CAMS, and new clients and sites are created there. Confirm or correct each match below: nothing links until you do.</p>
       </div>
+      {(data.needsCode ?? []).length > 0 && (
+        <div className="rounded-2xl p-4 space-y-1" style={G.card}>
+          <p className="text-amber-300 text-[14px] font-bold flex items-center gap-1.5"><AlertTriangle className="w-4 h-4" />Needs a code</p>
+          <p className="text-[#8b949e] text-meta mb-1">These clients are linked to CAMS but have no code, so CAMS still shows them by their old name. Add each one's code to rename it in CAMS.</p>
+          {data.needsCode!.map((c) => (
+            <div key={c.id} className="flex items-center justify-between gap-3 text-body py-1" style={{ borderTop: "1px solid rgba(255,255,255,0.06)" }}>
+              <span className="min-w-0 truncate"><b className="text-white">{c.name}</b>{c.camsName && <span className="text-[#8b949e]"> · CAMS: {c.camsName}</span>}</span>
+              <button onClick={async () => { if (await askForCode(c.id, c.name)) { toast.success("Code saved: CAMS is renamed shortly"); load(); } }} className="h-7 px-2.5 rounded-lg text-white text-meta font-bold cursor-pointer flex-shrink-0" style={G.btn}>Add a code</button>
+            </div>
+          ))}
+        </div>
+      )}
       {toMatch.length > 0 && (
         <div className="rounded-2xl p-4 space-y-2" style={G.card}>
           <p className="text-white text-[14px] font-bold">{toMatch.length} CAMS client{toMatch.length === 1 ? "" : "s"} to match</p>
@@ -87,13 +114,13 @@ export function CamsClientLinksPanel() {
             const value = pick[c.camsId] ?? c.suggestion?.id ?? "";
             return (
               <div key={c.camsId} className="flex items-center justify-between gap-3 flex-wrap py-1.5" style={{ borderTop: "1px solid rgba(255,255,255,0.06)" }}>
-                <div className="min-w-0"><p className="text-white text-body font-bold truncate">{c.camsName}</p>
-                  <p className="text-[#8b949e] text-meta">{c.suggestion ? `Suggested: ${c.suggestion.name} (${c.suggestion.reason})` : "No suggestion"}</p></div>
+                <div className="min-w-0"><p className="text-white text-body font-bold truncate">{c.camsFullName ? lab(c.camsName, c.camsFullName) : c.camsName}</p>
+                  <p className="text-[#8b949e] text-meta">{c.suggestion ? `Suggested: ${lab(c.suggestion.code, c.suggestion.name)} (${c.suggestion.reason})` : "No suggestion"}</p></div>
                 <div className="flex items-center gap-2">
                   <select value={value} onChange={(e) => setPick({ ...pick, [c.camsId]: e.target.value })} className={select} style={{ ...G.input, background: "#0d1117", color: "#e6edf3" }}>
                     <option value="">Pick a client…</option>
                     <option value="new">Create "{c.camsName}" in EEST</option>
-                    {data.unlinkedClients.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+                    {data.unlinkedClients.map((x) => <option key={x.id} value={x.id}>{lab(x.code, x.name)}</option>)}
                   </select>
                   <button onClick={() => value && link(c.camsId, value)} disabled={!value || busy === c.camsId} className="h-8 px-3 rounded-lg text-white text-meta font-bold cursor-pointer disabled:opacity-40" style={{ background: "#10b981" }}>{busy === c.camsId ? "Linking…" : "Confirm"}</button>
                 </div>
@@ -107,7 +134,7 @@ export function CamsClientLinksPanel() {
           <p className="text-white text-[14px] font-bold mb-1">{linked.length} linked</p>
           {linked.map((c) => (
             <div key={c.camsId} className="flex items-center justify-between gap-3 text-body py-1" style={{ borderTop: "1px solid rgba(255,255,255,0.06)" }}>
-              <span className="min-w-0 truncate text-[#c9d1d9]"><CheckCircle2 className="inline w-3.5 h-3.5 text-emerald-400 mr-1.5 -mt-0.5" /><b className="text-white">{c.linked!.name}</b> ↔ CAMS {c.camsName}{c.mismatch && <span className="text-amber-300 text-meta ml-2">CAMS doesn't link back: confirm again</span>}</span>
+              <span className="min-w-0 truncate text-[#c9d1d9]"><CheckCircle2 className="inline w-3.5 h-3.5 text-emerald-400 mr-1.5 -mt-0.5" /><b className="text-white">{lab(c.linked!.code, c.linked!.name)}</b> ↔ CAMS {c.camsName}{c.mismatch && <span className="text-amber-300 text-meta ml-2">CAMS doesn't link back: confirm again</span>}</span>
               <div className="flex items-center gap-2 flex-shrink-0">
                 {c.mismatch && <button onClick={() => link(c.camsId, c.linked!.id)} disabled={busy === c.camsId} className="h-7 px-2.5 rounded-lg text-white text-meta font-bold cursor-pointer" style={{ background: "#10b981" }}>Confirm</button>}
                 <button onClick={() => { if (confirm(`Unlink ${c.linked!.name} from CAMS client ${c.camsName}?`)) link(c.camsId, null); }} disabled={busy === c.camsId} className="h-7 px-2.5 rounded-lg text-[#8b949e] hover:text-white text-meta font-bold cursor-pointer" style={G.btn}>Unlink</button>
@@ -122,7 +149,7 @@ export function CamsClientLinksPanel() {
           <p className="text-[#8b949e] text-meta mb-1">Match them to a CAMS client above, or create them in CAMS.</p>
           {data.unlinkedClients.map((c) => (
             <div key={c.id} className="flex items-center justify-between gap-3 text-body py-1" style={{ borderTop: "1px solid rgba(255,255,255,0.06)" }}>
-              <span className="text-white truncate">{c.name}</span>
+              <span className="text-white truncate">{lab(c.code, c.name)}</span>
               <button onClick={() => createInCams(c.id)} disabled={busy === c.id} className="h-7 px-2.5 rounded-lg text-white text-meta font-bold cursor-pointer disabled:opacity-40 flex-shrink-0" style={G.btn}>{busy === c.id ? "Creating…" : "Create in CAMS"}</button>
             </div>
           ))}

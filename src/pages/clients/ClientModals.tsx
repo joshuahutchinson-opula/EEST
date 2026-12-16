@@ -109,12 +109,17 @@ export function ClientFormModal({ client, onClose, onSaved }: { client?: ClientS
   const savedLogos = client ? allLogos[client.id] : undefined;
   const [logos, setLogos] = useState<LogoDraft>(() => logoDraftOf(savedLogos));
   useEffect(() => { if (savedLogos) setLogos((d) => (Object.keys(d.changed).length ? d : logoDraftOf(savedLogos))); }, [savedLogos]);
+  // INT-9: CAMS shows a client by its code, so a new client (created in CAMS too) or a linked one needs one.
+  const [camsOn, setCamsOn] = useState(false);
+  useEffect(() => { API.cams.status().then((s) => setCamsOn(s.configured)).catch(() => setCamsOn(false)); }, []);
+  const codeRequired = editing ? !!client?.camsLinked : camsOn;
   const slaError = slaDraftError(sla);
   const portalError = !portal.on ? null : !portal.firstName.trim() || !portal.lastName.trim() ? "Enter the portal user's first and last name" : !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(portal.email.trim()) ? "Enter a valid email for the portal user" : null;
   const setContact = (i: number, patch: Partial<ClientContact>) => setContacts(contacts.map((c, j) => (j === i ? { ...c, ...patch } : c)));
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim() || saving) return;
+    if (codeRequired && !code.trim()) { toast.error(editing ? "This client is linked to CAMS, which shows it by its code: enter the code" : "Enter the client's code: the client is created in CAMS, which shows it by its code"); return; }
     if (slaError) { toast.error(slaError); return; }
     if (!editing && portalError) { toast.error(portalError); return; }
     setSaving(true);
@@ -144,7 +149,8 @@ export function ClientFormModal({ client, onClose, onSaved }: { client?: ClientS
   return (
     <Modal title={editing ? "Edit client" : "Add client"} onClose={onClose} width={560}>
       <form onSubmit={submit} className="space-y-4">
-        <div className="grid grid-cols-[1fr_120px] gap-3">{field("Name *", name, setName, "e.g. Kingston Wharves Limited")}{field("Code", code, (v) => setCode(v.toUpperCase()), "e.g. KWL")}</div>
+        <div className="grid grid-cols-[1fr_120px] gap-3">{field(client?.fullNameNeeded ? "Full name *" : "Name *", name, setName, "e.g. Kingston Wharves Limited")}{field(codeRequired ? "Code *" : "Code", code, (v) => setCode(v.toUpperCase()), "e.g. KWL")}</div>
+        {codeRequired && <p className="text-[#8b949e] text-meta -mt-2">CAMS shows the client by its code (up to 10 letters or digits); the full name is shown there to E-Tech staff only.</p>}
         <div>
           <p className="text-white text-body font-extrabold mb-2">Contacts</p>
           <div className="space-y-2">

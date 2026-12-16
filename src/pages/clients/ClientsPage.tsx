@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { setUrl } from "../../lib/router";
 import { toast } from "sonner";
-import { Activity, Archive, ArchiveRestore, Briefcase, Building2, CheckCircle2, ChevronRight, Cpu, DollarSign, FlaskConical, FolderKanban, GitMerge, History, LifeBuoy, Link2, MoreHorizontal, Pencil, Plus, Search, TrendingUp, Trash2, Users } from "lucide-react";
+import { Activity, AlertTriangle, Archive, ArchiveRestore, Briefcase, Building2, CheckCircle2, ChevronRight, Cpu, DollarSign, FlaskConical, FolderKanban, GitMerge, History, LifeBuoy, Link2, MoreHorizontal, Pencil, Plus, Search, TrendingUp, Trash2, Users } from "lucide-react";
 import { clsx } from "clsx";
 import { API } from "../../api";
 import { ContactLinks } from "../../components/ContactLinks";
@@ -262,6 +262,9 @@ export function ClientsPage({ navigate }: { navigate: (p: Page) => void }) {
                     {detail.camsLinked
                       ? <span className="flex items-center gap-1 text-cyan-300 font-bold"><Link2 className="w-3.5 h-3.5" /> Linked to CAMS</span>
                       : <span className="flex items-center gap-1 text-[#8b949e]"><Link2 className="w-3.5 h-3.5" /> Not linked: <button onClick={() => setView("cams")} className="text-blue-400 font-bold cursor-pointer">Link</button></span>}
+                    {/* INT-9: created in CAMS with only its code; or linked with no code (CAMS keeps its old name). */}
+                    {detail.fullNameNeeded && <button onClick={() => setForm("edit")} className="flex items-center gap-1 text-amber-300 font-bold cursor-pointer hover:underline"><AlertTriangle className="w-3.5 h-3.5" /> Add the full name</button>}
+                    {detail.camsLinked && !detail.code && <button onClick={() => setForm("edit")} className="flex items-center gap-1 text-amber-300 font-bold cursor-pointer hover:underline"><AlertTriangle className="w-3.5 h-3.5" /> Needs a code for CAMS</button>}
                     <button onClick={() => setSlaFor(detail)} className={clsx("flex items-center gap-1.5 font-bold cursor-pointer hover:underline", detail.sla?.running ? "text-emerald-300" : detail.sla?.answered === false ? "text-amber-300" : "text-[#c9d1d9]")} title="On a running maintenance SLA, CAMS Service Due books maintenance visits for this client at its visits per year. Otherwise it makes a sales lead.">
                       <span className={clsx("w-7 h-4 rounded-full relative flex-shrink-0", detail.sla?.running ? "bg-emerald-500/70" : "bg-white/15")}><span className={clsx("absolute top-0.5 w-3 h-3 rounded-full bg-white", detail.sla?.running ? "left-3.5" : "left-0.5")} /></span>
                       {slaSummary(detail)}

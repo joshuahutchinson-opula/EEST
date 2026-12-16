@@ -154,7 +154,7 @@ export const API = {
   },
   cams: {
     status: () => apiFetch<{ configured: boolean }>("/cams/status"),
-    clients: () => apiFetch<{ id: number; name: string }[]>("/cams/clients"),
+    clients: () => apiFetch<{ id: number; name: string; fullName?: string | null }[]>("/cams/clients"),
     zones: (clientId: number) => apiFetch<string[]>(`/cams/zones?clientId=${clientId}`),
     plan: (projectId: string, clientId?: number) => apiFetch<CamsPlan>(`/cams/projects/${projectId}/plan${clientId ? `?clientId=${clientId}` : ""}`),
     send: (projectId: string, body: { clientId: number; zoneByZoneId: Record<string, string>; zoneByDeviceId: Record<string, string>; resendAll: boolean }) => apiFetch<CamsSendResult>(`/cams/projects/${projectId}/send`, { method: "POST", body: JSON.stringify(body) }),

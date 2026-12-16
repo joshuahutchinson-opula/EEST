@@ -1,7 +1,7 @@
 import { Router, Request, Response, NextFunction } from "express";
 import pool from "../db";
 import { checkIntegrationKey } from "../lib/integrationKey";
-import { logCamsLink } from "../lib/camsSync";
+import { codeFromCamsName, logCamsLink } from "../lib/camsSync";
 import { ingestServiceDue } from "../lib/maintenance";
 import { ingestRenewals, requestRenewalQuote } from "../lib/renewals";
 import { clientSummary } from "../lib/clientSummary";
@@ -26,9 +26,12 @@ router.post("/clients", keyed, async (req: Request, res: Response) => {
   try {
     const linked = (await pool.query(`SELECT id FROM clients WHERE cams_client_id = $1`, [camsId])).rows[0];
     if (linked) return res.json({ eest_client_id: linked.id });
-    const same = (await pool.query(`SELECT id FROM clients WHERE lower(trim(name)) = lower($1)`, [name])).rows[0];
+    // INT-9: CAMS names clients by their code, so the name is matched against codes too.
+    const same = (await pool.query(`SELECT id FROM clients WHERE lower(trim(name)) = lower($1) OR lower(trim(code)) = lower($1)`, [name])).rows[0];
     if (same) return res.status(409).json({ error: `EEST already has a client called ${name}. An admin can match them on Clients › CAMS.`, needs_match: true });
-    const created = (await pool.query(`INSERT INTO clients (name, cams_client_id) VALUES ($1, $2) RETURNING id`, [name, camsId])).rows[0];
+    // Its CAMS name becomes its code (when it can be one) and its name until an admin adds the full name.
+    const code = codeFromCamsName(name);
+    const created = (await pool.query(`INSERT INTO clients (name, code, cams_client_id, full_name_needed) VALUES ($1, $2, $3, TRUE) RETURNING id`, [name, code, camsId])).rows[0];
     await logCamsLink("CAMS link", `Client ${name} created from CAMS and linked (CAMS client ${camsId}).`, VIA);
     res.status(201).json({ eest_client_id: created.id });
   } catch (err) {

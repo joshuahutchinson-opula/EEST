@@ -28,6 +28,9 @@ export function queueCams(kind: CamsOutboxKind, ref: string, actor?: string | nu
     .catch((err) => console.error(`[cams-sync] Couldn't queue ${kind} ${ref}:`, err));
 }
 
+// INT-9: a CAMS client name used as a client code (up to 10 letters or digits), else none.
+export const codeFromCamsName = (name: string): string | null => (/^[A-Za-z0-9]{1,10}$/.test(name.trim()) ? name.trim().toUpperCase() : null);
+
 // Cross-app actions go on EEST's audit log (no project), as "<who> (via CAMS)" when CAMS did it.
 export async function logCamsLink(event: string, details: string, userName = "EEST"): Promise<void> {
   await pool.query(`INSERT INTO audit_logs (project_id, event, details, user_name) VALUES (NULL, $1, $2, $3)`, [event, details, userName]).catch((err) => console.error("[cams-sync] audit failed:", err));
@@ -42,22 +45,26 @@ export function registerCamsSender(kind: CamsOutboxKind, send: Sender): void { S
 
 const SENDERS: Partial<Record<CamsOutboxKind, Sender>> = {
   // New client: created in CAMS and linked. Renamed or its SLA changed: updated in CAMS (EEST owns
-  // the name and the maintenance SLA, EEST-015).
+  // the name and the maintenance SLA, EEST-015). INT-9: CAMS shows the client by its code, so the
+  // CAMS name is the code and the full name goes as full_name (staff only there). A linked client
+  // with no code keeps its CAMS name until it gets one; a new one can't be created without one.
   async client(ref, actor) {
-    const c = (await pool.query(`SELECT id, name, cams_client_id, is_demo, maintenance_sla, sla_start, sla_end, sla_visits_per_year,
+    const c = (await pool.query(`SELECT id, name, code, cams_client_id, is_demo, maintenance_sla, sla_start, sla_end, sla_visits_per_year,
       logo_full, logo_full_dark, logo_icon, logo_icon_dark, logo_display, logos_updated_at FROM clients WHERE id::text = $1`, [ref])).rows[0];
     if (!c || c.is_demo) return;
     // INT-7: logos set in EEST go with the client; CAMS keeps its own when they're newer.
     const logos = c.logos_updated_at ? { logos: logosForCams(mapLogos(c)) } : {};
+    const code = typeof c.code === "string" && c.code.trim() ? c.code.trim() : null;
     if (c.cams_client_id) {
-      await cams("PUT", `/clients/${c.cams_client_id}`, { name: c.name, eest_client_id: c.id, ...camsSlaFields(c), ...logos }, actor);
+      await cams("PUT", `/clients/${c.cams_client_id}`, { ...(code ? { name: code } : {}), full_name: c.name, eest_client_id: c.id, ...camsSlaFields(c), ...logos }, actor);
       return;
     }
+    if (!code) throw new Permanent(`Add a code to ${c.name} first: CAMS shows clients by their code`);
     try {
-      const r = await cams<{ id: number }>("POST", "/clients", { name: c.name, eest_client_id: c.id, ...camsSlaFields(c), ...logos }, actor);
+      const r = await cams<{ id: number }>("POST", "/clients", { name: code, full_name: c.name, eest_client_id: c.id, ...camsSlaFields(c), ...logos }, actor);
       await pool.query(`UPDATE clients SET cams_client_id = NULL WHERE cams_client_id = $1 AND id <> $2`, [r.id, c.id]);
       await pool.query(`UPDATE clients SET cams_client_id = $1 WHERE id = $2`, [r.id, c.id]);
-      await logCamsLink("CAMS link", `Client ${c.name} created in CAMS and linked (CAMS client ${r.id}).`);
+      await logCamsLink("CAMS link", `Client ${c.name} created in CAMS as ${code} and linked (CAMS client ${r.id}).`);
     } catch (err) {
       if (err instanceof CamsError && err.body?.needs_match) throw new Permanent(`${err.message}`);
       throw err;

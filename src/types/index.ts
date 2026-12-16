@@ -361,7 +361,7 @@ export interface ClientLogos { full: string | null; fullDark: string | null; ico
 export type ClientLogosInput = Partial<{ full: string | null; fullDark: string | null; icon: string | null; iconDark: string | null; display: LogoDisplay | null }>;
 
 export interface ClientSummary {
-  id: string; name: string; code?: string; archived: boolean; isDemo?: boolean; maintenanceSla?: boolean; sla?: ClientSla; camsLinked?: boolean; contacts: ClientContact[]; mainContact?: ClientContact; sites: ClientSiteRef[];
+  id: string; name: string; code?: string; archived: boolean; isDemo?: boolean; maintenanceSla?: boolean; sla?: ClientSla; camsLinked?: boolean; fullNameNeeded?: boolean; contacts: ClientContact[]; mainContact?: ClientContact; sites: ClientSiteRef[];
   projectCount: number; activeProjects: number; openDeals: number; openDealValue?: number; lastActivity: string | null;
 }
 export interface ClientInstalledDevice { id: string; name: string; type: string; serialNumber?: string; projectId: string; projectName: string }
@@ -516,8 +516,10 @@ export interface DashboardCharts {
 
 // One client list with CAMS (INT-1) and the CAMS link's sync status (INT-0), admins only.
 export interface CamsClientLinks {
-  camsClients: { camsId: number; camsName: string; linked: { id: string; name: string } | null; mismatch: boolean; suggestion: { id: string; name: string; reason: string } | null }[];
-  unlinkedClients: { id: string; name: string }[];
+  camsClients: { camsId: number; camsName: string; camsFullName?: string | null; linked: { id: string; name: string; code?: string | null } | null; mismatch: boolean; suggestion: { id: string; name: string; code?: string | null; reason: string } | null }[];
+  unlinkedClients: { id: string; name: string; code?: string | null }[];
+  // INT-9: linked clients with no code (CAMS keeps its name for them until one is added).
+  needsCode?: { id: string; name: string; camsName: string | null }[];
 }
 export interface CamsSyncStatus {
   configured: boolean; lastSync: string | null; pending: number; failed: number; failedCloses: number;

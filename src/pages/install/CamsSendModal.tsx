@@ -13,7 +13,7 @@ const errorText = (err: unknown, fallback: string) => (err instanceof ApiError ?
 // client, map each install zone to a CAMS zone (typing a new name creates it), optionally change
 // the zone per device, preview, then send.
 export function CamsSendModal({ projectId, projectName, onClose, onSent }: { projectId: string; projectName: string; onClose: () => void; onSent: () => void }) {
-  const [clients, setClients] = useState<{ id: number; name: string }[] | null>(null);
+  const [clients, setClients] = useState<{ id: number; name: string; fullName?: string | null }[] | null>(null);
   const [clientId, setClientId] = useState<number | null>(null);
   const [plan, setPlan] = useState<CamsPlan | null>(null);
   const [camsZones, setCamsZones] = useState<string[]>([]);
@@ -103,7 +103,7 @@ export function CamsSendModal({ projectId, projectName, onClose, onSent }: { pro
             <label className="block text-[#8b949e] text-meta font-bold">CAMS client
               <select value={clientId ?? ""} onChange={(e) => setClientId(e.target.value ? Number(e.target.value) : null)} className="mt-1 w-full h-9 rounded-lg px-2 text-body cursor-pointer" style={{ ...G.input, background: "#0d1117", color: "#e6edf3" }}>
                 <option value="">Select a client…</option>
-                {(clients || []).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+                {(clients || []).map((c) => <option key={c.id} value={c.id}>{c.fullName ? `${c.name} · ${c.fullName}` : c.name}</option>)}
               </select>
             </label>
 

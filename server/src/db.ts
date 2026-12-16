@@ -681,6 +681,9 @@ export async function initDB() {
     await client.query(`ALTER TABLE clients ADD COLUMN IF NOT EXISTS code TEXT`);
     await client.query(`ALTER TABLE clients ADD COLUMN IF NOT EXISTS archived BOOLEAN NOT NULL DEFAULT FALSE`);
     await client.query(`CREATE UNIQUE INDEX IF NOT EXISTS clients_code_uniq ON clients (lower(trim(code))) WHERE trim(COALESCE(code, '')) <> ''`);
+    // INT-9: a client created in CAMS arrives with its CAMS name (a code) as its name too, until an
+    // admin adds the full name.
+    await client.query(`ALTER TABLE clients ADD COLUMN IF NOT EXISTS full_name_needed BOOLEAN NOT NULL DEFAULT FALSE`);
     // Sites as records. The first time the table appears, each client's old clients.sites strings
     // become site records, in one transaction (clients.sites is left as it was, but no longer read).
     const hadSitesTable = (await client.query(`SELECT to_regclass('public.client_sites') AS oid`)).rows[0].oid !== null;

@@ -5,6 +5,7 @@ import { loadProjectWorkbook } from "../lib/workbookData";
 import { TECH_HIDDEN_AUDIT_EVENTS, TECH_HIDDEN_AUDIT_FIELDS } from "./audit";
 import { demoClause } from "../lib/demo";
 import { queueCams } from "../lib/camsSync";
+import { isCamsConfigured } from "../lib/cams";
 import { mapSla, parseSla, SlaError, slaRunning, type SlaInput } from "../lib/sla";
 import { addClientDemo, demoProjectCount, DemoError, removeClientDemo } from "../lib/clientDemo";
 import { hasLogos, LogoError, mapLogos, saveClientLogos } from "../lib/clientLogos";
@@ -65,6 +66,8 @@ const mapClient = (row: any, tech: boolean, sites: any[] = []) => {
     maintenanceSla: slaRunning(row),
     ...(tech ? {} : { sla: mapSla(row) }),
     camsLinked: row.cams_client_id != null,
+    // INT-9: created in CAMS with only its code as the name; an admin adds the full name.
+    ...(tech ? {} : { fullNameNeeded: row.full_name_needed === true || undefined }),
     contacts,
     mainContact: contacts[0],
     sites: sites.filter((s) => !s.archived).map((s) => ({ id: s.id, name: s.name, address: s.address || "" })),
@@ -270,6 +273,8 @@ router.post("/", requireAdmin, async (req: Request, res: Response) => {
   const db = await pool.connect();
   try {
     const code = cleanCode(req.body.code) ?? null;
+    // INT-9: a new client is created in CAMS, where it's shown by its code.
+    if (!code && isCamsConfigured()) throw new BadRequest("Enter the client's code: CAMS shows the client by its code");
     const sla = parseSla(req.body.sla);
     const siteName = text(req.body.site?.name, 200);
     await db.query("BEGIN");
@@ -311,10 +316,14 @@ router.patch("/:id", requireAdmin, async (req: Request, res: Response) => {
   try {
     const code = cleanCode(req.body.code);
     const sla = parseSla(req.body.sla);
+    // INT-9: a client linked to CAMS is shown there by its code, so it can't be cleared.
+    if (code === null && (await db.query(`SELECT 1 FROM clients WHERE id::text = $1 AND cams_client_id IS NOT NULL`, [req.params.id])).rows.length) throw new BadRequest("This client is linked to CAMS, which shows it by its code: the code can't be empty");
     await db.query("BEGIN");
+    const before = (await db.query(`SELECT name, code FROM clients WHERE id::text = $1`, [req.params.id])).rows[0];
     const result = await db.query(
       `UPDATE clients SET name = COALESCE($2, name), contacts = COALESCE($3, contacts), archived = COALESCE($4, archived),
-              code = CASE WHEN $5 THEN $6 ELSE code END, maintenance_sla = COALESCE($7, maintenance_sla), updated_at = NOW()
+              code = CASE WHEN $5 THEN $6 ELSE code END, maintenance_sla = COALESCE($7, maintenance_sla),
+              full_name_needed = CASE WHEN $2::text IS NOT NULL AND $2::text IS DISTINCT FROM name THEN FALSE ELSE full_name_needed END, updated_at = NOW()
        WHERE id::text = $1 RETURNING *`,
       [req.params.id, name ?? null, contacts ? JSON.stringify(contacts) : null, archived, code !== undefined, code ?? null, maintenanceSla]
     );
@@ -336,7 +345,9 @@ router.patch("/:id", requireAdmin, async (req: Request, res: Response) => {
     // EEST owns the name: a linked client is renamed in CAMS too (INT-1). An unlinked one isn't sent
     // (it would make a second client there); it's matched on Clients › CAMS first.
     // Its SLA goes to CAMS too (EEST-015).
-    if ((name || sla) && result.rows[0].cams_client_id) queueCams("client", result.rows[0].id, sessionUserName(req));
+    // INT-9: a new code renames it in CAMS; a new full name updates CAMS's full name (staff only).
+    const codeChanged = code !== undefined && (before?.code ?? null) !== (result.rows[0].code ?? null);
+    if ((name || sla || codeChanged) && result.rows[0].cams_client_id) queueCams("client", result.rows[0].id, sessionUserName(req));
     res.json(mapClient(result.rows[0], false));
   } catch (err: any) {
     await db.query("ROLLBACK").catch(() => {});

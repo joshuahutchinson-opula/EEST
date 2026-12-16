@@ -6,7 +6,7 @@ import { CAMS_IMPORT_TYPES, CamsError, CamsImportType, cams, camsTypeFor, isCams
 import { NO_DOOR_REASON, devicePayload, queueDeviceToCams, upsertInCams } from "../lib/camsDevices";
 import { doorsByDevice } from "../lib/installDoors";
 import { isDemoProject } from "../lib/demo";
-import { camsSyncStatus, logCamsLink, retryCamsOutbox, sendClientNow } from "../lib/camsSync";
+import { camsSyncStatus, codeFromCamsName, logCamsLink, queueCams, retryCamsOutbox, sendClientNow } from "../lib/camsSync";
 
 // "Send to CAMS" on the Installation page: pushes a project's completed install devices into
 // CAMS. Open to admins and techs (no pricing is involved); the per-project routes follow the
@@ -70,8 +70,9 @@ router.get("/status", (_req: Request, res: Response) => {
 // GET /api/cams/clients
 router.get("/clients", async (_req: Request, res: Response) => {
   try {
-    const clients = await cams<{ id: number; name: string }[]>("GET", "/clients");
-    res.json(clients.map((c) => ({ id: c.id, name: c.name })).sort((a, b) => a.name.localeCompare(b.name)));
+    // INT-9: a CAMS client's name is its code; fullName is the client's full name (shown "CODE · Full name").
+    const clients = await cams<{ id: number; name: string; full_name?: string | null }[]>("GET", "/clients");
+    res.json(clients.map((c) => ({ id: c.id, name: c.name, fullName: c.full_name && c.full_name !== c.name ? c.full_name : null })).sort((a, b) => a.name.localeCompare(b.name)));
   } catch (err) { sendError(res, err, "load CAMS clients"); }
 });
 
@@ -187,8 +188,8 @@ const normName = (s: string) => s.trim().toLowerCase();
 // admin to confirm. Nothing links without that confirmation. Also EEST clients with no CAMS link.
 router.get("/client-links", requireAdmin, async (_req: Request, res: Response) => {
   try {
-    const camsClients = await cams<{ id: number; name: string; eest_client_id: string | null }[]>("GET", "/clients");
-    const eest = (await pool.query(`SELECT id, name, cams_client_id, archived FROM clients WHERE NOT is_demo ORDER BY lower(name)`)).rows;
+    const camsClients = await cams<{ id: number; name: string; full_name?: string | null; eest_client_id: string | null }[]>("GET", "/clients");
+    const eest = (await pool.query(`SELECT id, name, code, cams_client_id, archived FROM clients WHERE NOT is_demo ORDER BY lower(name)`)).rows;
     const picks = (await pool.query(
       `SELECT cpc.cams_client_id, p.client_id, COUNT(*)::int AS n FROM cams_project_clients cpc JOIN projects p ON p.id = cpc.project_id
        WHERE p.client_id IS NOT NULL GROUP BY cpc.cams_client_id, p.client_id`
@@ -196,23 +197,26 @@ router.get("/client-links", requireAdmin, async (_req: Request, res: Response) =
     const unlinked = eest.filter((c) => c.cams_client_id == null);
     const rows = camsClients.map((cc) => {
       const linked = eest.find((c) => c.cams_client_id === cc.id) || null;
-      let suggestion: { id: string; name: string; reason: string } | null = null;
+      let suggestion: { id: string; name: string; code: string | null; reason: string } | null = null;
       if (!linked) {
-        const byName = unlinked.find((c) => normName(c.name) === normName(cc.name));
+        // INT-9: CAMS names clients by their code.
+        const byName = unlinked.find((c) => normName(c.name) === normName(cc.name) || (c.code && normName(c.code) === normName(cc.name)));
         const byProjects = picks.filter((p) => p.cams_client_id === cc.id);
         const fromProjects = byProjects.length === 1 ? unlinked.find((c) => c.id === byProjects[0].client_id) : undefined;
-        if (byName) suggestion = { id: byName.id, name: byName.name, reason: "Same name" };
-        else if (fromProjects) suggestion = { id: fromProjects.id, name: fromProjects.name, reason: `${byProjects[0].n} project${byProjects[0].n === 1 ? "" : "s"} already sent to it` };
+        if (byName) suggestion = { id: byName.id, name: byName.name, code: byName.code || null, reason: byName.code && normName(byName.code) === normName(cc.name) ? "Same code" : "Same name" };
+        else if (fromProjects) suggestion = { id: fromProjects.id, name: fromProjects.name, code: fromProjects.code || null, reason: `${byProjects[0].n} project${byProjects[0].n === 1 ? "" : "s"} already sent to it` };
       }
       return {
-        camsId: cc.id, camsName: cc.name,
-        linked: linked ? { id: linked.id, name: linked.name } : null,
+        camsId: cc.id, camsName: cc.name, camsFullName: cc.full_name && cc.full_name !== cc.name ? cc.full_name : null,
+        linked: linked ? { id: linked.id, name: linked.name, code: linked.code || null } : null,
         // CAMS points at a different EEST client than EEST does (or at one EEST doesn't link back).
         mismatch: (cc.eest_client_id || null) !== (linked?.id ?? null),
         suggestion,
       };
     });
-    res.json({ camsClients: rows, unlinkedClients: unlinked.filter((c) => !c.archived).map((c) => ({ id: c.id, name: c.name })) });
+    // INT-9: linked clients with no code keep their CAMS name until an admin adds one.
+    const needsCode = eest.filter((c) => c.cams_client_id != null && !String(c.code ?? "").trim()).map((c) => ({ id: c.id, name: c.name, camsName: camsClients.find((cc) => cc.id === c.cams_client_id)?.name ?? null }));
+    res.json({ camsClients: rows, unlinkedClients: unlinked.filter((c) => !c.archived).map((c) => ({ id: c.id, name: c.name, code: c.code || null })), needsCode });
   } catch (err) { sendError(res, err, "load the CAMS client links"); }
 });
 
@@ -237,11 +241,16 @@ router.post("/client-links", requireAdmin, async (req: Request, res: Response) =
     }
     let client = raw === "new"
       ? null
-      : (await pool.query(`SELECT id, name, cams_client_id FROM clients WHERE id::text = $1 AND NOT is_demo`, [raw])).rows[0];
+      : (await pool.query(`SELECT id, name, code, cams_client_id FROM clients WHERE id::text = $1 AND NOT is_demo`, [raw])).rows[0];
     if (raw !== "new" && !client) return res.status(404).json({ error: "Client not found" });
+    // INT-9: CAMS shows a linked client by its code, so it needs one first.
+    if (client && !String(client.code ?? "").trim()) return res.status(400).json({ error: `Add a code to ${client.name} first: CAMS shows clients by their code`, needsCode: true });
     if (raw === "new") {
-      if ((await pool.query(`SELECT 1 FROM clients WHERE lower(trim(name)) = lower(trim($1))`, [camsClient.name])).rows.length) return res.status(409).json({ error: `A client called ${camsClient.name} already exists. Pick it instead.` });
-      client = (await pool.query(`INSERT INTO clients (name) VALUES ($1) RETURNING id, name, cams_client_id`, [camsClient.name])).rows[0];
+      if ((await pool.query(`SELECT 1 FROM clients WHERE lower(trim(name)) = lower(trim($1)) OR lower(trim(code)) = lower(trim($1))`, [camsClient.name])).rows.length) return res.status(409).json({ error: `A client called ${camsClient.name} already exists. Pick it instead.` });
+      // Its CAMS name becomes its code and its name until an admin adds the full name.
+      const code = codeFromCamsName(camsClient.name);
+      if (!code) return res.status(400).json({ error: `${camsClient.name} can't be used as a code (up to 10 letters or digits). Add the client in EEST with its code, then match it here.` });
+      client = (await pool.query(`INSERT INTO clients (name, code, full_name_needed) VALUES ($1, $2, TRUE) RETURNING id, name, code, cams_client_id`, [camsClient.name, code])).rows[0];
     }
     // The client's previous CAMS client (if any) is unlinked on CAMS's side.
     if (client.cams_client_id && client.cams_client_id !== camsClientId) await cams("PUT", `/clients/${client.cams_client_id}`, { eest_client_id: null }, who).catch(() => {});
@@ -267,6 +276,8 @@ router.post("/client-links", requireAdmin, async (req: Request, res: Response) =
        JOIN commissioning_checklists cc ON cc.device_id = idv.id::text AND cc.status = 'pass'
        WHERE p.client_id = $1 AND p.deleted_at IS NULL AND NOT p.is_demo AND idv.cams_sent_at IS NULL`, [client.id])).rows;
     for (const w of waiting) queueDeviceToCams(w.id, who);
+    // INT-9: CAMS then shows it by its code, with its full name for staff.
+    queueCams("client", client.id, who);
     await logCamsLink("CAMS link", `${client.name}${raw === "new" ? " (created from CAMS)" : ""} linked to CAMS client ${camsClient.name}${sitesLinked ? `; ${sitesLinked} site${sitesLinked === 1 ? "" : "s"} linked to zones` : ""}.`, who);
     res.json({ linked: { id: client.id, name: client.name }, sitesLinked, filed });
   } catch (err) { sendError(res, err, "link the CAMS client"); }
