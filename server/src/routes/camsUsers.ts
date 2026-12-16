@@ -36,32 +36,20 @@ async function camsClientOf(clientId: string): Promise<number | null> {
   return row?.cams_client_id ?? null;
 }
 
-// EEST clients by their CAMS id, to label and link the all-users view.
-async function eestClientsByCamsId(): Promise<Map<number, { id: string; name: string }>> {
-  const rows = (await pool.query(`SELECT id, name, cams_client_id FROM clients WHERE cams_client_id IS NOT NULL`)).rows;
-  return new Map(rows.map((r) => [Number(r.cams_client_id), { id: String(r.id), name: r.name }]));
-}
-
-const withEest = <T extends { client_id: number }>(rows: T[], map: Map<number, { id: string; name: string }>) =>
-  rows.map((r) => ({ ...r, eest_client_id: map.get(r.client_id)?.id ?? null, eest_client_name: map.get(r.client_id)?.name ?? null }));
-
-// GET /api/cams-users?client=<eestClientId> — that client's users, invites and CAMS zones. Without
-// client: every client's users and invites (Clients › Portal users).
+// GET /api/cams-users?client=<eestClientId> — that client's users, invites and CAMS zones. The
+// all-clients list was removed (EEST-027): a client is required.
 router.get("/", async (req: Request, res: Response) => {
   if (!isCamsConfigured()) return res.status(503).json({ error: "CAMS isn't configured" });
   try {
     const clientId = typeof req.query.client === "string" ? req.query.client : "";
-    if (clientId) {
-      const camsId = await camsClientOf(clientId);
-      if (!camsId) return res.status(409).json({ error: "Link to CAMS first", notLinked: true });
-      const [data, zones] = await Promise.all([
-        cams<{ users: CamsPortalUser[]; invites: CamsPortalInvite[] }>("GET", `/users?client_id=${camsId}`),
-        cams<{ id: number; name: string }[]>("GET", `/zones?client_id=${camsId}`),
-      ]);
-      return res.json({ camsClientId: camsId, users: data.users, invites: data.invites, zones });
-    }
-    const [data, map] = await Promise.all([cams<{ users: CamsPortalUser[]; invites: CamsPortalInvite[] }>("GET", "/users"), eestClientsByCamsId()]);
-    res.json({ users: withEest(data.users, map), invites: withEest(data.invites, map) });
+    if (!clientId) return res.status(400).json({ error: "Choose a client" });
+    const camsId = await camsClientOf(clientId);
+    if (!camsId) return res.status(409).json({ error: "Link to CAMS first", notLinked: true });
+    const [data, zones] = await Promise.all([
+      cams<{ users: CamsPortalUser[]; invites: CamsPortalInvite[] }>("GET", `/users?client_id=${camsId}`),
+      cams<{ id: number; name: string }[]>("GET", `/zones?client_id=${camsId}`),
+    ]);
+    res.json({ camsClientId: camsId, users: data.users, invites: data.invites, zones });
   } catch (err) { sendError(res, err, "load portal users"); }
 });
 

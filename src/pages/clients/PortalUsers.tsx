@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { clsx } from "clsx";
-import { KeyRound, Loader2, MailPlus, MapPin, MoreHorizontal, Pencil, Power, RotateCcw, Search, Send, Trash2, X } from "lucide-react";
-import { API, ApiError } from "../../api";
+import { KeyRound, Loader2, MailPlus, MapPin, MoreHorizontal, Pencil, Power, RotateCcw, Send, Trash2, X } from "lucide-react";
+import { API } from "../../api";
 import { G } from "../../lib/constants";
 import { fmtDateFull } from "../../lib/utils";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
@@ -241,68 +241,6 @@ export function ClientPortalUsers({ clientId, clientName, linked, onLink }: { cl
               <div className="text-meta text-[#8b949e] w-40 truncate">{i.role === "client_user" ? (i.zones.length ? i.zones.join(", ") : "No zones") : ""}</div>
               <div className="text-meta text-[#8b949e] w-36">Expires {fmtDateFull(i.expires_at)}</div>
               <RowMenu items={inviteMenu(i)} />
-            </div>
-          ))}
-        </div>
-      )}
-    </div>
-  );
-}
-
-// Clients › Portal users: every client's users and invites, searchable and filterable.
-export function AllPortalUsersPanel({ openClient }: { openClient: (eestClientId: string) => void }) {
-  const [data, setData] = useState<{ users: CamsPortalUser[]; invites: CamsPortalInvite[] } | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [q, setQ] = useState("");
-  const [client, setClient] = useState("");
-  const [role, setRole] = useState<"" | CamsPortalRole>("");
-  const [status, setStatus] = useState<"" | "active" | "disabled" | "invited">("");
-  const load = useCallback(() => {
-    setError(null);
-    API.camsUsers.all().then((d) => setData({ users: d.users, invites: d.invites })).catch((err) => setError(err instanceof ApiError ? apiErrorText(err, "Couldn't load portal users from CAMS") : "Couldn't load portal users from CAMS"));
-  }, []);
-  useEffect(load, [load]);
-  const { userMenu, inviteMenu, dialog } = useActions(load);
-  const clientOf = (r: { eest_client_name?: string | null; client_name: string }) => r.eest_client_name || r.client_name;
-  const clients = useMemo(() => [...new Set([...(data?.users ?? []), ...(data?.invites ?? [])].map(clientOf))].sort((a, b) => a.localeCompare(b)), [data]);
-  const text = q.trim().toLowerCase();
-  const match = (r: CamsPortalUser | CamsPortalInvite) =>
-    (!text || [personName(r), r.email, clientOf(r)].some((s) => s.toLowerCase().includes(text))) && (!client || clientOf(r) === client) && (!role || r.role === role);
-  const users = (data?.users ?? []).filter((u) => match(u) && (!status || status === u.status));
-  const invites = (data?.invites ?? []).filter((i) => match(i) && (!status || status === "invited"));
-  const select = "h-9 rounded-xl px-2 text-body text-white cursor-pointer";
-
-  return (
-    <div className="px-3 md:px-5 py-4 space-y-4">
-      {dialog}
-      <div className="flex flex-wrap items-center gap-2">
-        <div className="relative flex-1 min-w-[220px] max-w-[360px]"><Search className="w-4 h-4 text-[#8b949e] absolute left-3 top-2.5" /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search name, email or client" className={clsx(inputCls, "pl-9")} style={G.input} /></div>
-        <select value={client} onChange={(e) => setClient(e.target.value)} className={select} style={{ ...G.input, background: "#0d1117" }}><option value="">All clients</option>{clients.map((c) => <option key={c} value={c}>{c}</option>)}</select>
-        <select value={role} onChange={(e) => setRole(e.target.value as "" | CamsPortalRole)} className={select} style={{ ...G.input, background: "#0d1117" }}><option value="">All roles</option><option value="client_admin">Client admin</option><option value="client_user">Client user</option></select>
-        <select value={status} onChange={(e) => setStatus(e.target.value as typeof status)} className={select} style={{ ...G.input, background: "#0d1117" }}><option value="">Any status</option><option value="active">Active</option><option value="disabled">Disabled</option><option value="invited">Invited</option></select>
-      </div>
-      <p className="text-[#8b949e] text-meta">Invite people and change zones from a client's page › Portal users.</p>
-      {error ? <p className="text-amber-300 text-body">{error}</p> : !data ? <p className="text-[#8b949e] text-body flex items-center gap-2"><Loader2 className="w-4 h-4 animate-spin" /> Loading from CAMS…</p> : (
-        <div className="rounded-2xl overflow-hidden" style={G.card}>
-          {users.length + invites.length === 0 && <p className="text-[#8b949e] text-body p-5">No portal users match.</p>}
-          {users.map((u) => (
-            <div key={`u${u.id}`} className="flex items-center gap-3 px-5 py-3 flex-wrap md:flex-nowrap" style={{ borderBottom: "1px solid rgba(255,255,255,0.04)" }}>
-              <div className="flex-1 min-w-[180px]"><PersonCell p={u} /></div>
-              {u.eest_client_id ? <button onClick={() => openClient(u.eest_client_id!)} className="text-blue-300 text-body font-bold w-40 truncate text-left cursor-pointer hover:underline">{clientOf(u)}</button> : <span className="text-[#c9d1d9] text-body w-40 truncate">{clientOf(u)}</span>}
-              <div className="text-meta text-[#c9d1d9] w-28">{roleLabel(u.role)}</div>
-              <div className="text-meta text-[#8b949e] w-40 truncate">{u.role === "client_admin" ? "All zones" : u.zones.length ? u.zones.join(", ") : "No zones"}</div>
-              <span className={clsx("text-meta font-extrabold px-2 py-0.5 rounded-full", statusCls(u.status))}>{statusLabel(u.status)}</span>
-              <div className="ml-auto"><RowMenu items={userMenu(u)} /></div>
-            </div>
-          ))}
-          {invites.map((i) => (
-            <div key={`i${i.id}`} className="flex items-center gap-3 px-5 py-3 flex-wrap md:flex-nowrap" style={{ borderBottom: "1px solid rgba(255,255,255,0.04)" }}>
-              <div className="flex-1 min-w-[180px]"><PersonCell p={i} /></div>
-              {i.eest_client_id ? <button onClick={() => openClient(i.eest_client_id!)} className="text-blue-300 text-body font-bold w-40 truncate text-left cursor-pointer hover:underline">{clientOf(i)}</button> : <span className="text-[#c9d1d9] text-body w-40 truncate">{clientOf(i)}</span>}
-              <div className="text-meta text-[#c9d1d9] w-28">{roleLabel(i.role)}</div>
-              <div className="text-meta text-[#8b949e] w-40 truncate">Expires {fmtDateFull(i.expires_at)}</div>
-              <span className="text-meta font-extrabold px-2 py-0.5 rounded-full bg-blue-500/15 text-blue-300">Invited</span>
-              <div className="ml-auto"><RowMenu items={inviteMenu(i)} /></div>
             </div>
           ))}
         </div>

@@ -186,7 +186,6 @@ export const API = {
   // CAMS client portal users (INT-8, admins only). Everything is read live from CAMS.
   camsUsers: {
     forClient: (clientId: string) => apiFetch<CamsPortalUsers>(`/cams-users?client=${encodeURIComponent(clientId)}`),
-    all: () => apiFetch<CamsPortalUsers>("/cams-users"),
     invite: (data: { client: string; firstName: string; lastName: string; email: string; role: CamsPortalRole; zoneIds?: number[] }) => apiFetch<{ success: boolean }>("/cams-users/invite", { method: "POST", body: JSON.stringify(data) }),
     setZones: (id: number, zoneIds: number[]) => apiFetch<{ success: boolean }>(`/cams-users/${id}/zones`, { method: "PUT", body: JSON.stringify({ zoneIds }) }),
     setName: (id: number, firstName: string, lastName: string) => apiFetch<{ success: boolean }>(`/cams-users/${id}/name`, { method: "PUT", body: JSON.stringify({ firstName, lastName }) }),
