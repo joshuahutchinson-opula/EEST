@@ -335,7 +335,6 @@ export function TaskDetailsPanel({ projectId, task, plan, subcontractors, onChan
                 <button disabled={uploading} onClick={() => fileRef.current?.click()} className="h-7 px-2.5 rounded-lg text-meta font-bold text-[#e6edf3] cursor-pointer flex items-center gap-1 disabled:opacity-50" style={G.btn}><Paperclip className="w-3 h-3" /> {uploading ? "Uploading…" : "Attach files"}</button>
                 <input value={linkUrl} onChange={(e) => setLinkUrl(e.target.value)} onKeyDown={(e) => e.key === "Enter" && addLink()} placeholder="Or paste a link (https://…)" className="flex-1 h-7 rounded-lg px-2.5 text-meta text-[#e6edf3] focus:outline-none" style={G.input} />
               </div>
-              <p className="text-meta text-[#8b949e]">Files go in the project's SharePoint folder, Documents/Tasks.</p>
             </div>
           )}
         </div>
