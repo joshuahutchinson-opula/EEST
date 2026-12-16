@@ -13,7 +13,6 @@ import { NoAccess } from "./components/NoAccess";
 import { LoginPage } from "./pages/auth/LoginPage";
 import { ClientsPage } from "./pages/clients/ClientsPage";
 import { OpsDashboard } from "./pages/dashboard/OpsDashboard";
-import { TechDashboard } from "./pages/dashboard/TechDashboard";
 import { DeviceLibrary } from "./pages/device-library/DeviceLibrary";
 import { InstallTracker } from "./pages/install/InstallTracker";
 import { InventoryPage } from "./pages/inventory/InventoryPage";
@@ -24,6 +23,9 @@ import { ProjectDetail } from "./pages/project-detail/ProjectDetail";
 import { PortalApp, PortalMoved } from "./portal/PortalApp";
 import { Workbook } from "./pages/workbook/Workbook";
 import type { CatalogDevice, CurrencyCtx, Page, Quote, QuoteCtx, QuoteLineItem, Role, SessionUserInfo } from "./types";
+
+// EEST-030: the pages a technician can open.
+const TECH_PAGES: Page[] = ["my-tasks", "pipeline", "project-detail", "install-tracker", "inventory", "device-library"];
 
 const PORTAL_HOST = (() => { try { return import.meta.env.VITE_PORTAL_URL ? new URL(import.meta.env.VITE_PORTAL_URL).host : null; } catch { return null; } })();
 
@@ -130,6 +132,15 @@ export function AuthenticatedApp() {
   useEffect(() => { if (page !== "login" && !authChecking) API.auth.me().then((u) => { setRole(u.role); setWorkbookEnabled(u.workbookEnabled === true); setSessionUser({ name: u.name, email: u.email, displayName: u.displayName }); }).catch(() => {}); }, [page, authChecking]);
   // A Workbook address while the Workbook is off (or for Tech) shows the no-access page.
   const canWorkbook = workbookEnabled && !isTechRole(role);
+  // EEST-030: technicians have My Tasks (their home), Projects, Installation, Inventory and the
+  // Device Library. Any other page (Dashboard, Clients, Procurement, Workbook, a link to one) opens
+  // My Tasks instead.
+  const techBlocked = isTechRole(role) && page !== "login" && !TECH_PAGES.includes(page);
+  useEffect(() => {
+    if (authChecking || !techBlocked) return;
+    window.history.replaceState({}, "", pathFor("my-tasks"));
+    setPage("my-tasks");
+  }, [authChecking, techBlocked]);
 
   const currencyCtx: CurrencyCtx = useMemo(() => ({ fmt: makeFmt(), fmtCents: makeFmt(2) }), []);
 
@@ -168,7 +179,8 @@ export function AuthenticatedApp() {
 
   if (page === "login") return (<CurrencyContext.Provider value={currencyCtx}><LoginPage /></CurrencyContext.Provider>);
 
-  const breadcrumb = page === "project-detail" ? { label: "Pipeline", parent: "pipeline" as Page } : undefined;
+  const breadcrumb = page === "project-detail" ? { label: isTechRole(role) ? "Projects" : "Pipeline", parent: "pipeline" as Page } : undefined;
+  const shown: Page = techBlocked ? "my-tasks" : page;
 
   return (
     <RoleContext.Provider value={role}>
@@ -182,17 +194,17 @@ export function AuthenticatedApp() {
           <AppTopbar page={page} navigate={navigate} breadcrumb={breadcrumb} />
           <div className="pt-14">
             <AnimatePresence mode="wait">
-              <motion.div key={`${page}:${routeKey}`} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} transition={{ duration: 0.2, ease: "easeOut" }}>
-                {page === "ops-dashboard" && (isTechRole(role) ? <TechDashboard navigate={navigate} /> : <OpsDashboard navigate={navigate} />)}
-                {page === "pipeline" && <Dashboard navigate={navigate} />}
-                {page === "project-detail" && <ProjectDetail navigate={navigate} />}
-                {page === "workbook" && (canWorkbook ? <Workbook navigate={navigate} /> : <NoAccess navigate={navigate} title="You don't have access to the Workbook" message={isTechRole(role) ? "The Workbook is for admins." : "The Workbook is turned off."} />)}
-                {page === "clients" && <ClientsPage navigate={navigate} />}
-                {page === "install-tracker" && <InstallTracker navigate={navigate} />}
-                {page === "procurement" && <ProcurementPage navigate={navigate} />}
-                {page === "inventory" && <InventoryPage navigate={navigate} />}
-                {page === "device-library" && <DeviceLibrary navigate={navigate} />}
-                {page === "my-tasks" && (isTechRole(role) ? <MyTasksPage navigate={navigate} /> : <NoAccess navigate={navigate} title="My Tasks is for technicians" message="Admins see every task on each project's Work → Tasks tab." />)}
+              <motion.div key={`${shown}:${routeKey}`} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} transition={{ duration: 0.2, ease: "easeOut" }}>
+                {shown === "ops-dashboard" && <OpsDashboard navigate={navigate} />}
+                {shown === "pipeline" && <Dashboard navigate={navigate} />}
+                {shown === "project-detail" && <ProjectDetail navigate={navigate} />}
+                {shown === "workbook" && (canWorkbook ? <Workbook navigate={navigate} /> : <NoAccess navigate={navigate} title="You don't have access to the Workbook" message={isTechRole(role) ? "The Workbook is for admins." : "The Workbook is turned off."} />)}
+                {shown === "clients" && <ClientsPage navigate={navigate} />}
+                {shown === "install-tracker" && <InstallTracker navigate={navigate} />}
+                {shown === "procurement" && <ProcurementPage navigate={navigate} />}
+                {shown === "inventory" && <InventoryPage navigate={navigate} />}
+                {shown === "device-library" && <DeviceLibrary navigate={navigate} />}
+                {shown === "my-tasks" && (isTechRole(role) ? <MyTasksPage navigate={navigate} /> : <NoAccess navigate={navigate} title="My Tasks is for technicians" message="Admins see every task on each project's Work → Tasks tab." />)}
               </motion.div>
             </AnimatePresence>
           </div>
@@ -206,7 +218,9 @@ export function AuthenticatedApp() {
               <p className="text-[#8b949e] text-[14px] mb-6">Your full-lifecycle security project platform. Take a 30-second guided tour to see where everything lives.</p>
               <div className="space-y-3 mb-6 text-left">
                 {[
-                  { icon: BarChart3, label: "Pipeline", desc: "Track sales deals and projects through every stage, and open any project for its assets, tasks and files", color: "#3b82f6" },
+                  ...(isTechRole(role) ? [{ icon: Sparkles, label: "My Tasks", desc: "Your home page: every task assigned to you across projects, including CAMS service requests", color: "#f59e0b" },
+                    { icon: BarChart3, label: "Projects", desc: "Every project on one board; open any project for its devices, tasks and files", color: "#3b82f6" }]
+                    : [{ icon: BarChart3, label: "Pipeline", desc: "Track sales deals and projects through every stage, and open any project for its assets, tasks and files", color: "#3b82f6" }]),
                   { icon: Layers, label: "Installation", desc: "Follow every active install device by device, with assignees, as-built details and photos", color: "#8b5cf6" },
                   ...(canWorkbook ? [{ icon: FileText, label: "Workbook", desc: "Price each quote version — Asset List, Cost & Margin, BOM and Synthesis", color: "#10b981" }] : []),
                 ].map(item => (
@@ -218,7 +232,7 @@ export function AuthenticatedApp() {
               </div>
               <div className="flex gap-2">
                 <button onClick={() => { setShowOnboarding(false); localStorage.setItem(onboardingKey, "true"); }} className="h-11 px-4 rounded-xl text-[#8b949e] hover:text-white text-[14px] font-bold cursor-pointer" style={G.btn}>Skip</button>
-                <button onClick={() => { setShowOnboarding(false); localStorage.setItem(onboardingKey, "true"); tutorialState.replay({ key: "app-intro", steps: appIntroSteps(canWorkbook) }); }} className="flex-1 h-11 rounded-xl text-white text-[15px] font-extrabold cursor-pointer flex items-center justify-center gap-2" style={{ background: "#3b82f6", boxShadow: "0 4px 20px rgba(59,130,246,0.4)" }}><Sparkles className="w-4 h-4" /> Start Tour</button>
+                <button onClick={() => { setShowOnboarding(false); localStorage.setItem(onboardingKey, "true"); tutorialState.replay({ key: "app-intro", steps: appIntroSteps(canWorkbook, isTechRole(role)) }); }} className="flex-1 h-11 rounded-xl text-white text-[15px] font-extrabold cursor-pointer flex items-center justify-center gap-2" style={{ background: "#3b82f6", boxShadow: "0 4px 20px rgba(59,130,246,0.4)" }}><Sparkles className="w-4 h-4" /> Start Tour</button>
               </div>
             </motion.div>
           </div>

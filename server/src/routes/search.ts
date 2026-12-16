@@ -50,7 +50,8 @@ router.get("/", async (req: Request, res: Response) => {
     ]);
     res.json({
       projects: projects.rows.map((p) => ({ id: p.id, name: p.name, client: p.client, pipelineType: p.pipeline_type, stage: p.pipeline_type === "project" ? p.project_stage : p.stage })),
-      clients: clients.rows.filter((c) => !tech || c.project_count > 0).slice(0, LIMIT).map((c) => ({ id: c.id, name: c.name, code: c.code || undefined, projectCount: c.project_count })),
+      // EEST-030: the Clients tab is admins only, so techs get no client results.
+      clients: clients.rows.filter(() => !tech).slice(0, LIMIT).map((c) => ({ id: c.id, name: c.name, code: c.code || undefined, projectCount: c.project_count })),
       devices: devices.rows.map((d) => ({ id: d.id, name: `${d.manufacturer || ""} ${d.model}`.trim(), sku: d.sku || undefined, category: d.category })),
       units: units.rows.map((u) => ({ id: u.id, name: u.name, serialNumber: u.serial_number || undefined, macAddress: u.mac_address || undefined, status: u.status })),
       serials: serials.rows.map((s) => ({ id: s.id, deviceName: s.name, serialNumber: s.serial_number || undefined, macAddress: s.mac_address || undefined, projectId: s.project_id, projectName: s.project_name })),

@@ -211,7 +211,7 @@ export function InventoryPage({ navigate }: { navigate: (p: Page) => void }) {
                   {!tech && menuItem(<><FileUp className="w-3.5 h-3.5" /> Import CSV</>, () => setImporting(true))}
                   {!tech && menuItem(<><Tags className="w-3.5 h-3.5" /> Manage lists: categories</>, () => setManaging("categories"))}
                   {!tech && menuItem(<><MapPin className="w-3.5 h-3.5" /> Manage lists: locations</>, () => setManaging("locations"))}
-                  {menuItem("Orders are on Procurement →", () => navigate("procurement"), "text-blue-400")}
+                  {!tech && menuItem("Orders are on Procurement →", () => navigate("procurement"), "text-blue-400")}
                 </div>
               </>
             )}
@@ -219,7 +219,7 @@ export function InventoryPage({ navigate }: { navigate: (p: Page) => void }) {
         </div>
       </div>
 
-      {procurementMoved && (
+      {procurementMoved && !tech && (
         <div className="rounded-2xl p-4 mb-4 flex items-center justify-between gap-3 flex-wrap" style={G.card}>
           <p className="text-[#c9d1d9] text-body"><span className="text-white font-extrabold">Procurement has moved.</span> Every order is now on the Procurement page, in the main menu.</p>
           <button onClick={() => navigate("procurement")} className="h-9 px-4 rounded-xl text-white text-body font-bold cursor-pointer" style={{ background: "#3b82f6" }}>Open Procurement</button>
@@ -261,7 +261,7 @@ export function InventoryPage({ navigate }: { navigate: (p: Page) => void }) {
       </div>
 
       {items.length === 0 ? (
-        <EmptyState icon={PackageOpen} title="No inventory yet" description="Stock arrives here on its own when an order is received on the Procurement page." action={{ label: "Open Procurement", onClick: () => navigate("procurement") }} />
+        <EmptyState icon={PackageOpen} title="No inventory yet" description={tech ? "Stock arrives here on its own when an order is received." : "Stock arrives here on its own when an order is received on the Procurement page."} action={tech ? undefined : { label: "Open Procurement", onClick: () => navigate("procurement") }} />
       ) : products.length === 0 ? <EmptyState icon={Search} title="Nothing matches" description="Try another tab, or adjust the search or filters." /> : (
         <div className="rounded-2xl overflow-hidden" style={G.card}>
           <div className="flex items-center gap-2 px-3 py-2 text-[#8b949e] text-meta" style={{ borderBottom: "1px solid rgba(255,255,255,0.06)" }}>{checkbox(shownIds, "Select all shown")} Select all shown</div>

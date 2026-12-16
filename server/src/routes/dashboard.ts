@@ -22,8 +22,9 @@ router.get("/ops", async (req: Request, res: Response) => {
   }
 });
 
-// GET /api/dashboard/charts — the dashboard's Sales (admins only), Projects and Support charts (F31).
-router.get("/charts", async (req: Request, res: Response) => {
+// GET /api/dashboard/charts — the dashboard's Sales, Projects and Support charts (F31). The
+// Dashboard is admins only (EEST-030: technicians land on My Tasks).
+router.get("/charts", requireAdmin, async (req: Request, res: Response) => {
   try { res.json(await dashboardCharts(req)); }
   catch (err) { console.error("GET /dashboard/charts error:", err); res.status(500).json({ error: "Failed to load the dashboard" }); }
 });

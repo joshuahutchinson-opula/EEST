@@ -5,7 +5,7 @@ import { type DashTab, DashTabs, ProjectsTab, SalesTab, SupportTab, useDashboard
 import type { Page, TutorialStep } from "../../types";
 
 // The admin dashboard (F36): Sales | Projects | Support, the last one remembered. Technicians get
-// TechDashboard instead (App.tsx), with the Projects and Support tabs.
+// My Tasks instead (EEST-030).
 
 export const OPS_DASHBOARD_STEPS: TutorialStep[] = [
   { target: "ops-tabs", title: "Sales, Projects, Support", description: "Each tab opens with six key figures, with the change since last period and a 12-point trend, then charts and lists. Click any title, figure or row to open its list. On Projects, Needs attention puts overdue and behind projects first (with their due date and % installed, and their late tasks and orders folded in), then other late tasks and orders, low stock and arrivals. Projects ends with Waiting on client: change orders sent to clients and not yet decided, amber after 3 days and red after 7." },

@@ -159,7 +159,9 @@ router.put("/:id/logos", requireAdmin, async (req: Request, res: Response) => {
   }
 });
 
-router.get("/:id", async (req: Request, res: Response) => {
+// A client's page (Clients tab): admins only (EEST-030). Techs see a project's client name and
+// site on the project itself.
+router.get("/:id", requireAdmin, async (req: Request, res: Response) => {
   try {
     const tech = isTech(req);
     const scope = techScope(tech);

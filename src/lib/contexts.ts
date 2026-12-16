@@ -27,7 +27,16 @@ export const QuoteContext = createContext<QuoteCtx>({ currentQuote: null, setCur
 
 export const useQuote = () => useContext(QuoteContext);
 
-export const appIntroSteps = (workbook: boolean): TutorialStep[] => [
+export const appIntroSteps = (workbook: boolean, tech = false): TutorialStep[] => tech ? [
+  // EEST-030: a technician's tabs.
+  { target: "nav-my-tasks", title: "My Tasks", description: "Your home page: every task assigned to you across projects, grouped by when it's due, including CAMS service requests (open those in CAMS to manage them)." },
+  { target: "nav-pipeline", title: "Projects", description: "Every project on one board, from Planning to Complete. Click any project to open its devices, tasks, materials and files." },
+  { target: "nav-install-tracker", title: "Installation", description: "Track device-by-device installation progress across every project currently in the Installation stage, and send finished work to CAMS." },
+  { target: "nav-inventory", title: "Inventory", description: "Every serial-numbered unit and every bin of bulk stock — where it is, who has it, and its full history across projects." },
+  { target: "nav-device-library", title: "Device Library", description: "The catalog of cameras, access control, and network hardware used on projects." },
+  { target: "tour-notifications", title: "Notifications", description: "Stay on top of task assignments and updates on your projects from here." },
+  { target: "tour-user-menu", title: "Your Account", description: "Sign out from here. Every other page and tab has its own quick walkthrough too, the first time you land on it." },
+] : [
   { target: "nav-pipeline", title: "Pipeline", description: `Every sales lead and project, on a board, grid or list — Lead to Won on the sales side, Planning to Complete on the project side. Click any project to open its assets, ${workbook ? "workbook, " : ""}tasks, and install progress.` },
   ...(workbook ? [{ target: "nav-workbook", title: "Workbook", description: "Build out Asset List, Cost & Margin, BOM, and Synthesis for a project's quote — everything rolls up automatically as you go." }] : []),
   { target: "nav-install-tracker", title: "Installation", description: "Track device-by-device installation progress across every project currently in the Installation stage." },

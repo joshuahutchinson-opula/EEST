@@ -20,15 +20,24 @@ export const NAV_ITEMS: { id: Page; label: string }[] = [
   // EEST-019: technicians only; admins don't get My Tasks.
   { id: "my-tasks", label: "My Tasks" },
 ];
+// EEST-030: a technician's tabs, My Tasks first (their home page).
+const TECH_NAV: { id: Page; label: string }[] = [
+  { id: "my-tasks", label: "My Tasks" },
+  { id: "pipeline", label: "Projects" },
+  { id: "install-tracker", label: "Installation" },
+  { id: "inventory", label: "Inventory" },
+  { id: "device-library", label: "Device Library" },
+];
 
 export function AppTopbar({ page, navigate, breadcrumb }: { page: Page; navigate: (p: Page) => void; breadcrumb?: { label: string; parent: Page } }) {
   const role = useRole();
   const workbookEnabled = useWorkbookEnabled();
-  const navItems = (isTechRole(role) || !workbookEnabled ? NAV_ITEMS.filter((n) => n.id !== "workbook") : NAV_ITEMS).filter((n) => n.id !== "my-tasks" || isTechRole(role));
+  const tech = isTechRole(role);
+  const navItems = tech ? TECH_NAV : (!workbookEnabled ? NAV_ITEMS.filter((n) => n.id !== "workbook") : NAV_ITEMS).filter((n) => n.id !== "my-tasks");
   const activeTab = navItems.find((n) => n.id === page)?.id ?? null;
   return (
     <header className="fixed top-0 inset-x-0 z-50 h-14 flex items-center gap-3 md:gap-5 px-3 md:px-5" style={{ background: "rgba(7,12,26,0.65)", backdropFilter: "blur(40px) saturate(180%)", borderBottom: "1px solid rgba(255,255,255,0.08)", boxShadow: "0 1px 0 rgba(255,255,255,0.04), 0 8px 32px rgba(0,0,0,0.5)" }}>
-      <button onClick={() => navigate("ops-dashboard")} className="flex items-center gap-2.5 flex-shrink-0 cursor-pointer min-h-[44px]">
+      <button onClick={() => navigate(tech ? "my-tasks" : "ops-dashboard")} className="flex items-center gap-2.5 flex-shrink-0 cursor-pointer min-h-[44px]">
         <img src={logoImg} alt="E-Tech Systems" className="h-8 md:h-10 object-contain" style={{ filter: "brightness(1.1)", marginTop: "-2px", marginBottom: "-2px" }} />
       </button>
       <div className="w-px h-4 flex-shrink-0 hidden md:block" style={{ background: "rgba(255,255,255,0.12)" }} />
