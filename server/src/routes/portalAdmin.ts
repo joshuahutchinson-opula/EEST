@@ -1,7 +1,8 @@
 import { Router, Request, Response } from "express";
 import pool from "../db";
 import { requireAdmin, sessionUserName } from "../lib/roles";
-import { PortalError, isEmail, parseDomains, sendInvite } from "../lib/portal";
+import { PortalError, checkInviteAddress, domainAllowed, isEmail, parseCompanyDomains, parseDomains, sendInvite } from "../lib/portal";
+import { logProjectAudit } from "../lib/audit";
 import { demoClause } from "../lib/demo";
 
 // /api/external-access (F25, admins only): contractor companies and the named people who can sign
@@ -30,6 +31,8 @@ const mapUser = (u: any) => ({
   id: u.id, email: u.email, name: u.name || "", role: u.role, active: u.active, showDemo: u.show_demo,
   isMainContact: u.is_main_contact === true || undefined, needsAccessReview: u.needs_access_review === true || undefined,
   invitedBy: u.invited_by || undefined, invitedAt: u.invited_at || undefined, lastLogin: u.last_login || undefined,
+  // EEST-025: their mobile (admins only) and, for an address outside the company's domains, who approved it.
+  phone: u.phone || undefined, outsideApprovedBy: u.outside_approved_by || undefined, outsideApprovedAt: u.outside_approved_at || undefined,
 });
 const ymd = (d: unknown) => (d ? new Date(d as string).toISOString().slice(0, 10) : null);
 const mapCompany = (c: any) => ({
@@ -91,38 +94,72 @@ router.get("/review", async (req: Request, res: Response) => {
   }
 });
 
-// POST /api/external-access/contractors { name, trade, contactName, contactEmail, contactPhone,
-// otherContacts?, insuranceExpiry?, notes? } — adds the company and invites its main contact.
+// POST /api/external-access/contractors { name, trade, emailDomains, people: [{ name, email,
+// allowOutside? }], projectIds?, contactPhone?, otherContacts?, insuranceExpiry?, notes? } — Add a
+// contractor in one go (EEST-025): the company, its people (the first is the main contact) and its
+// project links, then each person is emailed an invite. An address outside the company's domains
+// needs allowOutside (an admin approving that one address). The older { contactName, contactEmail }
+// form still works, as one person.
 router.post("/contractors", async (req: Request, res: Response) => {
   const b = req.body || {};
   const name = text(b.name, 200);
-  const contactName = text(b.contactName, 120);
-  const contactEmail = text(b.contactEmail, 254).toLowerCase();
-  let fields: { others: ReturnType<typeof otherContacts>; insurance: string | null };
+  type Person = { name: string; email: string; outside: boolean };
+  let fields: { others: ReturnType<typeof otherContacts>; insurance: string | null; domains: string[]; people: Person[]; projects: { id: string; name: string }[] };
   try {
     if (!name) throw new PortalError("Enter the company name");
-    if (!contactName) throw new PortalError("Enter the main contact's name");
-    if (!isEmail(contactEmail)) throw new PortalError("Enter the main contact's email address");
-    fields = { others: otherContacts(b.otherContacts), insurance: dateOrNull(b.insuranceExpiry, "Insurance expiry") };
+    const domains = parseCompanyDomains(b.emailDomains);
+    const raw: any[] = Array.isArray(b.people) ? b.people : [{ name: b.contactName, email: b.contactEmail, allowOutside: b.allowOutside }];
+    const people: Person[] = [];
+    for (const p of raw) {
+      const pName = text(p?.name, 120);
+      const pEmail = text(p?.email, 254).toLowerCase();
+      if (!pName && !pEmail) continue;
+      if (!pName) throw new PortalError(`Enter a name for ${pEmail}`);
+      if (!isEmail(pEmail)) throw new PortalError(`Enter a valid email address for ${pName}`);
+      if (people.some((x) => x.email === pEmail)) throw new PortalError(`${pEmail} is listed twice`);
+      people.push({ name: pName, email: pEmail, outside: checkInviteAddress(pEmail, domains, p?.allowOutside) });
+    }
+    if (!people.length) throw new PortalError("Add at least one person to invite");
+    if (people.length > 20) throw new PortalError("Up to 20 people at once");
+    const taken = (await pool.query(`SELECT email FROM external_users WHERE lower(email) = ANY($1)`, [people.map((p) => p.email)])).rows;
+    if (taken.length) throw new PortalError(`${taken[0].email} already has portal access (each address belongs to one company)`, 409);
+    const ids = Array.isArray(b.projectIds) ? [...new Set(b.projectIds.filter((x: unknown) => typeof x === "string"))] as string[] : [];
+    const projects = ids.length ? (await pool.query(
+      `SELECT id, name FROM projects WHERE id::text = ANY($1) AND deleted_at IS NULL AND pipeline_type = 'project' AND COALESCE(project_stage, 'planning') NOT IN ('complete', 'support') AND NOT is_demo`, [ids]
+    )).rows : [];
+    if (projects.length !== ids.length) throw new PortalError("One of the projects isn't an active project");
+    fields = { others: otherContacts(b.otherContacts), insurance: dateOrNull(b.insuranceExpiry, "Insurance expiry"), domains, people, projects: ids.map((id) => projects.find((p) => p.id === id)!) };
   } catch (err) {
     return sendError(res, err, "Failed to add the company", "POST /external-access/contractors");
   }
+  const by = sessionUserName(req);
+  const main = fields.people[0];
   const db = await pool.connect();
   try {
     await db.query("BEGIN");
     const company = (await db.query(
-      `INSERT INTO contractor_companies (name, trade, contact_name, contact_email, contact_phone, other_contacts, insurance_expiry, notes)
-       VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7, $8) RETURNING *`,
-      [name, text(b.trade, 80) || null, contactName, contactEmail, text(b.contactPhone, 40) || null, JSON.stringify(fields.others), fields.insurance, text(b.notes, 2000) || null]
+      `INSERT INTO contractor_companies (name, trade, contact_name, contact_email, contact_phone, other_contacts, insurance_expiry, notes, email_domains)
+       VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7, $8, $9) RETURNING *`,
+      [name, text(b.trade, 80) || null, main.name, main.email, text(b.contactPhone, 40) || null, JSON.stringify(fields.others), fields.insurance, text(b.notes, 2000) || null, fields.domains]
     )).rows[0];
-    await db.query(
-      `INSERT INTO external_users (email, name, role, contractor_company_id, invited_by, invited_at, is_main_contact, needs_access_review)
-       VALUES ($1, $2, 'contractor', $3, $4, NOW(), TRUE, FALSE)`,
-      [contactEmail, contactName, company.id, sessionUserName(req)]
-    );
+    for (const [i, p] of fields.people.entries()) {
+      await db.query(
+        `INSERT INTO external_users (email, name, role, contractor_company_id, invited_by, invited_at, is_main_contact, needs_access_review, outside_approved_by, outside_approved_at)
+         VALUES ($1, $2, 'contractor', $3, $4, NOW(), $5, FALSE, $6, CASE WHEN $6::text IS NULL THEN NULL ELSE NOW() END)`,
+        [p.email, p.name, company.id, by, i === 0, p.outside ? by : null]
+      );
+    }
+    // Each project gets the company as a subcontractor; the invite names the first project, so the
+    // separate "You've been added to <project>" email isn't sent for these.
+    for (const p of fields.projects) {
+      await db.query(`INSERT INTO subcontractors (project_id, name, trade, email, contractor_company_id) VALUES ($1, $2, $3, $4, $5)`, [p.id, company.name, text(b.trade, 80) || null, main.email, company.id]);
+      await db.query(`INSERT INTO contractor_project_notices (project_id, contractor_company_id) VALUES ($1, $2) ON CONFLICT DO NOTHING`, [p.id, company.id]);
+    }
     await db.query("COMMIT");
-    const emailed = await sendInvite({ email: contactEmail, name: contactName }, company.name, sessionUserName(req));
-    res.status(201).json({ ...mapCompany({ ...company, users: 1, review: 0, projects: [] }), emailed });
+    for (const p of fields.projects) await logProjectAudit(req, p.id, "Subcontractor added", `${company.name} added to the project when the contractor was set up`).catch(() => {});
+    let emailed = 0;
+    for (const p of fields.people) if (await sendInvite({ email: p.email, name: p.name }, company.name, by, { project: fields.projects[0]?.name ?? null })) emailed++;
+    res.status(201).json({ ...mapCompany({ ...company, users: fields.people.length, review: 0, projects: fields.projects }), emailed, invited: fields.people.length });
   } catch (err) {
     await db.query("ROLLBACK").catch(() => {});
     sendError(res, err, "Failed to add the company", "POST /external-access/contractors");
@@ -153,6 +190,7 @@ router.patch("/contractors/:id", async (req: Request, res: Response) => {
       sets.push(`insurance_reminded_for = CASE WHEN insurance_expiry IS NOT DISTINCT FROM $${params.length}::date THEN insurance_reminded_for END`);
     }
     if (has("notes")) set("notes = ?", text(b.notes, 2000) || null);
+    if (has("emailDomains")) set("email_domains = ?", parseCompanyDomains(b.emailDomains));
     if (has("archived")) { if (typeof b.archived !== "boolean") throw new PortalError("archived must be true or false"); set("archived = ?", b.archived); }
     if (!sets.length) throw new PortalError("Nothing to change");
     const row = (await pool.query(`UPDATE contractor_companies SET ${sets.join(", ")}, updated_at = NOW() WHERE id::text = $1 RETURNING id`, params)).rows[0];
@@ -205,21 +243,26 @@ router.post("/:kind/:id/users", async (req: Request, res: Response) => {
     const name = typeof req.body?.name === "string" && req.body.name.trim() ? req.body.name.trim().slice(0, 120) : null;
     if (!isEmail(email)) return res.status(400).json({ error: "Enter a valid email address" });
     if (!name) return res.status(400).json({ error: "Enter the person's name" });
-    const company = (await pool.query(`SELECT id, name, archived FROM contractor_companies WHERE id::text = $1`, [req.params.id])).rows[0];
+    const company = (await pool.query(`SELECT id, name, archived, email_domains FROM contractor_companies WHERE id::text = $1`, [req.params.id])).rows[0];
     if (!company) return res.status(404).json({ error: "Not found" });
     if (company.archived) return res.status(400).json({ error: "Reactivate the company first" });
+    // EEST-025: an address outside the company's domains only with an admin's approval of that address.
+    const outside = checkInviteAddress(email, company.email_domains || [], req.body?.allowOutside);
+    const approvedBy = outside ? sessionUserName(req) : null;
     const existing = (await pool.query(`SELECT * FROM external_users WHERE lower(email) = $1`, [email])).rows[0];
     let row;
     if (existing && existing.contractor_company_id === company.id) {
       if (existing.active) return res.status(409).json({ error: "That person already has access" });
       row = (await pool.query(
-        `UPDATE external_users SET active = TRUE, name = $2, invited_by = $3, invited_at = NOW(), needs_access_review = FALSE WHERE id = $1 RETURNING *`,
-        [existing.id, name, sessionUserName(req)]
+        `UPDATE external_users SET active = TRUE, name = $2, invited_by = $3, invited_at = NOW(), needs_access_review = FALSE,
+                outside_approved_by = $4, outside_approved_at = CASE WHEN $4::text IS NULL THEN NULL ELSE NOW() END WHERE id = $1 RETURNING *`,
+        [existing.id, name, sessionUserName(req), approvedBy]
       )).rows[0];
     } else {
       row = (await pool.query(
-        `INSERT INTO external_users (email, name, role, contractor_company_id, invited_by, invited_at, needs_access_review) VALUES ($1, $2, 'contractor', $3, $4, NOW(), FALSE) RETURNING *`,
-        [email, name, company.id, sessionUserName(req)]
+        `INSERT INTO external_users (email, name, role, contractor_company_id, invited_by, invited_at, needs_access_review, outside_approved_by, outside_approved_at)
+         VALUES ($1, $2, 'contractor', $3, $4, NOW(), FALSE, $5, CASE WHEN $5::text IS NULL THEN NULL ELSE NOW() END) RETURNING *`,
+        [email, name, company.id, sessionUserName(req), approvedBy]
       )).rows[0];
     }
     const emailed = await sendInvite({ email, name }, company.name, sessionUserName(req));
@@ -234,17 +277,23 @@ router.post("/:kind/:id/users", async (req: Request, res: Response) => {
 // list. isMainContact: true makes them the company's main contact (and its contact details).
 router.patch("/users/:userId", async (req: Request, res: Response) => {
   try {
-    const { active, name, showDemo, reviewed, isMainContact } = req.body || {};
-    const user = (await pool.query(`SELECT * FROM external_users WHERE id::text = $1`, [req.params.userId])).rows[0];
+    const { active, name, showDemo, reviewed, isMainContact, allowOutside } = req.body || {};
+    const user = (await pool.query(`SELECT u.*, k.email_domains AS company_domains FROM external_users u LEFT JOIN contractor_companies k ON k.id = u.contractor_company_id WHERE u.id::text = $1`, [req.params.userId])).rows[0];
     if (!user) return res.status(404).json({ error: "User not found" });
     if (active === true && user.role === "client") return res.status(410).json({ error: CLIENTS_USE_CAMS });
+    // EEST-025: turning someone back on at an address outside the company's domains needs that address
+    // approved again (turning them off removed the approval).
+    const reapprove = active === true && !user.active && user.role === "contractor" && !domainAllowed(user.email, user.company_domains || []);
+    if (reapprove) checkInviteAddress(user.email, user.company_domains || [], allowOutside);
     if (isMainContact === true && !user.active && active !== true) return res.status(400).json({ error: "Reactivate them first" });
     let row = (await pool.query(
       `UPDATE external_users SET active = COALESCE($2, active), name = COALESCE($3, name), show_demo = COALESCE($4, show_demo),
               needs_access_review = CASE WHEN $5::boolean OR $2::boolean = FALSE THEN FALSE ELSE needs_access_review END,
-              is_main_contact = CASE WHEN $2::boolean = FALSE THEN FALSE ELSE is_main_contact END
+              is_main_contact = CASE WHEN $2::boolean = FALSE THEN FALSE ELSE is_main_contact END,
+              outside_approved_by = CASE WHEN $2::boolean = FALSE THEN NULL WHEN $6::text IS NOT NULL THEN $6 ELSE outside_approved_by END,
+              outside_approved_at = CASE WHEN $2::boolean = FALSE THEN NULL WHEN $6::text IS NOT NULL THEN NOW() ELSE outside_approved_at END
        WHERE id = $1 RETURNING *`,
-      [user.id, typeof active === "boolean" ? active : null, typeof name === "string" && name.trim() ? name.trim().slice(0, 120) : null, typeof showDemo === "boolean" ? showDemo : null, reviewed === true]
+      [user.id, typeof active === "boolean" ? active : null, typeof name === "string" && name.trim() ? name.trim().slice(0, 120) : null, typeof showDemo === "boolean" ? showDemo : null, reviewed === true, reapprove ? sessionUserName(req) : null]
     )).rows[0];
     if (isMainContact === true && row.role === "contractor") {
       await pool.query(`UPDATE external_users SET is_main_contact = (id = $1) WHERE contractor_company_id = $2`, [row.id, row.contractor_company_id]);

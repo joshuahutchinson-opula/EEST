@@ -144,8 +144,10 @@ export interface ContractorCompany {
   otherContacts?: ContractorContact[]; insuranceExpiry?: string | null; notes?: string;
   emailDomains: string[]; archived: boolean; isDemo?: boolean; activeUsers?: number; reviewCount?: number; projects?: { id: string; name: string }[];
 }
-export interface ContractorInput { name: string; trade?: string; contactName: string; contactEmail: string; contactPhone?: string; otherContacts?: ContractorContact[]; insuranceExpiry?: string | null; notes?: string }
-export interface PortalUser { id: string; email: string; name: string; role: "client" | "contractor"; active: boolean; showDemo: boolean; isMainContact?: boolean; needsAccessReview?: boolean; invitedBy?: string; invitedAt?: string; lastLogin?: string }
+export interface ContractorInput { name: string; trade?: string; contactName: string; contactEmail: string; contactPhone?: string; otherContacts?: ContractorContact[]; insuranceExpiry?: string | null; notes?: string; emailDomains?: string[] | string }
+// Add a contractor in one dialog (EEST-025): the company, the people to invite and its projects.
+export interface NewContractorInput { name: string; trade?: string; emailDomains: string; people: { name: string; email: string; allowOutside?: boolean }[]; projectIds: string[] }
+export interface PortalUser { id: string; email: string; name: string; role: "client" | "contractor"; active: boolean; showDemo: boolean; isMainContact?: boolean; needsAccessReview?: boolean; invitedBy?: string; invitedAt?: string; lastLogin?: string; phone?: string; outsideApprovedBy?: string; outsideApprovedAt?: string }
 // Someone who had portal access through their company's email domain, waiting for an admin to keep or remove them.
 export interface PortalReviewUser extends PortalUser { companyId: string; companyName: string }
 export interface PortalAccess { id: string; name: string; emailDomains: string[]; users: PortalUser[] }

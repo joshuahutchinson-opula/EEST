@@ -48,6 +48,32 @@ export function parseDomains(v: unknown): string[] {
 }
 export const domainAllowed = (email: string, domains: string[]) => domains.includes(emailDomain(email));
 
+// A contractor company's own email domains (EEST-025). Public mail services can never be one (an
+// address there is approved on its own instead), nor can E-Tech's own domain.
+export const PUBLIC_EMAIL_DOMAINS = new Set([
+  "gmail.com", "googlemail.com", "yahoo.com", "yahoo.co.uk", "ymail.com", "rocketmail.com", "hotmail.com", "hotmail.co.uk", "outlook.com",
+  "live.com", "msn.com", "icloud.com", "me.com", "mac.com", "aol.com", "protonmail.com", "proton.me", "pm.me", "gmx.com", "gmx.net",
+  "mail.com", "zoho.com", "zohomail.com", "yandex.com", "tutanota.com", "hey.com", "fastmail.com", "inbox.com", "att.net", "comcast.net",
+  "verizon.net", "flowja.com", "cwjamaica.com",
+]);
+export function parseCompanyDomains(v: unknown): string[] {
+  const out = parseDomains(v);
+  for (const d of out) {
+    if (PUBLIC_EMAIL_DOMAINS.has(d)) throw new PortalError(`${d} is a public email service, so it can't be a company domain. Invite each address there on its own and tick "Allow this exact address".`);
+    if (d === "e-techsystemsja.com") throw new PortalError("That's E-Tech's own domain");
+  }
+  return out;
+}
+// May an admin invite this address to the company? At one of its domains, or one exact outside
+// address the admin approves (allowOutside). Returns whether it is an outside address.
+export function checkInviteAddress(email: string, domains: string[], allowOutside: unknown): boolean {
+  if (domainAllowed(email, domains)) return false;
+  if (allowOutside === true) return true;
+  throw new PortalError(domains.length
+    ? `${email} isn't at the company's email domain (${domains.join(", ")}). Tick "Allow this exact address" to approve it.`
+    : `The company has no email domain yet, so tick "Allow this exact address" to approve ${email}, or add the company's domain first.`);
+}
+
 // The company an external user belongs to, with its domains.
 export async function companyFor(role: ExternalRole, companyId: string): Promise<{ id: string; name: string; domains: string[]; isDemo: boolean } | null> {
   const r = role === "client"
@@ -74,17 +100,20 @@ export function brandedEmail(heading: string, paragraphs: string[], extra = "", 
 }
 
 // ── Invites ────────────────────────────────────────────────────────────────
-// invitedBy is an E-Tech admin, or (fromCompany) a colleague at the contractor company.
-export async function sendInvite(u: { email: string; name: string | null }, companyName: string, invitedBy: string, opts: { fromCompany?: boolean } = {}): Promise<boolean> {
+// invitedBy is an E-Tech admin, or (fromCompany) a colleague at the contractor company. project:
+// their first project, when one was picked (EEST-025). Sent from support@ (CONTRACTOR_MAIL_SENDER).
+export const CONTRACTOR_MAIL_SENDER = () => process.env.CONTRACTOR_MAIL_SENDER || "support@e-techsystemsja.com";
+export async function sendInvite(u: { email: string; name: string | null }, companyName: string, invitedBy: string, opts: { fromCompany?: boolean; project?: string | null } = {}): Promise<boolean> {
   const link = `${portalUrl()}/portal/login?email=${encodeURIComponent(u.email)}`;
-  const html = brandedEmail("You're invited to the E-Tech portal", [
+  const html = brandedEmail("You're invited to the E-Tech contractor portal", [
     `Hello${u.name ? ` ${u.name}` : ""},`,
     opts.fromCompany
-      ? `${invitedBy} has given you access to ${companyName}'s projects with E-Tech Systems on the E-Tech portal.`
-      : `${invitedBy} at E-Tech Systems has given you access to ${companyName}'s projects on the E-Tech portal.`,
-    "Sign in with this email address. We'll email you a 6-digit code each time; no password needed.",
-  ], "", { label: "Open the E-Tech portal", href: link });
-  const sent = await sendExternalMail(u.email, "Your access to the E-Tech portal", html);
+      ? `${invitedBy} has added you to the E-Tech contractor portal for ${companyName}.`
+      : `${invitedBy} at E-Tech Systems has added you to the E-Tech contractor portal for ${companyName}.`,
+    ...(opts.project ? [`Your first project: ${opts.project}.`] : []),
+    "There you'll see the devices and tasks assigned to you, mark work done and upload paperwork.",
+  ], `<p style="font-size:13px;color:#6b7280;margin:0">No password: we email you a 6-digit code each time you sign in.</p>`, { label: "Open the portal", href: link });
+  const sent = await sendExternalMail(u.email, "You're invited to the E-Tech contractor portal", html, CONTRACTOR_MAIL_SENDER());
   if (!sent) console.log(`[portal] Invite for ${u.email} not emailed (Graph or MAIL_SENDER not set). Link: ${link}`);
   return sent;
 }
@@ -127,8 +156,9 @@ export async function requestCode(rawEmail: string, ip: string | null): Promise<
 }
 
 // Checks a code: the latest unexpired one for the address, at most CODE_MAX_TRIES tries. Returns a
-// 14-day session token (ended sooner if the person or company is deactivated).
-export async function verifyCode(rawEmail: string, rawCode: string): Promise<{ token: string; role: ExternalRole }> {
+// session token (ended sooner if the person or company is deactivated): 30 days with "Keep me signed
+// in" (EEST-025), else 12 hours, kept by the portal only until the browser closes.
+export async function verifyCode(rawEmail: string, rawCode: string, remember = true): Promise<{ token: string; role: ExternalRole; remember: boolean }> {
   const email = rawEmail.trim().toLowerCase();
   const code = String(rawCode || "").replace(/\D/g, "");
   const fail = new PortalError("That code isn't right or has expired. Request a new one.", 400);
@@ -149,7 +179,7 @@ export async function verifyCode(rawEmail: string, rawCode: string): Promise<{ t
   const company = u ? await companyFor(u.role, companyId) : null;
   if (!u || !company) throw fail;
   await pool.query(`UPDATE external_users SET last_login = NOW() WHERE id = $1`, [u.id]);
-  return { token: await signExternalToken({ email: u.email, name: u.name || u.email, role: u.role, extUserId: u.id, companyId: String(companyId) }), role: u.role };
+  return { token: await signExternalToken({ email: u.email, name: u.name || u.email, role: u.role, extUserId: u.id, companyId: String(companyId) }, remember ? "30d" : "12h"), role: u.role, remember };
 }
 
 // "You've been added to <project>" (Item D): to the company's active portal people, once per project

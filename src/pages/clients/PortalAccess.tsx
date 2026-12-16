@@ -1,13 +1,14 @@
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
-import { ChevronDown, ChevronRight, HardHat, Loader2, Mail, Plus, ShieldAlert, Star, Trash2, UserCheck, UserX } from "lucide-react";
+import { HardHat, Loader2, Mail, Plus, ShieldAlert, Star, Trash2, UserCheck, UserX } from "lucide-react";
 import { clsx } from "clsx";
 import { API, ApiError } from "../../api";
 import { DemoChip } from "../../components/DemoChip";
 import { G } from "../../lib/constants";
 import { useAutoTutorial } from "../../lib/contexts";
 import { fmtDateFull } from "../../lib/utils";
-import type { ContractorCompany, ContractorContact, ContractorInput, PortalAccess, PortalReviewUser, TutorialStep } from "../../types";
+import { Overlay } from "../../components/Procurement";
+import type { ContractorCompany, ContractorContact, PortalAccess, PortalReviewUser, Project, TutorialStep } from "../../types";
 
 // Contractors (F25, Item D, admins only): adding a company (one short form that invites its main
 // contact), each company's details and its named portal people, one-click deactivation, and the
@@ -19,7 +20,7 @@ const label = "block text-[#8b949e] text-meta font-bold";
 const DAY = 86_400_000;
 
 export const CONTRACTORS_STEPS: TutorialStep[] = [
-  { target: "contractors-add", title: "Add a contractor", description: "One short form: company name, trade, and the main contact's name, email and phone. Saving adds the company and emails the main contact an invite to the E-Tech portal, where they sign in with a 6-digit code (no password). More has other contacts (records only, no access), the insurance certificate's expiry (admins are reminded 30 days before) and notes." },
+  { target: "contractors-add", title: "Add a contractor", description: "One dialog: the company (name, trade, its email domains), the people to invite (the first is the main contact) and, if you like, the active projects to add it to now. Add and email invite does it all at once; each person signs in with a 6-digit code (no password) and can stay signed in for 30 days. Only addresses at the company's domains can be invited; for anyone else (say a sole trader's Gmail) tick Allow this exact address, which approves that one address only. Public services like gmail.com can't be a company domain. Open the company afterwards for its other contacts, insurance expiry and notes." },
   { target: "contractors-review", title: "Review access", description: "Portal access is for named people only. People who got access through their company's email domain keep it until you review them here: Keep them, or Remove to sign them out at once." },
   { target: "contractors-list", title: "Companies and their people", description: "Open a company to edit its details and see who can sign in. Invite more people by name and email, make someone the main contact, resend an invite or deactivate a person. The main contact can also add and remove their own colleagues from the portal. Deactivate a whole company with one click: everyone at it is signed out at once and can't sign in. Sessions otherwise last 14 days. To give a company work, link it on a project's Subcontractors tab and assign it devices or tasks; it's emailed \"You've been added to <project>\" (never any prices)." },
 ];
@@ -29,18 +30,21 @@ function PortalPeople({ id, onChange }: { id: string; onChange: () => void }) {
   const [data, setData] = useState<PortalAccess | null>(null);
   const [email, setEmail] = useState("");
   const [name, setName] = useState("");
+  const [allowOutside, setAllowOutside] = useState(false);
   const [busy, setBusy] = useState(false);
   const load = useCallback(() => API.externalAccess.get("contractors", id).then(setData).catch(() => setData(null)), [id]);
+  // EEST-025: an address outside the company's domains needs "Allow this exact address".
+  const outsideOf = (addr: string) => !!data && isAddress(addr) && !data.emailDomains.includes(addr.trim().toLowerCase().split("@")[1]);
   useEffect(() => { load(); }, [load]);
   if (!data) return null;
   const after = () => { load(); onChange(); };
   const invite = async () => {
     setBusy(true);
-    try { const u = await API.externalAccess.invite("contractors", id, email.trim(), name.trim()); setEmail(""); setName(""); after(); toast.success(u.emailed ? `Invite emailed to ${u.email}` : `${u.email} can now sign in (invite email not configured)`); }
+    try { const u = await API.externalAccess.invite("contractors", id, email.trim(), name.trim(), outsideOf(email) && allowOutside); setEmail(""); setName(""); setAllowOutside(false); after(); toast.success(u.emailed ? `Invite emailed to ${u.email}` : `${u.email} can now sign in (invite email not configured)`); }
     catch (e) { toast.error(errText(e, "Failed to invite")); }
     setBusy(false);
   };
-  const update = async (userId: string, body: { active?: boolean; isMainContact?: boolean }, ok: string) => {
+  const update = async (userId: string, body: { active?: boolean; isMainContact?: boolean; allowOutside?: boolean }, ok: string) => {
     try { await API.externalAccess.updateUser(userId, body); after(); toast.success(ok); }
     catch (e) { toast.error(errText(e, "Failed to save")); }
   };
@@ -51,7 +55,7 @@ function PortalPeople({ id, onChange }: { id: string; onChange: () => void }) {
   return (
     <div className="space-y-2">
       <p className="text-white text-body font-extrabold">People who can sign in</p>
-      <p className="text-[#8b949e] text-meta">Named people only. They see just the projects this company has devices or tasks on, with their own devices, tasks and paperwork, never prices.</p>
+      <p className="text-[#8b949e] text-meta">Named people only. They see just the projects this company has devices or tasks on, with their own devices, tasks and paperwork, never prices.{data.emailDomains.length ? ` Invite addresses at ${data.emailDomains.join(", ")}.` : ""}</p>
       <div className="space-y-1.5">
         {data.users.length === 0 ? <p className="text-[#8b949e] text-body">No one invited yet.</p> : data.users.map((u) => (
           <div key={u.id} className="flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg" style={{ background: "rgba(255,255,255,0.03)" }}>
@@ -61,12 +65,13 @@ function PortalPeople({ id, onChange }: { id: string; onChange: () => void }) {
                 {u.isMainContact && <span className="text-meta font-bold text-amber-300 no-underline">Main contact</span>}
                 {u.needsAccessReview && <span className="text-meta font-bold text-rose-300">To review</span>}
               </p>
-              <p className="text-[#8b949e] text-meta">{u.lastLogin ? `Last signed in ${fmtDateFull(u.lastLogin)}` : u.invitedAt ? `Invited ${fmtDateFull(u.invitedAt)}${u.invitedBy ? ` by ${u.invitedBy}` : ""}, not signed in yet` : ""}</p>
+              <p className="text-[#8b949e] text-meta">{u.lastLogin ? `Last signed in ${fmtDateFull(u.lastLogin)}` : u.invitedAt ? `Invited ${fmtDateFull(u.invitedAt)}${u.invitedBy ? ` by ${u.invitedBy}` : ""}, not signed in yet` : ""}{u.phone && <> · Mobile {u.phone}</>}</p>
+              {u.outsideApprovedAt && <p className="text-amber-200 text-meta">Approved outside address{u.outsideApprovedBy ? ` · by ${u.outsideApprovedBy}` : ""} on {fmtDateFull(u.outsideApprovedAt)}</p>}
             </div>
             <div className="flex items-center gap-1 flex-shrink-0">
               {u.active && !u.isMainContact && <button onClick={() => update(u.id, { isMainContact: true }, `${u.name || u.email} is now the main contact`)} title="Make main contact" className="w-7 h-7 rounded-lg flex items-center justify-center cursor-pointer" style={G.btn}><Star className="w-3.5 h-3.5 text-amber-300" /></button>}
               {u.active && !u.lastLogin && <button onClick={() => resend(u.id)} title="Send the invite again" className="w-7 h-7 rounded-lg flex items-center justify-center cursor-pointer" style={G.btn}><Mail className="w-3.5 h-3.5 text-[#8b949e]" /></button>}
-              <button onClick={() => update(u.id, { active: !u.active }, u.active ? "Deactivated: signed out and can't sign in" : "Reactivated")} title={u.active ? "Deactivate (signs them out now)" : "Reactivate"} className="w-7 h-7 rounded-lg flex items-center justify-center cursor-pointer" style={G.btn}>{u.active ? <UserX className="w-3.5 h-3.5 text-rose-400" /> : <UserCheck className="w-3.5 h-3.5 text-emerald-400" />}</button>
+              <button onClick={() => { const again = !u.active && outsideOf(u.email); if (again && !window.confirm(`${u.email} isn't at the company's email domain. Approve this exact address again?`)) return; update(u.id, again ? { active: true, allowOutside: true } : { active: !u.active }, u.active ? "Deactivated: signed out and can't sign in" : "Reactivated"); }} title={u.active ? "Deactivate (signs them out now)" : "Reactivate"} className="w-7 h-7 rounded-lg flex items-center justify-center cursor-pointer" style={G.btn}>{u.active ? <UserX className="w-3.5 h-3.5 text-rose-400" /> : <UserCheck className="w-3.5 h-3.5 text-emerald-400" />}</button>
             </div>
           </div>
         ))}
@@ -74,8 +79,9 @@ function PortalPeople({ id, onChange }: { id: string; onChange: () => void }) {
       <div className="grid grid-cols-1 sm:grid-cols-[1fr_1fr_auto] gap-2">
         <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Name" className={input} style={G.input} />
         <input value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Email" type="email" className={input} style={G.input} />
-        <button onClick={invite} disabled={busy || !email.trim() || !name.trim()} className="h-8 px-3 rounded-lg text-white text-meta font-bold cursor-pointer disabled:opacity-40 flex items-center justify-center gap-1" style={{ background: "#10b981" }}>{busy ? <Loader2 className="w-3 h-3 animate-spin" /> : <Plus className="w-3 h-3" />} Invite</button>
+        <button onClick={invite} disabled={busy || !email.trim() || !name.trim() || (outsideOf(email) && !allowOutside)} className="h-8 px-3 rounded-lg text-white text-meta font-bold cursor-pointer disabled:opacity-40 flex items-center justify-center gap-1" style={{ background: "#10b981" }}>{busy ? <Loader2 className="w-3 h-3 animate-spin" /> : <Plus className="w-3 h-3" />} Invite</button>
       </div>
+      {outsideOf(email) && <label className="flex items-center gap-1.5 text-meta text-amber-200 cursor-pointer"><input type="checkbox" checked={allowOutside} onChange={(e) => setAllowOutside(e.target.checked)} className="accent-amber-500 cursor-pointer" /> Allow this exact address (not at the company's domain)</label>}
     </div>
   );
 }
@@ -99,54 +105,101 @@ function ContactsEditor({ value, onChange }: { value: ContractorContact[]; onCha
   );
 }
 
-const EMPTY: ContractorInput = { name: "", trade: "", contactName: "", contactEmail: "", contactPhone: "", otherContacts: [], insuranceExpiry: "", notes: "" };
+// Add a contractor in one dialog (EEST-025): the company (name, trade, email domains), the people to
+// invite, and optionally the active projects to add it to now. Each person is emailed an invite. An
+// address outside the company's domains (e.g. a sole trader's Gmail) needs "Allow this exact address".
+const PUBLIC_DOMAIN_HINT = /^(gmail|googlemail|yahoo|ymail|hotmail|outlook|live|msn|icloud|me|mac|aol|proton|protonmail|gmx|mail|zoho)\./;
+const domainsOf = (v: string) => v.split(/[\s,;]+/).map((d) => d.trim().toLowerCase().replace(/^@/, "")).filter(Boolean);
+const isAddress = (v: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.trim());
+type Invitee = { name: string; email: string; allowOutside: boolean };
 
-function AddContractorForm({ onAdded, onCancel }: { onAdded: (id: string) => void; onCancel: () => void }) {
-  const [f, setF] = useState<ContractorInput>(EMPTY);
-  const [more, setMore] = useState(false);
+function AddContractorDialog({ onAdded, onClose }: { onAdded: (id: string) => void; onClose: () => void }) {
+  const [name, setName] = useState("");
+  const [trade, setTrade] = useState("");
+  const [domains, setDomains] = useState("");
+  const [people, setPeople] = useState<Invitee[]>([{ name: "", email: "", allowOutside: false }]);
+  const [projects, setProjects] = useState<Project[]>([]);
+  const [picked, setPicked] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
-  const set = <K extends keyof ContractorInput>(k: K, v: ContractorInput[K]) => setF((x) => ({ ...x, [k]: v }));
-  const ready = f.name.trim() && f.contactName.trim() && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(f.contactEmail.trim());
+  useEffect(() => {
+    API.projects.list().then((ps) => setProjects(ps.filter((p) => p.pipelineType === "project" && !["complete", "support"].includes(String(p.projectStage ?? "planning")) && !p.isDemo).sort((a, b) => a.name.localeCompare(b.name)))).catch(() => setProjects([]));
+  }, []);
+  const doms = domainsOf(domains);
+  const publicDomain = doms.find((d) => PUBLIC_DOMAIN_HINT.test(d));
+  const outside = (email: string) => isAddress(email) && !doms.includes(email.trim().toLowerCase().split("@")[1]);
+  const setPerson = (i: number, patch: Partial<Invitee>) => setPeople((ps) => ps.map((p, j) => (j === i ? { ...p, ...patch } : p)));
+  const filled = people.filter((p) => p.name.trim() || p.email.trim());
+  const ready = name.trim() && !publicDomain && filled.length > 0 && filled.every((p) => p.name.trim() && isAddress(p.email) && (!outside(p.email) || p.allowOutside));
   const save = async () => {
     setBusy(true);
     try {
-      const c = await API.externalAccess.createContractor({ ...f, insuranceExpiry: f.insuranceExpiry || null, otherContacts: (f.otherContacts ?? []).filter((x) => x.name.trim() || x.email.trim() || x.phone.trim()) });
-      toast.success(c.emailed ? `${c.name} added. Invite emailed to ${f.contactEmail.trim()}` : `${c.name} added. ${f.contactEmail.trim()} can sign in (invite email not configured)`);
+      const c = await API.externalAccess.createContractor({ name: name.trim(), trade: trade.trim(), emailDomains: domains, people: filled.map((p) => ({ name: p.name.trim(), email: p.email.trim(), allowOutside: outside(p.email) && p.allowOutside })), projectIds: picked });
+      toast.success(c.emailed ? `${c.name} added. Invite emailed to ${c.emailed === 1 ? "1 person" : `${c.emailed} people`}` : `${c.name} added. ${c.invited === 1 ? "They" : "Everyone"} can sign in (invite email not configured)`);
       onAdded(c.id);
     } catch (e) { toast.error(errText(e, "Failed to add the contractor")); }
     setBusy(false);
   };
   return (
-    <div className="rounded-2xl p-4 space-y-3" style={G.card}>
-      <p className="text-white text-[15px] font-extrabold">Add contractor</p>
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-        <label className={label}>Company name<input value={f.name} onChange={(e) => set("name", e.target.value)} className={clsx(input, "w-full mt-1")} style={G.input} autoFocus /></label>
-        <label className={label}>Trade<input value={f.trade} onChange={(e) => set("trade", e.target.value)} placeholder="e.g. Electrical, Cabling" className={clsx(input, "w-full mt-1")} style={G.input} /></label>
-        <label className={label}>Main contact's name<input value={f.contactName} onChange={(e) => set("contactName", e.target.value)} className={clsx(input, "w-full mt-1")} style={G.input} /></label>
-        <label className={label}>Main contact's email<input type="email" value={f.contactEmail} onChange={(e) => set("contactEmail", e.target.value)} className={clsx(input, "w-full mt-1")} style={G.input} /></label>
-        <label className={label}>Main contact's phone<input type="tel" value={f.contactPhone} onChange={(e) => set("contactPhone", e.target.value)} className={clsx(input, "w-full mt-1")} style={G.input} /></label>
-      </div>
-      <button onClick={() => setMore(!more)} className="text-meta font-bold text-[#8b949e] hover:text-white cursor-pointer flex items-center gap-1">{more ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />} More</button>
-      {more && (
-        <div className="space-y-2">
-          <p className={label}>Other contacts <span className="font-normal">(records only: they don't get portal access)</span></p>
-          <ContactsEditor value={f.otherContacts ?? []} onChange={(v) => set("otherContacts", v)} />
-          <label className={clsx(label, "max-w-[220px]")}>Insurance certificate expires<input type="date" value={f.insuranceExpiry ?? ""} onChange={(e) => set("insuranceExpiry", e.target.value)} className={clsx(input, "w-full mt-1")} style={G.input} /></label>
-          <label className={label}>Notes<textarea value={f.notes} onChange={(e) => set("notes", e.target.value)} rows={2} className="w-full mt-1 rounded-lg p-2 text-body text-white" style={G.input} /></label>
+    <Overlay onClose={onClose} wide>
+      <p className="text-white text-[17px] font-extrabold">Add a contractor</p>
+      <div className="grid grid-cols-1 md:grid-cols-[1fr_210px] gap-4">
+        <div className="space-y-4">
+          <section className="space-y-2">
+            <p className="text-white text-body font-extrabold">1. Company</p>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <label className={label}>Company name<input value={name} onChange={(e) => setName(e.target.value)} className={clsx(input, "w-full mt-1")} style={G.input} autoFocus /></label>
+              <label className={label}>Trade<input value={trade} onChange={(e) => setTrade(e.target.value)} placeholder="e.g. Electrical, Cabling" className={clsx(input, "w-full mt-1")} style={G.input} /></label>
+            </div>
+            <label className={label}>Company email domain(s)<input value={domains} onChange={(e) => setDomains(e.target.value)} placeholder="e.g. acmeelectrical.com" className={clsx(input, "w-full mt-1")} style={G.input} /></label>
+            {publicDomain ? <p className="text-rose-300 text-meta">{publicDomain} is a public email service, so it can't be a company domain. Leave it out and tick "Allow this exact address" for the person instead.</p>
+              : <p className="text-[#8b949e] text-meta">People at these domains can be invited. Public services like gmail.com can't be a company domain.</p>}
+          </section>
+          <section className="space-y-2">
+            <p className="text-white text-body font-extrabold">2. People to invite</p>
+            {people.map((p, i) => (
+              <div key={i} className="space-y-1">
+                <div className="grid grid-cols-[1fr_1fr_auto] gap-1.5">
+                  <input value={p.name} onChange={(e) => setPerson(i, { name: e.target.value })} placeholder="Name" aria-label={`Person ${i + 1} name`} className={input} style={G.input} />
+                  <input value={p.email} onChange={(e) => setPerson(i, { email: e.target.value, allowOutside: false })} placeholder="Work email" type="email" aria-label={`Person ${i + 1} email`} className={input} style={G.input} />
+                  <button onClick={() => setPeople((ps) => (ps.length === 1 ? [{ name: "", email: "", allowOutside: false }] : ps.filter((_, j) => j !== i)))} title="Remove" aria-label="Remove person" className="h-8 w-8 rounded-lg flex items-center justify-center cursor-pointer hover:bg-rose-500/10"><Trash2 className="w-3.5 h-3.5 text-rose-400" /></button>
+                </div>
+                {outside(p.email) && (
+                  <label className="flex items-center gap-1.5 text-meta text-amber-200 cursor-pointer"><input type="checkbox" checked={p.allowOutside} onChange={(e) => setPerson(i, { allowOutside: e.target.checked })} className="accent-amber-500 cursor-pointer" /> Allow this exact address (not at the company's domain)</label>
+                )}
+              </div>
+            ))}
+            <button onClick={() => setPeople((ps) => [...ps, { name: "", email: "", allowOutside: false }])} className="text-meta font-bold text-blue-400 cursor-pointer flex items-center gap-1"><Plus className="w-3 h-3" /> Add another person</button>
+            <p className="text-[#8b949e] text-meta">The first person is the company's main contact: they can add and remove colleagues at the company's domain.</p>
+          </section>
+          <section className="space-y-2">
+            <p className="text-white text-body font-extrabold">3. Projects <span className="text-[#8b949e] font-normal">(optional, can be done later)</span></p>
+            {projects.length === 0 ? <p className="text-[#8b949e] text-meta">No active projects.</p> : (
+              <div className="max-h-40 overflow-y-auto space-y-1 pr-1">
+                {projects.map((p) => (
+                  <label key={p.id} className="flex items-center gap-2 text-body text-[#c9d1d9] cursor-pointer"><input type="checkbox" checked={picked.includes(p.id)} onChange={(e) => setPicked((x) => (e.target.checked ? [...x, p.id] : x.filter((id) => id !== p.id)))} className="accent-blue-500 cursor-pointer" /><span className="truncate">{p.name}</span><span className="text-[#8b949e] text-meta truncate">{p.client}</span></label>
+                ))}
+              </div>
+            )}
+            <p className="text-[#8b949e] text-meta">Then assign them devices and tasks on the project, as today.</p>
+          </section>
         </div>
-      )}
-      <div className="flex flex-wrap items-center gap-2">
-        <button onClick={save} disabled={busy || !ready} className="h-8 px-4 rounded-lg text-white text-body font-bold cursor-pointer disabled:opacity-40 flex items-center gap-1" style={{ background: "#10b981" }}>{busy && <Loader2 className="w-3 h-3 animate-spin" />} Save and send invite</button>
-        <button onClick={onCancel} className="h-8 px-3 rounded-lg text-body font-bold text-[#8b949e] cursor-pointer" style={G.btn}>Cancel</button>
-        <p className="text-[#8b949e] text-meta">The main contact is emailed an invite to the E-Tech portal.</p>
+        <aside className="rounded-xl p-3 space-y-3 text-meta h-fit" style={{ background: "rgba(255,255,255,0.03)", border: "1px solid rgba(255,255,255,0.06)" }}>
+          <div><p className="text-emerald-300 font-extrabold mb-1">They will see</p><ul className="text-[#c9d1d9] space-y-0.5 list-disc pl-4"><li>Their projects</li><li>Their devices, by zone</li><li>Their tasks</li><li>Paperwork they upload</li><li>The E-Tech lead's name</li></ul></div>
+          <div><p className="text-rose-300 font-extrabold mb-1">They never see</p><ul className="text-[#c9d1d9] space-y-0.5 list-disc pl-4"><li>Prices, costs or any money</li><li>Client contacts</li><li>Other contractors</li><li>Camera logins</li><li>Projects they aren't on</li></ul></div>
+          <div><p className="text-white font-extrabold mb-1">Signing in</p><p className="text-[#c9d1d9]">No password: each time, we email them a 6-digit code that works for 10 minutes. They can stay signed in for 30 days on their own device.</p></div>
+        </aside>
       </div>
-    </div>
+      <div className="flex flex-wrap items-center gap-2 pt-1">
+        <button onClick={save} disabled={busy || !ready} className="h-9 px-4 rounded-lg text-white text-body font-bold cursor-pointer disabled:opacity-40 flex items-center gap-1" style={{ background: "#10b981" }}>{busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Mail className="w-3.5 h-3.5" />} Add and email invite</button>
+        <button onClick={onClose} className="h-9 px-3 rounded-lg text-body font-bold text-[#8b949e] cursor-pointer" style={G.btn}>Cancel</button>
+      </div>
+    </Overlay>
   );
 }
 
 // A company's details, editable.
 function CompanyDetails({ c, onSaved }: { c: ContractorCompany; onSaved: () => void }) {
-  const [f, setF] = useState({ name: c.name, trade: c.trade ?? "", contactPhone: c.contactPhone ?? "", insuranceExpiry: c.insuranceExpiry ?? "", notes: c.notes ?? "", otherContacts: c.otherContacts ?? [] });
+  const [f, setF] = useState({ name: c.name, trade: c.trade ?? "", contactPhone: c.contactPhone ?? "", insuranceExpiry: c.insuranceExpiry ?? "", notes: c.notes ?? "", otherContacts: c.otherContacts ?? [], emailDomains: (c.emailDomains ?? []).join(", ") });
   const [busy, setBusy] = useState(false);
   const save = async () => {
     setBusy(true);
@@ -162,6 +215,7 @@ function CompanyDetails({ c, onSaved }: { c: ContractorCompany; onSaved: () => v
         <div className={label}>Main contact<p className="text-white text-body font-normal mt-1.5">{c.contactName || "—"}{c.contactEmail && <span className="text-[#8b949e]"> · {c.contactEmail}</span>}</p></div>
         <label className={label}>Main contact's phone<input value={f.contactPhone} onChange={(e) => setF({ ...f, contactPhone: e.target.value })} className={clsx(input, "w-full mt-1")} style={G.input} /></label>
         <label className={label}>Insurance certificate expires<input type="date" value={f.insuranceExpiry} onChange={(e) => setF({ ...f, insuranceExpiry: e.target.value })} className={clsx(input, "w-full mt-1")} style={G.input} /></label>
+        <label className={label} title="People at these domains can be invited; anyone else needs Allow this exact address">Company email domain(s)<input value={f.emailDomains} onChange={(e) => setF({ ...f, emailDomains: e.target.value })} placeholder="e.g. acmeelectrical.com" className={clsx(input, "w-full mt-1")} style={G.input} /></label>
       </div>
       <p className={label}>Other contacts <span className="font-normal">(records only)</span></p>
       <ContactsEditor value={f.otherContacts} onChange={(v) => setF({ ...f, otherContacts: v })} />
@@ -204,9 +258,9 @@ export function ContractorCompaniesPanel() {
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div><h1 className="text-white font-extrabold text-2xl md:text-3xl tracking-tight">Contractors</h1>
           <p className="text-[#8b949e] text-body mt-0.5">Companies that work on E-Tech projects. Link one on a project's Subcontractors tab and assign it devices or tasks: its people then see that work on the E-Tech portal.</p></div>
-        {!adding && <button data-tour="contractors-add" onClick={() => setAdding(true)} className="h-9 px-4 rounded-xl text-white text-body font-extrabold cursor-pointer flex items-center gap-1.5" style={{ background: "#3b82f6" }}><Plus className="w-4 h-4" /> Add contractor</button>}
+        {<button data-tour="contractors-add" onClick={() => setAdding(true)} className="h-9 px-4 rounded-xl text-white text-body font-extrabold cursor-pointer flex items-center gap-1.5" style={{ background: "#3b82f6" }}><Plus className="w-4 h-4" /> Add contractor</button>}
       </div>
-      {adding && <div data-tour="contractors-add"><AddContractorForm onCancel={() => setAdding(false)} onAdded={(id) => { setAdding(false); load(); setOpen(id); }} /></div>}
+      {adding && <AddContractorDialog onClose={() => setAdding(false)} onAdded={(id) => { setAdding(false); load(); setOpen(id); }} />}
 
       <div data-tour="contractors-review" className="rounded-2xl p-4 space-y-2" style={G.card}>
         <p className="text-white text-[15px] font-extrabold flex items-center gap-1.5"><ShieldAlert className={clsx("w-4 h-4", review.length ? "text-amber-300" : "text-[#8b949e]")} /> Review access{review.length > 0 && <span className="text-amber-300"> ({review.length})</span>}</p>
@@ -240,7 +294,7 @@ export function ContractorCompaniesPanel() {
             {open === c.id && (
               <div className="px-4 pb-4 space-y-4" style={{ borderTop: "1px solid rgba(255,255,255,0.06)" }}>
                 <div className="pt-3"><CompanyDetails key={`${c.id}-${c.name}-${c.insuranceExpiry}`} c={c} onSaved={load} /></div>
-                <PortalPeople id={c.id} onChange={load} />
+                <PortalPeople key={`${c.id}-${(c.emailDomains ?? []).join(",")}`} id={c.id} onChange={load} />
               </div>
             )}
           </div>

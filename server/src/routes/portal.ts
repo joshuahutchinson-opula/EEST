@@ -6,7 +6,7 @@ import { taskStatusChanged } from "../lib/camsRequests";
 import { documentUpload } from "./documents";
 import { SET_INSTALL_STATUS } from "../lib/installStatus";
 import { DecisionError, approvalInputError, clientProcurement, decideChangeOrder, progressFor } from "../lib/clientProjects";
-import { CLIENT_PORTAL_MOVED, PortalError, camsPortalUrl, companyFor, isClientPortalEmail, isEmail, portalUrl, requestCode, sendInvite, teamCard, verifyCode } from "../lib/portal";
+import { CLIENT_PORTAL_MOVED, PortalError, camsPortalUrl, companyFor, domainAllowed, isClientPortalEmail, isEmail, portalUrl, requestCode, sendInvite, teamCard, verifyCode } from "../lib/portal";
 import { signFileUrl, signFileUrls } from "../lib/uploads";
 
 // /api/portal/* (F25): the only routes client and contractor accounts reach (middleware/auth.ts).
@@ -46,9 +46,10 @@ router.post("/auth/request-code", async (req: Request, res: Response) => {
 
 router.post("/auth/verify", async (req: Request, res: Response) => {
   try {
-    const { email, code } = req.body || {};
+    const { email, code, remember } = req.body || {};
     if (!isEmail(email)) return res.status(400).json({ error: "Enter your work email address" });
-    res.json(await verifyCode(email, String(code ?? "")));
+    // "Keep me signed in on this device" is on unless they untick it (EEST-025).
+    res.json(await verifyCode(email, String(code ?? ""), remember !== false));
   } catch (err) {
     sendError(res, err, "Couldn't sign you in", "POST /portal/auth/verify");
   }
@@ -63,9 +64,27 @@ router.get("/me", async (req: Request, res: Response) => {
     const u = who(req);
     const company = await companyFor(u.role, u.companyId);
     if (!company) return res.status(403).json({ error: "Your company no longer has access" });
-    res.json({ email: u.email, name: u.name, role: u.role, isMainContact: u.isMainContact === true, company: { id: company.id, name: company.name } });
+    const extra = (await pool.query(`SELECT phone, welcomed_at FROM external_users WHERE id::text = $1`, [String(u.extUserId)])).rows[0];
+    res.json({ email: u.email, name: u.name, role: u.role, isMainContact: u.isMainContact === true, company: { id: company.id, name: company.name }, phone: extra?.phone || "", firstVisit: !extra?.welcomed_at });
   } catch (err) {
     sendError(res, err, "Failed to load your account", "GET /portal/me");
+  }
+});
+
+// POST /api/portal/me/welcome { name, phone? } — the first-visit screen (EEST-025, once per person):
+// confirm their name and add a mobile number (optional; shown to E-Tech admins only, never to
+// clients or other contractors).
+router.post("/me/welcome", async (req: Request, res: Response) => {
+  try {
+    const u = who(req);
+    const name = typeof req.body?.name === "string" ? req.body.name.trim().slice(0, 120) : "";
+    const phone = typeof req.body?.phone === "string" ? req.body.phone.trim().slice(0, 40) : "";
+    if (!name) return res.status(400).json({ error: "Enter your name" });
+    if (phone && !/^[+\d][\d\s().-]{5,}$/.test(phone)) return res.status(400).json({ error: "Enter a mobile number like +1 876 555 0100, or leave it empty" });
+    await pool.query(`UPDATE external_users SET name = $2, phone = $3, welcomed_at = COALESCE(welcomed_at, NOW()) WHERE id::text = $1`, [String(u.extUserId), name, phone || null]);
+    res.json({ success: true });
+  } catch (err) {
+    sendError(res, err, "Failed to save", "POST /portal/me/welcome");
   }
 });
 
@@ -210,6 +229,17 @@ router.get("/contractor/home", onlyRole("contractor"), async (req: Request, res:
         `SELECT r.*, p.name AS project_name FROM contractor_paperwork_requests r JOIN projects p ON p.id = r.project_id
          WHERE ${scope} AND r.fulfilled_at IS NULL AND r.subcontractor_id IN (${SUBS}) ORDER BY r.created_at`, ["x", u.companyId]),
     ]);
+    // The computer layout's right-hand column (EEST-025): the rest of this week's tasks and the
+    // paperwork they uploaded lately.
+    const [later, uploaded] = await Promise.all([
+      pool.query(
+        `SELECT t.id, t.title, t.due_date, p.id AS project_id, p.name AS project_name FROM tasks t JOIN projects p ON p.id = t.project_id
+         WHERE ${scope} AND t.subcontractor_id IN (${SUBS}) AND t.status <> 'complete' AND ${DUE_DAY("t.due_date")} > ${TODAY} AND ${DUE_DAY("t.due_date")} <= ${WEEK_END}
+         ORDER BY t.due_date, t.title`, ["x", u.companyId]),
+      pool.query(
+        `SELECT d.id, d.filename, d.file_url, d.created_at, p.id AS project_id, p.name AS project_name FROM documents d JOIN projects p ON p.id = d.project_id
+         WHERE ${scope} AND d.contractor_company_id::text = $2 AND d.kind <> 'photo' ORDER BY d.created_at DESC LIMIT 5`, ["x", u.companyId]),
+    ]);
     const w = week.rows[0];
     res.json({
       company: company.name,
@@ -220,9 +250,48 @@ router.get("/contractor/home", onlyRole("contractor"), async (req: Request, res:
         ...paperwork.rows.map((r) => ({ kind: "paperwork" as const, ...mapPaperworkRequest(r) })),
       ],
       projects: projects.rows.map((r) => ({ id: r.id, name: r.name, site: r.location || "", stage: r.project_stage, dueDate: r.due_date, devices: r.devices, installed: r.installed })),
+      thisWeek: later.rows.map((t) => ({ id: t.id, title: t.title, projectId: t.project_id, projectName: t.project_name, dueDate: t.due_date })),
+      recentPaperwork: uploaded.rows.map((d) => ({ id: d.id, filename: d.filename, fileUrl: signFileUrl(d.file_url), projectId: d.project_id, projectName: d.project_name, createdAt: d.created_at })),
     });
   } catch (err) {
     sendError(res, err, "Failed to load your home page", "GET /portal/contractor/home");
+  }
+});
+
+// GET /api/portal/contractor/tasks — the Tasks page (EEST-025): the company's tasks on all its
+// projects, open ones and those done in the last 14 days.
+router.get("/contractor/tasks", onlyRole("contractor"), async (req: Request, res: Response) => {
+  try {
+    const u = who(req);
+    const rows = (await pool.query(
+      `SELECT t.id, t.title, t.description, t.status, t.priority, t.due_date, p.id AS project_id, p.name AS project_name, ${DUE_DAY("t.due_date")} < ${TODAY} AS overdue
+       FROM tasks t JOIN projects p ON p.id = t.project_id
+       WHERE ${ACTIVE}${demoFilter(u)} AND $1::text IS NOT NULL AND t.subcontractor_id IN (${SUBS})
+         AND (t.status <> 'complete' OR t.completed_at > NOW() - INTERVAL '14 days')
+       ORDER BY (t.status = 'complete'), t.due_date NULLS LAST, t.title`, ["x", u.companyId]
+    )).rows;
+    res.json(rows.map((t) => ({ id: t.id, title: t.title, description: t.description || "", status: t.status, priority: t.priority, dueDate: t.due_date, overdue: t.status !== "complete" && t.overdue === true, projectId: t.project_id, projectName: t.project_name })));
+  } catch (err) {
+    sendError(res, err, "Failed to load your tasks", "GET /portal/contractor/tasks");
+  }
+});
+
+// GET /api/portal/contractor/paperwork — the Paperwork page (EEST-025): what E-Tech asked for and
+// what the company uploaded, on all its projects.
+router.get("/contractor/paperwork", onlyRole("contractor"), async (req: Request, res: Response) => {
+  try {
+    const u = who(req);
+    const scope = `${ACTIVE}${demoFilter(u)} AND $1::text IS NOT NULL AND ${HAS_WORK}`;
+    const [asks, docs] = await Promise.all([
+      pool.query(`SELECT r.*, p.name AS project_name FROM contractor_paperwork_requests r JOIN projects p ON p.id = r.project_id WHERE ${scope} AND r.fulfilled_at IS NULL AND r.subcontractor_id IN (${SUBS}) ORDER BY r.created_at`, ["x", u.companyId]),
+      pool.query(`SELECT d.id, d.filename, d.file_url, d.file_type, d.uploaded_by, d.created_at, p.id AS project_id, p.name AS project_name FROM documents d JOIN projects p ON p.id = d.project_id WHERE ${scope} AND d.contractor_company_id::text = $2 AND d.kind <> 'photo' ORDER BY d.created_at DESC LIMIT 200`, ["x", u.companyId]),
+    ]);
+    res.json({
+      requests: asks.rows.map(mapPaperworkRequest),
+      documents: docs.rows.map((d) => ({ id: d.id, filename: d.filename, fileUrl: signFileUrl(d.file_url), fileType: d.file_type, uploadedBy: d.uploaded_by, createdAt: d.created_at, projectId: d.project_id, projectName: d.project_name })),
+    });
+  } catch (err) {
+    sendError(res, err, "Failed to load your paperwork", "GET /portal/contractor/paperwork");
   }
 });
 
@@ -415,6 +484,8 @@ router.post("/team", mainContactOnly, async (req: Request, res: Response) => {
     if (!isEmail(email)) return res.status(400).json({ error: "Enter a valid email address" });
     const company = await companyFor("contractor", u.companyId);
     if (!company) return res.status(403).json({ error: "Your company no longer has access" });
+    // Only addresses at the company's own email domains (EEST-025); E-Tech approves anyone else.
+    if (!domainAllowed(email, company.domains)) return res.status(400).json({ error: company.domains.length ? `Only addresses at ${company.domains.join(" or ")} can be added here. For anyone else, ask your E-Tech contact.` : "Ask your E-Tech contact to add them." });
     const existing = (await pool.query(`SELECT id, contractor_company_id, active FROM external_users WHERE lower(email) = $1`, [email])).rows[0];
     if (existing && String(existing.contractor_company_id) !== String(u.companyId)) return res.status(409).json({ error: "That address can't be added here. Ask your E-Tech contact for help." });
     if (existing?.active) return res.status(409).json({ error: "They already have access" });
@@ -438,7 +509,7 @@ router.delete("/team/:userId", mainContactOnly, async (req: Request, res: Respon
     const u = who(req);
     if (req.params.userId === String(u.extUserId)) return res.status(400).json({ error: "You can't remove yourself" });
     const row = (await pool.query(
-      `UPDATE external_users SET active = FALSE, needs_access_review = FALSE WHERE id::text = $1 AND contractor_company_id::text = $2 AND role = 'contractor' AND active AND NOT is_main_contact RETURNING id`,
+      `UPDATE external_users SET active = FALSE, needs_access_review = FALSE, outside_approved_by = NULL, outside_approved_at = NULL WHERE id::text = $1 AND contractor_company_id::text = $2 AND role = 'contractor' AND active AND NOT is_main_contact RETURNING id`,
       [req.params.userId, u.companyId]
     )).rows[0];
     if (!row) return res.status(404).json({ error: "Person not found" });

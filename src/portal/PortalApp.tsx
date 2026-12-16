@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { toast, Toaster } from "sonner";
-import { AlertTriangle, ArrowLeft, CalendarClock, Camera, CheckCircle2, ChevronRight, ClipboardList, FileText, FileUp, Hammer, ImagePlus, LogOut, Mail, MapPin, Phone, Plus, Truck, Undo2, Upload, User, Users, Wrench, X } from "lucide-react";
+import { AlertTriangle, ArrowLeft, CalendarClock, Camera, CheckCircle2, ChevronRight, ClipboardList, FileText, FileUp, Hammer, Home, ImagePlus, ListChecks, LogOut, Mail, MapPin, Phone, Plus, Truck, Undo2, Upload, User, Users, Wrench, X } from "lucide-react";
 import logoImg from "../assets/2026-06-14_21.13.34_e-techsystemsja.com_2f51395e09e8-removebg-preview (1).png";
 import { API_BASE, fileHref } from "../api";
 import { ApprovalDialog } from "../pages/public/ApprovalDialog";
@@ -10,6 +10,11 @@ import { fmtDay } from "../lib/utils";
 // and its own light E-Tech look. It only ever calls /api/portal/*.
 
 const TOKEN_KEY = "portal_token";
+// "Keep me signed in on this device" (EEST-025): on keeps the token (30 days) in localStorage; off
+// keeps it in sessionStorage, so closing the browser signs them out.
+const getToken = () => localStorage.getItem(TOKEN_KEY) || sessionStorage.getItem(TOKEN_KEY);
+const clearToken = () => { localStorage.removeItem(TOKEN_KEY); sessionStorage.removeItem(TOKEN_KEY); };
+const saveToken = (token: string, remember: boolean) => { clearToken(); (remember ? localStorage : sessionStorage).setItem(TOKEN_KEY, token); };
 const BLUE = "#0069B8";
 const NAVY = "#1D4D89";
 const STAGE_LABEL: Record<string, string> = { support: "Support", planning: "Planning", procurement: "Procurement", installation: "Installation", commissioning: "Commissioning", complete: "Complete" };
@@ -21,7 +26,7 @@ const CAMS_URL = "https://cams.e-techsystemsja.com/";
 class PortalApiError extends Error { status: number; constructor(status: number, message: string) { super(message); this.status = status; } }
 
 async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
-  const token = localStorage.getItem(TOKEN_KEY);
+  const token = getToken();
   const headers: Record<string, string> = {};
   if (!(init.body instanceof FormData)) headers["Content-Type"] = "application/json";
   if (token) headers.Authorization = `Bearer ${token}`;
@@ -30,22 +35,35 @@ async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
   if (res.status === 401) {
     // A client's old session: clients use CAMS as their portal now (EEST-010).
     if (body?.movedToCams) sessionStorage.setItem(MOVED_KEY, "1");
-    localStorage.removeItem(TOKEN_KEY); window.dispatchEvent(new Event("portal-signed-out"));
+    clearToken(); window.dispatchEvent(new Event("portal-signed-out"));
   }
   if (!res.ok) throw new PortalApiError(res.status, body?.error || "Something went wrong");
   return body as T;
 }
 
-interface Me { email: string; name: string; role: "client" | "contractor"; isMainContact?: boolean; company: { id: string; name: string } }
+interface Me { email: string; name: string; role: "client" | "contractor"; isMainContact?: boolean; company: { id: string; name: string }; phone?: string; firstVisit?: boolean }
+type CPage = "home" | "tasks" | "paperwork";
 interface TeamContact { name: string; role: string; initials: string; color: string; email: string | null; phone: string | null }
 
 // ── Shell ──────────────────────────────────────────────────────────────────
-function Shell({ me, onSignOut, children }: { me?: Me | null; onSignOut?: () => void; children: React.ReactNode }) {
+// nav: the contractor's Home, Tasks and Paperwork (EEST-025), in the top bar on a computer and
+// under it on a phone.
+function Shell({ me, onSignOut, children, nav }: { me?: Me | null; onSignOut?: () => void; children: React.ReactNode; nav?: { page: CPage; go: (p: CPage) => void } }) {
+  const wide = nav ? "max-w-6xl" : "max-w-5xl";
+  const navItems: { id: CPage; label: string; icon: typeof Home }[] = [{ id: "home", label: "Home", icon: Home }, { id: "tasks", label: "Tasks", icon: ListChecks }, { id: "paperwork", label: "Paperwork", icon: FileText }];
+  const navEl = nav && (
+    <nav aria-label="Portal" className="flex items-center gap-1">
+      {navItems.map((n) => (
+        <button key={n.id} onClick={() => nav.go(n.id)} aria-current={nav.page === n.id ? "page" : undefined} className={`h-10 px-3 rounded-lg text-body font-bold flex items-center gap-1.5 cursor-pointer ${nav.page === n.id ? "text-white" : "text-slate-600 hover:bg-slate-50"}`} style={nav.page === n.id ? { background: BLUE } : undefined}><n.icon className="w-4 h-4" />{n.label}</button>
+      ))}
+    </nav>
+  );
   return (
     <div className="min-h-screen flex flex-col" style={{ background: "#f3f6fa", color: "#0f172a", fontFamily: "Inter, system-ui, sans-serif" }}>
       <header className="bg-white" style={{ borderBottom: `3px solid ${BLUE}` }}>
-        <div className="max-w-5xl mx-auto px-4 h-16 flex items-center justify-between gap-3">
+        <div className={`${wide} mx-auto px-4 h-16 flex items-center justify-between gap-3`}>
           <div className="flex items-center gap-3 min-w-0"><img src={logoImg} alt="E-Tech Systems" className="h-10 object-contain" /><span className="hidden sm:block text-body font-bold uppercase tracking-widest" style={{ color: NAVY }}>Portal</span></div>
+          {navEl && <div className="hidden md:block">{navEl}</div>}
           {me && (
             <div className="flex items-center gap-3 min-w-0">
               <div className="text-right min-w-0"><p className="text-[14px] font-bold truncate">{me.name}</p><p className="text-meta text-slate-500 truncate">{me.company.name}</p></div>
@@ -53,8 +71,9 @@ function Shell({ me, onSignOut, children }: { me?: Me | null; onSignOut?: () => 
             </div>
           )}
         </div>
+        {navEl && <div className="md:hidden px-3 pb-2 overflow-x-auto">{navEl}</div>}
       </header>
-      <main className="flex-1 w-full max-w-5xl mx-auto px-4 py-6">{children}</main>
+      <main className={`flex-1 w-full ${wide} mx-auto px-4 py-6`}>{children}</main>
       <footer className="text-center text-meta text-slate-500 py-5">Operations Center by E-Tech Systems</footer>
     </div>
   );
@@ -92,6 +111,7 @@ function Login({ onSignedIn }: { onSignedIn: () => void }) {
   const [email, setEmail] = useState(() => new URLSearchParams(window.location.search).get("email") || "");
   const [step, setStep] = useState<"email" | "code">("email");
   const [code, setCode] = useState("");
+  const [remember, setRemember] = useState(true);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState("");
   const [moved, setMoved] = useState<string | null>(() => (sessionStorage.getItem(MOVED_KEY) ? CAMS_URL : null));
@@ -109,7 +129,7 @@ function Login({ onSignedIn }: { onSignedIn: () => void }) {
   const verify = async (e: React.FormEvent) => {
     e.preventDefault();
     setBusy(true);
-    try { const r = await call<{ token: string }>("/auth/verify", { method: "POST", body: JSON.stringify({ email, code }) }); localStorage.setItem(TOKEN_KEY, r.token); window.history.replaceState({}, "", "/portal"); onSignedIn(); }
+    try { const r = await call<{ token: string }>("/auth/verify", { method: "POST", body: JSON.stringify({ email, code, remember }) }); saveToken(r.token, remember); window.history.replaceState({}, "", "/portal"); onSignedIn(); }
     catch (err) { toast.error((err as Error).message); }
     finally { setBusy(false); }
   };
@@ -137,6 +157,8 @@ function Login({ onSignedIn }: { onSignedIn: () => void }) {
             <form onSubmit={verify} className="space-y-3">
               <p className="text-[14px] rounded-lg p-3 bg-sky-50 text-sky-900">{note}</p>
               <label className="block text-body font-bold text-slate-600">6-digit code<input inputMode="numeric" autoComplete="one-time-code" autoFocus maxLength={6} value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))} className={`${input} mt-1 tracking-[0.5em] text-center text-[22px] font-bold`} /></label>
+              <label className="flex items-center gap-2 text-[14px] text-slate-700 cursor-pointer"><input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} className="w-5 h-5 cursor-pointer" style={{ accentColor: BLUE }} /> Keep me signed in on this device</label>
+              <p className="text-meta text-slate-500 -mt-1">{remember ? "You'll stay signed in for 30 days. Untick on a shared computer." : "You'll be signed out when you close the browser."}</p>
               <button disabled={busy || code.length !== 6} className="w-full h-12 rounded-xl text-white font-extrabold text-[15px] cursor-pointer disabled:opacity-60" style={{ background: BLUE }}>{busy ? "Checking…" : "Sign in"}</button>
               <div className="flex justify-between text-body"><button type="button" onClick={() => { setStep("email"); setCode(""); }} className="text-slate-500 cursor-pointer">Use another email</button><button type="button" disabled={busy} onClick={() => send()} className="font-bold cursor-pointer" style={{ color: BLUE }}>Send a new code</button></div>
             </form>
@@ -280,6 +302,8 @@ interface ContractorHomeData {
   week: { devicesToInstall: number; tasksDueThisWeek: number; overdue: number };
   needsYou: NeedItem[];
   projects: { id: string; name: string; site: string; stage: string; dueDate: string | null; devices: number; installed: number }[];
+  thisWeek?: { id: string; title: string; projectId: string; projectName: string; dueDate: string | null }[];
+  recentPaperwork?: { id: string; filename: string; fileUrl: string; projectId: string; projectName: string; createdAt: string }[];
 }
 interface ContractorDevice { id: string; name: string; type: string; location: string; zone: string; status: string; photos: string[] }
 interface ContractorTask { id: string; title: string; description: string; status: string; priority: string; dueDate: string | null; overdue: boolean }
@@ -353,13 +377,67 @@ function YourTeam({ me }: { me: Me }) {
   );
 }
 
-function ContractorHome({ me }: { me: Me }) {
+type OpenProject = (o: { id: string; tab: CTab }) => void;
+
+// First visit, once per person (EEST-025): confirm their name, add a mobile number (optional), and
+// three tips. "Go to my projects" goes to the portal home and it isn't shown again.
+function FirstVisit({ me, onDone }: { me: Me; onDone: () => void }) {
+  const [name, setName] = useState(me.name === me.email ? "" : me.name);
+  const [phone, setPhone] = useState(me.phone ?? "");
+  const [busy, setBusy] = useState(false);
+  const done = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    try { await call("/me/welcome", { method: "POST", body: JSON.stringify({ name, phone }) }); onDone(); }
+    catch (err) { toast.error((err as Error).message); }
+    finally { setBusy(false); }
+  };
+  const field = "w-full h-12 rounded-xl border border-slate-300 px-4 text-[16px] bg-white mt-1";
+  const tips: { icon: typeof Camera; title: string; text: string }[] = [
+    { icon: Camera, title: "Mark devices Installed with a photo", text: "Open a project, find the device in its zone, tap Installed and add an as-installed photo." },
+    { icon: CheckCircle2, title: "Tick off your tasks", text: "Your tasks show under Tasks and on each project. Tick one when it's done." },
+    { icon: FileUp, title: "Upload paperwork", text: "Certificates, test sheets and anything E-Tech asks for: a photo or a PDF." },
+  ];
+  return (
+    <div className="max-w-xl mx-auto">
+      <Card className="p-6 md:p-7">
+        <h1 className="text-[22px] font-extrabold" style={{ color: NAVY }}>Welcome to the E-Tech contractor portal</h1>
+        <p className="text-[14px] text-slate-500 mb-5">You're signed in for {me.company.name}.</p>
+        <form onSubmit={done} className="space-y-4">
+          <label className="block text-body font-bold text-slate-600">Your name<input required value={name} onChange={(e) => setName(e.target.value)} className={field} autoComplete="name" /></label>
+          <label className="block text-body font-bold text-slate-600">Mobile number <span className="font-normal text-slate-500">(optional)</span><input type="tel" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="+1 876 …" className={field} autoComplete="tel" />
+            <span className="block text-meta font-normal text-slate-500 mt-1">So E-Tech can reach you on site. Clients and other contractors never see it.</span></label>
+          <ul className="space-y-3 pt-1">
+            {tips.map((t) => (
+              <li key={t.title} className="flex gap-3"><span className="w-10 h-10 rounded-full flex items-center justify-center shrink-0 bg-sky-50 text-sky-700"><t.icon className="w-5 h-5" /></span><span><span className="block font-bold text-[15px]">{t.title}</span><span className="block text-body text-slate-500">{t.text}</span></span></li>
+            ))}
+          </ul>
+          <button disabled={busy || !name.trim()} className={`${bigBtn} w-full text-white`} style={{ background: BLUE }}>{busy ? "Saving…" : "Go to my projects"}</button>
+        </form>
+      </Card>
+    </div>
+  );
+}
+
+// The contractor's pages (EEST-025): Home, Tasks and Paperwork, and a project opened from any of them.
+function ContractorArea({ me, page, go }: { me: Me; page: CPage; go: (p: CPage) => void }) {
+  const [open, setOpen] = useState<{ id: string; tab: CTab } | null>(null);
+  if (open) return <ContractorProjectView id={open.id} initialTab={open.tab} onBack={() => setOpen(null)} />;
+  if (page === "tasks") return <ContractorTasks onOpen={setOpen} />;
+  if (page === "paperwork") return <ContractorPaperwork onOpen={setOpen} />;
+  return <ContractorHome me={me} onOpen={setOpen} go={go} />;
+}
+
+const dueText = (d: string | null | undefined) => (d ? new Date(d).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" }) : "");
+
+// Home: the numbers, then on a computer Your projects on the left and Needs you / This week /
+// Paperwork on the right (on a phone they stack, Needs you first). No money anywhere.
+function ContractorHome({ me, onOpen, go }: { me: Me; onOpen: OpenProject; go: (p: CPage) => void }) {
   const [data, setData] = useState<ContractorHomeData | null>(null);
   const [failed, setFailed] = useState(false);
-  const [open, setOpen] = useState<{ id: string; tab: CTab } | null>(null);
-  useEffect(() => { if (!open) call<ContractorHomeData>("/contractor/home").then((d) => { setData(d); setFailed(false); }).catch(() => setFailed(true)); }, [open]);
-  if (open) return <ContractorProjectView id={open.id} initialTab={open.tab} onBack={() => setOpen(null)} />;
+  useEffect(() => { call<ContractorHomeData>("/contractor/home").then((d) => { setData(d); setFailed(false); }).catch(() => setFailed(true)); }, []);
   if (!data) return <Empty>{failed ? "Couldn't load your work. Refresh the page to try again." : "Loading…"}</Empty>;
+  const more = (label: string, p: CPage) => <button onClick={() => go(p)} className="text-body font-bold cursor-pointer" style={{ color: BLUE }}>{label}</button>;
   return (
     <div className="space-y-5">
       <div>
@@ -374,40 +452,142 @@ function ContractorHome({ me }: { me: Me }) {
           <Stat label="Overdue" value={data.week.overdue} warn />
         </div>
       </section>
-      <Card>
-        <H2 icon={AlertTriangle}>Needs you</H2>
-        {data.needsYou.length === 0 ? <Empty>Nothing needs you right now.</Empty> : (
-          <ul className="divide-y divide-slate-100">{data.needsYou.map((n) => (
-            <li key={`${n.kind}-${n.id}`}>
-              <button onClick={() => setOpen({ id: n.projectId, tab: n.kind === "task" ? "tasks" : "paperwork" })} className="w-full text-left py-3 flex items-center gap-3 cursor-pointer">
-                <span className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 ${n.kind === "paperwork" ? "bg-sky-50 text-sky-700" : n.overdue ? "bg-rose-50 text-rose-600" : "bg-amber-50 text-amber-700"}`}>{n.kind === "paperwork" ? <FileUp className="w-4 h-4" /> : <CalendarClock className="w-4 h-4" />}</span>
+      <div className="grid lg:grid-cols-[1.4fr_1fr] gap-5 items-start">
+        <div className="space-y-4 lg:order-2">
+          <Card>
+            <H2 icon={AlertTriangle}>Needs you</H2>
+            {data.needsYou.length === 0 ? <Empty>Nothing needs you right now.</Empty> : (
+              <ul className="divide-y divide-slate-100">{data.needsYou.map((n) => (
+                <li key={`${n.kind}-${n.id}`}>
+                  <button onClick={() => onOpen({ id: n.projectId, tab: n.kind === "task" ? "tasks" : "paperwork" })} className="w-full text-left py-3 flex items-center gap-3 cursor-pointer">
+                    <span className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 ${n.kind === "paperwork" ? "bg-sky-50 text-sky-700" : n.overdue ? "bg-rose-50 text-rose-600" : "bg-amber-50 text-amber-700"}`}>{n.kind === "paperwork" ? <FileUp className="w-4 h-4" /> : <CalendarClock className="w-4 h-4" />}</span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block font-bold text-[15px]">{n.kind === "paperwork" ? `E-Tech needs: ${n.title}` : n.title}</span>
+                      <span className="block text-meta text-slate-500">{n.projectName} · {n.kind === "paperwork" ? `asked ${fmtWhen(n.requestedAt)}${n.note ? ` · ${n.note}` : ""}` : n.overdue ? <span className="font-bold text-rose-600">Overdue · was due {fmtWhen(n.dueDate)}</span> : "Due today"}</span>
+                    </span>
+                    <ChevronRight className="w-5 h-5 text-slate-400 shrink-0" />
+                  </button>
+                </li>
+              ))}</ul>
+            )}
+          </Card>
+          <Card>
+            <div className="flex items-center justify-between"><H2 icon={CalendarClock}>Later this week</H2>{more("All tasks", "tasks")}</div>
+            {(data.thisWeek ?? []).length === 0 ? <Empty>Nothing else is due this week.</Empty> : (
+              <ul className="divide-y divide-slate-100">{data.thisWeek!.map((t) => (
+                <li key={t.id}><button onClick={() => onOpen({ id: t.projectId, tab: "tasks" })} className="w-full text-left py-2.5 flex items-center gap-3 cursor-pointer"><span className="min-w-0 flex-1"><span className="block font-bold text-[15px]">{t.title}</span><span className="block text-meta text-slate-500">{t.projectName} · due {dueText(t.dueDate)}</span></span><ChevronRight className="w-5 h-5 text-slate-400 shrink-0" /></button></li>
+              ))}</ul>
+            )}
+          </Card>
+          <Card>
+            <div className="flex items-center justify-between"><H2 icon={FileText}>Paperwork</H2>{more("All paperwork", "paperwork")}</div>
+            {(data.recentPaperwork ?? []).length === 0 ? <Empty>Nothing uploaded yet. Upload certificates, test sheets and photos from a project.</Empty> : (
+              <ul className="divide-y divide-slate-100">{data.recentPaperwork!.map((d) => (
+                <li key={d.id} className="py-2.5 flex items-center gap-3"><FileText className="w-4 h-4 text-slate-400 shrink-0" /><span className="min-w-0 flex-1"><a href={fileHref(d.fileUrl)} target="_blank" rel="noreferrer" className="block font-bold text-[15px] truncate hover:underline">{d.filename}</a><span className="block text-meta text-slate-500">{d.projectName} · {fmtWhen(d.createdAt)}</span></span></li>
+              ))}</ul>
+            )}
+          </Card>
+        </div>
+        <section className="lg:order-1">
+          <p className="text-label font-bold uppercase tracking-wider text-slate-500 mb-2">Your projects</p>
+          {data.projects.length === 0 ? <Card><Empty>You aren't assigned to any active projects.</Empty></Card> : (
+            <div className="grid sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2 gap-3">{data.projects.map((p) => {
+              const pct = p.devices ? Math.round((p.installed / p.devices) * 100) : 0;
+              return (
+                <button key={p.id} onClick={() => onOpen({ id: p.id, tab: "devices" })} className="text-left bg-white rounded-2xl border border-slate-200 p-5 hover:border-sky-400 cursor-pointer">
+                  <div className="flex items-start justify-between gap-2"><p className="font-extrabold text-[16px]">{p.name}</p><ChevronRight className="w-5 h-5 text-slate-400 shrink-0" /></div>
+                  {p.site && <p className="text-body text-slate-500 flex items-center gap-1 mt-0.5"><MapPin className="w-3.5 h-3.5" />{p.site}</p>}
+                  <p className="text-body mt-2"><span className="font-bold" style={{ color: BLUE }}>{STAGE_LABEL[p.stage] ?? p.stage}</span>{p.dueDate && <span className="text-slate-500"> · due {fmtWhen(p.dueDate)}</span>}</p>
+                  {p.devices > 0 ? <><p className="text-body font-bold mt-3 mb-1.5">{p.installed} of {p.devices} of your devices installed</p><Bar pct={pct} /></> : <p className="text-body text-slate-500 mt-3">No devices assigned to you here</p>}
+                </button>
+              );
+            })}</div>
+          )}
+        </section>
+      </div>
+      {me.isMainContact && <YourTeam me={me} />}
+    </div>
+  );
+}
+
+// Tasks (EEST-025): the company's tasks on all its projects, by when they're due. Tick one when done.
+interface PortalTask extends ContractorTask { projectId: string; projectName: string }
+function ContractorTasks({ onOpen }: { onOpen: OpenProject }) {
+  const [tasks, setTasks] = useState<PortalTask[] | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+  const load = useCallback(() => call<PortalTask[]>("/contractor/tasks").then(setTasks).catch(() => setTasks([])), []);
+  useEffect(() => { load(); }, [load]);
+  const setStatus = async (t: PortalTask, status: string) => {
+    setBusy(t.id);
+    try { await call(`/contractor/tasks/${t.id}`, { method: "PATCH", body: JSON.stringify({ status }) }); toast.success(status === "complete" ? "Done" : "Moved back to To do"); await load(); }
+    catch (e) { toast.error((e as Error).message); }
+    finally { setBusy(null); }
+  };
+  if (!tasks) return <Empty>Loading…</Empty>;
+  // A week runs Monday to Sunday.
+  const now = new Date(); const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const weekEnd = new Date(today); weekEnd.setDate(today.getDate() + ((7 - today.getDay()) % 7));
+  const day = (d: string) => { const x = new Date(d); return new Date(x.getFullYear(), x.getMonth(), x.getDate()); };
+  const open = tasks.filter((t) => t.status !== "complete");
+  const groups: { label: string; items: PortalTask[]; warn?: boolean }[] = [
+    { label: "Overdue", items: open.filter((t) => t.overdue), warn: true },
+    { label: "Due this week", items: open.filter((t) => !t.overdue && t.dueDate && day(t.dueDate) <= weekEnd) },
+    { label: "Later", items: open.filter((t) => !t.overdue && t.dueDate && day(t.dueDate) > weekEnd) },
+    { label: "No due date", items: open.filter((t) => !t.dueDate) },
+    { label: "Done in the last 14 days", items: tasks.filter((t) => t.status === "complete") },
+  ];
+  return (
+    <div className="space-y-4">
+      <h1 className="text-[24px] font-extrabold" style={{ color: NAVY }}>Tasks</h1>
+      {tasks.length === 0 ? <Card><Empty>No tasks are assigned to you.</Empty></Card> : groups.filter((g) => g.items.length).map((g) => (
+        <Card key={g.label}>
+          <h2 className={`text-[15px] font-extrabold mb-2 ${g.warn ? "text-rose-600" : ""}`} style={g.warn ? undefined : { color: NAVY }}>{g.label} <span className="text-slate-400 font-bold">{g.items.length}</span></h2>
+          <ul className="divide-y divide-slate-100">{g.items.map((t) => {
+            const done = t.status === "complete";
+            return (
+              <li key={t.id} className="py-2.5 flex items-center gap-3">
+                <button disabled={busy === t.id} onClick={() => setStatus(t, done ? "todo" : "complete")} aria-label={done ? `Undo ${t.title}` : `Mark ${t.title} done`} className={`w-11 h-11 rounded-full border-2 flex items-center justify-center shrink-0 cursor-pointer disabled:opacity-50 ${done ? "bg-emerald-500 border-emerald-500 text-white" : "border-slate-300 text-transparent hover:text-slate-300"}`}><CheckCircle2 className="w-5 h-5" /></button>
                 <span className="min-w-0 flex-1">
-                  <span className="block font-bold text-[15px]">{n.kind === "paperwork" ? `E-Tech needs: ${n.title}` : n.title}</span>
-                  <span className="block text-meta text-slate-500">{n.projectName} · {n.kind === "paperwork" ? `asked ${fmtWhen(n.requestedAt)}${n.note ? ` · ${n.note}` : ""}` : n.overdue ? <span className="font-bold text-rose-600">Overdue · was due {fmtWhen(n.dueDate)}</span> : "Due today"}</span>
+                  <span className={`block font-bold text-[15px] ${done ? "line-through text-slate-400" : ""}`}>{t.title}</span>
+                  <span className="block text-meta text-slate-500"><button onClick={() => onOpen({ id: t.projectId, tab: "tasks" })} className="hover:underline cursor-pointer" style={{ color: BLUE }}>{t.projectName}</button>{t.dueDate && <> · {t.overdue ? <span className="font-bold text-rose-600">was due {dueText(t.dueDate)}</span> : `due ${dueText(t.dueDate)}`}</>}</span>
                 </span>
-                <ChevronRight className="w-5 h-5 text-slate-400 shrink-0" />
-              </button>
+              </li>
+            );
+          })}</ul>
+        </Card>
+      ))}
+    </div>
+  );
+}
+
+// Paperwork (EEST-025): what E-Tech asked for, and everything the company uploaded.
+interface PortalPaperwork { requests: { id: string; projectId: string; projectName: string; title: string; note: string; requestedAt: string }[]; documents: { id: string; filename: string; fileUrl: string; uploadedBy?: string; createdAt: string; projectId: string; projectName: string }[] }
+function ContractorPaperwork({ onOpen }: { onOpen: OpenProject }) {
+  const [data, setData] = useState<PortalPaperwork | null>(null);
+  useEffect(() => { call<PortalPaperwork>("/contractor/paperwork").then(setData).catch(() => setData({ requests: [], documents: [] })); }, []);
+  if (!data) return <Empty>Loading…</Empty>;
+  return (
+    <div className="space-y-4">
+      <h1 className="text-[24px] font-extrabold" style={{ color: NAVY }}>Paperwork</h1>
+      <Card>
+        <H2 icon={FileUp}>E-Tech needs</H2>
+        {data.requests.length === 0 ? <Empty>E-Tech isn't waiting on any paperwork from you.</Empty> : (
+          <ul className="divide-y divide-slate-100">{data.requests.map((r) => (
+            <li key={r.id} className="py-2.5 flex items-center gap-3">
+              <span className="min-w-0 flex-1"><span className="block font-bold text-[15px]">{r.title}</span><span className="block text-meta text-slate-500">{r.projectName} · asked {fmtWhen(r.requestedAt)}{r.note ? ` · ${r.note}` : ""}</span></span>
+              <button onClick={() => onOpen({ id: r.projectId, tab: "paperwork" })} className={`${bigBtn} text-white shrink-0`} style={{ background: BLUE }}><Upload className="w-4 h-4" /> Upload</button>
             </li>
           ))}</ul>
         )}
       </Card>
-      <section>
-        <p className="text-label font-bold uppercase tracking-wider text-slate-500 mb-2">Your projects</p>
-        {data.projects.length === 0 ? <Card><Empty>You aren't assigned to any active projects.</Empty></Card> : (
-          <div className="grid sm:grid-cols-2 gap-3">{data.projects.map((p) => {
-            const pct = p.devices ? Math.round((p.installed / p.devices) * 100) : 0;
-            return (
-              <button key={p.id} onClick={() => setOpen({ id: p.id, tab: "devices" })} className="text-left bg-white rounded-2xl border border-slate-200 p-5 hover:border-sky-400 cursor-pointer">
-                <div className="flex items-start justify-between gap-2"><p className="font-extrabold text-[16px]">{p.name}</p><ChevronRight className="w-5 h-5 text-slate-400 shrink-0" /></div>
-                {p.site && <p className="text-body text-slate-500 flex items-center gap-1 mt-0.5"><MapPin className="w-3.5 h-3.5" />{p.site}</p>}
-                <p className="text-body mt-2"><span className="font-bold" style={{ color: BLUE }}>{STAGE_LABEL[p.stage] ?? p.stage}</span>{p.dueDate && <span className="text-slate-500"> · due {fmtWhen(p.dueDate)}</span>}</p>
-                {p.devices > 0 ? <><p className="text-body font-bold mt-3 mb-1.5">{p.installed} of {p.devices} of your devices installed</p><Bar pct={pct} /></> : <p className="text-body text-slate-500 mt-3">No devices assigned to you here</p>}
-              </button>
-            );
-          })}</div>
+      <Card>
+        <H2 icon={FileText}>You uploaded</H2>
+        {data.documents.length === 0 ? <Empty>Nothing uploaded yet. Open a project to upload a photo or a PDF.</Empty> : (
+          <ul className="divide-y divide-slate-100">{data.documents.map((d) => (
+            <li key={d.id} className="py-2.5 flex items-center gap-3"><FileText className="w-4 h-4 text-slate-400 shrink-0" /><span className="min-w-0 flex-1"><a href={fileHref(d.fileUrl)} target="_blank" rel="noreferrer" className="block font-bold text-[15px] truncate hover:underline">{d.filename}</a><span className="block text-meta text-slate-500"><button onClick={() => onOpen({ id: d.projectId, tab: "paperwork" })} className="hover:underline cursor-pointer" style={{ color: BLUE }}>{d.projectName}</button> · {fmtWhen(d.createdAt)}{d.uploadedBy ? ` · ${d.uploadedBy}` : ""}</span></span></li>
+          ))}</ul>
         )}
-      </section>
-      {me.isMainContact && <YourTeam me={me} />}
+      </Card>
     </div>
   );
 }
@@ -545,18 +725,23 @@ function ContractorProjectView({ id, initialTab, onBack }: { id: string; initial
 
 // ── App ────────────────────────────────────────────────────────────────────
 export function PortalApp() {
-  const [me, setMe] = useState<Me | null | undefined>(() => (localStorage.getItem(TOKEN_KEY) ? undefined : null));
-  const loadMe = useCallback(() => call<Me>("/me").then(setMe).catch(() => { localStorage.removeItem(TOKEN_KEY); setMe(null); }), []);
+  const [me, setMe] = useState<Me | null | undefined>(() => (getToken() ? undefined : null));
+  const [page, setPage] = useState<CPage>("home");
+  // Each tap on Home, Tasks or Paperwork starts that page afresh (closing an open project).
+  const [navKey, setNavKey] = useState(0);
+  const go = (p: CPage) => { setPage(p); setNavKey((k) => k + 1); };
+  const loadMe = useCallback(() => call<Me>("/me").then(setMe).catch(() => { clearToken(); setMe(null); }), []);
   useEffect(() => { if (me === undefined) loadMe(); }, [me, loadMe]);
   useEffect(() => { const out = () => setMe(null); window.addEventListener("portal-signed-out", out); return () => window.removeEventListener("portal-signed-out", out); }, []);
   useEffect(() => { document.title = "E-Tech Portal"; }, []);
-  const signOut = () => { localStorage.removeItem(TOKEN_KEY); setMe(null); };
+  const signOut = () => { clearToken(); setMe(null); setPage("home"); };
   return (
     <>
       <Toaster position="top-center" richColors />
       {me === undefined ? <Shell><Empty>Loading…</Empty></Shell>
         : me === null ? <Login onSignedIn={() => setMe(undefined)} />
-        : <Shell me={me} onSignOut={signOut}>{me.role === "client" ? <ClientHome /> : <ContractorHome me={me} />}</Shell>}
+        : me.role === "contractor" && me.firstVisit ? <Shell me={me} onSignOut={signOut}><FirstVisit me={me} onDone={() => { setPage("home"); loadMe(); }} /></Shell>
+        : <Shell me={me} onSignOut={signOut} nav={me.role === "contractor" ? { page, go } : undefined}>{me.role === "client" ? <ClientHome /> : <ContractorArea key={navKey} me={me} page={page} go={go} />}</Shell>}
     </>
   );
 }

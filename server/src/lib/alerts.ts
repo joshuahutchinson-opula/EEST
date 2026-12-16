@@ -45,16 +45,18 @@ export async function sendMail(to: string[], subject: string, html: string): Pro
 export function isExternalMailConfigured(): boolean {
   return isGraphConfigured() && Boolean(process.env.MAIL_SENDER);
 }
-export async function sendExternalMail(to: string, subject: string, html: string): Promise<boolean> {
+// from: another tenant mailbox to send as (e.g. support@); if that fails it goes from MAIL_SENDER.
+export async function sendExternalMail(to: string, subject: string, html: string, from?: string): Promise<boolean> {
   if (!isExternalMailConfigured()) return false;
+  if (from && from.toLowerCase() !== process.env.MAIL_SENDER!.toLowerCase() && await deliverMail([to], subject, html, from)) return true;
   return deliverMail([to], subject, html);
 }
 
-async function deliverMail(to: string[], subject: string, html: string): Promise<boolean> {
+async function deliverMail(to: string[], subject: string, html: string, sender = process.env.MAIL_SENDER!): Promise<boolean> {
   const recipients = [...new Set(to.filter(Boolean).map((e) => e.toLowerCase()))];
   if (recipients.length === 0) return false;
   try {
-    await graph("POST", `/users/${encodeURIComponent(process.env.MAIL_SENDER!)}/sendMail`, {
+    await graph("POST", `/users/${encodeURIComponent(sender)}/sendMail`, {
       message: { subject, body: { contentType: "HTML", content: html }, toRecipients: recipients.map((address) => ({ emailAddress: { address } })) },
       saveToSentItems: false,
     });

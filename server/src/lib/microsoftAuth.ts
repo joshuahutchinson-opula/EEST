@@ -152,12 +152,14 @@ export async function signSessionToken(user: SessionUser): Promise<string> {
 // external user id and their company; authMiddleware only lets them reach /api/portal/*.
 export type ExternalRole = "client" | "contractor";
 export interface ExternalSession { email: string; name: string; role: ExternalRole; extUserId: string; companyId: string }
-export async function signExternalToken(s: ExternalSession): Promise<string> {
+// ttl: "Keep me signed in" (EEST-025) gives 30 days; without it the portal keeps the token only
+// until the browser closes, and it lasts 12 hours at most.
+export async function signExternalToken(s: ExternalSession, ttl: "30d" | "12h" | "14d" = "14d"): Promise<string> {
   const { SignJWT } = await loadJose();
   return new SignJWT({ email: s.email, name: s.name, role: s.role, extUserId: s.extUserId, companyId: s.companyId, external: true })
     .setProtectedHeader({ alg: "HS256" })
     .setIssuedAt()
-    .setExpirationTime("14d") // contractor sessions end after 14 days, or sooner on deactivation (middleware/auth.ts)
+    .setExpirationTime(ttl) // contractor sessions end then, or sooner on deactivation (middleware/auth.ts)
     .sign(sessionSecretKey);
 }
 

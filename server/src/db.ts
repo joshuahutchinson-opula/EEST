@@ -924,6 +924,15 @@ export async function initDB() {
     await client.query(`UPDATE external_users SET needs_access_review = (role = 'contractor') WHERE needs_access_review IS NULL`);
     await client.query(`ALTER TABLE external_users ALTER COLUMN needs_access_review SET DEFAULT FALSE`);
     await client.query(`ALTER TABLE external_users ALTER COLUMN needs_access_review SET NOT NULL`);
+    // Contractor onboarding (EEST-025): a mobile number the person adds on their first visit (shown to
+    // E-Tech admins only), when they finished that first-visit screen, and who approved an address
+    // outside the company's email domains (that one address only; cleared when the person is turned
+    // off). People who had already signed in before this arrived don't get the first-visit screen.
+    const hadWelcome = (await client.query(`SELECT 1 FROM information_schema.columns WHERE table_name = 'external_users' AND column_name = 'welcomed_at'`)).rows.length > 0;
+    for (const col of ["phone TEXT", "welcomed_at TIMESTAMPTZ", "outside_approved_by TEXT", "outside_approved_at TIMESTAMPTZ"]) {
+      await client.query(`ALTER TABLE external_users ADD COLUMN IF NOT EXISTS ${col}`);
+    }
+    if (!hadWelcome) await client.query(`UPDATE external_users SET welcomed_at = last_login WHERE welcomed_at IS NULL AND last_login IS NOT NULL`);
     // "You've been added to <project>": sent once per project and contractor company.
     await client.query(`
       CREATE TABLE IF NOT EXISTS contractor_project_notices (
