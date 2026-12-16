@@ -189,7 +189,7 @@ async function main() {
 
   if (doWipe) {
     // Outlook events made from the old tasks live outside the database, so they're removed first.
-    const linked = await pool.query(`SELECT task_id FROM task_calendar_events`);
+    const linked = await pool.query(`SELECT task_id FROM task_assignee_events`);
     if (graph) for (const r of linked.rows) await removeTaskFromCalendar(r.task_id);
     else if (linked.rows.length) console.warn(`Graph isn't configured here: ${linked.rows.length} Outlook events made from old tasks were left on calendars`);
   }

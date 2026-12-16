@@ -1,4 +1,4 @@
-import type { AsBuilt, AuditLogEntry, CatalogDevice, ChangeOrder, CommissioningItem, DocumentItem, InstallDevice, InstallStatus, InstallZone, InventoryActionInput, InventoryBatchAction, InventoryCategory, InventoryImportCheck, ProjectInventory, InventoryItem, InventoryItemDetail, InventoryLocation, InventoryTransaction, NotificationItem, Project, ProjectAsset, Quote, QuoteLineItem, Subcontractor, SynthesisOverride, Task, MaintenanceItem, CamsTaskMessage, WorkbookAuditEntry, WorkbookSettings, AuditTarget, CalendarEvent, TeamMemberInfo, ClientContact, ClientDetail, ClientSlaInput, ClientMergePreview, ClientSite, ClientSummary, SearchResults, CamsPlan, CamsSendResult, CamsUnmatchedRequest, CamsClientLinks, CamsSyncStatus, ExportInfo, DashboardCharts, OpsDashboardData, ForecastField, ForecastRow, PoStage, PurchaseOrder, PurchaseOrderInput, PurchaseOrderItem, StockGroup, ReceivePreviewLine, OrderInventoryItem, OrderDocument, ContractorCompany, ContractorInput, NewContractorInput, PortalAccess, PortalReviewUser, PortalUser, PaperworkRequest, CamsPortalUsers, CamsPortalRole, ClientLogos, ClientLogosInput, OrderDocType, OrderFileRead, OrderFileDiff, OrderFileApply, ImportColumns, ChangeOrderDocument } from "../types";
+import type { AsBuilt, AuditLogEntry, CatalogDevice, ChangeOrder, CommissioningItem, DocumentItem, InstallDevice, InstallStatus, InstallZone, InventoryActionInput, InventoryBatchAction, InventoryCategory, InventoryImportCheck, ProjectInventory, InventoryItem, InventoryItemDetail, InventoryLocation, InventoryTransaction, NotificationItem, Project, ProjectAsset, Quote, QuoteLineItem, Subcontractor, SynthesisOverride, Task, MaintenanceItem, CamsTaskMessage, WorkbookAuditEntry, WorkbookSettings, AuditTarget, CalendarEvent, TeamMemberInfo, ClientContact, ClientDetail, ClientSlaInput, ClientMergePreview, ClientSite, ClientSummary, SearchResults, CamsPlan, CamsSendResult, CamsUnmatchedRequest, CamsClientLinks, CamsSyncStatus, ExportInfo, DashboardCharts, OpsDashboardData, ForecastField, ForecastRow, PoStage, PurchaseOrder, PurchaseOrderInput, PurchaseOrderItem, StockGroup, ReceivePreviewLine, OrderInventoryItem, OrderDocument, ContractorCompany, ContractorInput, NewContractorInput, PortalAccess, PortalReviewUser, PortalUser, PaperworkRequest, CamsPortalUsers, CamsPortalRole, ClientLogos, ClientLogosInput, OrderDocType, OrderFileRead, OrderFileDiff, OrderFileApply, ImportColumns, ChangeOrderDocument, TaskPlan, TaskBucket, TaskLabel, TaskBulkAction, TaskDetails, TaskChecklistItem, TaskAttachment, TaskComment, MyTasksData, PrivateTask } from "../types";
 
 export const API_BASE = import.meta.env.VITE_API_URL || "/api";
 
@@ -288,6 +288,37 @@ export const API = {
     maintenance: (projectId: string, id: string) => apiFetch<MaintenanceItem[]>(`/tasks/${projectId}/${id}/maintenance`),
     camsMessages: (projectId: string, id: string) => apiFetch<CamsTaskMessage[]>(`/tasks/${projectId}/${id}/cams-messages`),
     setServiced: (projectId: string, id: string, itemIds: string[], serviced: boolean) => apiFetch<MaintenanceItem[]>(`/tasks/${projectId}/${id}/maintenance`, { method: "POST", body: JSON.stringify({ itemIds, serviced }) }),
+    // EEST-019 (Planner): buckets, labels, bulk actions and a task's details.
+    plan: (projectId: string) => apiFetch<TaskPlan>(`/tasks/${projectId}/plan`),
+    addBucket: (projectId: string, name: string) => apiFetch<TaskBucket>(`/tasks/${projectId}/buckets`, { method: "POST", body: JSON.stringify({ name }) }),
+    renameBucket: (projectId: string, bucketId: string, name: string) => apiFetch<TaskBucket>(`/tasks/${projectId}/buckets/${bucketId}`, { method: "PATCH", body: JSON.stringify({ name }) }),
+    orderBuckets: (projectId: string, ids: string[]) => apiFetch<{ success: boolean }>(`/tasks/${projectId}/buckets/order`, { method: "PUT", body: JSON.stringify({ ids }) }),
+    deleteBucket: (projectId: string, bucketId: string, moveTo: string) => apiFetch<{ success: boolean }>(`/tasks/${projectId}/buckets/${bucketId}?moveTo=${encodeURIComponent(moveTo)}`, { method: "DELETE" }),
+    addLabel: (projectId: string, name: string, color: string) => apiFetch<TaskLabel>(`/tasks/${projectId}/labels`, { method: "POST", body: JSON.stringify({ name, color }) }),
+    updateLabel: (projectId: string, labelId: string, data: { name?: string; color?: string }) => apiFetch<TaskLabel>(`/tasks/${projectId}/labels/${labelId}`, { method: "PATCH", body: JSON.stringify(data) }),
+    deleteLabel: (projectId: string, labelId: string) => apiFetch<{ success: boolean }>(`/tasks/${projectId}/labels/${labelId}`, { method: "DELETE" }),
+    bulk: (projectId: string, ids: string[], action: TaskBulkAction, value?: unknown) => apiFetch<{ success: boolean; count: number }>(`/tasks/${projectId}/bulk`, { method: "POST", body: JSON.stringify({ ids, action, value }) }),
+    details: (projectId: string, id: string) => apiFetch<TaskDetails>(`/tasks/${projectId}/${id}/details`),
+    addChecklistItem: (projectId: string, id: string, text: string) => apiFetch<TaskChecklistItem>(`/tasks/${projectId}/${id}/checklist`, { method: "POST", body: JSON.stringify({ text }) }),
+    orderChecklist: (projectId: string, id: string, ids: string[]) => apiFetch<{ success: boolean }>(`/tasks/${projectId}/${id}/checklist/order`, { method: "PUT", body: JSON.stringify({ ids }) }),
+    updateChecklistItem: (projectId: string, id: string, itemId: string, data: { text?: string; done?: boolean }) => apiFetch<TaskChecklistItem>(`/tasks/${projectId}/${id}/checklist/${itemId}`, { method: "PATCH", body: JSON.stringify(data) }),
+    deleteChecklistItem: (projectId: string, id: string, itemId: string) => apiFetch<{ success: boolean }>(`/tasks/${projectId}/${id}/checklist/${itemId}`, { method: "DELETE" }),
+    promoteChecklistItem: (projectId: string, id: string, itemId: string) => apiFetch<Task>(`/tasks/${projectId}/${id}/checklist/${itemId}/promote`, { method: "POST" }),
+    attachFiles: (projectId: string, id: string, files: File[]) => { const fd = new FormData(); files.forEach((f) => fd.append("files", f)); return apiFetch<TaskAttachment[]>(`/tasks/${projectId}/${id}/attachments`, { method: "POST", body: fd }); },
+    attachLink: (projectId: string, id: string, url: string, name?: string) => apiFetch<TaskAttachment[]>(`/tasks/${projectId}/${id}/attachments`, { method: "POST", body: JSON.stringify({ url, name }) }),
+    deleteAttachment: (projectId: string, id: string, attId: string) => apiFetch<{ success: boolean }>(`/tasks/${projectId}/${id}/attachments/${attId}`, { method: "DELETE" }),
+    comment: (projectId: string, id: string, body: string) => apiFetch<TaskComment>(`/tasks/${projectId}/${id}/comments`, { method: "POST", body: JSON.stringify({ body }) }),
+    copy: (projectId: string, id: string, toProjectId?: string) => apiFetch<Task>(`/tasks/${projectId}/${id}/copy`, { method: "POST", body: JSON.stringify({ projectId: toProjectId }) }),
+    move: (projectId: string, id: string, toProjectId: string) => apiFetch<Task>(`/tasks/${projectId}/${id}/move`, { method: "POST", body: JSON.stringify({ projectId: toProjectId }) }),
+  },
+  // My Tasks (EEST-019): technicians only; settings (task emails one by one or as a daily digest) for everyone.
+  myTasks: {
+    list: () => apiFetch<MyTasksData>("/my-tasks"),
+    addPrivate: (data: { title: string; dueDate?: string | null; priority?: Task["priority"] }) => apiFetch<PrivateTask>("/my-tasks/private", { method: "POST", body: JSON.stringify(data) }),
+    updatePrivate: (id: string, data: Partial<Pick<PrivateTask, "title" | "description" | "status" | "priority" | "dueDate">>) => apiFetch<PrivateTask>(`/my-tasks/private/${id}`, { method: "PATCH", body: JSON.stringify(data) }),
+    deletePrivate: (id: string) => apiFetch<{ success: boolean }>(`/my-tasks/private/${id}`, { method: "DELETE" }),
+    settings: () => apiFetch<{ digest: boolean }>("/my-tasks/settings"),
+    setDigest: (digest: boolean) => apiFetch<{ digest: boolean }>("/my-tasks/settings", { method: "PUT", body: JSON.stringify({ digest }) }),
   },
   documents: {
     list: (projectId: string) => apiFetch<DocumentItem[]>(`/documents/${projectId}`),

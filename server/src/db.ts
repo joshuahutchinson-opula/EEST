@@ -1153,6 +1153,116 @@ export async function initDB() {
     // confirmed or moved, site access for an installation starting soon (Installation starts, or
     // the earliest open "install" task), and renewal quotes requested.
     await client.query(`ALTER TABLE tasks ADD COLUMN IF NOT EXISTS client_visit_answer JSONB`);
+    // Tasks like Microsoft Planner (EEST-019). Each project's tasks are a plan with buckets (ordered
+    // columns), labels (up to 25 per project), several assignees (assignee stays the first of them, so
+    // everything that reads it keeps working), start dates, repeats, a checklist, attachments,
+    // comments and an activity log. Status and priority keep their stored values (todo, in-progress,
+    // complete; low, medium, high) shown as Planner's names, plus a new "urgent" priority. Private
+    // tasks (a technician's own to-dos, no project) have their own table. Outlook events are kept per
+    // assignee in task_assignee_events (task_calendar_events is kept as it was).
+    const hadPlanner = (await client.query(`SELECT 1 FROM information_schema.tables WHERE table_name = 'task_buckets'`)).rows.length > 0;
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS task_buckets (
+        id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+        project_id UUID NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+        name TEXT NOT NULL,
+        sort_order INTEGER NOT NULL DEFAULT 0,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+      CREATE INDEX IF NOT EXISTS task_buckets_project_idx ON task_buckets (project_id, sort_order);
+      CREATE TABLE IF NOT EXISTS task_labels (
+        id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+        project_id UUID NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+        name TEXT NOT NULL,
+        color TEXT NOT NULL,
+        sort_order INTEGER NOT NULL DEFAULT 0
+      );
+      CREATE INDEX IF NOT EXISTS task_labels_project_idx ON task_labels (project_id);
+      CREATE TABLE IF NOT EXISTS task_checklist_items (
+        id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+        task_id UUID NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+        text TEXT NOT NULL,
+        done BOOLEAN NOT NULL DEFAULT FALSE,
+        sort_order DOUBLE PRECISION NOT NULL DEFAULT 0,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+      CREATE INDEX IF NOT EXISTS task_checklist_items_task_idx ON task_checklist_items (task_id);
+      CREATE TABLE IF NOT EXISTS task_attachments (
+        id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+        task_id UUID NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+        kind TEXT NOT NULL CHECK (kind IN ('file', 'link')),
+        name TEXT NOT NULL,
+        url TEXT NOT NULL,
+        file_type TEXT,
+        file_size INTEGER,
+        added_by TEXT,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+      CREATE INDEX IF NOT EXISTS task_attachments_task_idx ON task_attachments (task_id);
+      CREATE TABLE IF NOT EXISTS task_comments (
+        id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+        task_id UUID NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+        author_name TEXT,
+        author_email TEXT,
+        body TEXT NOT NULL,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+      CREATE INDEX IF NOT EXISTS task_comments_task_idx ON task_comments (task_id, created_at);
+      CREATE TABLE IF NOT EXISTS task_activity (
+        id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+        task_id UUID NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+        user_name TEXT,
+        action TEXT NOT NULL,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+      CREATE INDEX IF NOT EXISTS task_activity_task_idx ON task_activity (task_id, created_at);
+      CREATE TABLE IF NOT EXISTS private_tasks (
+        id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+        owner_email TEXT NOT NULL,
+        title TEXT NOT NULL,
+        notes TEXT,
+        priority TEXT NOT NULL DEFAULT 'medium',
+        status TEXT NOT NULL DEFAULT 'todo',
+        due_date DATE,
+        completed_at TIMESTAMPTZ,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+      CREATE INDEX IF NOT EXISTS private_tasks_owner_idx ON private_tasks (lower(owner_email));
+      CREATE TABLE IF NOT EXISTS task_assignee_events (
+        task_id UUID NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+        user_email TEXT NOT NULL,
+        event_id TEXT NOT NULL,
+        synced_at TIMESTAMPTZ,
+        PRIMARY KEY (task_id, user_email)
+      );
+      CREATE TABLE IF NOT EXISTS task_email_digest (
+        id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+        recipient_email TEXT NOT NULL,
+        line TEXT NOT NULL,
+        link TEXT,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        sent_at TIMESTAMPTZ
+      );
+      CREATE INDEX IF NOT EXISTS task_email_digest_pending_idx ON task_email_digest (recipient_email) WHERE sent_at IS NULL;
+    `);
+    for (const col of [
+      "bucket_id UUID REFERENCES task_buckets(id) ON DELETE SET NULL", "sort_order DOUBLE PRECISION", "start_date TIMESTAMPTZ", "repeat JSONB",
+      "label_ids UUID[] NOT NULL DEFAULT '{}'", "assignees TEXT[] NOT NULL DEFAULT '{}'", "show_checklist BOOLEAN NOT NULL DEFAULT FALSE",
+      "preview_attachment_id UUID REFERENCES task_attachments(id) ON DELETE SET NULL", "notes_internal BOOLEAN NOT NULL DEFAULT FALSE", "created_by TEXT", "repeated_from UUID",
+    ]) await client.query(`ALTER TABLE tasks ADD COLUMN IF NOT EXISTS ${col}`);
+    if (!hadPlanner) {
+      // Existing tasks, once: the single assignee becomes the first assignee; every project gets one
+      // "Tasks" bucket holding its tasks in their current order (newest first); Outlook events move over.
+      await client.query(`UPDATE tasks SET assignees = ARRAY[assignee] WHERE COALESCE(assignee, '') <> '' AND assignees = '{}'`);
+      await client.query(`INSERT INTO task_buckets (project_id, name, sort_order) SELECT p.id, 'Tasks', 0 FROM projects p WHERE NOT EXISTS (SELECT 1 FROM task_buckets b WHERE b.project_id = p.id)`);
+      await client.query(`
+        UPDATE tasks t SET bucket_id = b.id, sort_order = o.n
+        FROM (SELECT id, project_id, ROW_NUMBER() OVER (PARTITION BY project_id ORDER BY created_at DESC) AS n FROM tasks) o, task_buckets b
+        WHERE o.id = t.id AND b.project_id = o.project_id AND t.bucket_id IS NULL`);
+      await client.query(`INSERT INTO task_assignee_events (task_id, user_email, event_id, synced_at) SELECT task_id, user_email, event_id, synced_at FROM task_calendar_events ON CONFLICT DO NOTHING`);
+    }
+
     await client.query(`ALTER TABLE projects ADD COLUMN IF NOT EXISTS install_start DATE`);
     await client.query(`ALTER TABLE projects ADD COLUMN IF NOT EXISTS client_access_answer JSONB`);
     await client.query(`ALTER TABLE cams_renewal_items ADD COLUMN IF NOT EXISTS quote_requested_at TIMESTAMPTZ`);

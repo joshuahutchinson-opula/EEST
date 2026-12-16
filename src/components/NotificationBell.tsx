@@ -14,6 +14,10 @@ export function NotificationBell({ navigate }: { navigate: (p: Page) => void }) 
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const [filter, setFilter] = useState<"all" | "unread">("all");
   const unreadCount = notifications.filter(n => !n.isRead).length;
+  // Task emails (EEST-019): one email each, or one daily digest. Per person.
+  const [digest, setDigest] = useState<boolean | null>(null);
+  useEffect(() => { if (open && digest === null) API.myTasks.settings().then((s) => setDigest(s.digest)).catch(() => {}); }, [open, digest]);
+  const changeDigest = (on: boolean) => { setDigest(on); API.myTasks.setDigest(on).catch(() => setDigest(!on)); };
 
   useEffect(() => {
     API.notifications.list().then(setNotifications).catch(() => {});
@@ -97,6 +101,15 @@ export function NotificationBell({ navigate }: { navigate: (p: Page) => void }) 
                 ))
               )}
             </div>
+            {digest !== null && (
+              <div className="px-4 py-2.5 flex items-center justify-between gap-2" style={{ borderTop: "1px solid rgba(255,255,255,0.07)" }}>
+                <span className="text-meta text-[#8b949e]">Task emails</span>
+                <select value={digest ? "digest" : "each"} onChange={(e) => changeDigest(e.target.value === "digest")} className="h-6 rounded-lg px-1.5 text-meta cursor-pointer" style={{ ...G.input, background: "#0d1117", color: "#e6edf3" }}>
+                  <option value="each">One email each</option>
+                  <option value="digest">Daily digest (7am)</option>
+                </select>
+              </div>
+            )}
           </motion.div>
         </>
       )}

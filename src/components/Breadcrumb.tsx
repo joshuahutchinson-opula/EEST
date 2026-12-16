@@ -8,6 +8,7 @@ export function Breadcrumb({ page, projectName }: { page: Page; projectName?: st
   else if (page === "workbook") crumbs.push({ label: "Workbook", page: "workbook" });
   else if (page === "install-tracker") crumbs.push({ label: "Installation", page: "install-tracker" });
   else if (page === "device-library") crumbs.push({ label: "Device Library", page: "device-library" });
+  else if (page === "my-tasks") crumbs.push({ label: "My Tasks", page: "my-tasks" });
   else if (page === "project-detail") crumbs.push({ label: "Pipeline", page: "pipeline" }, { label: projectName || "Project Detail" });
   return (
     <div className="flex items-center gap-1.5 text-body">

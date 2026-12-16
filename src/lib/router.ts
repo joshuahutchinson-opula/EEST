@@ -46,6 +46,7 @@ export function readLocation(pathname = window.location.pathname, search = windo
     return { page: "install-tracker" };
   }
   if (path === "/inventory") return { page: "inventory" };
+  if (path === "/my-tasks") return { page: "my-tasks" };
   if (path === "/procurement") { localStorage.removeItem("procurement_open_order"); return { page: "procurement" }; }
   if ((m = new RegExp(`^/procurement/(${UUID})$`, "i").exec(path))) { localStorage.setItem("procurement_open_order", m[1]); return { page: "procurement" }; }
   if (path === "/devices") return { page: "device-library" };
@@ -69,6 +70,7 @@ export function pathFor(page: Page): string {
     case "clients": { const id = localStorage.getItem("active_client_id"); return id ? `/clients/${id}` : "/clients"; }
     case "install-tracker": return "/install";
     case "inventory": return "/inventory";
+    case "my-tasks": return "/my-tasks";
     case "procurement": { const id = localStorage.getItem("procurement_open_order"); return id ? `/procurement/${id}` : "/procurement"; }
     case "device-library": return "/devices";
     case "workbook": { const id = localStorage.getItem("wb_last_project"); return id ? `/workbook/${id}` : "/workbook"; }

@@ -50,7 +50,7 @@ interface TeamContact { name: string; role: string; initials: string; color: str
 // under it on a phone.
 function Shell({ me, onSignOut, children, nav }: { me?: Me | null; onSignOut?: () => void; children: React.ReactNode; nav?: { page: CPage; go: (p: CPage) => void } }) {
   const wide = nav ? "max-w-6xl" : "max-w-5xl";
-  const navItems: { id: CPage; label: string; icon: typeof Home }[] = [{ id: "home", label: "Home", icon: Home }, { id: "tasks", label: "Tasks", icon: ListChecks }, { id: "paperwork", label: "Paperwork", icon: FileText }];
+  const navItems: { id: CPage; label: string; icon: typeof Home }[] = [{ id: "home", label: "Home", icon: Home }, { id: "tasks", label: "My Tasks", icon: ListChecks }, { id: "paperwork", label: "Paperwork", icon: FileText }];
   const navEl = nav && (
     <nav aria-label="Portal" className="flex items-center gap-1">
       {navItems.map((n) => (
@@ -395,7 +395,7 @@ function FirstVisit({ me, onDone }: { me: Me; onDone: () => void }) {
   const field = "w-full h-12 rounded-xl border border-slate-300 px-4 text-[16px] bg-white mt-1";
   const tips: { icon: typeof Camera; title: string; text: string }[] = [
     { icon: Camera, title: "Mark devices Installed with a photo", text: "Open a project, find the device in its zone, tap Installed and add an as-installed photo." },
-    { icon: CheckCircle2, title: "Tick off your tasks", text: "Your tasks show under Tasks and on each project. Tick one when it's done." },
+    { icon: CheckCircle2, title: "Tick off your tasks", text: "Your tasks show under My Tasks and on each project. Tick one when it's done." },
     { icon: FileUp, title: "Upload paperwork", text: "Certificates, test sheets and anything E-Tech asks for: a photo or a PDF." },
   ];
   return (
@@ -510,7 +510,8 @@ function ContractorHome({ me, onOpen, go }: { me: Me; onOpen: OpenProject; go: (
   );
 }
 
-// Tasks (EEST-025): the company's tasks on all its projects, by when they're due. Tick one when done.
+// My Tasks (EEST-025, EEST-019): the company's tasks on all its projects, grouped by when they're due
+// (Overdue, Today, Tomorrow, This week, Next week, Later, No date). Tick one when done.
 interface PortalTask extends ContractorTask { projectId: string; projectName: string }
 function ContractorTasks({ onOpen }: { onOpen: OpenProject }) {
   const [tasks, setTasks] = useState<PortalTask[] | null>(null);
@@ -526,19 +527,22 @@ function ContractorTasks({ onOpen }: { onOpen: OpenProject }) {
   if (!tasks) return <Empty>Loading…</Empty>;
   // A week runs Monday to Sunday.
   const now = new Date(); const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  const weekEnd = new Date(today); weekEnd.setDate(today.getDate() + ((7 - today.getDay()) % 7));
-  const day = (d: string) => { const x = new Date(d); return new Date(x.getFullYear(), x.getMonth(), x.getDate()); };
+  const toSunday = (7 - today.getDay()) % 7;
+  const ymdDay = (d: string) => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(d); return m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])) : new Date(d); };
+  const groupOf = (t: PortalTask) => {
+    if (t.overdue) return "Overdue";
+    if (!t.dueDate) return "No date";
+    const days = Math.round((ymdDay(t.dueDate).getTime() - today.getTime()) / 86_400_000);
+    return days <= 0 ? "Today" : days === 1 ? "Tomorrow" : days <= toSunday ? "This week" : days <= toSunday + 7 ? "Next week" : "Later";
+  };
   const open = tasks.filter((t) => t.status !== "complete");
   const groups: { label: string; items: PortalTask[]; warn?: boolean }[] = [
-    { label: "Overdue", items: open.filter((t) => t.overdue), warn: true },
-    { label: "Due this week", items: open.filter((t) => !t.overdue && t.dueDate && day(t.dueDate) <= weekEnd) },
-    { label: "Later", items: open.filter((t) => !t.overdue && t.dueDate && day(t.dueDate) > weekEnd) },
-    { label: "No due date", items: open.filter((t) => !t.dueDate) },
+    ...["Overdue", "Today", "Tomorrow", "This week", "Next week", "Later", "No date"].map((g) => ({ label: g, items: open.filter((t) => groupOf(t) === g), warn: g === "Overdue" })),
     { label: "Done in the last 14 days", items: tasks.filter((t) => t.status === "complete") },
   ];
   return (
     <div className="space-y-4">
-      <h1 className="text-[24px] font-extrabold" style={{ color: NAVY }}>Tasks</h1>
+      <h1 className="text-[24px] font-extrabold" style={{ color: NAVY }}>My Tasks</h1>
       {tasks.length === 0 ? <Card><Empty>No tasks are assigned to you.</Empty></Card> : groups.filter((g) => g.items.length).map((g) => (
         <Card key={g.label}>
           <h2 className={`text-[15px] font-extrabold mb-2 ${g.warn ? "text-rose-600" : ""}`} style={g.warn ? undefined : { color: NAVY }}>{g.label} <span className="text-slate-400 font-bold">{g.items.length}</span></h2>

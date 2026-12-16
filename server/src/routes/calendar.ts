@@ -67,7 +67,7 @@ router.get("/tasks", async (req: Request, res: Response) => {
       `SELECT t.id, t.title, t.description, t.assignee, t.status, to_char(t.due_date::date, 'YYYY-MM-DD') AS due, to_char(t.due_date::date + 1, 'YYYY-MM-DD') AS next_day, p.name AS project_name
        FROM tasks t JOIN projects p ON p.id = t.project_id
        WHERE p.deleted_at IS NULL${demoClause(req, "p.is_demo")} AND t.assignee IS NOT NULL AND t.due_date >= $1::date AND t.due_date < $2::date
-         AND NOT EXISTS (SELECT 1 FROM task_calendar_events e WHERE e.task_id = t.id)`,
+         AND NOT EXISTS (SELECT 1 FROM task_assignee_events e WHERE e.task_id = t.id)`,
       [start, end]
     );
     res.json(result.rows.flatMap((t) => {

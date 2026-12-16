@@ -17,6 +17,7 @@ import { TechDashboard } from "./pages/dashboard/TechDashboard";
 import { DeviceLibrary } from "./pages/device-library/DeviceLibrary";
 import { InstallTracker } from "./pages/install/InstallTracker";
 import { InventoryPage } from "./pages/inventory/InventoryPage";
+import { MyTasksPage } from "./pages/my-tasks/MyTasksPage";
 import { ProcurementPage } from "./pages/procurement/ProcurementPage";
 import { Dashboard } from "./pages/pipeline/Dashboard";
 import { ProjectDetail } from "./pages/project-detail/ProjectDetail";
@@ -191,6 +192,7 @@ export function AuthenticatedApp() {
                 {page === "procurement" && <ProcurementPage navigate={navigate} />}
                 {page === "inventory" && <InventoryPage navigate={navigate} />}
                 {page === "device-library" && <DeviceLibrary navigate={navigate} />}
+                {page === "my-tasks" && (isTechRole(role) ? <MyTasksPage navigate={navigate} /> : <NoAccess navigate={navigate} title="My Tasks is for technicians" message="Admins see every task on each project's Work → Tasks tab." />)}
               </motion.div>
             </AnimatePresence>
           </div>

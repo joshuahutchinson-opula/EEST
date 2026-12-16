@@ -8,6 +8,7 @@ import { SET_INSTALL_STATUS } from "../lib/installStatus";
 import { DecisionError, approvalInputError, clientProcurement, decideChangeOrder, progressFor } from "../lib/clientProjects";
 import { CLIENT_PORTAL_MOVED, PortalError, camsPortalUrl, companyFor, domainAllowed, isClientPortalEmail, isEmail, portalUrl, requestCode, sendInvite, teamCard, verifyCode } from "../lib/portal";
 import { signFileUrl, signFileUrls } from "../lib/uploads";
+import { repeatTask } from "../lib/taskPlan";
 
 // /api/portal/* (F25): the only routes client and contractor accounts reach (middleware/auth.ts).
 // Every query is scoped to the signed-in account's own company. Nothing here returns money, client
@@ -264,7 +265,7 @@ router.get("/contractor/tasks", onlyRole("contractor"), async (req: Request, res
   try {
     const u = who(req);
     const rows = (await pool.query(
-      `SELECT t.id, t.title, t.description, t.status, t.priority, t.due_date, p.id AS project_id, p.name AS project_name, ${DUE_DAY("t.due_date")} < ${TODAY} AS overdue
+      `SELECT t.id, t.title, CASE WHEN t.notes_internal THEN NULL ELSE t.description END AS description, t.status, t.priority, t.due_date, p.id AS project_id, p.name AS project_name, ${DUE_DAY("t.due_date")} < ${TODAY} AS overdue
        FROM tasks t JOIN projects p ON p.id = t.project_id
        WHERE ${ACTIVE}${demoFilter(u)} AND $1::text IS NOT NULL AND t.subcontractor_id IN (${SUBS})
          AND (t.status <> 'complete' OR t.completed_at > NOW() - INTERVAL '14 days')
@@ -331,7 +332,7 @@ router.get("/contractor/projects/:id", onlyRole("contractor"), async (req: Reque
         `SELECT d.id, d.name, d.type, d.location, d.status, d.installed_photos, z.name AS zone FROM install_devices d JOIN install_zones z ON z.id = d.zone_id, projects p
          WHERE p.id = $1 AND z.project_id = p.id AND d.subcontractor_id IN (${SUBS}) ORDER BY z.sort_order NULLS LAST, z.name, d.name`, [p.id, u.companyId]),
       pool.query(
-        `SELECT t.id, t.title, t.description, t.status, t.priority, t.due_date, ${DUE_DAY("t.due_date")} < ${TODAY} AS overdue
+        `SELECT t.id, t.title, CASE WHEN t.notes_internal THEN NULL ELSE t.description END AS description, t.status, t.priority, t.due_date, ${DUE_DAY("t.due_date")} < ${TODAY} AS overdue
          FROM tasks t, projects p WHERE p.id = $1 AND t.project_id = p.id AND t.subcontractor_id IN (${SUBS}) ORDER BY (t.status = 'complete'), t.due_date NULLS LAST`, [p.id, u.companyId]),
       pool.query(`SELECT id, filename, file_url, file_type, file_size, uploaded_by, created_at FROM documents WHERE project_id = $1 AND contractor_company_id::text = $2 AND kind <> 'photo' ORDER BY created_at DESC`, [p.id, u.companyId]),
       pool.query(`SELECT r.*, p.name AS project_name FROM contractor_paperwork_requests r JOIN projects p ON p.id = r.project_id WHERE p.id = $1 AND r.fulfilled_at IS NULL AND r.subcontractor_id IN (${SUBS}) ORDER BY r.created_at`, [p.id, u.companyId]),
@@ -411,7 +412,7 @@ router.patch("/contractor/tasks/:taskId", onlyRole("contractor"), async (req: Re
     const status = req.body?.status;
     if (!["todo", "in-progress", "complete"].includes(status)) return res.status(400).json({ error: "Unknown status" });
     const t = (await pool.query(
-      `SELECT t.id, t.title, t.project_id FROM tasks t JOIN projects p ON p.id = t.project_id WHERE t.id::text = $1 AND ${ACTIVE}${demoFilter(u)} AND t.subcontractor_id IN (${SUBS})`,
+      `SELECT t.id, t.title, t.project_id, t.status FROM tasks t JOIN projects p ON p.id = t.project_id WHERE t.id::text = $1 AND ${ACTIVE}${demoFilter(u)} AND t.subcontractor_id IN (${SUBS})`,
       [req.params.taskId, u.companyId]
     )).rows[0];
     if (!t) return res.status(404).json({ error: "Task not found" });
@@ -419,6 +420,8 @@ router.patch("/contractor/tasks/:taskId", onlyRole("contractor"), async (req: Re
     await pool.query(`UPDATE tasks SET status = $2, completed_at = CASE WHEN $2 = 'complete' THEN COALESCE(completed_at, NOW()) ELSE NULL END, updated_at = NOW() WHERE id = $1`, [t.id, status]);
     await audit(t.project_id, "Task updated", `"${t.title}" set to ${status === "complete" ? "done" : status.replace("-", " ")} by ${actor}`, u, actor);
     await taskStatusChanged(t.id, status, actor, typeof req.body?.notes === "string" ? req.body.notes : null);
+    // A repeating task's next one (EEST-019).
+    if (status === "complete" && t.status !== "complete") await repeatTask((await pool.query(`SELECT * FROM tasks WHERE id = $1`, [t.id])).rows[0], actor);
     res.json({ success: true });
   } catch (err) {
     sendError(res, err, "Failed to update the task", "PATCH /portal/contractor/tasks/:taskId");

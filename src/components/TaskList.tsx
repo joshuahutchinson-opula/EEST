@@ -14,7 +14,7 @@ import { isTechRole, useRole } from "../lib/contexts";
 import type { CamsTaskMessage, MaintenanceItem, Subcontractor, Task, TaskPriority, TaskStatus } from "../types";
 
 // The CAMS request's chat with the client (CAMS FEAT-005), as comments. Read-only here.
-function CamsMessages({ projectId, task }: { projectId: string; task: Task }) {
+export function CamsMessages({ projectId, task }: { projectId: string; task: Task }) {
   const [open, setOpen] = useState(false);
   const [items, setItems] = useState<CamsTaskMessage[] | null>(null);
   useEffect(() => {
@@ -43,7 +43,7 @@ function CamsMessages({ projectId, task }: { projectId: string; task: Task }) {
 }
 
 // A CAMS service request task (F26): the SR, who raised it, and whether closing it in CAMS went through.
-function CamsBadge({ task, admin, onRetry }: { task: Task; admin: boolean; onRetry: () => void }) {
+export function CamsBadge({ task, admin, onRetry }: { task: Task; admin: boolean; onRetry: () => void }) {
   const c = task.cams!;
   // CAMS statuses that matter while the task is open: E-Tech asked the client a question, or the request is on hold.
   const camsHold = !c.syncStatus && (c.camsStatus === "Waiting on client" || c.camsStatus === "Pending")
@@ -66,7 +66,7 @@ function CamsBadge({ task, admin, onRetry }: { task: Task; admin: boolean; onRet
 
 // A maintenance visit booked from CAMS Service Due (INT-3): its devices, ticked off as they are serviced.
 // Each tick resets that device's Next Service Due in CAMS.
-function MaintenanceChecklist({ projectId, task, onChanged }: { projectId: string; task: Task; onChanged: (serviced: number, total: number) => void }) {
+export function MaintenanceChecklist({ projectId, task, onChanged }: { projectId: string; task: Task; onChanged: (serviced: number, total: number) => void }) {
   const m = task.maintenance!;
   const [open, setOpen] = useState(false);
   const [items, setItems] = useState<MaintenanceItem[] | null>(null);
@@ -184,7 +184,7 @@ export function TaskList({ projectId }: { projectId: string }) {
   };
 
   const filteredTasks = statusFilter === "all" ? tasks : tasks.filter(t => t.status === statusFilter);
-  const priorityColors: Record<TaskPriority, string> = { low: "#94a3b8", medium: "#fbbf24", high: "#f87171" };
+  const priorityColors: Record<TaskPriority, string> = { low: "#94a3b8", medium: "#fbbf24", high: "#f87171", urgent: "#e11d48" };
 
   if (loading) return <div className="space-y-2">{[1,2,3].map(i => <Skeleton key={i} className="h-16 rounded-xl" />)}</div>;
       {goneTask && <ItemGone what="task" actionLabel="Open the project" onAction={() => { setGoneTask(false); setUrl(projectPath(projectId, "tasks"), "replace"); }} />}

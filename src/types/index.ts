@@ -18,7 +18,7 @@ export type Role = "admin" | "tech";
 // name, shown in the user menu.
 export interface SessionUserInfo { name: string; email: string; displayName?: string }
 
-export type Page = "login" | "ops-dashboard" | "pipeline" | "project-detail" | "workbook" | "install-tracker" | "procurement" | "device-library" | "clients" | "inventory";
+export type Page = "login" | "ops-dashboard" | "pipeline" | "project-detail" | "workbook" | "install-tracker" | "procurement" | "device-library" | "clients" | "inventory" | "my-tasks";
 
 export type Stage = "lead" | "opportunity" | "assessment-scheduled" | "assessment-completed" | "proposal" | "negotiation" | "win" | "lose";
 
@@ -34,7 +34,7 @@ export type SystemType = "VSS" | "EAC" | "Intercom";
 
 export type TaskStatus = "todo" | "in-progress" | "review" | "complete";
 
-export type TaskPriority = "low" | "medium" | "high";
+export type TaskPriority = "low" | "medium" | "high" | "urgent";
 
 export type SupportType = "contract-support" | "pre-paid" | "post-paid" | "sla";
 
@@ -158,7 +158,25 @@ export type ForecastField = "leadName" | "contactName" | "contactPhone" | "conta
 export interface TaskCams { requestId: number; srCode: string | null; url: string | null; requester: string | null; camsStatus: string | null; syncStatus: "pending" | "failed" | "done" | "closed_in_cams" | null; syncError: string | null; syncAttempts: number; syncAt: string | null; messages?: number; }
 // A message from the CAMS request's chat, shown on its task (CAMS FEAT-005).
 export interface CamsTaskMessage { id: number; side: "etech" | "client"; author: string | null; comment: string; at: string; }
-export interface Task { id: string; projectId: string; title: string; description?: string; assignee?: string; subcontractorId?: string; status: TaskStatus; priority: TaskPriority; dueDate?: string; createdAt: string; updatedAt: string; cams?: TaskCams; completionNotes?: string; maintenance?: { total: number; serviced: number; clientAnswer?: ClientAnswer | null }; }
+export interface Task { id: string; projectId: string; title: string; description?: string; assignee?: string; subcontractorId?: string; status: TaskStatus; priority: TaskPriority; dueDate?: string; createdAt: string; updatedAt: string; cams?: TaskCams; completionNotes?: string; maintenance?: { total: number; serviced: number; clientAnswer?: ClientAnswer | null };
+  // EEST-019 (Planner).
+  assignees?: string[]; bucketId?: string | null; sortOrder?: number | null; startDate?: string | null; repeat?: TaskRepeat | null; labelIds?: string[];
+  showChecklist?: boolean; notesInternal?: boolean; createdBy?: string | null; completedAt?: string | null;
+  checklist?: { done: number; total: number; items?: { id: string; text: string; done: boolean }[] }; preview?: TaskAttachment; commentCount?: number; attachmentCount?: number;
+  previewAttachmentId?: string | null; nextTask?: Task; }
+export interface TaskRepeat { freq: "daily" | "weekdays" | "weekly" | "monthly" | "yearly" | "custom"; every?: number; unit?: "day" | "week" | "month" | "year" }
+export interface TaskBucket { id: string; name: string; sortOrder: number }
+export interface TaskLabel { id: string; name: string; color: string }
+export interface TaskPlan { buckets: TaskBucket[]; labels: TaskLabel[]; labelColors: string[] }
+export interface TaskChecklistItem { id: string; text: string; done: boolean }
+export interface TaskAttachment { id: string; kind: "file" | "link"; name: string; url: string; fileType?: string | null; fileSize?: number | null; addedBy?: string; createdAt?: string }
+export interface TaskComment { id: string; author: string; authorEmail: string; body: string; createdAt: string }
+export interface TaskDetails { checklist: TaskChecklistItem[]; attachments: TaskAttachment[]; comments: TaskComment[]; activity: { user: string; action: string; at: string }[] }
+export type TaskBulkAction = "bucket" | "assign" | "due" | "priority" | "label" | "complete" | "delete";
+// My Tasks (EEST-019, technicians only).
+export interface MyTask { id: string; projectId: string; projectName: string; title: string; description: string; status: TaskStatus; priority: TaskPriority; dueDate: string | null; startDate: string | null; createdAt: string; completedAt: string | null; assignees: string[]; assignedToMe: boolean; createdByMe: boolean; cams: boolean }
+export interface PrivateTask { id: string; private: true; title: string; description: string; status: TaskStatus; priority: TaskPriority; dueDate: string | null; createdAt: string; completedAt: string | null }
+export interface MyTasksData { name: string; tasks: MyTask[]; private: PrivateTask[] }
 // A client's answer from CAMS "Needs your attention" (CAMS FEAT-006).
 export interface ClientAnswer { status: "confirmed" | "suggested" | "problem"; date?: string | null; note?: string | null; forDate: string; by: string; email: string; at: string; }
 // One device on a maintenance visit booked from CAMS Service Due (INT-3).
