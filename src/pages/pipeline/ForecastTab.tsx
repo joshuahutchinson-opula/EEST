@@ -32,7 +32,7 @@ const COLS: Col[] = [
 const SUMMARY: { label: string; key: "conservative" | "conservativeProfit" | "totalWon" | "wonProfit"; hint: string }[] = [
   { label: "Conservative", key: "conservative", hint: "Weighted Forecast × 0.3" },
   { label: "Conservative Profit", key: "conservativeProfit", hint: "Conservative × 0.25" },
-  { label: "Total Project Won", key: "totalWon", hint: "Weighted Forecast of the leads at 100% Chance of Sale" },
+  { label: "Total Project Won", key: "totalWon", hint: "Weighted Forecast of won deals: those at the Win stage, and those at 100% Chance of Sale" },
   { label: "Est Profit of Project Won", key: "wonProfit", hint: "Total Project Won × 0.25" },
 ];
 
@@ -124,7 +124,9 @@ export function ForecastTab() {
     if (key === "contactEmail" && r.contactEmail.includes("@")) return <a href={`mailto:${r.contactEmail}`} onClick={(e) => e.stopPropagation()} className="text-[#58a6ff] hover:underline">{r.contactEmail}</a>;
     return r[key];
   };
-  const tooltip = (r: ForecastRow, c: Col) => (c.key === "weighted" ? "Chance of Sale × Potential Opportunity" : c.truncate ? String(r[c.key as ForecastField] ?? "") || "Click to edit" : "Click to edit");
+  // EEST-023: a deal at Win is at 100%; its chance can't be edited here.
+  const locked = (r: ForecastRow, c: Col) => c.key === "weighted" || (c.key === "chance" && r.stage === "win");
+  const tooltip = (r: ForecastRow, c: Col) => (c.key === "chance" && r.stage === "win" ? "Won deal" : c.key === "weighted" ? "Chance of Sale × Potential Opportunity" : c.truncate ? String(r[c.key as ForecastField] ?? "") || "Click to edit" : "Click to edit");
 
   const selectCls = "h-8 rounded-xl px-2 text-body cursor-pointer";
   const selectStyle = { ...G.input, background: "#0d1117", color: "#e6edf3" };
@@ -168,9 +170,9 @@ export function ForecastTab() {
             ) : visible.map((r, ri) => (
               <tr key={r.id} className={clsx("border-t border-white/[0.1] hover:bg-white/[0.07]", ri % 2 === 1 && "bg-white/[0.025]")}>
                 {COLS.map((c, i) => (
-                  <td key={c.key} onClick={() => c.key !== "weighted" && !(editing?.id === r.id && editing.key === c.key) && startEdit(r, c.key as ForecastField)}
+                  <td key={c.key} onClick={() => !locked(r, c) && !(editing?.id === r.id && editing.key === c.key) && startEdit(r, c.key as ForecastField)}
                     title={tooltip(r, c)}
-                    className={clsx("px-2 py-2", c.wrap ? "min-w-[6rem]" : "whitespace-nowrap", align(c), c.truncate && `${c.truncate} truncate`, c.key === "leadName" ? "text-white font-bold" : "text-[#e6edf3]", c.key === "weighted" ? "cursor-default" : "cursor-text")}
+                    className={clsx("px-2 py-2", c.wrap ? "min-w-[6rem]" : "whitespace-nowrap", align(c), c.truncate && `${c.truncate} truncate`, c.key === "leadName" ? "text-white font-bold" : "text-[#e6edf3]", locked(r, c) ? "cursor-default" : "cursor-text")}
                     style={{ ...colLine(i), ...(money(c) ? { background: MONEY_TINT } : {}) }}>
                     {cell(r, c)}
                   </td>

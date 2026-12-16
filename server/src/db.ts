@@ -731,6 +731,14 @@ export async function initDB() {
     await client.query(`ALTER TABLE projects ADD COLUMN IF NOT EXISTS chance_of_sale NUMERIC`);
     await client.query(`ALTER TABLE projects ADD COLUMN IF NOT EXISTS forecast_close_month INT`);
     await client.query(`ALTER TABLE projects ADD COLUMN IF NOT EXISTS forecast_close_year INT`);
+    // EEST-023: a sales deal at Win is at 100% chance of sale. Its earlier chance is kept here and
+    // put back if the deal moves out of Win. Deals already at Win get 100% (once; safe to rerun).
+    await client.query(`ALTER TABLE projects ADD COLUMN IF NOT EXISTS chance_before_win NUMERIC`);
+    await client.query(`ALTER TABLE projects ADD COLUMN IF NOT EXISTS chance_saved_at_win BOOLEAN NOT NULL DEFAULT FALSE`);
+    await client.query(
+      `UPDATE projects SET chance_before_win = chance_of_sale, chance_saved_at_win = TRUE, chance_of_sale = 1
+       WHERE stage = 'win' AND COALESCE(pipeline_type, 'sales') = 'sales' AND chance_of_sale IS DISTINCT FROM 1 AND NOT chance_saved_at_win`
+    );
     for (const [name, check] of [
       ["projects_chance_of_sale_range", "chance_of_sale IS NULL OR (chance_of_sale >= 0 AND chance_of_sale <= 1)"],
       ["projects_forecast_close_month_range", "forecast_close_month IS NULL OR (forecast_close_month BETWEEN 1 AND 12)"],

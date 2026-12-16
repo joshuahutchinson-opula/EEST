@@ -168,6 +168,12 @@ router.post("/", async (req: Request, res: Response) => {
         [result.rows[0].id, v(req.body.systemType), v(req.body.chanceOfSale), v(req.body.forecastCloseMonth), v(req.body.forecastCloseYear)]
       );
     }
+    // EEST-023: a sales deal created at Win is at 100% (any chance given is kept for if it leaves Win).
+    await pool.query(
+      `UPDATE projects SET chance_before_win = chance_of_sale, chance_saved_at_win = TRUE, chance_of_sale = 1
+       WHERE id = $1 AND stage = 'win' AND COALESCE(pipeline_type, 'sales') = 'sales' AND NOT chance_saved_at_win`,
+      [result.rows[0].id]
+    );
     const teamNames = (result.rows[0].collaborators || []).map((c: any) => c?.name);
     void notifyTeamMembers(teamNames, { type: "team-added", title: "Added to a project team", details: `${sessionUserName(req)} added you to ${result.rows[0].name}.`, projectId: result.rows[0].id }, { exceptEmail: (req as any).user?.email });
     let project = mapRow((await pool.query("SELECT * FROM projects WHERE id = $1", [result.rows[0].id])).rows[0]);
@@ -198,7 +204,7 @@ router.patch("/:id", async (req: Request, res: Response) => {
     const pickedName = await clientNameFor(body.clientId);
     if (pickedName) body.client = pickedName;
     const { client, assignee } = body;
-    const before = (await pool.query("SELECT assignee_name, collaborators, contacts, stage FROM projects WHERE id = $1 AND deleted_at IS NULL", [id])).rows[0];
+    const before = (await pool.query("SELECT assignee_name, collaborators, contacts, stage, chance_of_sale, chance_before_win, chance_saved_at_win FROM projects WHERE id = $1 AND deleted_at IS NULL", [id])).rows[0];
     // Owners and collaborators are team members, recorded by team name. Someone already on the team
     // under an older name may stay.
     const onProject = (name: unknown) => (Array.isArray(before?.collaborators) ? before.collaborators : []).some((c: any) => c?.name === name);
@@ -241,6 +247,19 @@ router.patch("/:id", async (req: Request, res: Response) => {
     );
     if (result.rows.length === 0) return res.status(404).json({ error: "Project not found" });
     let row = result.rows[0];
+    // EEST-023: moving a sales deal to Win (board, deal window or anywhere else) sets its chance of
+    // sale to 100% and keeps the chance it had; moving it back out of Win puts that chance back.
+    if (before && (row.pipeline_type || "sales") === "sales") {
+      const winSet = (sql: string, params: unknown[] = []) => pool.query(`UPDATE projects SET ${sql} WHERE id = $1 RETURNING *`, [id, ...params]);
+      if (row.stage === "win" && before.stage !== "win") {
+        row = (await winSet(`chance_before_win = $2, chance_saved_at_win = TRUE, chance_of_sale = 1`, [before.chance_of_sale])).rows[0];
+      } else if (row.stage === "win" && (row.chance_of_sale == null || Number(row.chance_of_sale) !== 1)) {
+        row = (await winSet(`chance_of_sale = 1`)).rows[0];
+      } else if (row.stage !== "win" && before.stage === "win") {
+        const restore = before.chance_saved_at_win && body.chanceOfSale === undefined;
+        row = (await winSet(`${restore ? "chance_of_sale = chance_before_win, " : ""}chance_before_win = NULL, chance_saved_at_win = FALSE`)).rows[0];
+      }
+    }
     // Owner, team and contact changes go on the project's audit trail.
     const team = (list: any) => (Array.isArray(list) ? list : []).map((c: any) => `${c.name} (${c.role || "Team Member"})`).join(", ") || "nobody";
     const people = (list: any) => (Array.isArray(list) ? list : []).map((c: any) => c.name).filter(Boolean).join(", ") || "none";

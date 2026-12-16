@@ -141,6 +141,7 @@ router.patch("/:id", async (req: Request, res: Response) => {
         break;
       }
       case "chance": {
+        if (row.stage === "win") return res.status(400).json({ error: "Won deal: its chance of sale is 100% while it's at Win" });
         const v = raw === null || raw === "" ? null : Number(raw);
         if (v !== null && !(v >= 0 && v <= 1)) return res.status(400).json({ error: "Chance of sale must be between 0% and 100%" });
         await set(`chance_of_sale = $2`, [v]);

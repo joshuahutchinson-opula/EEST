@@ -41,7 +41,8 @@ export function mapForecastRow(r: any): ForecastRow {
     leadOwner: r.assignee_name || "",
     systemType: r.system_type || "",
     value: r.value == null ? null : Number(r.value),
-    chance: r.chance_of_sale == null ? null : Number(r.chance_of_sale),
+    // EEST-023: a deal at Win is 100%, in the tab, the Excel download and the dashboard alike.
+    chance: r.stage === "win" ? 1 : r.chance_of_sale == null ? null : Number(r.chance_of_sale),
     closeMonth: r.forecast_close_month ?? null,
     closeYear: r.forecast_close_year ?? null,
     isDemo: r.is_demo === true,

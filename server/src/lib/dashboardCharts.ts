@@ -3,7 +3,7 @@ import pool from "../db";
 import { isTech } from "./roles";
 import { demoClause } from "./demo";
 import { loadForecast } from "./forecast";
-import { forecastSummary, monthlyForecast, weightedForecast } from "./forecastMath";
+import { forecastSummary, isWon, monthlyForecast, weightedForecast } from "./forecastMath";
 
 // The dashboards (F36): Sales (admins only), Projects and Support as dense "bento" grids. Every
 // figure comes from here, aggregated in SQL, with the previous period and a 12-point series for
@@ -62,7 +62,7 @@ async function salesData(req: Request) {
      SELECT ms.m,
        (SELECT COUNT(*) FROM deal_at a WHERE a.m = ms.m AND a.stage NOT IN ('win', 'lose'))::int AS open_count,
        (SELECT COALESCE(SUM(a.value), 0) FROM deal_at a WHERE a.m = ms.m AND a.stage <> 'lose' AND a.in_year) AS projected,
-       (SELECT COALESCE(SUM(COALESCE(a.value, 0) * a.chance), 0) FROM deal_at a WHERE a.m = ms.m AND a.stage <> 'lose' AND a.in_year AND a.chance IS NOT NULL) AS weighted,
+       (SELECT COALESCE(SUM(COALESCE(a.value, 0) * CASE WHEN a.stage = 'win' THEN 1 ELSE a.chance END), 0) FROM deal_at a WHERE a.m = ms.m AND a.stage <> 'lose' AND a.in_year AND (a.chance IS NOT NULL OR a.stage = 'win')) AS weighted,
        (SELECT COUNT(*) FROM closed c WHERE c.stage = 'win' AND c.d >= ms.m AND c.d < (ms.m + INTERVAL '1 month')::date)::int AS won_count,
        (SELECT COALESCE(SUM(c.value), 0) FROM closed c WHERE c.stage = 'win' AND c.d >= ms.m AND c.d < (ms.m + INTERVAL '1 month')::date) AS won_value,
        (SELECT COUNT(*) FROM closed c WHERE c.stage = 'lose' AND c.d >= ms.m AND c.d < (ms.m + INTERVAL '1 month')::date)::int AS lost_count,
@@ -131,7 +131,7 @@ async function salesData(req: Request) {
     bySystem.set(r.systemType || "", (bySystem.get(r.systemType || "") ?? 0) + w);
     const o = byOwner.get(r.leadOwner || "") ?? { weighted: 0, won: 0 };
     o.weighted += w;
-    if (Math.abs(Number(r.chance) - 1) < 1e-9) o.won += w;
+    if (isWon(r)) o.won += w;
     byOwner.set(r.leadOwner || "", o);
   }
   const ranked = [...bySystem.entries()].map(([name, weighted]) => ({ name, weighted, other: false })).sort((a, b) => b.weighted - a.weighted);

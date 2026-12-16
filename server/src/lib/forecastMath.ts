@@ -7,14 +7,25 @@ export const MONTHS = ["January", "February", "March", "April", "May", "June", "
 export interface ForecastFigures {
   value: number | null; // Potential Opportunity (USD)
   chance: number | null; // Chance of Sale, 0–1
+  stage?: string; // the deal's pipeline stage, when known
+}
+
+// EEST-023: a deal is won when it is at the Win stage, or (until someone moves it there) when its
+// Chance of Sale is 100%. A deal at Win always counts at 100%.
+export function isWon(row: ForecastFigures): boolean {
+  return row.stage === "win" || (row.chance !== null && row.chance !== undefined && Math.abs(Number(row.chance) - 1) < 1e-9);
+}
+function chanceOf(row: ForecastFigures): number | null {
+  return row.stage === "win" ? 1 : row.chance ?? null;
 }
 
 // Weighted Forecast = Chance of Sale × Potential Opportunity, blank when Chance of Sale is blank:
 // IFERROR(IF([Chance of Sale]<>"", [Chance of Sale]*[Potential Opportunity], ""), ""). Like Excel, a
 // blank opportunity counts as 0.
 export function weightedForecast(row: ForecastFigures): number | null {
-  if (row.chance === null || row.chance === undefined) return null;
-  return row.chance * (row.value ?? 0);
+  const chance = chanceOf(row);
+  if (chance === null) return null;
+  return chance * (row.value ?? 0);
 }
 
 export interface ForecastSummary {
@@ -22,7 +33,7 @@ export interface ForecastSummary {
   weighted: number; // "Weighted Forecast" = SUBTOTAL(109, Weighted Forecast)
   conservative: number; // "Conservative " = Weighted × 0.3
   conservativeProfit: number; // "Conservative Proffit " = Conservative × 0.25
-  totalWon: number; // "Total Project Won" = SUMIF(Chance of Sale, 1, Weighted Forecast)
+  totalWon: number; // "Total Project Won" = SUMIF(Chance of Sale, 1, Weighted Forecast); deals at Win are at 1
   wonProfit: number; // "Est Profit of Project Won" = Total Project Won × 0.25
 }
 
@@ -32,7 +43,7 @@ export function forecastSummary(visible: ForecastFigures[], all: ForecastFigures
   const totalProjected = visible.reduce((s, r) => s + (r.value ?? 0), 0);
   const weighted = visible.reduce((s, r) => s + (weightedForecast(r) ?? 0), 0);
   const conservative = weighted * 0.3;
-  const totalWon = all.filter((r) => r.chance !== null && Math.abs(Number(r.chance) - 1) < 1e-9).reduce((s, r) => s + (weightedForecast(r) ?? 0), 0);
+  const totalWon = all.filter(isWon).reduce((s, r) => s + (weightedForecast(r) ?? 0), 0);
   return { totalProjected, weighted, conservative, conservativeProfit: conservative * 0.25, totalWon, wonProfit: totalWon * 0.25 };
 }
 
