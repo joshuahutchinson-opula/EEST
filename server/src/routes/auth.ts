@@ -7,6 +7,8 @@ import {
   verifyMicrosoftIdToken,
   isAllowedDomain,
   getRoleForEmail,
+  effectiveRole,
+  canSwitchView,
   adminEmailList,
   signSessionToken,
   verifySessionToken,
@@ -15,6 +17,7 @@ import {
 } from "../lib/microsoftAuth";
 import { sessionIdentity } from "../lib/team";
 import { workbookEnabled } from "../lib/features";
+import pool from "../db";
 
 const router = Router();
 
@@ -100,10 +103,42 @@ router.get("/me", async (req: Request, res: Response) => {
     if (isRetiredDemoSession(payload as any) || !isAllowedDomain(String(payload.email || ""))) return res.status(401).json({ error: "Invalid or expired session" });
     // Tokens issued before team names went into the session carry the display name as `name`.
     const { name, displayName } = sessionIdentity(payload.email, payload.displayName ?? payload.name);
-    const role = getRoleForEmail(payload.email);
-    res.json({ email: payload.email, name, displayName, oid: payload.oid, role, ...(role === "admin" ? { admins: adminEmailList() } : {}), allowedDomain: ALLOWED_EMAIL_DOMAIN, workbookEnabled: workbookEnabled() });
+    // EEST-031: role is the effective one (tech while a view switcher is in tech view).
+    const role = effectiveRole(payload);
+    const switcher = canSwitchView(payload.email);
+    res.json({ email: payload.email, name, displayName, oid: payload.oid, role, ...(role === "admin" ? { admins: adminEmailList() } : {}), ...(switcher ? { canSwitchView: true, viewAs: role } : {}), allowedDomain: ALLOWED_EMAIL_DOMAIN, workbookEnabled: workbookEnabled() });
   } catch {
     res.status(401).json({ error: "Invalid or expired session" });
+  }
+});
+
+// POST /api/auth/view-as { view: "admin" | "tech" } — EEST-031: only the people in VIEW_SWITCH_EMAILS
+// (who must still be admins) may switch their own session. Checked on the real signed-in email, not
+// the effective role, so switching back to admin always works for them. Returns a new session token
+// with the same expiry; signing out drops it, so the next sign-in starts in admin view.
+router.post("/view-as", async (req: Request, res: Response) => {
+  const token = req.headers.authorization?.replace(/^Bearer\s+/i, "");
+  if (!token) return res.status(401).json({ error: "Unauthorized" });
+  let payload: Awaited<ReturnType<typeof verifySessionToken>>;
+  try { payload = await verifySessionToken(token); } catch { return res.status(401).json({ error: "Invalid or expired session" }); }
+  if ((payload as any).external || isRetiredDemoSession(payload as any) || !isAllowedDomain(String(payload.email || ""))) return res.status(401).json({ error: "Invalid or expired session" });
+  if (!canSwitchView(payload.email)) return res.status(403).json({ error: "Forbidden for this role" });
+  const view = req.body?.view;
+  if (view !== "admin" && view !== "tech") return res.status(400).json({ error: "view must be admin or tech" });
+  try {
+    const { name, displayName } = sessionIdentity(payload.email, payload.displayName ?? payload.name);
+    const sessionToken = await signSessionToken(
+      { email: String(payload.email), name, displayName, oid: String(payload.oid || ""), role: getRoleForEmail(payload.email), viewAs: view },
+      typeof payload.exp === "number" ? payload.exp : undefined
+    );
+    if (effectiveRole(payload) !== view) {
+      await pool.query(`INSERT INTO audit_logs (project_id, event, details, user_name, user_email) VALUES (NULL, 'View switch', $1, $2, $3)`,
+        [`${name} switched to ${view} view`, name, payload.email]);
+    }
+    res.json({ token: sessionToken, role: view });
+  } catch (err) {
+    console.error("POST /auth/view-as error:", err);
+    res.status(500).json({ error: "Couldn't switch the view" });
   }
 });
 

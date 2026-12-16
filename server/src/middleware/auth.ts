@@ -1,6 +1,6 @@
 import { Request, Response, NextFunction } from "express";
 import pool from "../db";
-import { verifySessionToken, getRoleForEmail, isRetiredDemoSession, isAllowedDomain } from "../lib/microsoftAuth";
+import { verifySessionToken, effectiveRole, isRetiredDemoSession, isAllowedDomain } from "../lib/microsoftAuth";
 import { sessionIdentity } from "../lib/team";
 
 // Paths (relative to the mount point, e.g. mounted at app.use("/api", authMiddleware))
@@ -70,12 +70,13 @@ export async function authMiddleware(req: Request, res: Response, next: NextFunc
   }
 
   // Staff: the retired demo account and any address outside the domain are refused, and the role is
-  // worked out from ADMIN_EMAILS on every request rather than trusted from the token (EEST-013).
+  // worked out from ADMIN_EMAILS on every request rather than trusted from the token (EEST-013). A view
+  // switcher in tech view (EEST-031) acts as tech: effectiveRole.
   if (isRetiredDemoSession(payload as any) || !isAllowedDomain(String(payload.email || ""))) return res.status(401).json({ error: "Invalid or expired session" });
   // Staff never use the portal's data routes (their sign-in is Microsoft, not a code).
   if (/^\/portal\//.test(req.path)) return res.status(403).json({ error: "The portal is for client and contractor accounts" });
   // Re-resolved from the email so tokens issued before team names went into the session
   // (whose `name` is the Microsoft display name) record people the same way.
-  (req as any).user = { ...payload, ...sessionIdentity(payload.email, payload.displayName ?? payload.name), role: getRoleForEmail(payload.email) };
+  (req as any).user = { ...payload, ...sessionIdentity(payload.email, payload.displayName ?? payload.name), role: effectiveRole(payload) };
   next();
 }

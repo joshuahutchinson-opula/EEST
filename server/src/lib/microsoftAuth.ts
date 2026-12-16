@@ -130,6 +130,22 @@ export function getRoleForEmail(email: string | null | undefined): Role {
   return email && ADMIN_EMAILS.has(email.trim().toLowerCase()) ? "admin" : "tech";
 }
 
+// EEST-031: the people who may switch their own session between admin and tech view
+// (VIEW_SWITCH_EMAILS, comma-separated). They must also still be in ADMIN_EMAILS.
+const VIEW_SWITCH_EMAILS = new Set(
+  (process.env.VIEW_SWITCH_EMAILS || "joshua@e-techsystemsja.com").split(",").map((e) => e.trim().toLowerCase()).filter(Boolean)
+);
+export function canSwitchView(email: string | null | undefined): boolean {
+  return !!email && VIEW_SWITCH_EMAILS.has(email.trim().toLowerCase()) && getRoleForEmail(email) === "admin";
+}
+// The role a staff session acts with: the real role, except tech while a view switcher has chosen
+// tech view (the choice is in the session token as viewAs).
+export function effectiveRole(payload: { email?: unknown; viewAs?: unknown }): Role {
+  const email = String(payload.email || "");
+  const real = getRoleForEmail(email);
+  return real === "admin" && payload.viewAs === "tech" && canSwitchView(email) ? "tech" : real;
+}
+
 // The retired demo account's tokens (demo login is switched off, EEST-013). Any still in a browser
 // are refused.
 export const isRetiredDemoSession = (payload: { oid?: unknown; email?: unknown }) =>
@@ -137,14 +153,15 @@ export const isRetiredDemoSession = (payload: { oid?: unknown; email?: unknown }
 
 // `name` is how the person is recorded everywhere (their team name when they're on the team, see
 // lib/team.ts sessionIdentity); `displayName` is their full Microsoft name, for the user menu.
-export interface SessionUser { email: string; name: string; displayName?: string; oid: string; role: Role }
+export interface SessionUser { email: string; name: string; displayName?: string; oid: string; role: Role; viewAs?: Role }
 
-export async function signSessionToken(user: SessionUser): Promise<string> {
+// expiresAt (seconds) keeps an existing session's end when its token is reissued (EEST-031 view switch).
+export async function signSessionToken(user: SessionUser, expiresAt?: number): Promise<string> {
   const { SignJWT } = await loadJose();
-  return new SignJWT({ email: user.email, name: user.name, displayName: user.displayName ?? user.name, oid: user.oid, role: user.role })
+  return new SignJWT({ email: user.email, name: user.name, displayName: user.displayName ?? user.name, oid: user.oid, role: user.role, ...(user.viewAs === "tech" ? { viewAs: "tech" } : {}) })
     .setProtectedHeader({ alg: "HS256" })
     .setIssuedAt()
-    .setExpirationTime("7d")
+    .setExpirationTime(expiresAt ?? "7d")
     .sign(sessionSecretKey);
 }
 

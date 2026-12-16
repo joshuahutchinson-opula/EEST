@@ -1,9 +1,24 @@
 import { useEffect, useState } from "react";
 import { motion } from "motion/react";
-import { ChevronDown, FlaskConical, LogOut } from "lucide-react";
+import { toast } from "sonner";
+import { ChevronDown, Eye, FlaskConical, LogOut } from "lucide-react";
 import { API, setShowDemoData, showDemoData } from "../api";
 import { isTechRole, useRole, useSessionUser } from "../lib/contexts";
 import { teamMemberFor } from "../lib/utils";
+import { switchView } from "../lib/viewAs";
+
+const switchFailed = () => toast.error("Couldn't switch the view. Try again.");
+
+// EEST-031: shown at the top of every page while a view switcher is in tech view.
+export function ViewAsBanner() {
+  const [busy, setBusy] = useState(false);
+  return (
+    <div className="sticky top-14 z-40 flex items-center justify-center gap-1.5 h-8 px-3 text-meta font-bold text-amber-200" style={{ background: "rgba(245,158,11,0.14)", borderBottom: "1px solid rgba(245,158,11,0.3)" }}>
+      <Eye className="w-3.5 h-3.5" aria-hidden="true" /> Viewing as Tech ·
+      <button disabled={busy} onClick={() => { setBusy(true); switchView("admin").catch(() => { setBusy(false); switchFailed(); }); }} className="underline hover:text-white cursor-pointer disabled:opacity-60">Switch to Admin</button>
+    </div>
+  );
+}
 
 export function UserMenu() {
   const [open, setOpen] = useState(false);
@@ -30,6 +45,17 @@ export function UserMenu() {
             </div>
             {!isTechRole(role) && admins && admins.length > 0 && (
               <p className="px-4 py-2 text-[#8b949e] text-meta" style={{ borderBottom: "1px solid rgba(255,255,255,0.07)" }}>Admins: {admins.map((e) => e.split("@")[0]).map((n) => n.charAt(0).toUpperCase() + n.slice(1)).join(", ")}</p>
+            )}
+            {session.canSwitchView && (
+              <div className="px-4 py-2.5 flex items-center gap-2" style={{ borderBottom: "1px solid rgba(255,255,255,0.07)" }}>
+                <span className="text-[#8b949e] text-meta font-bold flex-1">View as</span>
+                <div role="radiogroup" aria-label="View as" className="flex rounded-lg overflow-hidden" style={{ border: "1px solid rgba(255,255,255,0.12)" }}>
+                  {(["admin", "tech"] as const).map((v) => {
+                    const on = (v === "tech") === isTechRole(role);
+                    return <button key={v} role="radio" aria-checked={on} onClick={() => { if (on) return; setOpen(false); switchView(v).catch(switchFailed); }} className={`px-2.5 h-7 text-meta font-bold cursor-pointer transition-colors ${on ? "bg-blue-500 text-white" : "text-[#8b949e] hover:text-white hover:bg-white/[0.06]"}`}>{v === "admin" ? "Admin" : "Tech"}</button>;
+                  })}
+                </div>
+              </div>
             )}
             <div className="py-1">
               {/* Per browser; the page reloads so every list is fetched again with or without demo rows. */}

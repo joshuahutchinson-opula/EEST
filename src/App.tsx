@@ -4,6 +4,7 @@ import { AnimatePresence, motion } from "motion/react";
 import { BarChart3, FileText, Layers, Loader2, Sparkles, Zap } from "lucide-react";
 import { API, getSessionEmail, setUnauthorizedHandler, ApiError, UnauthorizedError } from "./api";
 import { AppTopbar } from "./components/AppTopbar";
+import { ViewAsBanner } from "./components/UserMenu";
 import { SpotlightTour } from "./components/SpotlightTour";
 import { G } from "./lib/constants";
 import { appIntroSteps, CurrencyContext, QuoteContext, RoleContext, SessionUserContext, TutorialContext, WorkbookEnabledContext, isTechRole, useTutorialState } from "./lib/contexts";
@@ -107,8 +108,8 @@ export function AuthenticatedApp() {
     API.auth.me()
       .then((u) => {
         if (cancelled) return;
-        setRole(u.role); setWorkbookEnabled(u.workbookEnabled === true); setSessionUser({ name: u.name, email: u.email, displayName: u.displayName }); setAuthChecking(false);
-        try { localStorage.setItem("session_identity", JSON.stringify({ role: u.role, name: u.name, email: u.email, displayName: u.displayName, workbookEnabled: u.workbookEnabled === true })); } catch { /* storage unavailable */ }
+        setRole(u.role); setWorkbookEnabled(u.workbookEnabled === true); setSessionUser({ name: u.name, email: u.email, displayName: u.displayName, canSwitchView: u.canSwitchView === true }); setAuthChecking(false);
+        try { localStorage.setItem("session_identity", JSON.stringify({ role: u.role, name: u.name, email: u.email, displayName: u.displayName, workbookEnabled: u.workbookEnabled === true, canSwitchView: u.canSwitchView === true })); } catch { /* storage unavailable */ }
       })
       .catch((err) => {
         if (cancelled) return;
@@ -117,7 +118,7 @@ export function AuthenticatedApp() {
         if (!(err instanceof UnauthorizedError) && !(err instanceof ApiError && err.status === 401)) {
           try {
             const id = JSON.parse(localStorage.getItem("session_identity") || "null");
-            if (id) { setRole(id.role); setWorkbookEnabled(id.workbookEnabled === true); setSessionUser({ name: id.name, email: id.email, displayName: id.displayName }); setAuthChecking(false); return; }
+            if (id) { setRole(id.role); setWorkbookEnabled(id.workbookEnabled === true); setSessionUser({ name: id.name, email: id.email, displayName: id.displayName, canSwitchView: id.canSwitchView === true }); setAuthChecking(false); return; }
           } catch { /* fall through to sign-out */ }
         }
         localStorage.removeItem("auth_token");
@@ -129,7 +130,7 @@ export function AuthenticatedApp() {
     return () => { cancelled = true; };
   }, [authChecking]);
 
-  useEffect(() => { if (page !== "login" && !authChecking) API.auth.me().then((u) => { setRole(u.role); setWorkbookEnabled(u.workbookEnabled === true); setSessionUser({ name: u.name, email: u.email, displayName: u.displayName }); }).catch(() => {}); }, [page, authChecking]);
+  useEffect(() => { if (page !== "login" && !authChecking) API.auth.me().then((u) => { setRole(u.role); setWorkbookEnabled(u.workbookEnabled === true); setSessionUser({ name: u.name, email: u.email, displayName: u.displayName, canSwitchView: u.canSwitchView === true }); }).catch(() => {}); }, [page, authChecking]);
   // A Workbook address while the Workbook is off (or for Tech) shows the no-access page.
   const canWorkbook = workbookEnabled && !isTechRole(role);
   // EEST-030: technicians have My Tasks (their home), Projects, Installation, Inventory and the
@@ -193,6 +194,7 @@ export function AuthenticatedApp() {
           <Toaster position="bottom-right" theme="dark" toastOptions={{ style: { background: "rgba(7,12,26,0.95)", border: "1px solid rgba(255,255,255,0.12)", color: "#e6edf3", backdropFilter: "blur(20px)" } }} />
           <AppTopbar page={page} navigate={navigate} breadcrumb={breadcrumb} />
           <div className="pt-14">
+            {sessionUser.canSwitchView && isTechRole(role) && <ViewAsBanner />}
             <AnimatePresence mode="wait">
               <motion.div key={`${shown}:${routeKey}`} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} transition={{ duration: 0.2, ease: "easeOut" }}>
                 {shown === "ops-dashboard" && <OpsDashboard navigate={navigate} />}
