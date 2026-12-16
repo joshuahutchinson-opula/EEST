@@ -146,7 +146,11 @@ export interface ContractorCompany {
 }
 export interface ContractorInput { name: string; trade?: string; contactName: string; contactEmail: string; contactPhone?: string; otherContacts?: ContractorContact[]; insuranceExpiry?: string | null; notes?: string; emailDomains?: string[] | string }
 // Add a contractor in one dialog (EEST-025): the company, the people to invite and its projects.
-export interface NewContractorInput { name: string; trade?: string; emailDomains: string; people: { name: string; email: string; allowOutside?: boolean }[]; projectIds: string[] }
+export interface NewContractorInput { name: string; trade?: string; emailDomains: string; people: { name: string; email: string; allowOutside?: boolean }[]; projectIds?: string[]; work?: ContractorProjectWork[] }
+// "Add to a project" (EEST-028): what a contractor company does on one project.
+export interface ContractorProjectWork { projectId: string; zoneIds: string[]; types: string[]; tasks: { title: string; dueDate: string | null; assignee: string | null }[]; onSiteStart: string | null; onSiteFinish: string | null }
+export interface ProjectWorkOptions { projectId: string; projectName: string; linked: boolean; onSiteStart: string | null; onSiteFinish: string | null; zones: { id: string; name: string; types: { type: string; total: number; free: number; mine: number; other: number }[] }[] }
+export interface ContractorWorkResult { projectId: string; projectName: string; subcontractorId: string; devices: number; skipped: number; tasks: number }
 export interface PortalUser { id: string; email: string; name: string; role: "client" | "contractor"; active: boolean; showDemo: boolean; isMainContact?: boolean; needsAccessReview?: boolean; invitedBy?: string; invitedAt?: string; lastLogin?: string; phone?: string; outsideApprovedBy?: string; outsideApprovedAt?: string }
 // Someone who had portal access through their company's email domain, waiting for an admin to keep or remove them.
 export interface PortalReviewUser extends PortalUser { companyId: string; companyName: string }

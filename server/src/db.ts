@@ -892,6 +892,9 @@ export async function initDB() {
     // contractor company that uploaded them.
     await client.query(`ALTER TABLE subcontractors ADD COLUMN IF NOT EXISTS contractor_company_id UUID REFERENCES contractor_companies(id) ON DELETE SET NULL`);
     await client.query(`ALTER TABLE install_devices ADD COLUMN IF NOT EXISTS subcontractor_id UUID REFERENCES subcontractors(id) ON DELETE SET NULL`);
+    // EEST-028: when the company is on site for the project (optional), shown in its portal.
+    await client.query(`ALTER TABLE subcontractors ADD COLUMN IF NOT EXISTS on_site_start DATE`);
+    await client.query(`ALTER TABLE subcontractors ADD COLUMN IF NOT EXISTS on_site_finish DATE`);
     await client.query(`ALTER TABLE documents ADD COLUMN IF NOT EXISTS shared_with_client BOOLEAN NOT NULL DEFAULT FALSE`);
     await client.query(`ALTER TABLE documents ADD COLUMN IF NOT EXISTS contractor_company_id UUID REFERENCES contractor_companies(id) ON DELETE SET NULL`);
     await client.query(`ALTER TABLE change_orders ADD COLUMN IF NOT EXISTS client_decision_note TEXT`);

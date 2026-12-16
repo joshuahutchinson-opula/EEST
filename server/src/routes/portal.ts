@@ -180,6 +180,9 @@ router.post("/client/projects/:id/change-orders/:coId/:decision(approve|decline)
 // only while it has devices or tasks assigned on it, and only its own devices, tasks and paperwork:
 // never money, client contacts or another contractor's work.
 const SUBS = `SELECT s.id FROM subcontractors s WHERE s.contractor_company_id::text = $2 AND s.project_id = p.id`;
+// EEST-028: when the company is on site (its subcontractor rows' dates on the project).
+const ON_SITE = `(SELECT to_char(MIN(s.on_site_start), 'YYYY-MM-DD') FROM subcontractors s WHERE s.contractor_company_id::text = $2 AND s.project_id = p.id) AS on_site_start,
+  (SELECT to_char(MAX(s.on_site_finish), 'YYYY-MM-DD') FROM subcontractors s WHERE s.contractor_company_id::text = $2 AND s.project_id = p.id) AS on_site_finish`;
 const HAS_WORK = `(EXISTS (SELECT 1 FROM install_devices d JOIN install_zones z ON z.id = d.zone_id WHERE z.project_id = p.id AND d.subcontractor_id IN (${SUBS}))
   OR EXISTS (SELECT 1 FROM tasks t WHERE t.project_id = p.id AND t.subcontractor_id IN (${SUBS})))`;
 // Dates are E-Tech's (Jamaica) days; a week runs Monday to Sunday.
@@ -209,7 +212,7 @@ router.get("/contractor/home", onlyRole("contractor"), async (req: Request, res:
     const scope = `${ACTIVE}${demoFilter(u)} AND $1::text IS NOT NULL`;
     const [projects, week, due, paperwork] = await Promise.all([
       pool.query(
-        `SELECT p.id, p.name, p.location, p.project_stage, p.due_date,
+        `SELECT p.id, p.name, p.location, p.project_stage, p.due_date, ${ON_SITE},
                 (SELECT COUNT(*) FROM install_devices d JOIN install_zones z ON z.id = d.zone_id WHERE z.project_id = p.id AND d.subcontractor_id IN (${SUBS}))::int AS devices,
                 (SELECT COUNT(*) FROM install_devices d JOIN install_zones z ON z.id = d.zone_id WHERE z.project_id = p.id AND d.subcontractor_id IN (${SUBS}) AND d.status = 'complete')::int AS installed
          FROM projects p WHERE ${scope} AND ${HAS_WORK} ORDER BY p.due_date NULLS LAST, p.name`, ["x", u.companyId]),
@@ -250,7 +253,7 @@ router.get("/contractor/home", onlyRole("contractor"), async (req: Request, res:
         ...due.rows.map((t) => ({ kind: "task" as const, id: t.id, title: t.title, projectId: t.project_id, projectName: t.project_name, dueDate: t.due_date, overdue: t.overdue === true })),
         ...paperwork.rows.map((r) => ({ kind: "paperwork" as const, ...mapPaperworkRequest(r) })),
       ],
-      projects: projects.rows.map((r) => ({ id: r.id, name: r.name, site: r.location || "", stage: r.project_stage, dueDate: r.due_date, devices: r.devices, installed: r.installed })),
+      projects: projects.rows.map((r) => ({ id: r.id, name: r.name, site: r.location || "", stage: r.project_stage, dueDate: r.due_date, onSiteStart: r.on_site_start, onSiteFinish: r.on_site_finish, devices: r.devices, installed: r.installed })),
       thisWeek: later.rows.map((t) => ({ id: t.id, title: t.title, projectId: t.project_id, projectName: t.project_name, dueDate: t.due_date })),
       recentPaperwork: uploaded.rows.map((d) => ({ id: d.id, filename: d.filename, fileUrl: signFileUrl(d.file_url), projectId: d.project_id, projectName: d.project_name, createdAt: d.created_at })),
     });
@@ -300,14 +303,14 @@ router.get("/contractor/projects", onlyRole("contractor"), async (req: Request, 
   try {
     const u = who(req);
     const rows = (await pool.query(
-      `SELECT p.id, p.name, p.location, p.project_stage, p.due_date,
+      `SELECT p.id, p.name, p.location, p.project_stage, p.due_date, ${ON_SITE},
               (SELECT COUNT(*) FROM install_devices d JOIN install_zones z ON z.id = d.zone_id WHERE z.project_id = p.id AND d.subcontractor_id IN (${SUBS}))::int AS devices,
               (SELECT COUNT(*) FROM install_devices d JOIN install_zones z ON z.id = d.zone_id WHERE z.project_id = p.id AND d.subcontractor_id IN (${SUBS}) AND d.status = 'complete')::int AS installed,
               (SELECT COUNT(*) FROM tasks t WHERE t.project_id = p.id AND t.subcontractor_id IN (${SUBS}) AND t.status <> 'complete')::int AS open_tasks
        FROM projects p WHERE ${ACTIVE}${demoFilter(u)} AND ${HAS_WORK} AND $1::text IS NOT NULL ORDER BY p.updated_at DESC`,
       ["x", u.companyId]
     )).rows;
-    res.json(rows.map((r) => ({ id: r.id, name: r.name, location: r.location || "", stage: r.project_stage, dueDate: r.due_date, devices: r.devices, installed: r.installed, openTasks: r.open_tasks })));
+    res.json(rows.map((r) => ({ id: r.id, name: r.name, location: r.location || "", stage: r.project_stage, dueDate: r.due_date, onSiteStart: r.on_site_start, onSiteFinish: r.on_site_finish, devices: r.devices, installed: r.installed, openTasks: r.open_tasks })));
   } catch (err) {
     sendError(res, err, "Failed to load your projects", "GET /portal/contractor/projects");
   }
@@ -315,7 +318,7 @@ router.get("/contractor/projects", onlyRole("contractor"), async (req: Request, 
 
 async function contractorProject(req: Request, res: Response, projectId: string): Promise<any | null> {
   const u = who(req);
-  const p = (await pool.query(`SELECT p.id, p.name, p.location, p.project_stage, p.due_date, p.assignee_name, p.is_demo FROM projects p WHERE p.id::text = $1 AND ${ACTIVE}${demoFilter(u)} AND ${HAS_WORK}`, [projectId, u.companyId])).rows[0];
+  const p = (await pool.query(`SELECT p.id, p.name, p.location, p.project_stage, p.due_date, p.assignee_name, p.is_demo, ${ON_SITE} FROM projects p WHERE p.id::text = $1 AND ${ACTIVE}${demoFilter(u)} AND ${HAS_WORK}`, [projectId, u.companyId])).rows[0];
   if (!p) { res.status(404).json({ error: "Project not found" }); return null; }
   return p;
 }
@@ -338,7 +341,7 @@ router.get("/contractor/projects/:id", onlyRole("contractor"), async (req: Reque
       pool.query(`SELECT r.*, p.name AS project_name FROM contractor_paperwork_requests r JOIN projects p ON p.id = r.project_id WHERE p.id = $1 AND r.fulfilled_at IS NULL AND r.subcontractor_id IN (${SUBS}) ORDER BY r.created_at`, [p.id, u.companyId]),
     ]);
     res.json({
-      id: p.id, name: p.name, site: p.location || "", stage: p.project_stage, dueDate: p.due_date, lead: p.assignee_name || null,
+      id: p.id, name: p.name, site: p.location || "", stage: p.project_stage, dueDate: p.due_date, onSiteStart: p.on_site_start, onSiteFinish: p.on_site_finish, lead: p.assignee_name || null,
       devices: devices.rows.map((d) => ({ id: d.id, name: d.name, type: d.type, location: d.location || "", zone: d.zone, status: d.status, photos: signFileUrls(d.installed_photos) })),
       tasks: tasks.rows.map((t) => ({ id: t.id, title: t.title, description: t.description || "", status: t.status, priority: t.priority, dueDate: t.due_date, overdue: t.status !== "complete" && t.overdue === true })),
       documents: docs.rows.map((d) => ({ id: d.id, filename: d.filename, fileUrl: signFileUrl(d.file_url), fileType: d.file_type, fileSize: d.file_size, uploadedBy: d.uploaded_by, createdAt: d.created_at })),

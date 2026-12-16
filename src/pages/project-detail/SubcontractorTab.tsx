@@ -8,6 +8,7 @@ import { G } from "../../lib/constants";
 import { isTechRole, useRole } from "../../lib/contexts";
 import type { ContractorCompany, Subcontractor } from "../../types";
 import { fmtDay } from "../../lib/utils";
+import { AddToProjectDialog } from "../../components/contractors/AddToProject";
 
 export function SubcontractorTab({ projectId }: { projectId: string }) {
   const tech = isTechRole(useRole());
@@ -24,6 +25,8 @@ export function SubcontractorTab({ projectId }: { projectId: string }) {
   const [askTitle, setAskTitle] = useState("");
   const [askNote, setAskNote] = useState("");
   const [asking, setAsking] = useState(false);
+  // EEST-028 (admins): a portal contractor company, with the zones, device types and tasks it does here.
+  const [picker, setPicker] = useState(false);
 
   useEffect(() => { API.subcontractors.list(projectId).then(setSubs).catch(() => setSubs([])).finally(() => setLoading(false)); }, [projectId]);
   useEffect(() => { if (!tech) API.externalAccess.contractors().then((c) => setCompanies(c.filter((x) => !x.archived))).catch(() => setCompanies([])); }, [tech]);
@@ -77,7 +80,8 @@ export function SubcontractorTab({ projectId }: { projectId: string }) {
 
   return (
     <div className="space-y-3">
-      <div className="flex items-center justify-between"><p className="text-[#8b949e] text-body">{subs.length} subcontractors</p><button onClick={() => setShowAdd(!showAdd)} className="flex items-center gap-1 h-8 px-3 rounded-xl text-white text-body font-extrabold cursor-pointer" style={{ background: "#3b82f6" }}><Plus className="w-3 h-3" /> Add</button></div>
+      <div className="flex items-center justify-between"><p className="text-[#8b949e] text-body">{subs.length} subcontractors</p><div className="flex items-center gap-2">{!tech && <button onClick={() => setPicker(true)} className="flex items-center gap-1 h-8 px-3 rounded-xl text-white text-body font-bold cursor-pointer" style={G.btn}><UserCheck className="w-3 h-3" /> Add a contractor to this project</button>}<button onClick={() => setShowAdd(!showAdd)} className="flex items-center gap-1 h-8 px-3 rounded-xl text-white text-body font-extrabold cursor-pointer" style={{ background: "#3b82f6" }}><Plus className="w-3 h-3" /> Add</button></div></div>
+      {picker && <AddToProjectDialog projectId={projectId} onClose={() => setPicker(false)} onSaved={() => { setPicker(false); reload(); }} />}
       {showAdd && (
         <div className="rounded-xl p-3 space-y-2" style={G.card}>
           <input value={name} onChange={e => setName(e.target.value)} placeholder="Company name" className="w-full h-8 rounded-lg px-2 text-body text-white" style={G.input} />

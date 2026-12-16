@@ -8,7 +8,9 @@ import { G } from "../../lib/constants";
 import { useAutoTutorial } from "../../lib/contexts";
 import { fmtDateFull } from "../../lib/utils";
 import { Overlay } from "../../components/Procurement";
-import type { ContractorCompany, ContractorContact, PortalAccess, PortalReviewUser, Project, TutorialStep } from "../../types";
+import { AddToProjectDialog, AddToProjectPicker } from "../../components/contractors/AddToProject";
+import { useActiveProjects } from "../../components/contractors/projectWork";
+import type { ContractorCompany, ContractorContact, ContractorProjectWork, PortalAccess, PortalReviewUser, TutorialStep } from "../../types";
 
 // Contractors (F25, Item D, admins only): adding a company (one short form that invites its main
 // contact), each company's details and its named portal people, one-click deactivation, and the
@@ -20,9 +22,9 @@ const label = "block text-[#8b949e] text-meta font-bold";
 const DAY = 86_400_000;
 
 export const CONTRACTORS_STEPS: TutorialStep[] = [
-  { target: "contractors-add", title: "Add a contractor", description: "One dialog: the company (name, trade, its email domains), the people to invite (the first is the main contact) and, if you like, the active projects to add it to now. Add and email invite does it all at once; each person signs in with a 6-digit code (no password) and can stay signed in for 30 days. Only addresses at the company's domains can be invited; for anyone else (say a sole trader's Gmail) tick Allow this exact address, which approves that one address only. Public services like gmail.com can't be a company domain. Open the company afterwards for its other contacts, insurance expiry and notes." },
+  { target: "contractors-add", title: "Add a contractor", description: "One dialog: the company (name, trade, its email domains), the people to invite (the first is the main contact) and, if you like, the projects to add it to now: search for a project, tick whole zones from its Install Tracker and the device types in them (a live count shows how many devices that is), add tasks and the dates they're on site. Add and email invite does it all at once; each person signs in with a 6-digit code (no password) and can stay signed in for 30 days. Only addresses at the company's domains can be invited; for anyone else (say a sole trader's Gmail) tick Allow this exact address, which approves that one address only. Public services like gmail.com can't be a company domain. Open the company afterwards for its other contacts, insurance expiry and notes." },
   { target: "contractors-review", title: "Review access", description: "Portal access is for named people only. People who got access through their company's email domain keep it until you review them here: Keep them, or Remove to sign them out at once." },
-  { target: "contractors-list", title: "Companies and their people", description: "Open a company to edit its details and see who can sign in. Invite more people by name and email, make someone the main contact, resend an invite or deactivate a person. The main contact can also add and remove their own colleagues from the portal. Deactivate a whole company with one click: everyone at it is signed out at once and can't sign in. Sessions otherwise last 14 days. To give a company work, link it on a project's Subcontractors tab and assign it devices or tasks; it's emailed \"You've been added to <project>\" (never any prices)." },
+  { target: "contractors-list", title: "Companies and their people", description: "Open a company to edit its details and see who can sign in. Invite more people by name and email, make someone the main contact, resend an invite or deactivate a person. The main contact can also add and remove their own colleagues from the portal. Deactivate a whole company with one click: everyone at it is signed out at once and can't sign in. Sessions otherwise last 14 days. To give a company work, use Add to a project on the company, or Add a contractor to this project on a project's Subcontractors tab; it's emailed \"You've been added to <project>\" (never any prices)." },
 ];
 
 // The company's named portal people.
@@ -118,12 +120,9 @@ function AddContractorDialog({ onAdded, onClose }: { onAdded: (id: string) => vo
   const [trade, setTrade] = useState("");
   const [domains, setDomains] = useState("");
   const [people, setPeople] = useState<Invitee[]>([{ name: "", email: "", allowOutside: false }]);
-  const [projects, setProjects] = useState<Project[]>([]);
-  const [picked, setPicked] = useState<string[]>([]);
+  const projects = useActiveProjects();
+  const [work, setWork] = useState<ContractorProjectWork[]>([]);
   const [busy, setBusy] = useState(false);
-  useEffect(() => {
-    API.projects.list().then((ps) => setProjects(ps.filter((p) => p.pipelineType === "project" && !["complete", "support"].includes(String(p.projectStage ?? "planning")) && !p.isDemo).sort((a, b) => a.name.localeCompare(b.name)))).catch(() => setProjects([]));
-  }, []);
   const doms = domainsOf(domains);
   const publicDomain = doms.find((d) => PUBLIC_DOMAIN_HINT.test(d));
   const outside = (email: string) => isAddress(email) && !doms.includes(email.trim().toLowerCase().split("@")[1]);
@@ -133,7 +132,7 @@ function AddContractorDialog({ onAdded, onClose }: { onAdded: (id: string) => vo
   const save = async () => {
     setBusy(true);
     try {
-      const c = await API.externalAccess.createContractor({ name: name.trim(), trade: trade.trim(), emailDomains: domains, people: filled.map((p) => ({ name: p.name.trim(), email: p.email.trim(), allowOutside: outside(p.email) && p.allowOutside })), projectIds: picked });
+      const c = await API.externalAccess.createContractor({ name: name.trim(), trade: trade.trim(), emailDomains: domains, people: filled.map((p) => ({ name: p.name.trim(), email: p.email.trim(), allowOutside: outside(p.email) && p.allowOutside })), work: work.map((w) => ({ ...w, tasks: w.tasks.filter((t) => t.title.trim()) })) });
       toast.success(c.emailed ? `${c.name} added. Invite emailed to ${c.emailed === 1 ? "1 person" : `${c.emailed} people`}` : `${c.name} added. ${c.invited === 1 ? "They" : "Everyone"} can sign in (invite email not configured)`);
       onAdded(c.id);
     } catch (e) { toast.error(errText(e, "Failed to add the contractor")); }
@@ -173,14 +172,8 @@ function AddContractorDialog({ onAdded, onClose }: { onAdded: (id: string) => vo
           </section>
           <section className="space-y-2">
             <p className="text-white text-body font-extrabold">3. Projects <span className="text-[#8b949e] font-normal">(optional, can be done later)</span></p>
-            {projects.length === 0 ? <p className="text-[#8b949e] text-meta">No active projects.</p> : (
-              <div className="max-h-40 overflow-y-auto space-y-1 pr-1">
-                {projects.map((p) => (
-                  <label key={p.id} className="flex items-center gap-2 text-body text-[#c9d1d9] cursor-pointer"><input type="checkbox" checked={picked.includes(p.id)} onChange={(e) => setPicked((x) => (e.target.checked ? [...x, p.id] : x.filter((id) => id !== p.id)))} className="accent-blue-500 cursor-pointer" /><span className="truncate">{p.name}</span><span className="text-[#8b949e] text-meta truncate">{p.client}</span></label>
-                ))}
-              </div>
-            )}
-            <p className="text-[#8b949e] text-meta">Then assign them devices and tasks on the project, as today.</p>
+            <AddToProjectPicker companyName={name.trim()} companyId={null} value={work} onChange={setWork} projects={projects} />
+            <p className="text-[#8b949e] text-meta">The devices and tasks picked here are theirs from their first sign-in. More can be assigned on the project later, as today.</p>
           </section>
         </div>
         <aside className="rounded-xl p-3 space-y-3 text-meta h-fit" style={{ background: "rgba(255,255,255,0.03)", border: "1px solid rgba(255,255,255,0.06)" }}>
@@ -239,6 +232,7 @@ export function ContractorCompaniesPanel() {
   const [review, setReview] = useState<PortalReviewUser[]>([]);
   const [open, setOpen] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
+  const [workFor, setWorkFor] = useState<ContractorCompany | null>(null);
   const load = useCallback(() => {
     API.externalAccess.contractors().then(setCompanies).catch(() => setCompanies([]));
     API.externalAccess.review().then(setReview).catch(() => setReview([]));
@@ -260,6 +254,7 @@ export function ContractorCompaniesPanel() {
           <p className="text-[#8b949e] text-body mt-0.5">Companies that work on E-Tech projects. Link one on a project's Subcontractors tab and assign it devices or tasks: its people then see that work on the E-Tech portal.</p></div>
         {<button data-tour="contractors-add" onClick={() => setAdding(true)} className="h-9 px-4 rounded-xl text-white text-body font-extrabold cursor-pointer flex items-center gap-1.5" style={{ background: "#3b82f6" }}><Plus className="w-4 h-4" /> Add contractor</button>}
       </div>
+      {workFor && <AddToProjectDialog company={workFor} onClose={() => setWorkFor(null)} onSaved={() => { setWorkFor(null); load(); }} />}
       {adding && <AddContractorDialog onClose={() => setAdding(false)} onAdded={(id) => { setAdding(false); load(); setOpen(id); }} />}
 
       <div data-tour="contractors-review" className="rounded-2xl p-4 space-y-2" style={G.card}>
@@ -293,6 +288,7 @@ export function ContractorCompaniesPanel() {
             </div>
             {open === c.id && (
               <div className="px-4 pb-4 space-y-4" style={{ borderTop: "1px solid rgba(255,255,255,0.06)" }}>
+                {!c.archived && !c.isDemo && <div className="pt-3 flex items-center justify-between gap-2 flex-wrap"><p className="text-[#8b949e] text-meta">Projects: {(c.projects ?? []).length ? (c.projects ?? []).map((p) => p.name).join(", ") : "none yet"}</p><button onClick={() => setWorkFor(c)} className="h-8 px-3 rounded-lg text-white text-meta font-extrabold cursor-pointer flex items-center gap-1" style={{ background: "#3b82f6" }}><Plus className="w-3 h-3" /> Add to a project</button></div>}
                 <div className="pt-3"><CompanyDetails key={`${c.id}-${c.name}-${c.insuranceExpiry}`} c={c} onSaved={load} /></div>
                 <PortalPeople key={`${c.id}-${(c.emailDomains ?? []).join(",")}`} id={c.id} onChange={load} />
               </div>

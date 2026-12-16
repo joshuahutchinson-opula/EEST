@@ -1,9 +1,26 @@
 import { Router, Request, Response } from "express";
 import pool from "../db";
 import { requireAdmin, sessionUserName } from "../lib/roles";
-import { PortalError, checkInviteAddress, domainAllowed, isEmail, parseCompanyDomains, parseDomains, sendInvite } from "../lib/portal";
+import { PortalError, checkInviteAddress, domainAllowed, isEmail, notifyContractorAddedToProject, parseCompanyDomains, parseDomains, sendInvite } from "../lib/portal";
 import { logProjectAudit } from "../lib/audit";
 import { demoClause } from "../lib/demo";
+import { activeProjects, applyWork, bucketsForWork, describeWork, parseWork, projectWorkOptions, type ProjectWork, type WorkResult } from "../lib/contractorWork";
+import { logActivity } from "../lib/taskPlan";
+import { notifyTaskAssigned } from "../lib/alerts";
+import { syncTaskToCalendar } from "../lib/calendarSync";
+
+// After the work is saved (EEST-028): each new task's activity, calendar and assignee alert, and
+// one audit line per project.
+async function afterWork(req: Request, company: string, results: WorkResult[], by: string, when: string) {
+  for (const r of results) {
+    await logProjectAudit(req, r.projectId, r.linked ? "Subcontractor added" : "Contractor work assigned", `${company} ${when}: ${describeWork(r)}`).catch(() => {});
+    for (const [i, id] of r.taskIds.entries()) {
+      await logActivity(id, by, "created the task").catch(() => {});
+      void syncTaskToCalendar(id);
+      if (r.taskAssignees[i].length) void notifyTaskAssigned(id, by, r.taskAssignees[i]);
+    }
+  }
+}
 
 // /api/external-access (F25, admins only): contractor companies and the named people who can sign
 // in to the portal for them (Item D: no domain-based access; people who had access through a domain
@@ -104,7 +121,7 @@ router.post("/contractors", async (req: Request, res: Response) => {
   const b = req.body || {};
   const name = text(b.name, 200);
   type Person = { name: string; email: string; outside: boolean };
-  let fields: { others: ReturnType<typeof otherContacts>; insurance: string | null; domains: string[]; people: Person[]; projects: { id: string; name: string }[] };
+  let fields: { others: ReturnType<typeof otherContacts>; insurance: string | null; domains: string[]; people: Person[]; projects: { id: string; name: string }[]; work: ProjectWork[]; buckets: Map<string, string> };
   try {
     if (!name) throw new PortalError("Enter the company name");
     const domains = parseCompanyDomains(b.emailDomains);
@@ -123,12 +140,16 @@ router.post("/contractors", async (req: Request, res: Response) => {
     if (people.length > 20) throw new PortalError("Up to 20 people at once");
     const taken = (await pool.query(`SELECT email FROM external_users WHERE lower(email) = ANY($1)`, [people.map((p) => p.email)])).rows;
     if (taken.length) throw new PortalError(`${taken[0].email} already has portal access (each address belongs to one company)`, 409);
-    const ids = Array.isArray(b.projectIds) ? [...new Set(b.projectIds.filter((x: unknown) => typeof x === "string"))] as string[] : [];
-    const projects = ids.length ? (await pool.query(
+    // EEST-028: work { projects: [{ projectId, zoneIds, types, tasks, onSiteStart, onSiteFinish }] }
+    // from the Add to a project picker; the older projectIds (link only) still works.
+    const work = parseWork(b.work);
+    const workProjects = await activeProjects(work);
+    const ids = work.length ? work.map((w) => w.projectId) : Array.isArray(b.projectIds) ? [...new Set(b.projectIds.filter((x: unknown) => typeof x === "string"))] as string[] : [];
+    const projects = work.length ? [...workProjects.values()] : ids.length ? (await pool.query(
       `SELECT id, name FROM projects WHERE id::text = ANY($1) AND deleted_at IS NULL AND pipeline_type = 'project' AND COALESCE(project_stage, 'planning') NOT IN ('complete', 'support') AND NOT is_demo`, [ids]
     )).rows : [];
     if (projects.length !== ids.length) throw new PortalError("One of the projects isn't an active project");
-    fields = { others: otherContacts(b.otherContacts), insurance: dateOrNull(b.insuranceExpiry, "Insurance expiry"), domains, people, projects: ids.map((id) => projects.find((p) => p.id === id)!) };
+    fields = { others: otherContacts(b.otherContacts), insurance: dateOrNull(b.insuranceExpiry, "Insurance expiry"), domains, people, projects: ids.map((id) => projects.find((p) => String(p.id) === id)!), work, buckets: await bucketsForWork(work) };
   } catch (err) {
     return sendError(res, err, "Failed to add the company", "POST /external-access/contractors");
   }
@@ -151,12 +172,17 @@ router.post("/contractors", async (req: Request, res: Response) => {
     }
     // Each project gets the company as a subcontractor; the invite names the first project, so the
     // separate "You've been added to <project>" email isn't sent for these.
-    for (const p of fields.projects) {
+    let results: WorkResult[] = [];
+    if (fields.work.length) {
+      results = await applyWork(db, { id: company.id, name: company.name, trade: company.trade, email: main.email }, fields.work, new Map(fields.projects.map((p) => [String(p.id), p])), fields.buckets, by);
+      for (const p of fields.projects) await db.query(`INSERT INTO contractor_project_notices (project_id, contractor_company_id) VALUES ($1, $2) ON CONFLICT DO NOTHING`, [p.id, company.id]);
+    } else for (const p of fields.projects) {
       await db.query(`INSERT INTO subcontractors (project_id, name, trade, email, contractor_company_id) VALUES ($1, $2, $3, $4, $5)`, [p.id, company.name, text(b.trade, 80) || null, main.email, company.id]);
       await db.query(`INSERT INTO contractor_project_notices (project_id, contractor_company_id) VALUES ($1, $2) ON CONFLICT DO NOTHING`, [p.id, company.id]);
     }
     await db.query("COMMIT");
-    for (const p of fields.projects) await logProjectAudit(req, p.id, "Subcontractor added", `${company.name} added to the project when the contractor was set up`).catch(() => {});
+    if (results.length) await afterWork(req, company.name, results, by, "added when the contractor was set up");
+    else for (const p of fields.projects) await logProjectAudit(req, p.id, "Subcontractor added", `${company.name} added to the project when the contractor was set up`).catch(() => {});
     let emailed = 0;
     for (const p of fields.people) if (await sendInvite({ email: p.email, name: p.name }, company.name, by, { project: fields.projects[0]?.name ?? null })) emailed++;
     res.status(201).json({ ...mapCompany({ ...company, users: fields.people.length, review: 0, projects: fields.projects }), emailed, invited: fields.people.length });
@@ -198,6 +224,52 @@ router.patch("/contractors/:id", async (req: Request, res: Response) => {
     res.json(mapCompany((await pool.query(`${COMPANY_SELECT} WHERE c.id = $1`, [row.id])).rows[0]));
   } catch (err) {
     sendError(res, err, "Failed to save the company", "PATCH /external-access/contractors/:id");
+  }
+});
+
+// GET /api/external-access/project-work/:projectId?company=<id> (EEST-028) — the project's zones and,
+// per zone, its device types: how many are free, already the company's, or another contractor's.
+router.get("/project-work/:projectId", async (req: Request, res: Response) => {
+  try {
+    const company = typeof req.query.company === "string" && req.query.company ? req.query.company : null;
+    res.json(await projectWorkOptions(String(req.params.projectId), company));
+  } catch (err) {
+    sendError(res, err, "Failed to load the project's zones", "GET /external-access/project-work/:projectId");
+  }
+});
+
+// POST /api/external-access/contractors/:id/work { projects: [{ projectId, zoneIds, types, tasks:
+// [{ title, dueDate, assignee }], onSiteStart, onSiteFinish }] } (EEST-028) — Add to a project:
+// links the company to each project and assigns its devices and tasks in one go. The company is
+// emailed "You've been added to <project>" once per project, as when it's linked by hand.
+router.post("/contractors/:id/work", async (req: Request, res: Response) => {
+  let work: ProjectWork[], projects: Map<string, { id: string; name: string }>, buckets: Map<string, string>;
+  let company: any;
+  try {
+    company = (await pool.query(`SELECT id, name, trade, contact_email, archived FROM contractor_companies WHERE id::text = $1`, [req.params.id])).rows[0];
+    if (!company) throw new PortalError("Company not found", 404);
+    if (company.archived) throw new PortalError("That company is deactivated");
+    work = parseWork(req.body?.projects);
+    if (!work.length) throw new PortalError("Add a project");
+    projects = await activeProjects(work);
+    buckets = await bucketsForWork(work);
+  } catch (err) {
+    return sendError(res, err, "Failed to add the work", "POST /external-access/contractors/:id/work");
+  }
+  const by = sessionUserName(req);
+  const db = await pool.connect();
+  try {
+    await db.query("BEGIN");
+    const results = await applyWork(db, { id: company.id, name: company.name, trade: company.trade, email: company.contact_email }, work, projects, buckets, by);
+    await db.query("COMMIT");
+    await afterWork(req, company.name, results, by, "added from Add to a project");
+    for (const r of results) await notifyContractorAddedToProject(r.projectId, company.id).catch((e) => console.error("[portal] Added-to-project email failed:", e));
+    res.status(201).json({ results: results.map((r) => ({ projectId: r.projectId, projectName: r.projectName, subcontractorId: r.subcontractorId, devices: r.devices, skipped: r.skipped, tasks: r.taskIds.length })) });
+  } catch (err) {
+    await db.query("ROLLBACK").catch(() => {});
+    sendError(res, err, "Failed to add the work", "POST /external-access/contractors/:id/work");
+  } finally {
+    db.release();
   }
 });
 

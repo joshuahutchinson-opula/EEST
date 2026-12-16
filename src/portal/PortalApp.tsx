@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { toast, Toaster } from "sonner";
-import { AlertTriangle, ArrowLeft, CalendarClock, Camera, CheckCircle2, ChevronRight, ClipboardList, FileText, FileUp, Hammer, Home, ImagePlus, ListChecks, LogOut, Mail, MapPin, Phone, Plus, Truck, Undo2, Upload, User, Users, Wrench, X } from "lucide-react";
+import { AlertTriangle, ArrowLeft, CalendarClock, Camera, CheckCircle2, ChevronRight, ClipboardList, FileText, FileUp, Hammer, HardHat, Home, ImagePlus, ListChecks, LogOut, Mail, MapPin, Phone, Plus, Truck, Undo2, Upload, User, Users, Wrench, X } from "lucide-react";
 import logoImg from "../assets/2026-06-14_21.13.34_e-techsystemsja.com_2f51395e09e8-removebg-preview (1).png";
 import { API_BASE, fileHref } from "../api";
 import { ApprovalDialog } from "../pages/public/ApprovalDialog";
@@ -84,6 +84,11 @@ const H2 = ({ icon: Icon, children }: { icon: typeof FileText; children: React.R
 const Empty = ({ children }: { children: React.ReactNode }) => <p className="text-[14px] text-slate-500">{children}</p>;
 const Bar = ({ pct }: { pct: number }) => <div className="h-2 rounded-full bg-slate-100 overflow-hidden"><div className="h-full rounded-full transition-all" style={{ width: `${pct}%`, background: BLUE }} /></div>;
 const fmtWhen = (d: string | null | undefined) => (d ? new Date(d).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) : "");
+// EEST-028: the dates the company is on site (plain days, so read as local days).
+const onSiteText = (start?: string | null, finish?: string | null) => {
+  const f = (d: string) => fmtWhen(`${d}T00:00:00`);
+  return start && finish ? `On site ${f(start)} to ${f(finish)}` : start ? `On site from ${f(start)}` : finish ? `On site until ${f(finish)}` : "";
+};
 
 function TeamCard({ team }: { team: TeamContact[] }) {
   if (!team.length) return null;
@@ -301,14 +306,14 @@ interface ContractorHomeData {
   company: string; name: string;
   week: { devicesToInstall: number; tasksDueThisWeek: number; overdue: number };
   needsYou: NeedItem[];
-  projects: { id: string; name: string; site: string; stage: string; dueDate: string | null; devices: number; installed: number }[];
+  projects: { id: string; name: string; site: string; stage: string; dueDate: string | null; onSiteStart?: string | null; onSiteFinish?: string | null; devices: number; installed: number }[];
   thisWeek?: { id: string; title: string; projectId: string; projectName: string; dueDate: string | null }[];
   recentPaperwork?: { id: string; filename: string; fileUrl: string; projectId: string; projectName: string; createdAt: string }[];
 }
 interface ContractorDevice { id: string; name: string; type: string; location: string; zone: string; status: string; photos: string[] }
 interface ContractorTask { id: string; title: string; description: string; status: string; priority: string; dueDate: string | null; overdue: boolean }
 interface ContractorProject {
-  id: string; name: string; site: string; stage: string; dueDate: string | null; lead: string | null;
+  id: string; name: string; site: string; stage: string; dueDate: string | null; lead: string | null; onSiteStart?: string | null; onSiteFinish?: string | null;
   devices: ContractorDevice[];
   tasks: ContractorTask[];
   documents: { id: string; filename: string; fileUrl: string; fileType?: string; uploadedBy?: string; createdAt: string }[];
@@ -498,6 +503,7 @@ function ContractorHome({ me, onOpen, go }: { me: Me; onOpen: OpenProject; go: (
                   <div className="flex items-start justify-between gap-2"><p className="font-extrabold text-[16px]">{p.name}</p><ChevronRight className="w-5 h-5 text-slate-400 shrink-0" /></div>
                   {p.site && <p className="text-body text-slate-500 flex items-center gap-1 mt-0.5"><MapPin className="w-3.5 h-3.5" />{p.site}</p>}
                   <p className="text-body mt-2"><span className="font-bold" style={{ color: BLUE }}>{STAGE_LABEL[p.stage] ?? p.stage}</span>{p.dueDate && <span className="text-slate-500"> · due {fmtWhen(p.dueDate)}</span>}</p>
+                  {onSiteText(p.onSiteStart, p.onSiteFinish) && <p className="text-body text-slate-600 mt-1 flex items-center gap-1"><CalendarClock className="w-3.5 h-3.5" />{onSiteText(p.onSiteStart, p.onSiteFinish)}</p>}
                   {p.devices > 0 ? <><p className="text-body font-bold mt-3 mb-1.5">{p.installed} of {p.devices} of your devices installed</p><Bar pct={pct} /></> : <p className="text-body text-slate-500 mt-3">No devices assigned to you here</p>}
                 </button>
               );
@@ -632,6 +638,7 @@ function ContractorProjectView({ id, initialTab, onBack }: { id: string; initial
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2 mt-3 text-body">
           <span className="px-3 h-7 rounded-full font-bold flex items-center text-white" style={{ background: BLUE }}>{STAGE_LABEL[p.stage] ?? p.stage}</span>
           {p.dueDate && <span className="text-slate-600 flex items-center gap-1"><CalendarClock className="w-4 h-4" /> Due {fmtWhen(p.dueDate)}</span>}
+          {onSiteText(p.onSiteStart, p.onSiteFinish) && <span className="text-slate-600 flex items-center gap-1"><HardHat className="w-4 h-4" /> {onSiteText(p.onSiteStart, p.onSiteFinish)}</span>}
           {p.lead && <span className="text-slate-600 flex items-center gap-1"><User className="w-4 h-4" /> E-Tech project lead: <b>{p.lead}</b></span>}
         </div>
       </Card>
