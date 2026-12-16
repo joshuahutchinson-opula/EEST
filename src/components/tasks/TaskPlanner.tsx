@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
-import { ArrowDown, ArrowUp, BarChart3, CalendarDays, CheckCircle2, ChevronLeft, ChevronRight, Columns3, Filter, LayoutGrid, LifeBuoy, ListChecks, MessageSquare, Paperclip, Pencil, Plus, Repeat, Tag, Trash2, Users, Wrench } from "lucide-react";
+import { ArrowDown, ArrowUp, BarChart3, CalendarDays, CheckCircle2, ChevronLeft, ChevronRight, Columns3, Filter, LayoutGrid, LifeBuoy, ListChecks, MessageSquare, Paperclip, Pencil, Plus, Repeat, Trash2, Users, Wrench } from "lucide-react";
 import { clsx } from "clsx";
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { API } from "../../api";
@@ -20,22 +20,22 @@ import { DUE_GROUPS, PRIORITY, PROGRESS, addDays, dueForGroup, dueGroup, isOverd
 // the project's Work → Tasks tab (Sales deals keep their simple task list).
 
 type View = "board" | "grid" | "schedule" | "charts";
-type GroupBy = "bucket" | "progress" | "due" | "assignee" | "priority" | "label";
-interface Filters { q: string; due: "" | "overdue" | "today" | "week" | "none"; priority: "" | TaskPriority; label: string; assignee: string; bucket: string }
+type GroupBy = "bucket" | "progress" | "due" | "assignee" | "priority";
+interface Filters { q: string; due: "" | "overdue" | "today" | "week" | "none"; priority: "" | TaskPriority; assignee: string; bucket: string }
 interface Group { key: string; label: string; color?: string; tasks: Task[] }
 const NONE = "__none";
-const NO_FILTERS: Filters = { q: "", due: "", priority: "", label: "", assignee: "", bucket: "" };
-const GROUP_LABEL: Record<GroupBy, string> = { bucket: "Bucket", progress: "Progress", due: "Due date", assignee: "Assigned to", priority: "Priority", label: "Labels" };
+const NO_FILTERS: Filters = { q: "", due: "", priority: "", assignee: "", bucket: "" };
+const GROUP_LABEL: Record<GroupBy, string> = { bucket: "Bucket", progress: "Progress", due: "Due date", assignee: "Assigned to", priority: "Priority" };
 const namesOf = (t: Task) => t.assignees ?? (t.assignee ? [t.assignee] : []);
 const order = (a: Task, b: Task) => (a.sortOrder ?? 1e9) - (b.sortOrder ?? 1e9) || b.createdAt.localeCompare(a.createdAt);
 
 export function TaskPlanner({ projectId }: { projectId: string }) {
   const [tasks, setTasks] = useState<Task[]>([]);
-  const [plan, setPlan] = useState<TaskPlan>({ buckets: [], labels: [], labelColors: [] });
+  const [plan, setPlan] = useState<TaskPlan>({ buckets: [] });
   const [subcontractors, setSubcontractors] = useState<Subcontractor[]>([]);
   const [loading, setLoading] = useState(true);
   const [view, setViewState] = useState<View>(() => (localStorage.getItem("task_view") as View) || "board");
-  const [groupBy, setGroupByState] = useState<GroupBy>(() => (localStorage.getItem("task_group") as GroupBy) || "bucket");
+  const [groupBy, setGroupByState] = useState<GroupBy>(() => { const g = localStorage.getItem("task_group") as GroupBy | null; return g && g in GROUP_LABEL ? g : "bucket"; });
   const setView = (v: View) => { setViewState(v); localStorage.setItem("task_view", v); };
   const setGroupBy = (g: GroupBy) => { setGroupByState(g); localStorage.setItem("task_group", g); };
   const [filters, setFilters] = useState<Filters>(NO_FILTERS);
@@ -115,7 +115,6 @@ export function TaskPlanner({ projectId }: { projectId: string }) {
       if (hidden.has(t.id)) return false;
       if (q && !`${t.title} ${t.description || ""}`.toLowerCase().includes(q)) return false;
       if (filters.priority && t.priority !== filters.priority) return false;
-      if (filters.label && !(t.labelIds ?? []).includes(filters.label)) return false;
       if (filters.assignee === NONE ? namesOf(t).length > 0 : filters.assignee && !namesOf(t).includes(filters.assignee)) return false;
       if (filters.bucket && (t.bucketId ?? plan.buckets[0]?.id) !== filters.bucket) return false;
       const due = t.dueDate?.slice(0, 10);
@@ -142,8 +141,6 @@ export function TaskPlanner({ projectId }: { projectId: string }) {
         const names = TEAM_ALPHABETICAL.map((m) => m.name).filter((n) => sorted.some((t) => namesOf(t).includes(n)));
         return [{ key: NONE, label: "Unassigned", tasks: sorted.filter((t) => !namesOf(t).length) }, ...names.map((n) => ({ key: n, label: n, tasks: sorted.filter((t) => namesOf(t).includes(n)) }))];
       }
-      case "label": return [{ key: NONE, label: "No label", tasks: sorted.filter((t) => !(t.labelIds ?? []).length) },
-        ...plan.labels.map((l) => ({ key: l.id, label: l.name, color: l.color, tasks: sorted.filter((t) => (t.labelIds ?? []).includes(l.id)) }))];
     }
   }, [visible, groupBy, plan]);
 
@@ -161,10 +158,6 @@ export function TaskPlanner({ projectId }: { projectId: string }) {
       case "assignee": {
         const cur = task ? namesOf(task).filter((n) => n !== from) : [];
         return { assignees: g === NONE ? (task ? cur : []) : [...new Set([...cur, g])] };
-      }
-      case "label": {
-        const cur = task ? (task.labelIds ?? []).filter((l) => l !== from) : [];
-        return { labelIds: g === NONE ? cur : [...new Set([...cur, g])] };
       }
     }
   };
@@ -238,24 +231,6 @@ export function TaskPlanner({ projectId }: { projectId: string }) {
     catch (e) { toast.error(e instanceof Error ? e.message : "Could not delete the bucket"); }
   };
 
-  // Labels.
-  const [showLabels, setShowLabels] = useState(false);
-  const [labelName, setLabelName] = useState("");
-  const addLabel = async () => {
-    if (!labelName.trim()) return;
-    try { const l = await API.tasks.addLabel(projectId, labelName.trim(), plan.labelColors[plan.labels.length % plan.labelColors.length]); setPlan((p) => ({ ...p, labels: [...p.labels, l] })); setLabelName(""); }
-    catch (e) { toast.error(e instanceof Error ? e.message : "Could not add the label"); }
-  };
-  const updateLabel = async (id: string, data: { name?: string; color?: string }) => {
-    setPlan((p) => ({ ...p, labels: p.labels.map((l) => (l.id === id ? { ...l, ...data } : l)) }));
-    try { await API.tasks.updateLabel(projectId, id, data); } catch (e) { toast.error(e instanceof Error ? e.message : "Could not save the label"); load(); }
-  };
-  const deleteLabel = async (id: string) => {
-    setPlan((p) => ({ ...p, labels: p.labels.filter((l) => l.id !== id) }));
-    setTasks((ts) => ts.map((t) => ({ ...t, labelIds: (t.labelIds ?? []).filter((x) => x !== id) })));
-    try { await API.tasks.deleteLabel(projectId, id); } catch { toast.error("Could not delete the label"); load(); }
-  };
-
   // Bulk actions.
   const bulk = async (action: TaskBulkAction, value?: unknown) => {
     const ids = [...selected];
@@ -268,7 +243,7 @@ export function TaskPlanner({ projectId }: { projectId: string }) {
 
   const open = openId ? tasks.find((t) => t.id === openId) : null;
   const card = (t: Task, groupKey: string) => (
-    <TaskCard key={`${groupKey}:${t.id}`} task={t} plan={plan} subcontractors={subcontractors} selected={selected.has(t.id)} selecting={selected.size > 0}
+    <TaskCard key={`${groupKey}:${t.id}`} task={t} subcontractors={subcontractors} selected={selected.has(t.id)} selecting={selected.size > 0}
       onSelect={() => toggleSelect(t.id)} onOpen={() => setOpenId(t.id)} onStatus={(s) => changeStatus(t, s)}
       onTick={async (itemId, done) => { try { await API.tasks.updateChecklistItem(projectId, t.id, itemId, { done }); const ts = await API.tasks.list(projectId); setTasks(ts); } catch { toast.error("Could not save"); } }}
       draggable onDragStart={() => setDrag({ id: t.id, from: groupKey })} onDragEnd={() => { setDrag(null); setOverGroup(null); }}
@@ -313,7 +288,6 @@ export function TaskPlanner({ projectId }: { projectId: string }) {
         <span className="flex-1" />
         <input value={filters.q} onChange={(e) => setFilters({ ...filters, q: e.target.value })} placeholder="Filter by keyword" className="h-7 w-40 rounded-lg px-2.5 text-meta text-[#e6edf3] focus:outline-none" style={G.input} />
         <button onClick={() => setShowFilters(!showFilters)} className={clsx("h-7 px-2.5 rounded-lg text-meta font-bold cursor-pointer flex items-center gap-1", filterCount ? "text-white" : "text-[#e6edf3]")} style={filterCount ? { background: "rgba(59,130,246,0.25)" } : G.btn}><Filter className="w-3 h-3" /> Filter{filterCount ? ` (${filterCount})` : ""}</button>
-        <button onClick={() => setShowLabels(!showLabels)} className="h-7 px-2.5 rounded-lg text-meta font-bold text-[#e6edf3] cursor-pointer flex items-center gap-1" style={G.btn}><Tag className="w-3 h-3" /> Labels</button>
         <button onClick={() => { setView("board"); setQuickAdd(groups[0]?.key ?? null); }} className="flex items-center gap-1 h-7 px-2.5 rounded-lg text-meta font-bold text-white cursor-pointer" style={{ background: "#3b82f6" }}><Plus className="w-3 h-3" /> Add task <span className="text-meta text-blue-200 ml-1">(T)</span></button>
       </div>
 
@@ -324,9 +298,6 @@ export function TaskPlanner({ projectId }: { projectId: string }) {
           </select>
           <select value={filters.priority} onChange={(e) => setFilters({ ...filters, priority: e.target.value as Filters["priority"] })} className={selectCls} style={selectStyle}>
             <option value="">Any priority</option>{PRIORITY.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
-          </select>
-          <select value={filters.label} onChange={(e) => setFilters({ ...filters, label: e.target.value })} className={selectCls} style={selectStyle}>
-            <option value="">Any label</option>{plan.labels.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
           </select>
           <select value={filters.assignee} onChange={(e) => setFilters({ ...filters, assignee: e.target.value })} className={selectCls} style={selectStyle}>
             <option value="">Anyone</option><option value={NONE}>Unassigned</option>{TEAM_ALPHABETICAL.map((m) => <option key={m.name} value={m.name}>{m.name}</option>)}
@@ -339,20 +310,6 @@ export function TaskPlanner({ projectId }: { projectId: string }) {
         </div>
       )}
 
-      {showLabels && (
-        <div className="rounded-xl p-3 space-y-2" style={G.subtle}>
-          <p className="text-meta text-[#8b949e]">Labels for this project (up to 25). Click a colour to change it.</p>
-          {plan.labels.map((l) => (
-            <div key={l.id} className="flex items-center gap-2 flex-wrap">
-              <input defaultValue={l.name} onBlur={(e) => e.target.value.trim() && e.target.value !== l.name && updateLabel(l.id, { name: e.target.value.trim() })} className="h-7 w-40 rounded-lg px-2 text-meta font-bold focus:outline-none" style={{ ...G.input, color: l.color }} />
-              <div className="flex gap-0.5 flex-wrap">{plan.labelColors.map((c) => <button key={c} title={c} onClick={() => updateLabel(l.id, { color: c })} className={clsx("w-4 h-4 rounded cursor-pointer", l.color === c && "ring-2 ring-white")} style={{ background: c }} />)}</div>
-              <button title="Delete label" onClick={() => deleteLabel(l.id)} className="cursor-pointer"><Trash2 className="w-3.5 h-3.5 text-rose-400" /></button>
-            </div>
-          ))}
-          {plan.labels.length < 25 && <input value={labelName} onChange={(e) => setLabelName(e.target.value)} onKeyDown={(e) => e.key === "Enter" && addLabel()} placeholder="+ New label (Enter)" className="h-7 w-48 rounded-lg px-2 text-meta text-[#e6edf3] focus:outline-none" style={G.input} />}
-        </div>
-      )}
-
       {selected.size > 0 && (
         <div className="flex items-center gap-2 flex-wrap rounded-xl px-3 py-2 sticky top-16 z-20" style={{ ...G.panel }}>
           <span className="text-white text-meta font-bold">{selected.size} selected</span>
@@ -360,7 +317,6 @@ export function TaskPlanner({ projectId }: { projectId: string }) {
           <select value="" onChange={(e) => e.target.value && bulk("assign", e.target.value === NONE ? [] : [e.target.value])} className={selectCls} style={selectStyle}><option value="">Assign to</option><option value={NONE}>Nobody</option>{TEAM_ALPHABETICAL.map((m) => <option key={m.name} value={m.name}>{m.name}</option>)}</select>
           <label className="flex items-center gap-1 text-meta text-[#8b949e]">Due<input type="date" onChange={(e) => bulk("due", e.target.value || null)} className={selectCls} style={{ ...selectStyle, colorScheme: "dark" }} /></label>
           <select value="" onChange={(e) => e.target.value && bulk("priority", e.target.value)} className={selectCls} style={selectStyle}><option value="">Set priority</option>{PRIORITY.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}</select>
-          {plan.labels.length > 0 && <select value="" onChange={(e) => e.target.value && bulk("label", e.target.value)} className={selectCls} style={selectStyle}><option value="">Add label</option>{plan.labels.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}</select>}
           <button onClick={() => bulk("complete")} className="h-7 px-2.5 rounded-lg text-meta font-bold text-white cursor-pointer" style={{ background: "#10b981" }}>Complete</button>
           <button onClick={() => bulk("delete")} className="h-7 px-2.5 rounded-lg text-meta font-bold text-white cursor-pointer" style={{ background: "#e11d48" }}>Delete</button>
           <button onClick={() => setSelected(new Set())} className="text-meta text-[#58a6ff] hover:underline cursor-pointer">Clear</button>
@@ -438,12 +394,11 @@ function CompletedSection({ count, children }: { count: number; children: React.
   );
 }
 
-function TaskCard({ task, plan, subcontractors, selected, selecting, onSelect, onOpen, onStatus, onTick, draggable, onDragStart, onDragEnd, onDropBefore, dragging }: {
-  task: Task; plan: TaskPlan; subcontractors: Subcontractor[]; selected: boolean; selecting: boolean; onSelect: () => void; onOpen: () => void; onStatus: (s: TaskStatus) => void;
+function TaskCard({ task, subcontractors, selected, selecting, onSelect, onOpen, onStatus, onTick, draggable, onDragStart, onDragEnd, onDropBefore, dragging }: {
+  task: Task; subcontractors: Subcontractor[]; selected: boolean; selecting: boolean; onSelect: () => void; onOpen: () => void; onStatus: (s: TaskStatus) => void;
   onTick: (itemId: string, done: boolean) => void; draggable?: boolean; onDragStart?: () => void; onDragEnd?: () => void; onDropBefore?: () => void; dragging?: boolean;
 }) {
   const names = namesOf(task);
-  const labels = plan.labels.filter((l) => (task.labelIds ?? []).includes(l.id));
   const sub = subcontractors.find((s) => s.id === task.subcontractorId);
   const pr = priorityOf(task.priority);
   const overdue = isOverdue(task);
@@ -453,7 +408,6 @@ function TaskCard({ task, plan, subcontractors, selected, selecting, onSelect, o
     <div id={`task-${task.id}`} draggable={draggable} onDragStart={(e) => { e.dataTransfer.effectAllowed = "move"; onDragStart?.(); }} onDragEnd={onDragEnd}
       onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.stopPropagation(); onDropBefore?.(); }}
       onClick={onOpen} className={clsx("rounded-lg p-2 space-y-1.5 cursor-pointer group hover:bg-white/[0.04]", dragging && "opacity-40", selected && "ring-1 ring-blue-400")} style={G.card}>
-      {labels.length > 0 && <div className="flex flex-wrap gap-1">{labels.map((l) => <span key={l.id} className="h-4 px-1.5 rounded text-[10px] font-bold text-white leading-4" style={{ background: l.color }}>{l.name}</span>)}</div>}
       {preview && (isImage ? <img src={preview.url} alt="" className="w-full max-h-32 object-cover rounded" /> : <p className="text-meta text-[#58a6ff] truncate flex items-center gap-1"><Paperclip className="w-3 h-3" />{preview.name}</p>)}
       <div className="flex items-start gap-2">
         <input type="checkbox" checked={selected} onClick={(e) => e.stopPropagation()} onChange={onSelect} title="Select" className={clsx("mt-1 cursor-pointer", !selecting && !selected && "opacity-0 group-hover:opacity-100")} />
@@ -512,7 +466,6 @@ function GridView({ tasks, plan, selected, setSelected, onOpen, onStatus }: { ta
           <tr style={{ borderBottom: "1px solid rgba(255,255,255,0.08)" }}>
             <th className="px-2 w-6"><input type="checkbox" checked={all} onChange={() => setSelected(all ? new Set() : new Set(rows.map((t) => t.id)))} /></th>
             {head("title", "Task")}{head("bucket", "Bucket")}{head("progress", "Progress")}{head("priority", "Priority")}{head("assignee", "Assigned to")}{head("start", "Start")}{head("due", "Due")}
-            <th className="text-left font-bold px-2 py-1.5">Labels</th>
           </tr>
         </thead>
         <tbody>
@@ -533,7 +486,6 @@ function GridView({ tasks, plan, selected, setSelected, onOpen, onStatus }: { ta
                 <td className="px-2 text-[#e6edf3]">{namesOf(t).join(", ")}</td>
                 <td className="px-2 text-[#8b949e] whitespace-nowrap">{t.startDate ? fmtDay(t.startDate) : ""}</td>
                 <td className={clsx("px-2 whitespace-nowrap", isOverdue(t) ? "text-rose-400 font-bold" : "text-[#8b949e]")}>{t.dueDate ? fmtDay(t.dueDate) : ""}</td>
-                <td className="px-2"><span className="flex flex-wrap gap-1">{plan.labels.filter((l) => (t.labelIds ?? []).includes(l.id)).map((l) => <span key={l.id} className="px-1.5 rounded text-[10px] font-bold text-white" style={{ background: l.color }}>{l.name}</span>)}</span></td>
               </tr>
             );
           })}

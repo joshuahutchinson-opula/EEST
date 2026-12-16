@@ -164,19 +164,18 @@ export interface TaskCams { requestId: number; srCode: string | null; url: strin
 export interface CamsTaskMessage { id: number; side: "etech" | "client"; author: string | null; comment: string; at: string; }
 export interface Task { id: string; projectId: string; title: string; description?: string; assignee?: string; subcontractorId?: string; status: TaskStatus; priority: TaskPriority; dueDate?: string; createdAt: string; updatedAt: string; cams?: TaskCams; completionNotes?: string; maintenance?: { total: number; serviced: number; clientAnswer?: ClientAnswer | null };
   // EEST-019 (Planner).
-  assignees?: string[]; bucketId?: string | null; sortOrder?: number | null; startDate?: string | null; repeat?: TaskRepeat | null; labelIds?: string[];
+  assignees?: string[]; bucketId?: string | null; sortOrder?: number | null; startDate?: string | null; repeat?: TaskRepeat | null;
   showChecklist?: boolean; notesInternal?: boolean; createdBy?: string | null; completedAt?: string | null;
   checklist?: { done: number; total: number; items?: { id: string; text: string; done: boolean }[] }; preview?: TaskAttachment; commentCount?: number; attachmentCount?: number;
   previewAttachmentId?: string | null; nextTask?: Task; }
 export interface TaskRepeat { freq: "daily" | "weekdays" | "weekly" | "monthly" | "yearly" | "custom"; every?: number; unit?: "day" | "week" | "month" | "year" }
 export interface TaskBucket { id: string; name: string; sortOrder: number }
-export interface TaskLabel { id: string; name: string; color: string }
-export interface TaskPlan { buckets: TaskBucket[]; labels: TaskLabel[]; labelColors: string[] }
+export interface TaskPlan { buckets: TaskBucket[] }
 export interface TaskChecklistItem { id: string; text: string; done: boolean }
 export interface TaskAttachment { id: string; kind: "file" | "link"; name: string; url: string; fileType?: string | null; fileSize?: number | null; addedBy?: string; createdAt?: string }
 export interface TaskComment { id: string; author: string; authorEmail: string; body: string; createdAt: string }
 export interface TaskDetails { checklist: TaskChecklistItem[]; attachments: TaskAttachment[]; comments: TaskComment[]; activity: { user: string; action: string; at: string }[] }
-export type TaskBulkAction = "bucket" | "assign" | "due" | "priority" | "label" | "complete" | "delete";
+export type TaskBulkAction = "bucket" | "assign" | "due" | "priority" | "complete" | "delete";
 // My Tasks (EEST-019, technicians only).
 export interface MyTask { id: string; projectId: string; projectName: string; title: string; description: string; status: TaskStatus; priority: TaskPriority; dueDate: string | null; startDate: string | null; createdAt: string; completedAt: string | null; assignees: string[]; assignedToMe: boolean; createdByMe: boolean; cams: boolean }
 export interface PrivateTask { id: string; private: true; title: string; description: string; status: TaskStatus; priority: TaskPriority; dueDate: string | null; createdAt: string; completedAt: string | null }

@@ -15,7 +15,7 @@ import { emailForTeamMember } from "../lib/team";
 import { documentUpload } from "./documents";
 import { storeUpload } from "../lib/storage";
 import { signFileUrl } from "../lib/uploads";
-import { MAX_LABELS, PRIORITIES, PRIORITY_LABEL, PROGRESS_LABEL, STATUSES, TaskError, bucketsFor, logActivity, mentionedNames, parseAssignees, parseRepeat, repeatTask, type Repeat } from "../lib/taskPlan";
+import { PRIORITIES, PRIORITY_LABEL, PROGRESS_LABEL, STATUSES, TaskError, bucketsFor, logActivity, mentionedNames, parseAssignees, parseRepeat, repeatTask, type Repeat } from "../lib/taskPlan";
 
 const router = Router();
 router.param("projectId", requireProjectAccess());
@@ -33,11 +33,11 @@ const mapRow = (row: any) => ({
   createdAt: row.created_at,
   updatedAt: row.updated_at,
   // EEST-019 (Planner): bucket and order, several assignees (assignee is the first), start date,
-  // repeat, labels, checklist count (and items when shown on the card), the card preview, counts.
+  // repeat, checklist count (and items when shown on the card), the card preview, counts.
   assignees: row.assignees?.length ? row.assignees : row.assignee ? [row.assignee] : [],
   bucketId: row.bucket_id || null, sortOrder: row.sort_order === null || row.sort_order === undefined ? null : Number(row.sort_order),
   startDate: row.start_date ? new Date(row.start_date).toISOString().slice(0, 10) : null,
-  repeat: row.repeat || null, labelIds: row.label_ids || [], showChecklist: row.show_checklist === true, notesInternal: row.notes_internal === true,
+  repeat: row.repeat || null, showChecklist: row.show_checklist === true, notesInternal: row.notes_internal === true,
   createdBy: row.created_by || null, completedAt: row.completed_at || null,
   ...(row.cl_total !== undefined ? { checklist: { done: Number(row.cl_done ?? 0), total: Number(row.cl_total ?? 0), items: row.cl_items || undefined } } : {}),
   ...(row.preview ? { preview: { ...row.preview, url: row.preview.kind === "file" ? signFileUrl(row.preview.url) : row.preview.url } } : {}),
@@ -108,18 +108,17 @@ router.post("/:projectId", async (req: Request, res: Response) => {
     if (priority && !PRIORITIES.includes(priority)) throw new TaskError("Unknown priority");
     if (status && !STATUSES.includes(status)) throw new TaskError("Unknown progress");
     // EEST-019: several assignees (assignee stays the first), a bucket (the first one if none given;
-    // new tasks go to the top of it), start date, repeat, labels, internal notes.
+    // new tasks go to the top of it), start date, repeat, internal notes.
     const assignees = req.body.assignees !== undefined ? parseAssignees(req.body.assignees) : req.body.assignee ? [String(req.body.assignee)] : [];
     const buckets = await bucketsFor(projectId);
     const bucketId = req.body.bucketId && buckets.some((b) => b.id === req.body.bucketId) ? req.body.bucketId : buckets[0].id;
     const top = (await pool.query(`SELECT COALESCE(MIN(sort_order), 1) - 1 AS n FROM tasks WHERE bucket_id = $1`, [bucketId])).rows[0].n;
     const repeat = parseRepeat(req.body.repeat);
-    const labelIds = Array.isArray(req.body.labelIds) ? (await pool.query(`SELECT id FROM task_labels WHERE project_id = $1 AND id::text = ANY($2)`, [projectId, req.body.labelIds.map(String)])).rows.map((r) => r.id) : [];
     const result = await pool.query(
-      `INSERT INTO tasks (project_id, title, description, assignee, subcontractor_id, status, priority, due_date, completed_at, assignees, bucket_id, sort_order, start_date, repeat, label_ids, notes_internal, created_by)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, CASE WHEN $6 = 'complete' THEN NOW() END, $9, $10, $11, $12, $13, $14, $15, $16) RETURNING *`,
+      `INSERT INTO tasks (project_id, title, description, assignee, subcontractor_id, status, priority, due_date, completed_at, assignees, bucket_id, sort_order, start_date, repeat, notes_internal, created_by)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, CASE WHEN $6 = 'complete' THEN NOW() END, $9, $10, $11, $12, $13, $14, $15) RETURNING *`,
       [projectId, title.trim(), description || null, assignees[0] || null, subcontractorId || null, status || "todo", priority || "medium", dueDate || null,
-        assignees, bucketId, typeof req.body.sortOrder === "number" ? req.body.sortOrder : top, req.body.startDate || null, repeat ? JSON.stringify(repeat) : null, labelIds, req.body.notesInternal === true, me(req)]
+        assignees, bucketId, typeof req.body.sortOrder === "number" ? req.body.sortOrder : top, req.body.startDate || null, repeat ? JSON.stringify(repeat) : null, req.body.notesInternal === true, me(req)]
     );
     const row = result.rows[0];
     await logActivity(row.id, me(req), "created the task");
@@ -145,7 +144,6 @@ router.patch("/:projectId/:id", async (req: Request, res: Response) => {
     else if (b.assignee !== undefined) b.assignees = b.assignee ? [b.assignee] : [];
     if (b.repeat !== undefined) b.repeat = parseRepeat(b.repeat);
     if (b.bucketId) { const ok = (await pool.query(`SELECT 1 FROM task_buckets WHERE id::text = $1 AND project_id = $2`, [b.bucketId, req.params.projectId])).rows.length; if (!ok) throw new TaskError("That bucket isn't on this project"); }
-    if (Array.isArray(b.labelIds)) b.labelIds = (await pool.query(`SELECT id FROM task_labels WHERE project_id = $1 AND id::text = ANY($2)`, [req.params.projectId, b.labelIds.map(String)])).rows.map((r) => r.id);
     if (b.previewAttachmentId) { const ok = (await pool.query(`SELECT 1 FROM task_attachments WHERE id::text = $1 AND task_id = $2`, [b.previewAttachmentId, id])).rows.length; if (!ok) throw new TaskError("That attachment isn't on this task"); }
     // Present fields are set ("" or null clears the clearable ones); absent fields are left alone.
     const { sets, values, paramFor } = patchSets(b, [
@@ -159,7 +157,6 @@ router.patch("/:projectId/:id", async (req: Request, res: Response) => {
       { key: "bucketId", column: "bucket_id" }, { key: "sortOrder", column: "sort_order" },
       { key: "startDate", column: "start_date", clearable: true },
       { key: "repeat", column: "repeat", clearable: true, toParam: (v: Repeat) => JSON.stringify(v) },
-      { key: "labelIds", column: "label_ids" },
       { key: "showChecklist", column: "show_checklist" }, { key: "notesInternal", column: "notes_internal" },
       { key: "previewAttachmentId", column: "preview_attachment_id", clearable: true },
     ], 3);
@@ -208,7 +205,6 @@ async function recordChanges(req: Request, a: any, b: any) {
   if (dayText(a.start_date) !== dayText(b.start_date)) changes.push(`set the start date to ${dayText(b.start_date)}`);
   if (names(a) !== names(b)) changes.push(`assigned it to ${names(b)}`);
   if (a.bucket_id !== b.bucket_id) { const bk = (await pool.query(`SELECT name FROM task_buckets WHERE id = $1`, [b.bucket_id])).rows[0]; changes.push(`moved it to ${bk?.name ?? "another bucket"}`); }
-  if (JSON.stringify(a.label_ids || []) !== JSON.stringify(b.label_ids || [])) changes.push("changed the labels");
   if ((a.description || "") !== (b.description || "")) changes.push("edited the notes");
   if (a.notes_internal !== b.notes_internal) changes.push(b.notes_internal ? "made the notes internal" : "showed the notes to the contractor");
   if (JSON.stringify(a.repeat) !== JSON.stringify(b.repeat)) changes.push(b.repeat ? `set it to repeat ${b.repeat.freq}` : "stopped it repeating");
@@ -216,14 +212,12 @@ async function recordChanges(req: Request, a: any, b: any) {
   for (const c of changes) await logActivity(b.id, me(req), c);
 }
 
-// ── Plan: buckets and labels (EEST-019) ────────────────────────────────────
-const LABEL_COLORS = ["#ef4444", "#f97316", "#f59e0b", "#eab308", "#84cc16", "#22c55e", "#10b981", "#14b8a6", "#06b6d4", "#0ea5e9", "#3b82f6", "#6366f1", "#8b5cf6", "#a855f7", "#d946ef", "#ec4899", "#f43f5e", "#78716c", "#64748b", "#0f766e", "#1d4ed8", "#7c3aed", "#be185d", "#b45309", "#4d7c0f"];
+// ── Plan: buckets (EEST-019) ────────────────────────────────────────────────
 
 router.get("/:projectId/plan", async (req: Request, res: Response) => {
   try {
     const buckets = await bucketsFor(req.params.projectId);
-    const labels = (await pool.query(`SELECT id, name, color FROM task_labels WHERE project_id = $1 ORDER BY sort_order, name`, [req.params.projectId])).rows;
-    res.json({ buckets: buckets.map((b) => ({ id: b.id, name: b.name, sortOrder: b.sort_order })), labels, labelColors: LABEL_COLORS });
+    res.json({ buckets: buckets.map((b) => ({ id: b.id, name: b.name, sortOrder: b.sort_order })) });
   } catch (err) {
     sendError(res, err, "Failed to load the plan", "GET /tasks/:projectId/plan");
   }
@@ -282,47 +276,8 @@ router.delete("/:projectId/buckets/:bucketId", async (req: Request, res: Respons
   }
 });
 
-router.post("/:projectId/labels", async (req: Request, res: Response) => {
-  try {
-    const name = typeof req.body?.name === "string" ? req.body.name.trim().slice(0, 40) : "";
-    const color = LABEL_COLORS.includes(req.body?.color) ? req.body.color : null;
-    if (!name) throw new TaskError("Name the label");
-    if (!color) throw new TaskError("Pick one of the label colours");
-    const n = (await pool.query(`SELECT COUNT(*)::int AS n FROM task_labels WHERE project_id = $1`, [req.params.projectId])).rows[0].n;
-    if (n >= MAX_LABELS) throw new TaskError(`Up to ${MAX_LABELS} labels per project`);
-    const row = (await pool.query(`INSERT INTO task_labels (project_id, name, color, sort_order) VALUES ($1, $2, $3, $4) RETURNING id, name, color`, [req.params.projectId, name, color, n])).rows[0];
-    res.status(201).json(row);
-  } catch (err) {
-    sendError(res, err, "Failed to add the label", "POST /tasks/:projectId/labels");
-  }
-});
-
-router.patch("/:projectId/labels/:labelId", async (req: Request, res: Response) => {
-  try {
-    const name = typeof req.body?.name === "string" ? req.body.name.trim().slice(0, 40) : null;
-    const color = req.body?.color !== undefined ? (LABEL_COLORS.includes(req.body.color) ? req.body.color : null) : undefined;
-    if (name === "") throw new TaskError("Name the label");
-    if (color === null) throw new TaskError("Pick one of the label colours");
-    const row = (await pool.query(`UPDATE task_labels SET name = COALESCE($3, name), color = COALESCE($4, color) WHERE id::text = $1 AND project_id = $2 RETURNING id, name, color`, [req.params.labelId, req.params.projectId, name, color ?? null])).rows[0];
-    if (!row) throw new TaskError("Label not found", 404);
-    res.json(row);
-  } catch (err) {
-    sendError(res, err, "Failed to save the label", "PATCH /tasks/:projectId/labels/:labelId");
-  }
-});
-
-router.delete("/:projectId/labels/:labelId", async (req: Request, res: Response) => {
-  try {
-    const row = (await pool.query(`DELETE FROM task_labels WHERE id::text = $1 AND project_id = $2 RETURNING id`, [req.params.labelId, req.params.projectId])).rows[0];
-    if (row) await pool.query(`UPDATE tasks SET label_ids = array_remove(label_ids, $2) WHERE project_id = $1`, [req.params.projectId, row.id]);
-    res.json({ success: true });
-  } catch (err) {
-    sendError(res, err, "Failed to delete the label", "DELETE /tasks/:projectId/labels/:labelId");
-  }
-});
-
 // POST /api/tasks/:projectId/bulk { ids, action, value } — several tasks at once: bucket, assign,
-// due, priority, label, complete or delete.
+// due, priority, complete or delete.
 router.post("/:projectId/bulk", async (req: Request, res: Response) => {
   try {
     const { action, value } = req.body || {};
@@ -343,11 +298,7 @@ router.post("/:projectId/bulk", async (req: Request, res: Response) => {
       } else if (action === "assign") { const names = parseAssignees(value); set = "assignees = $2, assignee = $3"; params = [names, names[0] ?? null]; }
       else if (action === "due") { set = "due_date = $2, overdue_notified_at = NULL"; params = [value || null]; }
       else if (action === "priority") { if (!PRIORITIES.includes(value)) throw new TaskError("Unknown priority"); set = "priority = $2"; params = [value]; }
-      else if (action === "label") {
-        const ok = (await pool.query(`SELECT 1 FROM task_labels WHERE id::text = $1 AND project_id = $2`, [value, req.params.projectId])).rows.length;
-        if (!ok) throw new TaskError("That label isn't on this project");
-        set = "label_ids = CASE WHEN $2 = ANY(label_ids) THEN label_ids ELSE array_append(label_ids, $2::uuid) END"; params = [value];
-      } else if (action === "complete") { set = "status = 'complete', completed_at = COALESCE(completed_at, NOW())"; params = []; }
+      else if (action === "complete") { set = "status = 'complete', completed_at = COALESCE(completed_at, NOW())"; params = []; }
       else throw new TaskError("Unknown action");
       const after = (await pool.query(`UPDATE tasks SET ${set}, updated_at = NOW() WHERE id = $1 RETURNING *`, [t.id, ...params])).rows[0];
       await recordChanges(req, t, after);

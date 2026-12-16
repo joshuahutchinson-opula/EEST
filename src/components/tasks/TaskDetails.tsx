@@ -13,7 +13,7 @@ import { PRIORITY, PROGRESS, REPEAT_OPTIONS, progressOf, selectCls, selectStyle 
 import { Avatars, RichText } from "./taskPlanUi";
 
 // A task's details, like Planner's (EEST-019): every field saves as it changes.
-export function TaskDetailsPanel({ projectId, task, plan, subcontractors, onChange, onStatus, onCreated, onMoved, onDelete, onPlanChange, onClose }: {
+export function TaskDetailsPanel({ projectId, task, plan, subcontractors, onChange, onStatus, onCreated, onMoved, onDelete, onClose }: {
   projectId: string; task: Task; plan: TaskPlan; subcontractors: Subcontractor[];
   onChange: (t: Task) => void; onStatus: (t: Task, status: TaskStatus) => void; onCreated: (t: Task) => void; onMoved: (taskId: string) => void;
   onDelete: (t: Task) => void; onPlanChange: (p: TaskPlan) => void; onClose: () => void;
@@ -39,7 +39,6 @@ export function TaskDetailsPanel({ projectId, task, plan, subcontractors, onChan
     catch (e) { toast.error(e instanceof Error ? e.message : "Could not save"); onChange(task); }
   };
   const assignees = task.assignees ?? (task.assignee ? [task.assignee] : []);
-  const labels = task.labelIds ?? [];
 
   // Notes: simple rich text (**bold**, *italic*, "- " bullets).
   const wrap = (before: string, after = before) => {
@@ -56,18 +55,6 @@ export function TaskDetailsPanel({ projectId, task, plan, subcontractors, onChan
     setTimeout(() => el.focus(), 0);
   };
 
-  // Labels: toggle, or add a new one (up to 25 per project).
-  const [newLabel, setNewLabel] = useState("");
-  const addLabel = async () => {
-    if (!newLabel.trim()) return;
-    try {
-      const color = plan.labelColors[plan.labels.length % plan.labelColors.length];
-      const l = await API.tasks.addLabel(projectId, newLabel.trim(), color);
-      onPlanChange({ ...plan, labels: [...plan.labels, l] });
-      setNewLabel("");
-      save({ labelIds: [...labels, l.id] });
-    } catch (e) { toast.error(e instanceof Error ? e.message : "Could not add the label"); }
-  };
 
   // Checklist.
   const [newItem, setNewItem] = useState("");
@@ -253,16 +240,6 @@ export function TaskDetailsPanel({ projectId, task, plan, subcontractors, onChan
                 </>
               )}
               {repeat && <span className="text-meta text-[#8b949e]">Completing it adds the next one.</span>}
-            </div>
-          </div>
-          <div className="col-span-2">
-            <p className={field}>Labels</p>
-            <div className="flex flex-wrap items-center gap-1.5">
-              {plan.labels.map((l) => {
-                const on = labels.includes(l.id);
-                return <button key={l.id} onClick={() => save({ labelIds: on ? labels.filter((x) => x !== l.id) : [...labels, l.id] })} className="h-6 px-2 rounded-full text-meta font-bold cursor-pointer" style={on ? { background: l.color, color: "#fff" } : { border: `1px solid ${l.color}`, color: l.color }}>{l.name}</button>;
-              })}
-              {plan.labels.length < 25 && <input value={newLabel} onChange={(e) => setNewLabel(e.target.value)} onKeyDown={(e) => e.key === "Enter" && addLabel()} placeholder="+ New label" className="h-6 w-28 rounded-full px-2 text-meta text-[#e6edf3] focus:outline-none" style={G.input} />}
             </div>
           </div>
         </div>
