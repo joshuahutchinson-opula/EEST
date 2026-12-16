@@ -940,6 +940,17 @@ export async function initDB() {
     await client.query(`ALTER TABLE change_orders ADD COLUMN IF NOT EXISTS submitted_at TIMESTAMPTZ`);
     await client.query(`ALTER TABLE change_orders ADD COLUMN IF NOT EXISTS reminder_3_sent_at TIMESTAMPTZ`);
     await client.query(`ALTER TABLE change_orders ADD COLUMN IF NOT EXISTS reminder_7_sent_at TIMESTAMPTZ`);
+    // EEST-020: the cost shows in CAMS only when an admin switches it on for that change order; what the
+    // client saw when deciding is kept (client_cost_shown false = not shown). Documents on a change order,
+    // each shared with the client or not, and hidden from techs when they carry prices. Orders made from one.
+    await client.query(`ALTER TABLE change_orders ADD COLUMN IF NOT EXISTS show_cost_to_client BOOLEAN NOT NULL DEFAULT FALSE`);
+    await client.query(`ALTER TABLE change_orders ADD COLUMN IF NOT EXISTS client_cost_shown BOOLEAN`);
+    await client.query(`ALTER TABLE change_orders ADD COLUMN IF NOT EXISTS client_cost_seen NUMERIC`);
+    await client.query(`ALTER TABLE approvals ADD COLUMN IF NOT EXISTS cost_shown_to_client BOOLEAN`);
+    await client.query(`ALTER TABLE approvals ADD COLUMN IF NOT EXISTS cost_shown NUMERIC`);
+    await client.query(`ALTER TABLE documents ADD COLUMN IF NOT EXISTS change_order_id UUID REFERENCES change_orders(id) ON DELETE CASCADE`);
+    await client.query(`ALTER TABLE documents ADD COLUMN IF NOT EXISTS has_prices BOOLEAN NOT NULL DEFAULT FALSE`);
+    await client.query(`ALTER TABLE purchase_orders ADD COLUMN IF NOT EXISTS change_order_id UUID REFERENCES change_orders(id) ON DELETE SET NULL`);
     await client.query(`UPDATE change_orders SET submitted_at = updated_at, reminder_3_sent_at = NOW(), reminder_7_sent_at = NOW() WHERE status = 'submitted' AND submitted_at IS NULL`);
     await client.query(`ALTER TABLE projects ADD COLUMN IF NOT EXISTS client_reminders_off BOOLEAN NOT NULL DEFAULT FALSE`);
 

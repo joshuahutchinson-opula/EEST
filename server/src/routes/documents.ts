@@ -26,7 +26,7 @@ router.get("/:projectId", async (req: Request, res: Response) => {
     const { projectId } = req.params;
     const result = await pool.query(
       // The Files tab: photos (kind = 'photo') live on their devices, assets and checklist items instead.
-      "SELECT d.*, k.name AS contractor_company_name FROM documents d LEFT JOIN contractor_companies k ON k.id = d.contractor_company_id WHERE d.project_id = $1 AND d.kind NOT IN ('photo', 'order') ORDER BY d.created_at DESC",
+      "SELECT d.*, k.name AS contractor_company_name FROM documents d LEFT JOIN contractor_companies k ON k.id = d.contractor_company_id WHERE d.project_id = $1 AND d.kind NOT IN ('photo', 'order', 'change_order') ORDER BY d.created_at DESC",
       [projectId]
     );
     res.json(result.rows.map(row => ({
@@ -73,7 +73,7 @@ router.patch("/:projectId/:id", requireAdmin, async (req: Request, res: Response
   try {
     if (typeof req.body?.sharedWithClient !== "boolean") return res.status(400).json({ error: "sharedWithClient must be true or false" });
     const result = await pool.query(
-      "UPDATE documents SET shared_with_client = $3 WHERE id::text = $1 AND project_id = $2 AND kind <> 'photo' RETURNING id, shared_with_client",
+      "UPDATE documents SET shared_with_client = $3 WHERE id::text = $1 AND project_id = $2 AND kind NOT IN ('photo', 'change_order') RETURNING id, shared_with_client",
       [req.params.id, req.params.projectId, req.body.sharedWithClient]
     );
     if (result.rows.length === 0) return res.status(404).json({ error: "Document not found" });
@@ -88,7 +88,8 @@ router.patch("/:projectId/:id", requireAdmin, async (req: Request, res: Response
 router.delete("/:projectId/:id", async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
-    const result = await pool.query("SELECT file_url FROM documents WHERE id = $1 AND project_id = $2", [id, req.params.projectId]);
+    // Change order documents (EEST-020) are removed from their change order, by an admin.
+    const result = await pool.query("SELECT file_url FROM documents WHERE id = $1 AND project_id = $2 AND kind <> 'change_order'", [id, req.params.projectId]);
     if (result.rows.length === 0) return res.status(404).json({ error: "Document not found" });
     await deleteStoredFile(result.rows[0].file_url);
     await pool.query("DELETE FROM documents WHERE id = $1", [id]);

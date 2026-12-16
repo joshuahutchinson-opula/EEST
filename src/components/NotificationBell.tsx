@@ -88,6 +88,7 @@ export function NotificationBell({ navigate }: { navigate: (p: Page) => void }) 
                             <p className="text-white text-body font-bold">{n.event}</p>
                             {n.details && <p className="text-[#8b949e] text-meta mt-0.5">{n.details}</p>}
                             <p className="text-[#8b949e] text-meta mt-1">{new Date(n.timestamp).toLocaleString()}</p>
+                            {n.notificationType === "change-order-approved" && n.actionUrl?.startsWith("/") && <button onClick={(e) => { e.stopPropagation(); API.notifications.markRead(n.id).catch(() => {}); setNotifications(prev => prev.map(x => x.id === n.id ? { ...x, isRead: true } : x)); setOpen(false); goTo(`${n.actionUrl}${n.actionUrl!.includes("?") ? "&" : "?"}action=order`); }} className="mt-1.5 h-6 px-2 rounded-lg text-white text-meta font-bold cursor-pointer" style={G.btn}>Create order</button>}
                           </div>
                         </div>
                       </div>

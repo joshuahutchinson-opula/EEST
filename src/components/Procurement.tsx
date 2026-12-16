@@ -103,7 +103,8 @@ export function StageModal({ order, admin, onClose, onSaved }: { order: Purchase
 
 // New / edit order (admin). Amounts are entered in USD. pickProject (the Procurement page): choose the
 // project, or "Stock (no project)" for warehouse stock.
-export function OrderFormModal({ projectId, order, onClose, onSaved, pickProject }: { projectId: string | null; order?: PurchaseOrder; onClose: () => void; onSaved: (o: PurchaseOrder) => void; pickProject?: boolean }) {
+// changeOrder (EEST-020): a new order made from an approved change order, linked to it.
+export function OrderFormModal({ projectId, order, onClose, onSaved, pickProject, changeOrder }: { projectId: string | null; order?: PurchaseOrder; onClose: () => void; onSaved: (o: PurchaseOrder) => void; pickProject?: boolean; changeOrder?: { id: string; title: string } }) {
   const [projects, setProjects] = useState<Project[]>([]);
   const [chosenProject, setChosenProject] = useState<string>(projectId ?? "");
   useEffect(() => { if (pickProject && !order) API.projects.list().then((ps) => setProjects(ps.filter((p) => p.pipelineType === "project" && p.projectStage !== "complete").sort((a, b) => a.name.localeCompare(b.name)))).catch(() => setProjects([])); }, [pickProject, order]);
@@ -121,7 +122,7 @@ export function OrderFormModal({ projectId, order, onClose, onSaved, pickProject
   const setItem = (n: number, patch: Partial<PurchaseOrderItem>) => setItems((p) => p.map((it, i) => (i === n ? { ...it, ...patch } : it)));
   const numOrNull = (v: string) => (v.trim() === "" ? null : Number(v));
   const save = async () => {
-    const body: PurchaseOrderInput = { ...f, ...(itemsLocked ? {} : { items: items.filter((i) => i.description.trim()).map((i) => ({ description: i.description, quantity: Number(i.quantity) || 1, unitCost: i.unitCost ?? null, deviceId: i.deviceId || undefined })) }) };
+    const body: PurchaseOrderInput = { ...f, ...(changeOrder && !order ? { changeOrderId: changeOrder.id } : {}), ...(itemsLocked ? {} : { items: items.filter((i) => i.description.trim()).map((i) => ({ description: i.description, quantity: Number(i.quantity) || 1, unitCost: i.unitCost ?? null, deviceId: i.deviceId || undefined })) }) };
     if (!itemsLocked && !body.items?.length) { toast.error("Add at least one item"); return; }
     setSaving(true);
     try { onSaved(order ? await API.procurement.update(order.id, body) : await API.procurement.create(pickProject ? (chosenProject || null) : projectId, body)); toast.success(order ? "Order saved" : "Order added"); }
@@ -134,7 +135,7 @@ export function OrderFormModal({ projectId, order, onClose, onSaved, pickProject
   );
   return (
     <Overlay onClose={onClose} wide>
-      <div className="flex items-center justify-between"><h3 className="text-white text-[16px] font-extrabold">{order ? "Edit order" : "New order"}</h3><button onClick={onClose} className="w-8 h-8 rounded-xl flex items-center justify-center hover:bg-white/[0.08] cursor-pointer"><X className="w-4 h-4 text-[#8b949e]" /></button></div>
+      <div className="flex items-center justify-between"><h3 className="text-white text-[16px] font-extrabold">{order ? "Edit order" : changeOrder ? `New order for change order: ${changeOrder.title}` : "New order"}</h3><button onClick={onClose} className="w-8 h-8 rounded-xl flex items-center justify-center hover:bg-white/[0.08] cursor-pointer"><X className="w-4 h-4 text-[#8b949e]" /></button></div>
       {pickProject && !order && (
         <label className="block text-[#a3acb9] text-meta font-bold">Project
           <select value={chosenProject} onChange={(e) => setChosenProject(e.target.value)} className={fieldCls} style={selectStyle}>

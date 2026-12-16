@@ -6,6 +6,7 @@ import { teamCard } from "../lib/portal";
 import { signFileUrl } from "../lib/uploads";
 import { todayISO } from "../lib/procurement";
 import { AnswerError, recordSiteAccess, recordVisitAnswer, upcomingInstalls } from "../lib/clientAnswers";
+import { AttachmentError, checkClientAttachment, clientCostOf, saveClientAttachment, sharedCoDocs } from "../lib/changeOrderFiles";
 
 // One client portal (INT-5): CAMS is the client portal, and these are the routes its server calls,
 // with the shared X-Integration-Key, to show a linked client's EEST projects. CAMS checks the
@@ -67,7 +68,7 @@ router.get("/client/:clientId/projects", keyed, async (req: Request, res: Respon
       progressFor(ids),
       clientProcurement(ids),
       ids.length ? pool.query(
-        `SELECT co.id, co.project_id, co.title, co.description, COALESCE(co.submitted_at, co.updated_at) AS sent FROM change_orders co
+        `SELECT co.id, co.project_id, co.title, co.description, co.show_cost_to_client, co.cost_impact, COALESCE(co.submitted_at, co.updated_at) AS sent FROM change_orders co
          WHERE co.project_id = ANY($1::uuid[]) AND co.status = 'submitted' ORDER BY sent`, [ids]) : Promise.resolve({ rows: [] as any[] }),
       pool.query(
         `SELECT t.id, t.title, t.due_date, (SELECT COUNT(*) FROM maintenance_items mi WHERE mi.task_id = t.id AND mi.serviced_at IS NULL)::int AS devices
@@ -76,6 +77,7 @@ router.get("/client/:clientId/projects", keyed, async (req: Request, res: Respon
       upcomingInstalls(c.id),
     ]);
     const names = new Map(rows.map((r) => [r.id, r.name]));
+    const waitingDocs = await sharedCoDocs(waiting.rows.map((w) => w.id));
     const open = orders.filter((o) => !["received", "on_site"].includes(o.stage));
     res.json({
       client: { id: c.id, name: c.name },
@@ -90,7 +92,8 @@ router.get("/client/:clientId/projects", keyed, async (req: Request, res: Respon
           equipment: arriving ? { expectedArrival: arriving.expectedArrival, late: arriving.late } : open.some((o) => o.projectId === r.id) ? { expectedArrival: null, late: false } : null,
         };
       }),
-      attention: waiting.rows.map((w) => ({ projectId: w.project_id, projectName: names.get(w.project_id), id: w.id, title: w.title, description: w.description || "", sentAt: w.sent })),
+      // clientCost only when an admin chose to show it (EEST-020); the change order's shared files.
+      attention: waiting.rows.map((w) => ({ projectId: w.project_id, projectName: names.get(w.project_id), id: w.id, title: w.title, description: w.description || "", sentAt: w.sent, ...(clientCostOf(w) !== null ? { clientCost: clientCostOf(w) } : {}), documents: waitingDocs.get(w.id) || [] })),
       visits: visits.rows.map((v) => ({ id: v.id, site: String(v.title || "").replace(/^Maintenance visit:\s*/i, ""), dueDate: day(v.due_date), devices: v.devices })),
       arrivals: open.filter((o) => o.expectedArrival).map((o) => ({ projectId: o.projectId, projectName: names.get(o.projectId), expectedArrival: o.expectedArrival, late: o.late, items: (o.items as any[]).length })),
       // Installations starting within 7 days, for "please confirm we'll have access" (FEAT-006).
@@ -123,14 +126,15 @@ router.get("/client/:clientId/projects/:projectId", keyed, async (req: Request, 
       progressFor([p.id]),
       clientProcurement([p.id]),
       pool.query(
-        `SELECT co.id, co.title, co.description, co.status, co.created_at, co.updated_at, co.submitted_at, co.client_decision_note, a.signer_name, a.approved_at
+        `SELECT co.id, co.title, co.description, co.status, co.created_at, co.updated_at, co.submitted_at, co.client_decision_note, co.show_cost_to_client, co.cost_impact, co.client_cost_shown, co.client_cost_seen, a.signer_name, a.approved_at
          FROM change_orders co LEFT JOIN approvals a ON a.target_type = 'change_order' AND a.target_id = co.id
          WHERE co.project_id = $1 AND co.status <> 'draft' ORDER BY (co.status = 'submitted') DESC, co.created_at DESC`, [p.id]),
-      pool.query(`SELECT id, filename, file_type, file_size, created_at FROM documents WHERE project_id = $1 AND shared_with_client AND kind <> 'photo' ORDER BY created_at DESC`, [p.id]),
+      pool.query(`SELECT id, filename, file_type, file_size, created_at FROM documents WHERE project_id = $1 AND shared_with_client AND kind NOT IN ('photo', 'change_order') ORDER BY created_at DESC`, [p.id]),
       // The client's own CAMS requests on a Support item.
       pool.query(`SELECT title, due_date, created_at FROM tasks WHERE project_id = $1 AND cams_request_id IS NOT NULL AND status <> 'complete' ORDER BY due_date NULLS LAST, created_at`, [p.id]),
       teamCard(p.client_id, p.assignee_name),
     ]);
+    const coDocs = await sharedCoDocs(cos.rows.map((co) => co.id));
     const prog = progress.get(p.id) || { zones: [], percent: 0 };
     const devices = prog.zones.reduce((s, z) => s + z.devices, 0), installed = prog.zones.reduce((s, z) => s + z.installed, 0);
     // What's next: equipment arriving, the client's open requests and the handover target.
@@ -148,6 +152,10 @@ router.get("/client/:clientId/projects/:projectId", keyed, async (req: Request, 
       changeOrders: cos.rows.map((co) => ({
         id: co.id, title: co.title, description: co.description || "", status: co.status, sentAt: co.submitted_at || co.created_at,
         decidedAt: co.status === "submitted" ? null : co.approved_at || co.updated_at, signerName: co.signer_name || undefined, note: co.client_decision_note || undefined,
+        // EEST-020: the cost only when shown to the client — while waiting, the current one; once
+        // decided, the amount they saw then. Never otherwise.
+        ...(co.status === "submitted" ? (clientCostOf(co) !== null ? { clientCost: clientCostOf(co) } : {}) : co.client_cost_shown ? { clientCost: Number(co.client_cost_seen) } : {}),
+        documents: coDocs.get(co.id) || [],
       })),
       procurement: orders.map(({ projectId: _p, ...o }) => o),
       next: next.slice(0, 3),
@@ -164,7 +172,7 @@ router.get("/client/:clientId/projects/:projectId", keyed, async (req: Request, 
 // { decision: approve|decline, signerName, signature, note, user: { name, email } } — a CAMS client
 // admin's decision, recorded as the EEST portal records one, audited as "<name> (via CAMS)".
 router.post("/client/:clientId/projects/:projectId/change-orders/:coId/decision", keyed, async (req: Request, res: Response) => {
-  const { decision, signerName, signature, note, user } = req.body || {};
+  const { decision, signerName, signature, note, user, costSeen, attachment } = req.body || {};
   if (decision !== "approve" && decision !== "decline") return res.status(400).json({ error: "decision must be approve or decline" });
   const email = typeof user?.email === "string" ? user.email.trim().slice(0, 200) : "";
   const name = typeof user?.name === "string" && user.name.trim() ? user.name.trim().slice(0, 120) : email;
@@ -173,15 +181,19 @@ router.post("/client/:clientId/projects/:projectId/change-orders/:coId/decision"
     const bad = approvalInputError(signerName, signature);
     if (bad) return res.status(400).json({ error: bad });
   }
+  if (costSeen !== undefined && costSeen !== null && (typeof costSeen !== "number" || !Number.isFinite(costSeen))) return res.status(400).json({ error: "costSeen must be a number or null" });
   try {
+    // An optional file the client attached (EEST-020), checked before anything is recorded.
+    const file = checkClientAttachment(attachment);
     const c = await clientOf(req, res);
     if (!c) return;
     const p = await projectOf(req, res, c.id);
     if (!p) return;
-    await decideChangeOrder({ project: p, coId: req.params.coId, approve: decision === "approve", signerName, signature, note, name, email, ip: null, userAgent: "CAMS", via: "CAMS" });
+    await decideChangeOrder({ project: p, coId: req.params.coId, approve: decision === "approve", signerName, signature, note, name, email, ip: null, userAgent: "CAMS", via: "CAMS", costSeen: costSeen ?? null });
+    if (file) await saveClientAttachment(p, req.params.coId, file, { name, email }).catch((err) => console.error("Saving the client's change order attachment failed:", err));
     res.json({ success: true });
   } catch (err) {
-    if (err instanceof DecisionError) return res.status(err.status).json({ error: err.message });
+    if (err instanceof DecisionError || err instanceof AttachmentError) return res.status(err.status).json({ error: err.message });
     console.error("POST /integrations/cams/client/.../decision error:", err);
     res.status(500).json({ error: "Failed to record the decision" });
   }

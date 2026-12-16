@@ -107,7 +107,7 @@ router.get("/client/projects/:id", onlyRole("client"), async (req: Request, res:
       pool.query(
         `SELECT d.name, z.name AS zone, d.installed_photos, d.completed_at FROM install_devices d JOIN install_zones z ON z.id = d.zone_id
          WHERE z.project_id = $1 AND jsonb_array_length(COALESCE(d.installed_photos, '[]'::jsonb)) > 0 ORDER BY d.completed_at DESC NULLS LAST`, [p.id]),
-      pool.query(`SELECT id, filename, file_url, file_type, file_size, created_at FROM documents WHERE project_id = $1 AND shared_with_client AND kind <> 'photo' ORDER BY created_at DESC`, [p.id]),
+      pool.query(`SELECT id, filename, file_url, file_type, file_size, created_at FROM documents WHERE project_id = $1 AND shared_with_client AND kind NOT IN ('photo', 'change_order') ORDER BY created_at DESC`, [p.id]),
       pool.query(
         `SELECT co.id, co.title, co.description, co.status, co.created_at, co.updated_at, co.client_decision_note, a.signer_name, a.approved_at
          FROM change_orders co LEFT JOIN approvals a ON a.target_type = 'change_order' AND a.target_id = co.id

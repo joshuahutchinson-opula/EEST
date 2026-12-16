@@ -65,32 +65,42 @@ export async function decideChangeOrder(opts: {
   project: { id: string; name: string; is_demo?: boolean }; coId: string; approve: boolean;
   signerName?: string; signature?: string; note?: string | null; name: string; email: string;
   ip?: string | null; userAgent?: string; via: "portal" | "CAMS";
+  // EEST-020: the cost the client was shown in CAMS (null = none shown). Checked against the change
+  // order so the record holds what they actually saw.
+  costSeen?: number | null;
 }) {
   const { project: p, approve } = opts;
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
-    const co = (await client.query(`SELECT id, status, title FROM change_orders WHERE id::text = $1 AND project_id = $2 FOR UPDATE`, [opts.coId, p.id])).rows[0];
+    const co = (await client.query(`SELECT id, status, title, show_cost_to_client, cost_impact FROM change_orders WHERE id::text = $1 AND project_id = $2 FOR UPDATE`, [opts.coId, p.id])).rows[0];
     if (!co) throw new DecisionError(404, "Change order not found");
     if (co.status !== "submitted") throw new DecisionError(409, "This change order isn't waiting for a decision");
+    // What the client saw: the amount only when the cost is shown to them (CAMS), else "not shown".
+    const shownCost = opts.via === "CAMS" && co.show_cost_to_client ? Number(co.cost_impact) || 0 : null;
+    if (opts.via === "CAMS" && (opts.costSeen ?? null) !== shownCost) throw new DecisionError(409, "This change order has changed. Reload it and check it again.");
     const by = approve ? String(opts.signerName).trim() : opts.name;
     if (approve) {
       await client.query(
-        `INSERT INTO approvals (project_id, target_type, target_id, signer_name, signature, ip_address, user_agent) VALUES ($1, 'change_order', $2, $3, $4, $5, $6)`,
-        [p.id, co.id, by, opts.signature, opts.ip ?? null, String(opts.userAgent || "").slice(0, 300)]
+        `INSERT INTO approvals (project_id, target_type, target_id, signer_name, signature, ip_address, user_agent, cost_shown_to_client, cost_shown) VALUES ($1, 'change_order', $2, $3, $4, $5, $6, $7, $8)`,
+        [p.id, co.id, by, opts.signature, opts.ip ?? null, String(opts.userAgent || "").slice(0, 300), shownCost !== null, shownCost]
       );
     }
     const noteText = typeof opts.note === "string" && opts.note.trim() ? opts.note.trim().slice(0, 2000) : null;
-    await client.query(`UPDATE change_orders SET status = $2, client_decision_note = $3, updated_at = NOW() WHERE id = $1`, [co.id, approve ? "approved" : "rejected", noteText]);
+    await client.query(`UPDATE change_orders SET status = $2, client_decision_note = $3, client_cost_shown = $4, client_cost_seen = $5, updated_at = NOW() WHERE id = $1`, [co.id, approve ? "approved" : "rejected", noteText, shownCost !== null, shownCost]);
     const where = opts.via === "CAMS" ? "in CAMS" : "on the portal";
-    const details = `${by} (${opts.email}) ${approve ? "approved" : "declined"} change order "${co.title}" for ${p.name} ${where}.${noteText ? ` Note: ${noteText}` : ""}`;
+    const seen = shownCost === null ? "" : ` They were shown: ${shownCost < 0 ? "reduces by" : "adds"} US$${Math.abs(shownCost).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}.`;
+    const details = `${by} (${opts.email}) ${approve ? "approved" : "declined"} change order "${co.title}" for ${p.name} ${where}.${noteText ? ` Note: ${noteText}` : ""}${seen}`;
     const userName = opts.via === "CAMS" ? `${by} (via CAMS)` : by;
     await client.query(`INSERT INTO audit_logs (project_id, event, details, user_name, user_email, notification_type, action_url) VALUES ($1, $2, $3, $4, $5, 'client-approval', $6)`,
       [p.id, approve ? "Client Approval" : "Client Declined", details, userName, opts.email, changeOrderLink(p.id, co.id)]);
     await client.query("COMMIT");
     if (!p.is_demo) {
       if (approve) void notifyClientApproval({ projectName: p.name, what: `change order "${co.title}"`, signerName: by, projectId: p.id, changeOrderId: co.id });
-      void notifyAdmins({ type: "client-approval", title: approve ? "Client approval" : "Change order declined", details, projectId: p.id, link: changeOrderLink(p.id, co.id) });
+      // Approved (EEST-020): admins choose the follow-through from the change order (Create order).
+      void notifyAdmins(approve
+        ? { type: "change-order-approved", title: `Change order approved: ${co.title}`, details, projectId: p.id, link: changeOrderLink(p.id, co.id) }
+        : { type: "client-approval", title: "Change order declined", details, projectId: p.id, link: changeOrderLink(p.id, co.id) });
     }
   } catch (err) {
     await client.query("ROLLBACK").catch(() => {});

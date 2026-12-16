@@ -151,9 +151,14 @@ async function createOrder(req: Request, res: Response, projectId: string | null
     const items = parseItems(req.body?.items);
     const pid = await orderProject(client, projectId);
     if (pid === undefined) return res.status(404).json({ error: "Project not found" });
+    // EEST-020: "Create order" from an approved change order on the same project links the two.
+    const coId = typeof req.body?.changeOrderId === "string" && req.body.changeOrderId ? req.body.changeOrderId : null;
+    const co = coId && pid ? (await client.query(`SELECT id, title FROM change_orders WHERE id::text = $1 AND project_id = $2`, [coId, pid])).rows[0] : null;
+    if (coId && !co) return res.status(400).json({ error: "That change order isn't on this project" });
     await client.query("BEGIN");
     const id = await insertOrder(client, req, pid, f, items);
-    await auditOrder(req, pid, "Order Added", `${f.po_number ? `PO ${f.po_number}` : "Order"} from ${f.supplier || "a supplier"}, ${items.length} item${items.length === 1 ? "" : "s"}`, client);
+    if (co) await client.query(`UPDATE purchase_orders SET change_order_id = $2 WHERE id = $1`, [id, co.id]);
+    await auditOrder(req, pid, "Order Added", `${f.po_number ? `PO ${f.po_number}` : "Order"} from ${f.supplier || "a supplier"}, ${items.length} item${items.length === 1 ? "" : "s"}${co ? `, for change order "${co.title}"` : ""}`, client);
     await client.query("COMMIT");
     res.status(201).json(mapOrder(await loadOrder(id), false));
   } catch (err) {

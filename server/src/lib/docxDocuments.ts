@@ -124,6 +124,7 @@ export interface ChangeOrderDocxData {
   project: { name: string; client: string };
   clientLogo?: Buffer | null; // INT-7
   changeOrder: { id: string; title: string; description: string; costImpact: number; status: string; createdBy: string; createdAt: string };
+  attachments?: string[]; // EEST-020: the file names shared with the client
 }
 
 const CO_STATUS_LABEL: Record<string, string> = { draft: "Draft", submitted: "Submitted", approved: "Approved", rejected: "Rejected" };
@@ -147,6 +148,7 @@ export async function buildChangeOrderDocx(data: ChangeOrderDocxData): Promise<B
       sectionHeading("What Changed"),
       bodyText(co.description || "No description provided.", { spaceAfter: 240 }),
       totalsTable([{ label: "Price Impact", value: fmtMoney(co.costImpact), emphasis: true }]),
+      ...(data.attachments?.length ? [sectionHeading("Attachments"), ...data.attachments.map((f) => bodyText(`• ${f}`))] : []),
     ],
   });
 }

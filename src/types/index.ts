@@ -43,7 +43,13 @@ export type WorkbookTab = "asset-list" | "cost-margin" | "bom" | "synthesis";
 
 export interface AuditLogEntry { id: string; projectId: string; event: string; details: string; timestamp: string; user: string; userEmail?: string; field?: string; oldValue?: string; newValue?: string; notificationType?: string; actionUrl?: string; }
 
-export interface ChangeOrder { id: string; projectId: string; title: string; description: string; costImpact: number; status: "draft" | "submitted" | "approved" | "rejected"; submittedAt?: string; createdAt: string; updatedAt: string; createdBy: string; }
+export interface ChangeOrder {
+  id: string; projectId: string; title: string; description: string; costImpact: number; status: "draft" | "submitted" | "approved" | "rejected"; submittedAt?: string; createdAt: string; updatedAt: string; createdBy: string;
+  // EEST-020 (admins): the cost shows in CAMS only when switched on; clientSaw is what the client saw when deciding (null = no amount shown).
+  showCostToClient?: boolean; clientSaw?: number | null;
+  orders?: { id: string; poNumber: string | null; supplier: string | null }[];
+}
+export interface ChangeOrderDocument { id: string; filename: string; fileUrl: string; fileType?: string; fileSize?: number; uploadedBy?: string; createdAt: string; sharedWithClient: boolean; hasPrices: boolean }
 
 export interface Project {
   id: string;
@@ -104,7 +110,7 @@ export interface PurchaseOrder {
   receivedAt?: string; items: PurchaseOrderItem[]; events: PurchaseOrderEvent[]; isDemo?: boolean; createdAt: string; updatedAt: string;
   shippingCost?: number | null; otherCosts?: number | null; total?: number;
 }
-export type PurchaseOrderInput = Partial<Pick<PurchaseOrder, "supplier" | "poNumber" | "carrier" | "carrierUrl" | "trackingNumber" | "orderedDate" | "expectedArrival" | "notes" | "shippingCost" | "otherCosts">> & { items?: PurchaseOrderItem[]; projectId?: string | null };
+export type PurchaseOrderInput = Partial<Pick<PurchaseOrder, "supplier" | "poNumber" | "carrier" | "carrierUrl" | "trackingNumber" | "orderedDate" | "expectedArrival" | "notes" | "shippingCost" | "otherCosts">> & { items?: PurchaseOrderItem[]; projectId?: string | null; changeOrderId?: string };
 // Receiving an order (EEST-001): where each line will go, what it created, and its documents.
 export interface ReceivePreviewLine { itemId: string; description: string; quantity: number; kind: "unit" | "bulk"; deviceName?: string; match: { id: string; name: string } | null }
 export interface OrderInventoryItem { id: string; name: string; kind: "unit" | "bulk"; serialNumber?: string; quantity: number }

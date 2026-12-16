@@ -37,9 +37,12 @@ export async function projectFolderPath(projectId: string): Promise<string | nul
   return [ROOT, "Clients", safeName(client), safeName(p.name)].join("/");
 }
 
-export async function folderFor(target: { projectId?: string | null; folder?: ProjectFolder; companyFolder?: string }): Promise<string> {
+// subPath (EEST-020): folders under the project folder instead of one of PROJECT_FOLDERS, e.g.
+// ["Change orders", "<change order title>"].
+export async function folderFor(target: { projectId?: string | null; folder?: ProjectFolder; companyFolder?: string; subPath?: string[] }): Promise<string> {
   if (target.projectId) {
     const base = await projectFolderPath(target.projectId);
+    if (base && target.subPath?.length) return [base, ...target.subPath.map(safeName)].join("/");
     if (base) return `${base}/${target.folder || "Documents"}`;
   }
   return `${ROOT}/${target.companyFolder || "Reports"}`;
@@ -95,7 +98,7 @@ const relOf = (storedUrl: string) => {
 
 // After an upload lands on the volume (multer): move it to SharePoint when configured. On any
 // SharePoint error the file simply stays on the volume.
-export async function storeUpload(storedUrl: string, target: { projectId?: string | null; folder?: ProjectFolder; companyFolder?: string }, originalName?: string): Promise<void> {
+export async function storeUpload(storedUrl: string, target: { projectId?: string | null; folder?: ProjectFolder; companyFolder?: string; subPath?: string[] }, originalName?: string): Promise<void> {
   if (!isSharePointConfigured()) return;
   try {
     const folder = await folderFor(target);
