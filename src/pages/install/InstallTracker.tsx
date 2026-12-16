@@ -8,12 +8,13 @@ import { EmptyState } from "../../components/EmptyState";
 import { Skeleton } from "../../components/Skeleton";
 import { G, TEAM_ALPHABETICAL } from "../../lib/constants";
 import { isTechRole, useAutoTutorial, useRole, useSessionUser } from "../../lib/contexts";
-import type { IconType, InstallStatus, InstallZone, InventoryItem, Page, Project, TaskPriority, TutorialStep, AsBuilt, InstallDevice, Subcontractor, DoorInput } from "../../types";
+import type { IconType, InstallStatus, InstallZone, InventoryItem, Page, Project, TaskPriority, TutorialStep, AsBuilt, InstallDevice, Subcontractor, DoorInput, CommissioningItem } from "../../types";
 import { cacheData, isNetworkError, readCachedData, submit } from "../../lib/offlineQueue";
 import { AsBuiltModal } from "../../components/AsBuiltModal";
 import { CamsSendModal } from "./CamsSendModal";
 import { RemoveDeviceModal } from "./RemoveDeviceModal";
 import { UnitPickerModal } from "./UnitPickerModal";
+import { BulkBar, CommissioningControls, HandAddedDevices, ReportButton, useCommissioning } from "./Commissioning";
 
 export const STATUS_META: Record<InstallStatus, { label: string; color: string; bg: string; icon: IconType }> = {
   complete: { label: "Complete", color: "text-emerald-400", bg: "bg-emerald-500/12", icon: CheckCircle2 },
@@ -28,6 +29,7 @@ export const INSTALL_TRACKER_STEPS: TutorialStep[] = [
   { target: "it-project-row", title: "Projects & Zones", description: "Click a project to expand its zones and devices. \"Task\" adds a quick task (title, priority, due date) directly to that project." },
   { target: "it-device-row", title: "Device Status", description: "Each device has its own assignee, its contractor when the project has one, and a status dropdown — Pending, In Progress, Complete, or Failed — that updates immediately. Assign devices one at a time. On a phone the dropdowns sit under the device name." },
   { target: "it-device-photo", title: "As-Installed Photo", description: "Attach a photo of the device as it was actually installed — separate from the pre-install coverage photo on Project Assets. When a device passes commissioning it goes to CAMS on its own: cameras, recorders, servers, switches, intrusion, workstations, monitors and software (materials such as cable and brackets stay in inventory). Readers, locks and controllers are parts of a door: in As-built details, pick which part it is and its door (or type a new one; a controller can serve several), and it fills in that door in CAMS. Send to CAMS is there for a manual resend, lists anything that can't go with the reason, and updates devices already in CAMS instead of adding them twice." },
+  { target: "it-commissioning", title: "Commissioning", description: "Commissioning happens here, on each device: Pass or Fail (a failed device offers a follow-up task), a note and a commissioning photo. Tick devices to Pass or Fail several at once. As-built details also hold the camera login for cameras and the door details for door parts. In CAMS shows a device that has gone across: passing commissioning sends it. Devices added to commissioning by hand show under Added by hand, and Commissioning report downloads the project's report." },
 ];
 
 // The stages whose projects this page lists, in order — the same projects CAMS mobile shows as jobs.
@@ -101,6 +103,21 @@ export function InstallTracker({ navigate: _navigate }: { navigate: (p: Page) =>
   }, [projects]);
 
   const [asBuiltFor, setAsBuiltFor] = useState<{ zoneId: string; device: InstallDevice } | null>(null);
+  // Commissioning (EEST-039): loaded for the open project; devices from the tracker join its checklist.
+  const comm = useCommissioning();
+  const { load: loadCommissioning } = comm;
+  useEffect(() => { if (expandedProject) loadCommissioning(expandedProject); }, [expandedProject, loadCommissioning]);
+  const commItemFor = (projectId: string, deviceId: string) => comm.items[projectId]?.find((i) => i.deviceId === deviceId);
+  // As-built details for a device on the checklist (with the camera login and door details).
+  const [commAsBuilt, setCommAsBuilt] = useState<{ projectId: string; item: CommissioningItem; zoneId?: string } | null>(null);
+  const saveCommAsBuilt = async (asBuilt: AsBuilt, camsDetails?: Parameters<typeof comm.saveAsBuilt>[3], door?: DoorInput) => {
+    if (!commAsBuilt) return;
+    const { projectId, item, zoneId } = commAsBuilt;
+    setCommAsBuilt(null);
+    if (!(await comm.saveAsBuilt(projectId, item, asBuilt, camsDetails, door))) return;
+    if (zoneId && item.deviceId) setDevice(zoneId, item.deviceId, { asBuilt });
+    if (door) fetchData();
+  };
   const saveAsBuilt = async (zoneId: string, deviceId: string, asBuilt: AsBuilt, door?: DoorInput) => {
     setAsBuiltFor(null);
     try {
@@ -216,6 +233,7 @@ export function InstallTracker({ navigate: _navigate }: { navigate: (p: Page) =>
       {camsProject && <CamsSendModal projectId={camsProject.id} projectName={camsProject.name} onClose={() => setCamsProject(null)} onSent={() => { API.install.zones().then(setZones).catch(() => {}); }} />}
       {unitPick && <UnitPickerModal deviceName={unitPick.device.name} units={unitPick.units} matchedModel={unitPick.matchedModel} busy={unitBusy} onPick={pickUnit} onClose={() => setUnitPick(null)} />}
       {removeFor && <RemoveDeviceModal device={removeFor.device} busy={removing} onConfirm={removeDevice} onClose={() => setRemoveFor(null)} />}
+      {commAsBuilt && <AsBuiltModal deviceName={commAsBuilt.item.deviceName} value={commAsBuilt.item.asBuilt} camsKind={commAsBuilt.item.camsKind} camsDetails={commAsBuilt.item.camsDetails} door={commAsBuilt.item.door} zoneDoors={commAsBuilt.item.zoneDoors} onClose={() => setCommAsBuilt(null)} onSave={(v, d, dr) => saveCommAsBuilt(v, d, dr)} />}
       {asBuiltFor && <AsBuiltModal deviceName={asBuiltFor.device.name} value={asBuiltFor.device.asBuilt} camsKind={asBuiltFor.device.door ? "door" : undefined} door={asBuiltFor.device.door} zoneDoors={zones.find((z) => z.id === asBuiltFor.zoneId)?.doors} onClose={() => setAsBuiltFor(null)} onSave={(v, _d, door) => saveAsBuilt(asBuiltFor.zoneId, asBuiltFor.device.id, v, door)} />}
       <div className="mb-4 md:mb-6 flex items-center justify-between">
         <div><h1 className="text-white font-extrabold text-2xl md:text-3xl tracking-tight">Installation</h1><p className="text-[#8b949e] text-body mt-0.5">{projects.length} project{projects.length === 1 ? "" : "s"} · {total} devices across {listedZones.length} zones</p></div>
@@ -261,6 +279,7 @@ export function InstallTracker({ navigate: _navigate }: { navigate: (p: Page) =>
                       <div className="flex-1 min-w-0 text-left"><p className="text-white text-[14px] font-extrabold">{project.name}</p><p className="text-[#8b949e] text-meta">{projectDevices.length} devices</p></div>
                       {isExpanded ? <ChevronUp className="w-4 h-4 text-[#8b949e]" /> : <ChevronDown className="w-4 h-4 text-[#8b949e]" />}
                     </button>
+                    <ReportButton ctl={comm} projectId={project.id} />
                     {camsConfigured && <button onClick={() => setCamsProject(project)} className="flex items-center gap-1 h-7 px-2.5 rounded-lg text-meta font-extrabold text-[#c9d1d9] hover:text-white cursor-pointer flex-shrink-0" style={G.btn} title="Send this project's completed devices to CAMS"><CloudUpload className="w-3 h-3" /> Send to CAMS</button>}
                     <button onClick={() => setAddTaskProjectId(addTaskProjectId === project.id ? null : project.id)} className="flex items-center gap-1 h-7 px-2.5 rounded-lg text-meta font-extrabold text-white cursor-pointer flex-shrink-0" style={{ background: "#3b82f6" }}><Plus className="w-3 h-3" /> Task</button>
                   </div>
@@ -276,6 +295,7 @@ export function InstallTracker({ navigate: _navigate }: { navigate: (p: Page) =>
                       </div>
                     </div>
                   )}
+                  {isExpanded && <BulkBar ctl={comm} projectId={project.id} />}
                   {isExpanded && projectZones.map((zone) => {
                     const zoneDevices = zone.devices.filter(shows);
                     if (zoneDevices.length === 0 && (statusFilter !== "all" || mineOnly)) return null;
@@ -315,7 +335,7 @@ export function InstallTracker({ navigate: _navigate }: { navigate: (p: Page) =>
                         </div>
                         <div className="px-3 pb-3 pl-[52px] flex items-center gap-2 flex-wrap" data-tour="it-device-photo">
                           {(device.installedPhotos || []).map((p, i) => <img key={i} src={fileHref(p)} alt="" className="w-12 h-12 rounded-lg object-cover" style={{ border: "1px solid rgba(255,255,255,0.10)" }} />)}
-                          <button onClick={() => { const z = projectZones.find(z => z.devices.some(d => d.id === device.id)); if (z) setAsBuiltFor({ zoneId: z.id, device }); }} className="inline-flex items-center gap-1 text-meta text-violet-400 cursor-pointer" title={device.asBuilt?.serialNumber ? `S/N ${device.asBuilt.serialNumber}` : "Record serial, MAC, IP, firmware and warranty"}>
+                          <button onClick={() => { const z = projectZones.find(z => z.devices.some(d => d.id === device.id)); if (!z) return; const item = commItemFor(project.id, device.id); if (item) setCommAsBuilt({ projectId: project.id, item, zoneId: z.id }); else setAsBuiltFor({ zoneId: z.id, device }); }} className="inline-flex items-center gap-1 text-meta text-violet-400 cursor-pointer" title={device.asBuilt?.serialNumber ? `S/N ${device.asBuilt.serialNumber}` : "Record serial, MAC, IP, firmware and warranty"}>
                             <ClipboardList className="w-3 h-3" /> {device.asBuilt?.serialNumber ? `S/N ${device.asBuilt.serialNumber}` : "As-built details"}
                           </button>
                           {device.inventoryUnitId ? <span className="inline-flex items-center gap-1 text-meta text-emerald-400" title="An inventory unit is installed as this device"><Package className="w-3 h-3" /> From inventory</span>
@@ -326,12 +346,18 @@ export function InstallTracker({ navigate: _navigate }: { navigate: (p: Page) =>
                           </label>
                           <button onClick={() => { const z = projectZones.find(z => z.devices.some(d => d.id === device.id)); if (z) setRemoveFor({ zoneId: z.id, device }); }} className="inline-flex items-center gap-1 text-meta text-rose-400 cursor-pointer ml-auto"><Trash2 className="w-3 h-3" /> Remove</button>
                         </div>
+                        {(() => { const item = commItemFor(project.id, device.id); return item && <div className="px-3 pb-3 pl-[52px]" data-tour="it-commissioning"><CommissioningControls ctl={comm} projectId={project.id} item={item} /></div>; })()}
                       </div>
                     );
                   })}
                       </div>
                     );
                   })}
+                  {isExpanded && statusFilter === "all" && !mineOnly && (() => {
+                    const ids = new Set(projectZones.flatMap((z) => z.devices.map((d) => d.id)));
+                    const byHand = (comm.items[project.id] ?? []).filter((i) => !i.deviceId || !ids.has(i.deviceId));
+                    return <HandAddedDevices ctl={comm} projectId={project.id} items={byHand} onAsBuilt={(item) => setCommAsBuilt({ projectId: project.id, item })} />;
+                  })()}
                 </div>
               );
             })}

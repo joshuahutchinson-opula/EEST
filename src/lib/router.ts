@@ -57,8 +57,15 @@ export function readLocation(pathname = window.location.pathname, search = windo
   // Old project links (/project/<id>) keep working.
   if ((m = new RegExp(`^/project/(${UUID})$`, "i").exec(path))) { localStorage.setItem("active_project_id", m[1]); localStorage.setItem("pd_tab", "overview"); return { page: "project-detail", redirect: `/projects/${m[1]}${search}` }; }
   if ((m = new RegExp(`^/projects/(${UUID})(?:/([a-z-]+))?(?:/([a-z-]+))?$`, "i").exec(path))) {
+    const tab = (m[3] ? `${m[2]}/${m[3]}` : (m[2] || "overview")).toLowerCase();
+    // EEST-039: an old Commissioning link opens the project on the Installation page.
+    if (COMMISSIONING_TABS.has(tab)) {
+      localStorage.setItem("install_expand_project_id", m[1]);
+      localStorage.removeItem("install_focus_device"); localStorage.removeItem("install_mine_only");
+      return { page: "install-tracker", redirect: `/install?project=${m[1]}` };
+    }
     localStorage.setItem("active_project_id", m[1]);
-    localStorage.setItem("pd_tab", m[3] ? `${m[2]}/${m[3]}` : (m[2] || "overview"));
+    localStorage.setItem("pd_tab", tab);
     return { page: "project-detail" };
   }
   return { page: null };
@@ -85,15 +92,18 @@ export function pathFor(page: Page): string {
 // (still what pd_tab and the pages use); its address is /projects/<id>/<group>/<sub>.
 export const PROJECT_TAB_GROUPS: { id: string; label: string; subs: { id: string; seg: string; label: string }[] }[] = [
   { id: "overview", label: "Overview", subs: [{ id: "overview", seg: "", label: "Overview" }] },
-  { id: "work", label: "Work", subs: [{ id: "tasks", seg: "tasks", label: "Tasks" }, { id: "commissioning", seg: "commissioning", label: "Commissioning" }] },
+  { id: "work", label: "Work", subs: [{ id: "tasks", seg: "tasks", label: "Tasks" }] },
   { id: "equipment", label: "Equipment", subs: [{ id: "assets", seg: "assets", label: "Assets" }, { id: "inventory", seg: "inventory", label: "Inventory" }, { id: "procurement", seg: "procurement", label: "Procurement" }] },
   { id: "documents", label: "Documents", subs: [{ id: "documents", seg: "files", label: "Files" }, { id: "change-orders", seg: "change-orders", label: "Change orders" }, { id: "exports", seg: "exports", label: "Exports" }] },
   { id: "people", label: "People & history", subs: [{ id: "subcontractors", seg: "subcontractors", label: "Subcontractors" }, { id: "audit-log", seg: "audit-log", label: "Audit log" }] },
 ];
 export const groupOfTab = (tab: string) => PROJECT_TAB_GROUPS.find((g) => g.subs.some((s) => s.id === tab)) ?? PROJECT_TAB_GROUPS[0];
 // Tabs that were removed, and the tab their old links and remembered values open instead
-// (EEST-038: Work › Schedule opens Work › Tasks).
-const MOVED_TABS: Record<string, string> = { gantt: "tasks", schedule: "tasks", "work/schedule": "tasks", "work/gantt": "tasks" };
+// (EEST-038: Work › Schedule opens Work › Tasks). Commissioning links open the Installation page
+// (readLocation); a remembered Commissioning tab opens Tasks.
+const MOVED_TABS: Record<string, string> = { gantt: "tasks", schedule: "tasks", "work/schedule": "tasks", "work/gantt": "tasks", commissioning: "tasks", "work/commissioning": "tasks" };
+// EEST-039: commissioning moved onto the Installation page.
+const COMMISSIONING_TABS = new Set(["commissioning", "work/commissioning"]);
 // A tab id from what pd_tab or an address holds: "work/tasks", an old flat id ("assets"), or a group ("work").
 export function tabFromSegment(value: string | null | undefined): string {
   const v = (value || "overview").toLowerCase();
