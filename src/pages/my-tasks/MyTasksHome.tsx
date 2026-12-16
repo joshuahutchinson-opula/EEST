@@ -21,7 +21,8 @@ const AppLink = ({ to, className, children, title }: { to: string; className?: s
   <a href={to} title={title} onClick={(e) => { if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return; e.preventDefault(); goTo(to); }} className={className}>{children}</a>
 );
 
-export function MyTasksHome({ name, mine, rows, home, filter, setFilter, onComplete, onOpen }: {
+export function MyTasksHome({ part, name, mine, rows, home, filter, setFilter, onComplete, onOpen }: {
+  part: "top" | "today" | "side";
   name: string;
   mine: Row[]; // tasks assigned to you, and your private tasks
   rows: Row[]; // the list's rows in the current view (what the tiles and days filter)
@@ -67,7 +68,9 @@ export function MyTasksHome({ name, mine, rows, home, filter, setFilter, onCompl
   }, []);
   const installLink = (projectId: string, mineOnly: boolean) => `/install?project=${encodeURIComponent(projectId)}${mineOnly ? "&mine=1" : ""}`;
 
-  return (
+  // My Tasks lays these out (EEST-032 layout): the top full width; Today's plan above the list; the
+  // side sections in the right column on wide screens, between Today's plan and the list below lg.
+  if (part === "top") return (
     <div className="space-y-4" data-tour="mt-home">
       {/* 1. Greeting */}
       <p className="text-white text-[16px] font-bold">{greetingWord()}, {first}. {plural(dueToday.length, "task")} today, {overdue.length} overdue.</p>
@@ -101,6 +104,10 @@ export function MyTasksHome({ name, mine, rows, home, filter, setFilter, onCompl
         })}
       </div>
 
+    </div>
+  );
+  if (part === "today") return (
+    <>
       {/* 4. Today's plan */}
       <section className="space-y-1.5">
         <H2>Today's plan · {plan.length}</H2>
@@ -119,11 +126,15 @@ export function MyTasksHome({ name, mine, rows, home, filter, setFilter, onCompl
         })}
       </section>
 
+    </>
+  );
+  return (
+    <>
       {/* 6. Your projects */}
       {home && home.projects.length > 0 && (
         <section className="space-y-1.5">
           <H2>Your projects · {home.projects.length}</H2>
-          <div className="grid md:grid-cols-2 gap-2">
+          <div className="grid md:grid-cols-2 lg:grid-cols-1 gap-2">
             {home.projects.map((p) => (
               <div key={p.id} className="rounded-xl px-3 py-2.5 space-y-1.5" style={G.subtle}>
                 <div className="min-w-0"><p className="text-body font-extrabold text-white truncate">{p.name}</p><p className="text-meta text-[#8b949e] truncate">{p.client}</p></div>
@@ -199,6 +210,6 @@ export function MyTasksHome({ name, mine, rows, home, filter, setFilter, onCompl
           ))}
         </section>
       )}
-    </div>
+    </>
   );
 }

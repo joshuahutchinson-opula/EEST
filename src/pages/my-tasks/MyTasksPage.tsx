@@ -4,7 +4,7 @@ import { CheckCircle2, ExternalLink, Lock, Plus, Trash2, X } from "lucide-react"
 import { clsx } from "clsx";
 import { API } from "../../api";
 import { G } from "../../lib/constants";
-import { useAutoTutorial } from "../../lib/contexts";
+import { useAutoTutorial, useSessionUser } from "../../lib/contexts";
 import { goTo, taskPath } from "../../lib/router";
 import { fmtDay } from "../../lib/utils";
 import { Skeleton } from "../../components/Skeleton";
@@ -13,7 +13,7 @@ import { DUE_GROUPS, PRIORITY, PROGRESS, dueGroup, isOverdue, priorityOf, progre
 import { ClosingNotesDialog } from "../../components/tasks/taskPlanUi";
 import type { MyTask, MyTasksData, MyTasksHome as HomeData, Page, PrivateTask, Subcontractor, Task, TaskPlan, TaskPriority, TaskStatus, TutorialStep } from "../../types";
 import { MyTasksHome } from "./MyTasksHome";
-import { type HomeFilter, type Row, filterLabel, inFilter } from "./homeUtils";
+import { type HomeFilter, type Row, filterLabel, hasSide, inFilter } from "./homeUtils";
 
 // My Tasks (EEST-019), for technicians only: every task assigned to them across projects, the tasks
 // they created, and their private tasks (personal to-dos, seen only by them), grouped by due date.
@@ -41,6 +41,9 @@ export function MyTasksPage(_props: { navigate: (p: Page) => void }) {
   // EEST-032: the home sections above the list (read only), and the tile / day filter on the list.
   const [home, setHome] = useState<HomeData | null>(null);
   const [filter, setFilter] = useState<HomeFilter | null>(null);
+  // Where the right column sticks on wide screens: under the top bar (56px), and under the
+  // "Viewing as Tech" banner (32px) when it shows (EEST-031), with a 16px gap.
+  const stickyTop = useSessionUser().canSwitchView ? "104px" : "72px";
   const load = useCallback(() => {
     API.myTasks.home().then(setHome).catch(() => {});
     return API.myTasks.list().then(setData).catch((e) => toast.error(e instanceof Error ? e.message : "Could not load your tasks"));
@@ -118,50 +121,58 @@ export function MyTasksPage(_props: { navigate: (p: Page) => void }) {
   const privateTask = openPrivate ? data?.private.find((t) => t.id === openPrivate) : null;
 
   return (
-    <div className="px-3 md:px-5 py-4 md:py-6 max-w-[1000px] mx-auto w-full pb-24 space-y-4">
+    <div className="px-3 md:px-5 py-4 md:py-6 max-w-[1440px] mx-auto w-full pb-24 space-y-4">
       {closing && <ClosingNotesDialog onCancel={() => setClosing(null)} onComplete={(notes) => { const r = closing; setClosing(null); toggle(r, notes); }} />}
       <div><h1 className="text-white font-extrabold text-2xl md:text-3xl tracking-tight">My Tasks</h1><p className="text-[#8b949e] text-body mt-0.5">{data ? `${data.name} · ${open.length} open` : "Your tasks across projects"}</p></div>
-      {data && <MyTasksHome name={data.name} mine={mine} rows={rows} home={home} filter={filter} setFilter={setFilter} onComplete={(r) => toggle(r)} onOpen={(r) => (isPrivate(r) ? setOpenPrivate(r.id) : openProjectTask(r))} />}
-      <div className="flex items-center gap-1" data-tour="mt-views">
-        {([["assigned", "Assigned to me"], ["created", "Created by me"], ["important", "Important"]] as const).map(([v, label]) => (
-          <button key={v} onClick={() => setView(v)} className={clsx("h-8 px-3 rounded-lg text-meta font-bold cursor-pointer", view === v ? "text-white" : "text-[#8b949e]")} style={view === v ? { background: "rgba(255,255,255,0.10)" } : G.btn}>{label}</button>
-        ))}
-      </div>
-      <div className="flex gap-2" data-tour="mt-add">
-        <input value={title} onChange={(e) => setTitle(e.target.value)} onKeyDown={(e) => e.key === "Enter" && addPrivate()} placeholder="Add a private to-do, then Enter" className="flex-1 h-9 rounded-lg px-3 text-body text-[#e6edf3] focus:outline-none" style={G.input} />
-        <input type="date" value={due} onChange={(e) => setDue(e.target.value)} title="Due date (optional)" className="h-9 rounded-lg px-2 text-meta" style={{ ...G.input, colorScheme: "dark", color: "#e6edf3" }} />
-        <button onClick={addPrivate} className="h-9 px-3 rounded-lg text-meta font-bold text-white cursor-pointer flex items-center gap-1" style={{ background: "#3b82f6" }}><Plus className="w-3.5 h-3.5" /> Add</button>
-      </div>
-      {!data ? <div className="space-y-2">{[1, 2, 3].map((i) => <Skeleton key={i} className="h-12 rounded-xl" />)}</div> : (
-        <div className="space-y-4" data-tour="mt-groups">
-          {filter && (
-            <div className="flex items-center gap-2 text-meta">
-              <span className="text-[#c9d1d9] font-bold">Showing: {filterLabel(filter)}</span>
-              <button onClick={() => setFilter(null)} className="text-blue-400 hover:text-blue-300 font-bold cursor-pointer">Clear</button>
-            </div>
-          )}
-          {filteredDone ? (filteredDone.length ? <section className="space-y-1.5">{filteredDone.map(row)}</section> : <p className="text-center py-8 text-[#8b949e] text-body">Nothing completed this week in this view.</p>) : <>
-          {filter && rows.length > 0 && open.length === 0 && <p className="text-center py-8 text-[#8b949e] text-body">Nothing matches this filter in this view.</p>}
-          {rows.length === 0 && <p className="text-center py-8 text-[#8b949e] text-body">{view === "created" ? "You haven't created any tasks in the last 14 days that are still around." : view === "important" ? "Nothing Urgent or Important. Nice." : "No tasks assigned to you."}</p>}
-          {DUE_GROUPS.map((g) => {
-            const list = open.filter((r) => dueGroup(r.dueDate) === g).sort((a, b) => (a.dueDate || "").localeCompare(b.dueDate || "") || PRIORITY.findIndex((p) => p.id === a.priority) - PRIORITY.findIndex((p) => p.id === b.priority));
-            if (!list.length) return null;
-            return (
-              <section key={g} className="space-y-1.5">
-                <h2 className={clsx("text-label font-extrabold uppercase tracking-wide", g === "Overdue" ? "text-rose-400" : "text-[#8b949e]")}>{g} · {list.length}</h2>
-                {list.map(row)}
-              </section>
-            );
-          })}
-          {!filter && done.length > 0 && (
-            <section className="space-y-1.5">
-              <button onClick={() => setShowDone(!showDone)} className="text-label font-extrabold uppercase tracking-wide text-[#8b949e] hover:text-white cursor-pointer">{showDone ? "▾" : "▸"} Completed in the last 14 days · {done.length}</button>
-              {showDone && done.map(row)}
-            </section>
-          )}
-          </>}
+      {data && <MyTasksHome part="top" name={data.name} mine={mine} rows={rows} home={home} filter={filter} setFilter={setFilter} onComplete={(r) => toggle(r)} onOpen={(r) => (isPrivate(r) ? setOpenPrivate(r.id) : openProjectTask(r))} />}
+      {/* Two columns from lg (Today's plan and the list left, the side sections right, sticking under the
+          top bar); below lg one column in the same order: Today's plan, the side sections, the list. */}
+      <div className="flex flex-col gap-4 lg:grid lg:grid-cols-3 lg:grid-rows-[auto_1fr] lg:gap-x-6 lg:gap-y-4 lg:items-start" style={{ "--mt-top": stickyTop } as React.CSSProperties}>
+        {data && <div className="lg:col-span-2 lg:col-start-1 lg:row-start-1 space-y-4"><MyTasksHome part="today" name={data.name} mine={mine} rows={rows} home={home} filter={filter} setFilter={setFilter} onComplete={(r) => toggle(r)} onOpen={(r) => (isPrivate(r) ? setOpenPrivate(r.id) : openProjectTask(r))} /></div>}
+        {data && hasSide(home) && <aside className="space-y-4 lg:col-start-3 lg:row-start-1 lg:row-span-2 lg:sticky lg:top-[var(--mt-top)] lg:max-h-[calc(100vh_-_var(--mt-top)_-_16px)] lg:overflow-y-auto"><MyTasksHome part="side" name={data.name} mine={mine} rows={rows} home={home} filter={filter} setFilter={setFilter} onComplete={(r) => toggle(r)} onOpen={(r) => (isPrivate(r) ? setOpenPrivate(r.id) : openProjectTask(r))} /></aside>}
+        <div className="min-w-0 space-y-4 lg:col-span-2 lg:col-start-1 lg:row-start-2">
+        <div className="flex items-center gap-1" data-tour="mt-views">
+          {([["assigned", "Assigned to me"], ["created", "Created by me"], ["important", "Important"]] as const).map(([v, label]) => (
+            <button key={v} onClick={() => setView(v)} className={clsx("h-8 px-3 rounded-lg text-meta font-bold cursor-pointer", view === v ? "text-white" : "text-[#8b949e]")} style={view === v ? { background: "rgba(255,255,255,0.10)" } : G.btn}>{label}</button>
+          ))}
         </div>
-      )}
+        <div className="flex gap-2" data-tour="mt-add">
+          <input value={title} onChange={(e) => setTitle(e.target.value)} onKeyDown={(e) => e.key === "Enter" && addPrivate()} placeholder="Add a private to-do, then Enter" className="flex-1 h-9 rounded-lg px-3 text-body text-[#e6edf3] focus:outline-none" style={G.input} />
+          <input type="date" value={due} onChange={(e) => setDue(e.target.value)} title="Due date (optional)" className="h-9 rounded-lg px-2 text-meta" style={{ ...G.input, colorScheme: "dark", color: "#e6edf3" }} />
+          <button onClick={addPrivate} className="h-9 px-3 rounded-lg text-meta font-bold text-white cursor-pointer flex items-center gap-1" style={{ background: "#3b82f6" }}><Plus className="w-3.5 h-3.5" /> Add</button>
+        </div>
+        {!data ? <div className="space-y-2">{[1, 2, 3].map((i) => <Skeleton key={i} className="h-12 rounded-xl" />)}</div> : (
+          <div className="space-y-4" data-tour="mt-groups">
+            {filter && (
+              <div className="flex items-center gap-2 text-meta">
+                <span className="text-[#c9d1d9] font-bold">Showing: {filterLabel(filter)}</span>
+                <button onClick={() => setFilter(null)} className="text-blue-400 hover:text-blue-300 font-bold cursor-pointer">Clear</button>
+              </div>
+            )}
+            {filteredDone ? (filteredDone.length ? <section className="space-y-1.5">{filteredDone.map(row)}</section> : <p className="text-center py-8 text-[#8b949e] text-body">Nothing completed this week in this view.</p>) : <>
+            {filter && rows.length > 0 && open.length === 0 && <p className="text-center py-8 text-[#8b949e] text-body">Nothing matches this filter in this view.</p>}
+            {rows.length === 0 && <p className="text-center py-8 text-[#8b949e] text-body">{view === "created" ? "You haven't created any tasks in the last 14 days that are still around." : view === "important" ? "Nothing Urgent or Important. Nice." : "No tasks assigned to you."}</p>}
+            {DUE_GROUPS.map((g) => {
+              const list = open.filter((r) => dueGroup(r.dueDate) === g).sort((a, b) => (a.dueDate || "").localeCompare(b.dueDate || "") || PRIORITY.findIndex((p) => p.id === a.priority) - PRIORITY.findIndex((p) => p.id === b.priority));
+              if (!list.length) return null;
+              return (
+                <section key={g} className="space-y-1.5">
+                  <h2 className={clsx("text-label font-extrabold uppercase tracking-wide", g === "Overdue" ? "text-rose-400" : "text-[#8b949e]")}>{g} · {list.length}</h2>
+                  {list.map(row)}
+                </section>
+              );
+            })}
+            {!filter && done.length > 0 && (
+              <section className="space-y-1.5">
+                <button onClick={() => setShowDone(!showDone)} className="text-label font-extrabold uppercase tracking-wide text-[#8b949e] hover:text-white cursor-pointer">{showDone ? "▾" : "▸"} Completed in the last 14 days · {done.length}</button>
+                {showDone && done.map(row)}
+              </section>
+            )}
+            </>}
+          </div>
+        )}
+        </div>
+      </div>
 
       {privateTask && (
         <div className="fixed inset-0 z-[60] flex justify-end" style={{ background: "rgba(0,0,0,0.45)" }} onClick={() => setOpenPrivate(null)}>
