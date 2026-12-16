@@ -162,7 +162,7 @@ export function TaskDetailsPanel({ projectId, task, plan, subcontractors, onChan
         {copyMove && (
           <div className="rounded-xl p-3 space-y-2" style={G.subtle}>
             <p className="text-white text-body font-bold">{copyMove === "copy" ? "Copy this task (not started, checklist unticked)" : "Move this task to another project"}</p>
-            {copyMove === "move" && <p className="text-[#8b949e] text-meta">Its labels and contractor company stay behind: they belong to this project.</p>}
+            {copyMove === "move" && <p className="text-[#8b949e] text-meta">Its contractor company stays behind: it belongs to this project.</p>}
             <select value={target} onChange={(e) => setTarget(e.target.value)} className={clsx(selectCls, "w-full")} style={selectStyle}>
               {copyMove === "move" ? <option value="">Choose a project</option> : <option value={projectId}>This project</option>}
               {(projects ?? []).filter((p) => p.id !== projectId).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}

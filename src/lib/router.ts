@@ -85,19 +85,27 @@ export function pathFor(page: Page): string {
 // (still what pd_tab and the pages use); its address is /projects/<id>/<group>/<sub>.
 export const PROJECT_TAB_GROUPS: { id: string; label: string; subs: { id: string; seg: string; label: string }[] }[] = [
   { id: "overview", label: "Overview", subs: [{ id: "overview", seg: "", label: "Overview" }] },
-  { id: "work", label: "Work", subs: [{ id: "tasks", seg: "tasks", label: "Tasks" }, { id: "gantt", seg: "schedule", label: "Schedule" }, { id: "commissioning", seg: "commissioning", label: "Commissioning" }] },
+  { id: "work", label: "Work", subs: [{ id: "tasks", seg: "tasks", label: "Tasks" }, { id: "commissioning", seg: "commissioning", label: "Commissioning" }] },
   { id: "equipment", label: "Equipment", subs: [{ id: "assets", seg: "assets", label: "Assets" }, { id: "inventory", seg: "inventory", label: "Inventory" }, { id: "procurement", seg: "procurement", label: "Procurement" }] },
   { id: "documents", label: "Documents", subs: [{ id: "documents", seg: "files", label: "Files" }, { id: "change-orders", seg: "change-orders", label: "Change orders" }, { id: "exports", seg: "exports", label: "Exports" }] },
   { id: "people", label: "People & history", subs: [{ id: "subcontractors", seg: "subcontractors", label: "Subcontractors" }, { id: "audit-log", seg: "audit-log", label: "Audit log" }] },
 ];
 export const groupOfTab = (tab: string) => PROJECT_TAB_GROUPS.find((g) => g.subs.some((s) => s.id === tab)) ?? PROJECT_TAB_GROUPS[0];
-// A tab id from what pd_tab or an address holds: "work/schedule", an old flat id ("gantt"), or a group ("work").
+// Tabs that were removed, and the tab their old links and remembered values open instead
+// (EEST-038: Work › Schedule opens Work › Tasks).
+const MOVED_TABS: Record<string, string> = { gantt: "tasks", schedule: "tasks", "work/schedule": "tasks", "work/gantt": "tasks" };
+// A tab id from what pd_tab or an address holds: "work/tasks", an old flat id ("assets"), or a group ("work").
 export function tabFromSegment(value: string | null | undefined): string {
   const v = (value || "overview").toLowerCase();
+  if (MOVED_TABS[v]) return MOVED_TABS[v];
   const [g, sub] = v.split("/");
   const group = PROJECT_TAB_GROUPS.find((x) => x.id === g);
   if (group && sub) return group.subs.find((s) => s.seg === sub || s.id === sub)?.id ?? group.subs[0].id;
-  if (group) return localStorage.getItem(`pd_sub:${group.id}`) || group.subs[0].id;
+  if (group) {
+    const remembered = localStorage.getItem(`pd_sub:${group.id}`);
+    if (remembered && group.subs.some((s) => s.id === remembered)) return remembered;
+    return (remembered && MOVED_TABS[remembered]) || group.subs[0].id;
+  }
   for (const x of PROJECT_TAB_GROUPS) { const s = x.subs.find((s) => s.id === v || s.seg === v); if (s) return s.id; }
   return "overview";
 }

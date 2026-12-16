@@ -288,7 +288,7 @@ export const API = {
     maintenance: (projectId: string, id: string) => apiFetch<MaintenanceItem[]>(`/tasks/${projectId}/${id}/maintenance`),
     camsMessages: (projectId: string, id: string) => apiFetch<CamsTaskMessage[]>(`/tasks/${projectId}/${id}/cams-messages`),
     setServiced: (projectId: string, id: string, itemIds: string[], serviced: boolean) => apiFetch<MaintenanceItem[]>(`/tasks/${projectId}/${id}/maintenance`, { method: "POST", body: JSON.stringify({ itemIds, serviced }) }),
-    // EEST-019 (Planner): buckets, labels, bulk actions and a task's details.
+    // EEST-019 (Planner): buckets, bulk actions and a task's details.
     plan: (projectId: string) => apiFetch<TaskPlan>(`/tasks/${projectId}/plan`),
     addBucket: (projectId: string, name: string) => apiFetch<TaskBucket>(`/tasks/${projectId}/buckets`, { method: "POST", body: JSON.stringify({ name }) }),
     renameBucket: (projectId: string, bucketId: string, name: string) => apiFetch<TaskBucket>(`/tasks/${projectId}/buckets/${bucketId}`, { method: "PATCH", body: JSON.stringify({ name }) }),

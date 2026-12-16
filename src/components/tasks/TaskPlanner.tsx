@@ -535,7 +535,7 @@ function ScheduleView({ tasks, onOpen, onMove }: { tasks: Task[]; onOpen: (id: s
             );
           })}
         </div>
-        <p className="text-meta text-[#8b949e]">Drag a task to another day to change its due date. The Schedule tab keeps the Gantt timeline.</p>
+        <p className="text-meta text-[#8b949e]">Drag a task to another day to change its due date.</p>
       </div>
       <div className="w-48 flex-shrink-0 rounded-xl p-2 space-y-1" style={G.subtle}>
         <p className="text-meta text-[#8b949e] font-bold">No date ({undated.length})</p>
