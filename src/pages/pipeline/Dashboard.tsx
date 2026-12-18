@@ -245,7 +245,7 @@ export function Dashboard({ navigate }: { navigate: (p: Page) => void }) {
             <p className="text-[#8b949e] text-body md:text-[15px] mt-0.5">{showForecast ? "The Lead Data sheet, kept in step with the Sales pipeline" : `${pipelineProjects.length} projects`}</p>
           </div>
           {!showForecast && <div className="flex items-center gap-2">
-          <button data-tour="db-new-project" onClick={() => setShowNewProject(true)} className="flex items-center gap-1.5 h-8 px-3 md:px-4 rounded-xl text-white text-body md:text-[14px] font-extrabold cursor-pointer min-h-[44px]" style={{ background: "#3b82f6", boxShadow: "0 4px 16px rgba(59,130,246,0.35)" }}><Plus className="w-3.5 h-3.5" /> New Project</button>
+          <button data-tour="db-new-project" onClick={() => setShowNewProject(true)} className="flex items-center gap-1.5 h-8 px-3 md:px-4 rounded-xl text-white text-body md:text-[14px] font-extrabold cursor-pointer min-h-[44px]" style={{ background: "#3b82f6", boxShadow: "0 4px 16px rgba(59,130,246,0.35)" }}><Plus className="w-3.5 h-3.5" /> {pipelineType === "sales" ? "New Deal" : "New Project"}</button>
           </div>}
         </div>
         {showForecast ? null : pipelineType === "sales" ? (
@@ -276,7 +276,7 @@ export function Dashboard({ navigate }: { navigate: (p: Page) => void }) {
         {(searchTerm || idFilter || stageFilter !== "all") && <span className="text-[#8b949e] text-body">{boardProjects.length} match</span>}
       </div>
       {pipelineProjects.length === 0 ? (
-        <EmptyState icon={Layers} title="No projects yet" description={`Create your first ${pipelineType === "sales" ? "sales" : "project"} pipeline item.`} action={{ label: "New Project", onClick: () => setShowNewProject(true) }} />
+        <EmptyState icon={Layers} title="No projects yet" description={`Create your first ${pipelineType === "sales" ? "sales" : "project"} pipeline item.`} action={{ label: pipelineType === "sales" ? "New Deal" : "New Project", onClick: () => setShowNewProject(true) }} />
       ) : (
         <div className="px-3 md:px-5 py-4 md:py-5">
           {scrollThumb.widthPct < 100 && (
