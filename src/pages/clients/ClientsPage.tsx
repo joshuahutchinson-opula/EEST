@@ -18,7 +18,7 @@ import { G } from "../../lib/constants";
 import { isTechRole, useAutoTutorial, useCurrency, useRole } from "../../lib/contexts";
 import { clientLabel, clientMatches, fmtDateFull, NEW_PROJECT_PREFILL_KEY, projectStageBadge, stageBadge } from "../../lib/utils";
 import type { ClientDetail, ClientSummary, NewProjectPrefill, Page, PipelineType, TutorialStep } from "../../types";
-import { apiErrorText, ClientFormModal, SlaModal } from "./ClientModals";
+import { apiErrorText, ClientFormModal } from "./ClientModals";
 import { ClientSites } from "./ClientSites";
 
 type SortKey = "name" | "activity" | "value";
@@ -28,7 +28,7 @@ const ACTIVE_ONLY_KEY = "clients_active_only";
 
 export const CLIENTS_STEPS: TutorialStep[] = [
   { target: "clients-list", title: "Your Clients", description: "Search by name or code, keep Active only on to see clients with live projects or open deals, and sort by name, last activity or open value. Each row shows whether the client is linked to CAMS and on a Maintenance SLA. Archived clients are under More." },
-  { target: "client-header", title: "A Client's Page", description: "The header shows the CAMS link and the Maintenance SLA: click it to set whether there's an SLA, its start and end dates and visits per year, which CAMS uses for the client's service dates. Edit changes the name, code, contacts (tick who receives approval requests for change orders) and the SLA. Archive is under More." },
+  { target: "client-header", title: "A Client's Page", description: "The header shows the CAMS link and, when the client has one, its Maintenance SLA. Edit changes the name, code, contacts (tick who receives approval requests for change orders) and the Maintenance SLA (start and end dates and visits per year, which CAMS uses for the client's service dates). Archive is under More." },
   { target: "client-tabs", title: "Overview, Projects, Activity, Portal users", description: "Overview has the contacts and sites (with each site's CAMS zone), Projects lists every project and deal for the client, and Activity shows what happened recently. Clients follow their work in CAMS, their portal: Portal users (admins) is where you invite the client's people to CAMS, pick a client user's zones, disable, reset or remove them." },
 ];
 
@@ -54,10 +54,6 @@ export function ClientsPage({ navigate }: { navigate: (p: Page) => void }) {
   const [listMenu, setListMenu] = useState(false);
   const [clientMenu, setClientMenu] = useState(false);
   const [unmatched, setUnmatched] = useState(0);
-  const [slaFor, setSlaFor] = useState<ClientSummary | null>(null);
-  // One-time list (EEST-015): linked clients nobody has answered the SLA question for yet.
-  const [slaListHidden, setSlaListHidden] = useState(() => localStorage.getItem("clients_sla_list_hidden") === "1");
-  const [slaListOpen, setSlaListOpen] = useState(false);
   // Clients, the contractor companies (admins, F25), or everything CAMS (admins, F26/INT-1).
   // The details column (scrolls on its own on desktop): back to the top for each client picked.
   const detailScroll = useRef<HTMLDivElement>(null);
@@ -104,11 +100,10 @@ export function ClientsPage({ navigate }: { navigate: (p: Page) => void }) {
   };
   const refresh = () => { loadList(); if (detail) loadDetail(detail.id); };
 
-  const unanswered = useMemo(() => (tech ? [] : clients.filter((c) => c.camsLinked && !c.archived && !c.isDemo && c.sla && !c.sla.answered)), [clients, tech]);
   const dayText = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
   const slaSummary = (c: ClientSummary) => {
     const sla = c.sla;
-    if (!sla?.on) return sla?.answered === false ? "Maintenance SLA: not answered" : "No maintenance SLA";
+    if (!sla?.on) return null;
     if (!sla.running) return sla.end ? `Maintenance SLA ended ${dayText(sla.end)}` : "Maintenance SLA";
     const every = 12 / sla.visitsPerYear;
     return `Maintenance SLA${sla.end ? ` until ${dayText(sla.end)}` : ""} · every ${every === 1 ? "month" : `${every} months`}`;
@@ -163,7 +158,6 @@ export function ClientsPage({ navigate }: { navigate: (p: Page) => void }) {
     <div className="px-3 md:px-5 py-4 md:py-6 grid grid-cols-1 lg:grid-cols-[380px_1fr] lg:grid-rows-1 lg:h-[calc(100vh-3.5rem)] lg:overflow-hidden gap-4">
       {form === "add" && <ClientFormModal onClose={() => setForm(null)} onSaved={(c) => { setForm(null); loadList(); setSelectedId(c.id); }} />}
       {form === "edit" && detail && <ClientFormModal client={detail} onClose={() => setForm(null)} onSaved={() => { setForm(null); refresh(); }} />}
-      {slaFor && <SlaModal client={slaFor} onClose={() => setSlaFor(null)} onSaved={() => { setSlaFor(null); refresh(); }} />}
       <div className="space-y-3 lg:flex lg:flex-col lg:min-h-0" data-tour="clients-list">
         {viewToggle}
         <div className="flex items-center justify-between">
@@ -183,17 +177,6 @@ export function ClientsPage({ navigate }: { navigate: (p: Page) => void }) {
             )}
           </div>
         </div>
-        {!slaListHidden && unanswered.length > 0 && (
-          <div className="rounded-xl text-body" style={{ background: "rgba(245,158,11,0.10)", border: "1px solid rgba(245,158,11,0.25)" }}>
-            <div className="flex items-center gap-2 px-3 h-9">
-              <button onClick={() => setSlaListOpen(!slaListOpen)} className="flex-1 text-left text-amber-200 font-bold cursor-pointer truncate">SLA: not answered for {unanswered.length} linked client{unanswered.length === 1 ? "" : "s"}</button>
-              <button onClick={() => { localStorage.setItem("clients_sla_list_hidden", "1"); setSlaListHidden(true); }} className="text-[#8b949e] text-meta cursor-pointer hover:text-white">Hide</button>
-            </div>
-            {slaListOpen && <div className="px-2 pb-2">{unanswered.map((c) => (
-              <button key={c.id} onClick={() => { setSelectedId(c.id); setSlaFor(c); }} className="w-full text-left px-2 py-1 rounded-lg text-meta text-white hover:bg-white/[0.06] cursor-pointer">{clientLabel(c)} <span className="text-[#8b949e]">· set SLA</span></button>
-            ))}</div>}
-          </div>
-        )}
         <div className="flex items-center gap-2 h-9 px-3 rounded-xl" style={G.input}><Search className="w-3.5 h-3.5 text-[#8b949e]" /><input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search by name or code" className="flex-1 bg-transparent text-white text-body focus:outline-none" /></div>
         <div className="flex items-center gap-3 flex-wrap text-meta">
           <label className="flex items-center gap-1.5 text-[#c9d1d9] cursor-pointer"><input type="checkbox" checked={activeOnly} onChange={(e) => setActiveOnly(e.target.checked)} /> Active only</label>
@@ -246,10 +229,8 @@ export function ClientsPage({ navigate }: { navigate: (p: Page) => void }) {
                     {/* INT-9: created in CAMS with only its code; or linked with no code (CAMS keeps its old name). */}
                     {detail.fullNameNeeded && <button onClick={() => setForm("edit")} className="flex items-center gap-1 text-amber-300 font-bold cursor-pointer hover:underline"><AlertTriangle className="w-3.5 h-3.5" /> Add the full name</button>}
                     {detail.camsLinked && !detail.code && <button onClick={() => setForm("edit")} className="flex items-center gap-1 text-amber-300 font-bold cursor-pointer hover:underline"><AlertTriangle className="w-3.5 h-3.5" /> Needs a code for CAMS</button>}
-                    <button onClick={() => setSlaFor(detail)} className={clsx("flex items-center gap-1.5 font-bold cursor-pointer hover:underline", detail.sla?.running ? "text-emerald-300" : detail.sla?.answered === false ? "text-amber-300" : "text-[#c9d1d9]")} title="On a running maintenance SLA, CAMS Service Due books maintenance visits for this client at its visits per year. Otherwise it makes a sales lead.">
-                      <span className={clsx("w-7 h-4 rounded-full relative flex-shrink-0", detail.sla?.running ? "bg-emerald-500/70" : "bg-white/15")}><span className={clsx("absolute top-0.5 w-3 h-3 rounded-full bg-white", detail.sla?.running ? "left-3.5" : "left-0.5")} /></span>
-                      {slaSummary(detail)}
-                    </button>
+                    {/* EEST-048: read-only; the SLA is set in Edit client. Nothing when there's none. */}
+                    {slaSummary(detail) && <span className={clsx("font-bold", detail.sla?.running ? "text-emerald-300" : "text-[#c9d1d9]")} title="On a running maintenance SLA, CAMS Service Due books maintenance visits for this client at its visits per year. Otherwise it makes a sales lead.">{slaSummary(detail)}</span>}
                   </div>
                 )}
               </div>

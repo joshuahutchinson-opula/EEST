@@ -5,7 +5,6 @@ import { clsx } from "clsx";
 import { Loader2, Plus, Trash2, X } from "lucide-react";
 import { API, ApiError } from "../../api";
 import { G } from "../../lib/constants";
-import { clientLabel } from "../../lib/utils";
 import type { ClientContact, ClientSlaInput, ClientSummary } from "../../types";
 import { setClientLogos, useClientLogos } from "../../components/ClientLogo";
 import { ClientLogoFields, logoDraftOf, logoInputOf, type LogoDraft } from "./ClientLogoFields";
@@ -63,31 +62,6 @@ export function SlaFields({ value, onChange }: { value: SlaDraft; onChange: (d: 
       )}
       {value.has && <p className="text-[#8b949e] text-meta">Sent to CAMS, where it sets how often this client's devices are due for service. Leave End empty for an SLA with no end date.</p>}
     </div>
-  );
-}
-
-// The client page's SLA switch opens this: the same fields, saved on their own.
-export function SlaModal({ client, onClose, onSaved }: { client: ClientSummary; onClose: () => void; onSaved: () => void }) {
-  const [sla, setSla] = useState<SlaDraft>(() => slaDraftOf(client));
-  const [saving, setSaving] = useState(false);
-  const error = slaDraftError(sla);
-  const save = async () => {
-    if (error || saving) return;
-    setSaving(true);
-    try { await API.clients.update(client.id, { sla: slaInputOf(sla) }); toast.success("Maintenance SLA saved"); onSaved(); }
-    catch (err) { toast.error(apiErrorText(err, "Failed to save the SLA")); setSaving(false); }
-  };
-  return (
-    <Modal title={`Maintenance SLA: ${client.name}`} onClose={onClose}>
-      <div className="space-y-4">
-        <SlaFields value={sla} onChange={setSla} />
-        {error && <p className="text-amber-300 text-meta">{error}</p>}
-        <div className="flex gap-2 pt-1">
-          <button type="button" onClick={onClose} className="flex-1 h-10 rounded-xl text-[#8b949e] text-[14px] font-bold cursor-pointer" style={G.btn}>Cancel</button>
-          <button type="button" onClick={save} disabled={!!error || saving} className="flex-1 h-10 rounded-xl text-white text-[14px] font-extrabold cursor-pointer disabled:opacity-40 flex items-center justify-center gap-1.5" style={{ background: "#3b82f6" }}>{saving && <Loader2 className="w-3.5 h-3.5 animate-spin" />}Save</button>
-        </div>
-      </div>
-    </Modal>
   );
 }
 
