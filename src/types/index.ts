@@ -269,12 +269,14 @@ export interface InstallDevice { id: string; name: string; type: "camera" | "acc
 export type CamsImportType = "cameras" | "doors" | "servers" | "storage" | "switches" | "intrusion" | "stations" | "monitors" | "software" | "other_equipment";
 export interface CamsPlan {
   camsClientId: number | null;
-  zoneChoices: Record<string, string>;
   zones: { id: string; name: string; devices: { id: string; name: string; status: InstallStatus; sentAt: string | null; camsType: CamsImportType | null; skipReason: string | null }[] }[];
 }
 export interface CamsSendResult { imported: Partial<Record<CamsImportType, number>>; total: number; created?: number; updated?: number; errors: { type: CamsImportType; error: string }[]; createdZones: string[] }
 
-export interface InstallZone { id: string; name: string; devices: InstallDevice[]; projectId?: string; isQuickSupport?: boolean; doors?: InstallDoor[] }
+// INT-12: what the one-time matching of install zones to client sites did.
+export interface SiteMatchingReport { at: string; byMapping: string[]; byName: string[]; created: string[]; restored: string[]; noSite: number; noClient: string[] }
+// INT-12: an install zone is the project's place at a client site (siteId); name is the site's name.
+export interface InstallZone { id: string; name: string; siteId?: string; devices: InstallDevice[]; projectId?: string; isQuickSupport?: boolean; doors?: InstallDoor[] }
 
 export type DeviceTag = "LPR" | "Night Vision" | "Thermal" | "PTZ" | "Panoramic" | "WDR" | "Lightfinder" | "IR" | "4K" | "8MP" | "Indoor" | "Outdoor";
 

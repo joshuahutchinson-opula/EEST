@@ -87,7 +87,7 @@ const userAction = (method: "PUT" | "POST" | "DELETE", path: (id: number) => str
   };
 
 router.put("/:id/zones", userAction("PUT", (id) => `/my-team/${id}/zones`,
-  (req) => ({ zone_ids: Array.isArray(req.body?.zoneIds) ? req.body.zoneIds.map(posInt).filter((n: number | null) => n != null) : [] }), "update zones"));
+  (req) => ({ zone_ids: Array.isArray(req.body?.zoneIds) ? req.body.zoneIds.map(posInt).filter((n: number | null) => n != null) : [] }), "update sites"));
 router.put("/:id/name", userAction("PUT", (id) => `/my-team/${id}/name`,
   (req) => ({ first_name: req.body?.firstName, last_name: req.body?.lastName }), "update the name"));
 router.put("/:id/status", (req, res, next) => {

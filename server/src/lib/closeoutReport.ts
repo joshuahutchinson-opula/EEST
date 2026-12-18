@@ -5,6 +5,7 @@ import { loadProjectWorkbook } from "./workbookData";
 import { commissioningDeviceBlocks, equipmentSections } from "./docxDocuments";
 import { Block, buildReport, preloadPhotos, reportIntro, bodyText, dataTable, totalsTable, sectionHeading } from "./reportTemplate";
 import { fmtMoney } from "./money";
+import { siteLabel } from "./installSites";
 
 // Internal close-out report for a finished (or commissioning) project: summary and stage
 // timeline, quoted vs final value, equipment, commissioning results with as-installed photos,
@@ -31,7 +32,7 @@ export async function buildCloseoutReport(projectId: string): Promise<{ buffer: 
       [projectId]
     ),
     pool.query(
-      `SELECT z.name AS zone, d.name, d.type, d.location, d.status, d.serial_number, d.mac_address, d.ip_address, d.firmware, d.warranty_expiry FROM install_devices d JOIN install_zones z ON z.id = d.zone_id
+      `SELECT ${siteLabel("z")} AS zone, d.name, d.type, d.location, d.status, d.serial_number, d.mac_address, d.ip_address, d.firmware, d.warranty_expiry FROM install_devices d JOIN install_zones z ON z.id = d.zone_id
        WHERE z.project_id = $1 ORDER BY z.sort_order, z.name, d.name`,
       [projectId]
     ),
@@ -106,7 +107,7 @@ export async function buildCloseoutReport(projectId: string): Promise<{ buffer: 
   if (installed.rows.length) {
     body.push(sectionHeading(`Installed Devices (${installed.rows.filter((d) => d.status === "complete").length} of ${installed.rows.length} complete)`));
     body.push(dataTable(
-      [{ header: "Zone", width: 20 }, { header: "Device", width: 30 }, { header: "Type", width: 15 }, { header: "Location", width: 20 }, { header: "Status", width: 15 }],
+      [{ header: "Site", width: 20 }, { header: "Device", width: 30 }, { header: "Type", width: 15 }, { header: "Location", width: 20 }, { header: "Status", width: 15 }],
       installed.rows.map((d) => [d.zone, d.name, d.type, d.location || "—", d.status])
     ));
     const recorded = installed.rows.filter((d) => d.serial_number || d.mac_address || d.ip_address || d.firmware || d.warranty_expiry);

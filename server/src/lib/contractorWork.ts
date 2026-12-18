@@ -2,6 +2,7 @@ import type { PoolClient } from "pg";
 import pool from "../db";
 import { PortalError } from "./portal";
 import { bucketsFor } from "./taskPlan";
+import { siteLabel } from "./installSites";
 
 // EEST-028: "Add to a project" for a contractor company. For each project: the whole zones and
 // device types it is doing (devices already with another contractor are left alone), a few tasks,
@@ -61,7 +62,7 @@ export async function projectWorkOptions(projectId: string, companyId: string | 
   const p = (await pool.query(`SELECT id, name FROM projects WHERE id::text = $1 AND ${ACTIVE_PROJECT}`, [projectId])).rows[0];
   if (!p) throw new PortalError("That isn't an active project", 404);
   const rows = (await pool.query(
-    `SELECT z.id, z.name, d.type,
+    `SELECT z.id, ${siteLabel("z")} AS name, d.type,
             COUNT(d.id)::int AS total,
             COUNT(d.id) FILTER (WHERE d.subcontractor_id IS NULL)::int AS free,
             COUNT(d.id) FILTER (WHERE d.subcontractor_id IS NOT NULL AND s.contractor_company_id::text IS NOT DISTINCT FROM $2::text AND $2::text IS NOT NULL)::int AS mine

@@ -57,11 +57,12 @@ export const camsKindOf = (row: KindRow): CamsImportType | null => {
   return "type" in t ? t.type : null;
 };
 export const NO_DOOR_REASON = "Pick the door it belongs to (As-built details) before it can go to CAMS";
+export const NO_SITE_REASON = "No site: give it a site on the project's Equipment before it can go to CAMS";
 
 const jamaicaDate = (v: unknown) => (v ? new Date(v as string).toLocaleDateString("en-CA", { timeZone: "America/Jamaica" }) : null);
 const isoDate = (v: unknown) => (v ? new Date(v as string).toISOString().slice(0, 10) : null);
 
-export interface DeviceTarget { clientId: number; zoneName?: string | null }
+export interface DeviceTarget { clientId: number }
 
 // A sensor type for CAMS's intrusion list, from the device's name.
 // R1: what an Other equipment item is, for CAMS's Type column.
@@ -81,14 +82,16 @@ const sensorTypeFor = (name: string) =>
   /keypad/i.test(name) ? "Keypad" : /siren|strobe|sounder/i.test(name) ? "Siren" : /panel/i.test(name) ? "Panel" : /pir|motion|sensor|detector|contact|glass/i.test(name) ? "Sensor" : "";
 
 // What CAMS needs for one device: { payload } or { skip } with the reason. target overrides the
-// CAMS client and zone (the manual Send to CAMS picks them); otherwise they come from the links.
+// CAMS client (Send to CAMS can pick it); otherwise it comes from the link. The site is the device's.
 export async function devicePayload(deviceId: string, actor?: string, target?: DeviceTarget): Promise<{ payload: any; projectId: string; name: string } | { skip: string; permanent: boolean }> {
   const d = (await pool.query(
     `SELECT idv.*, z.name AS zone_name, z.project_id, p.name AS project_name, p.is_demo, p.client_id,
-            c.cams_client_id AS client_cams_id, cpc.cams_client_id AS override_cams_id, cs.cams_zone_id,
+            c.cams_client_id AS client_cams_id, cpc.cams_client_id AS override_cams_id,
+            zs.name AS site_name, zs.cams_zone_id AS site_cams_zone_id, cs.name AS project_site_name, cs.cams_zone_id AS project_site_cams_zone_id,
             ${DEVICE_KIND_COLUMNS}, dv.manufacturer, dv.model, dv.resolution
      FROM install_devices idv JOIN install_zones z ON z.id = idv.zone_id JOIN projects p ON p.id = z.project_id
      LEFT JOIN clients c ON c.id = p.client_id
+     LEFT JOIN client_sites zs ON zs.id = z.site_id
      LEFT JOIN client_sites cs ON cs.id = p.site_id
      LEFT JOIN cams_project_clients cpc ON cpc.project_id = p.id
      ${DEVICE_KIND_SQL}
@@ -102,11 +105,15 @@ export async function devicePayload(deviceId: string, actor?: string, target?: D
   if (type === "doors" && !doors.length) return { skip: NO_DOOR_REASON, permanent: true };
   const clientId: number | null = target?.clientId ?? d.override_cams_id ?? d.client_cams_id ?? null;
   if (!clientId) return { skip: "The project's client isn't linked to a CAMS client (Clients › CAMS)", permanent: true };
-  // Zone: the one picked on a send, else one remembered for this install zone, else the project's
-  // site's CAMS zone (only when the device goes to the client's own CAMS client), else the install zone's name.
-  let zoneName = target?.zoneName || null;
-  if (!zoneName) zoneName = (await pool.query(`SELECT cams_zone FROM cams_zone_choices WHERE cams_client_id = $1 AND eest_zone_name = $2`, [clientId, d.zone_name])).rows[0]?.cams_zone ?? null;
-  const zoneId = !zoneName && d.cams_zone_id && clientId === d.client_cams_id ? d.cams_zone_id : null;
+  // INT-12: the device goes to its site (the project's site when it has none). The site's CAMS zone
+  // by id when the device goes to the client's own CAMS client, otherwise by the site's name.
+  let zoneName: string | null = null, siteZone: number | null = null;
+  if (d.site_name) { zoneName = d.site_name; siteZone = d.site_cams_zone_id; }
+  // A group that isn't a client site yet (a project with no client): its own name, as before.
+  else if (d.zone_name !== "Unassigned") zoneName = d.zone_name;
+  else if (d.project_site_name) { zoneName = d.project_site_name; siteZone = d.project_site_cams_zone_id; }
+  if (!zoneName && type !== "software") return { skip: NO_SITE_REASON, permanent: true };
+  const zoneId = siteZone && clientId === d.client_cams_id ? siteZone : null;
   const installedOn = jamaicaDate(d.completed_at) || jamaicaDate(new Date().toISOString());
   const s = (v: unknown) => (v == null ? "" : String(v));
   const common = { name: d.name, comments: s(d.notes) };
@@ -139,7 +146,7 @@ export async function devicePayload(deviceId: string, actor?: string, target?: D
   return {
     projectId: d.project_id, name: d.name,
     payload: {
-      eest_device_id: d.id, type, client_id: clientId, ...(zoneId ? { zone_id: zoneId } : {}), zone: zoneName || d.zone_name, fields,
+      eest_device_id: d.id, type, client_id: clientId, ...(zoneId ? { zone_id: zoneId } : {}), zone: zoneName || "", fields,
       ...(part ? { part, doors: doors.map((x) => ({ eest_door_id: x.id, name: x.name, door_swing: s(x.doorSwing), access_type: s(x.accessType), anti_passback: s(x.antiPassback) })) } : {}),
       source: { installed_by: d.assignee || actor || "", installed_on: installedOn, project_id: d.project_id, project_name: d.project_name, project_url: absoluteLink(projectLink(d.project_id)), serial: s(d.serial_number), firmware: s(d.firmware) },
     },

@@ -41,7 +41,7 @@ export function InviteFields({ value, onChange, zones, roleFixed }: { value: Inv
               <button key={r} type="button" onClick={() => onChange({ ...value, role: r })} className={clsx("h-8 px-3 rounded-lg text-body font-bold cursor-pointer", value.role === r ? "text-white" : "text-[#8b949e]")} style={value.role === r ? { background: "#3b82f6" } : G.btn}>{roleLabel(r)}</button>
             ))}
           </div>
-          <p className="text-[#8b949e] text-meta mt-1">{value.role === "client_admin" ? "Sees all of the client's sites and manages their own team in CAMS." : "Sees only the zones you pick."}</p>
+          <p className="text-[#8b949e] text-meta mt-1">{value.role === "client_admin" ? "Sees all of the client's sites and manages their own team in CAMS." : "Sees only the sites you pick."}</p>
         </div>
       )}
       {value.role === "client_user" && zones && <ZonePicker zones={zones} value={value.zoneIds} onChange={(zoneIds) => onChange({ ...value, zoneIds })} />}
@@ -52,8 +52,8 @@ export function InviteFields({ value, onChange, zones, roleFixed }: { value: Inv
 function ZonePicker({ zones, value, onChange }: { zones: { id: number; name: string }[]; value: number[]; onChange: (ids: number[]) => void }) {
   return (
     <div>
-      <label className={labelCls}>Zones</label>
-      {zones.length === 0 ? <p className="text-[#8b949e] text-meta">This client has no zones in CAMS yet.</p> : (
+      <label className={labelCls}>Sites they can see</label>
+      {zones.length === 0 ? <p className="text-[#8b949e] text-meta">This client has no sites in CAMS yet.</p> : (
         <div className="max-h-44 overflow-y-auto rounded-xl p-2 space-y-1" style={G.input}>
           {zones.map((z) => (
             <label key={z.id} className="flex items-center gap-2 text-body text-white cursor-pointer">
@@ -170,8 +170,8 @@ export function ClientPortalUsers({ clientId, clientName, linked, onLink }: { cl
   const saveZones = async () => {
     if (!zonesFor) return;
     setSaving(true);
-    try { await API.camsUsers.setZones(zonesFor.id, zoneIds); toast.success("Zones updated"); setZonesFor(null); load(); }
-    catch (e) { toast.error(apiErrorText(e, "Failed to update zones")); }
+    try { await API.camsUsers.setZones(zonesFor.id, zoneIds); toast.success("Sites updated"); setZonesFor(null); load(); }
+    catch (e) { toast.error(apiErrorText(e, "Failed to update sites")); }
     setSaving(false);
   };
   const saveName = async () => {
@@ -193,7 +193,7 @@ export function ClientPortalUsers({ clientId, clientName, linked, onLink }: { cl
         </Modal>
       )}
       {zonesFor && (
-        <Modal title={`Zones for ${personName(zonesFor) || zonesFor.email}`} onClose={() => setZonesFor(null)}>
+        <Modal title={`Sites for ${personName(zonesFor) || zonesFor.email}`} onClose={() => setZonesFor(null)}>
           <ZonePicker zones={data?.zones ?? []} value={zoneIds} onChange={setZoneIds} />
           <SaveRow onCancel={() => setZonesFor(null)} onSave={saveZones} saving={saving} label="Save" />
         </Modal>
@@ -219,11 +219,11 @@ export function ClientPortalUsers({ clientId, clientName, linked, onLink }: { cl
             <div key={u.id} className="flex items-center gap-3 px-5 py-3 flex-wrap md:flex-nowrap" style={{ borderBottom: "1px solid rgba(255,255,255,0.04)" }}>
               <div className="flex-1 min-w-[180px]"><PersonCell p={u} /></div>
               <div className="text-meta text-[#c9d1d9] w-28">{roleLabel(u.role)}</div>
-              <div className="text-meta text-[#8b949e] w-40 truncate" title={u.zones.join(", ")}>{u.role === "client_admin" ? "All zones" : u.zones.length ? u.zones.join(", ") : "No zones"}</div>
+              <div className="text-meta text-[#8b949e] w-40 truncate" title={u.zones.join(", ")}>{u.role === "client_admin" ? "All sites" : u.zones.length ? u.zones.join(", ") : "No sites"}</div>
               <span className={clsx("text-meta font-extrabold px-2 py-0.5 rounded-full", statusCls(u.status))}>{statusLabel(u.status)}</span>
               <div className="text-meta text-[#8b949e] w-36">Added {fmtDateFull(u.created_at)}<br />Walkthrough: {u.onboarded_at ? "done" : "not yet"}</div>
               <div className="flex items-center gap-1 ml-auto">
-                {u.role === "client_user" && <button onClick={() => { setZonesFor(u); setZoneIds(u.zones.map((n) => data.zones.find((z) => z.name === n)?.id).filter((id): id is number => id != null)); }} className="h-7 px-2 rounded-lg text-meta font-bold text-[#c9d1d9] cursor-pointer flex items-center gap-1" style={G.btn}><MapPin className="w-3 h-3" /> Zones</button>}
+                {u.role === "client_user" && <button onClick={() => { setZonesFor(u); setZoneIds(u.zones.map((n) => data.zones.find((z) => z.name === n)?.id).filter((id): id is number => id != null)); }} className="h-7 px-2 rounded-lg text-meta font-bold text-[#c9d1d9] cursor-pointer flex items-center gap-1" style={G.btn}><MapPin className="w-3 h-3" /> Sites</button>}
                 <button onClick={() => { setNameFor(u); setName({ first: u.first_name ?? "", last: u.last_name ?? "" }); }} className="h-7 px-2 rounded-lg text-meta font-bold text-[#c9d1d9] cursor-pointer flex items-center gap-1" style={G.btn}><Pencil className="w-3 h-3" /> Name</button>
                 <RowMenu items={userMenu(u)} />
               </div>
@@ -238,7 +238,7 @@ export function ClientPortalUsers({ clientId, clientName, linked, onLink }: { cl
             <div key={i.id} className="flex items-center gap-3 px-5 py-3" style={{ borderBottom: "1px solid rgba(255,255,255,0.04)" }}>
               <div className="flex-1 min-w-0"><PersonCell p={i} /></div>
               <div className="text-meta text-[#c9d1d9] w-28">{roleLabel(i.role)}</div>
-              <div className="text-meta text-[#8b949e] w-40 truncate">{i.role === "client_user" ? (i.zones.length ? i.zones.join(", ") : "No zones") : ""}</div>
+              <div className="text-meta text-[#8b949e] w-40 truncate">{i.role === "client_user" ? (i.zones.length ? i.zones.join(", ") : "No sites") : ""}</div>
               <div className="text-meta text-[#8b949e] w-36">Expires {fmtDateFull(i.expires_at)}</div>
               <RowMenu items={inviteMenu(i)} />
             </div>

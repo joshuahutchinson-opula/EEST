@@ -6,6 +6,7 @@ import { buildPdf, buildXlsx, PdfBlock } from "./exportFiles";
 import { PO_STAGE_LABELS, PoStage, isLate } from "./procurementMath";
 import { readStoredFile } from "./storage";
 import { projectClientLogo } from "./clientLogos";
+import { siteLabel } from "./installSites";
 
 // Project exports (F35). Each export applies the same role rules as its screen, in its own queries:
 // technicians get Projects-pipeline work only, and no money, sales or client contacts.
@@ -52,7 +53,7 @@ async function projectFor(ctx: Ctx) {
 
 async function zoneProgress(projectId: string) {
   return (await pool.query(
-    `SELECT z.name, COUNT(d.id)::int AS total,
+    `SELECT ${siteLabel("z")} AS name, COUNT(d.id)::int AS total,
        COUNT(d.id) FILTER (WHERE d.status = 'complete')::int AS installed,
        COUNT(d.id) FILTER (WHERE cc.status = 'pass')::int AS commissioned
      FROM install_zones z
@@ -63,7 +64,7 @@ async function zoneProgress(projectId: string) {
 }
 
 const projectStatus: ExportDef = {
-  key: "project-status", label: "Project status report", description: "Stage, progress by zone, open tasks, procurement and recent photos.", format: "pdf",
+  key: "project-status", label: "Project status report", description: "Stage, progress by site, open tasks, procurement and recent photos.", format: "pdf",
   async build(ctx) {
     const p = await projectFor(ctx);
     const zones = await zoneProgress(p.id);
@@ -88,8 +89,8 @@ const projectStatus: ExportDef = {
       { kind: "text", text: `Stage: ${label(PROJECT_STAGE_LABELS, p.project_stage) || label(SALES_STAGE_LABELS, p.stage)}${p.due_date ? ` · Due ${fmtDay(p.due_date)}` : ""}${p.assignee_name ? ` · Project lead ${p.assignee_name}` : ""}` },
       { kind: "text", text: total ? `${Math.round((done / (2 * total)) * 100)}% complete across ${total} device${total === 1 ? "" : "s"} (installed and commissioned).` : "No devices on this project yet.", muted: !total },
       ...(p.summary ? [{ kind: "text" as const, text: p.summary, muted: true }] : []),
-      { kind: "heading", text: "Progress by zone" },
-      { kind: "bars", rows: zones.filter((z) => z.total > 0).map((z) => ({ label: z.name, pct: (z.installed + z.commissioned) / (2 * z.total), detail: `${z.installed}/${z.total} installed · ${z.commissioned} commissioned` })), empty: "No zones yet." },
+      { kind: "heading", text: "Progress by site" },
+      { kind: "bars", rows: zones.filter((z) => z.total > 0).map((z) => ({ label: z.name, pct: (z.installed + z.commissioned) / (2 * z.total), detail: `${z.installed}/${z.total} installed · ${z.commissioned} commissioned` })), empty: "No sites yet." },
       { kind: "heading", text: `Open tasks (${tasks.length})` },
       { kind: "table", empty: "No open tasks.", table: {
         columns: [{ header: "Task", width: 46 }, { header: "Assignee", width: 16 }, { header: "Status", width: 13 }, { header: "Priority", width: 11 }, { header: "Due", width: 14 }],
@@ -109,7 +110,7 @@ const projectStatus: ExportDef = {
 
 async function deviceRows(projectId: string) {
   return (await pool.query(
-    `SELECT z.name AS zone, d.name, d.type, d.location, d.status, d.serial_number, d.mac_address, d.ip_address, d.assignee, d.completed_at, d.notes,
+    `SELECT ${siteLabel("z")} AS zone, d.name, d.type, d.location, d.status, d.serial_number, d.mac_address, d.ip_address, d.assignee, d.completed_at, d.notes,
        cc.status AS commissioned, cc.updated_at AS commissioned_at, cc.notes AS commissioning_notes
      FROM install_devices d JOIN install_zones z ON z.id = d.zone_id
      LEFT JOIN LATERAL (SELECT status, updated_at, notes FROM commissioning_checklists c WHERE c.device_id = d.id::text ORDER BY c.updated_at DESC LIMIT 1) cc ON TRUE
@@ -118,7 +119,7 @@ async function deviceRows(projectId: string) {
 }
 
 const deviceList: ExportDef = {
-  key: "devices", label: "Device and install list", description: "Zone, device, status, serial, installed by and date, commissioned.", format: "xlsx",
+  key: "devices", label: "Device and install list", description: "Site, device, status, serial, installed by and date, commissioned.", format: "xlsx",
   async build(ctx) {
     const p = await projectFor(ctx);
     const rows = (await deviceRows(p.id)).map((d) => ({
@@ -126,7 +127,7 @@ const deviceList: ExportDef = {
       installedBy: d.completed_at ? d.assignee : "", installedAt: d.completed_at, commissioned: d.commissioned ? label(STATUS_LABELS, d.commissioned) : "", commissionedAt: d.commissioned === "pass" ? d.commissioned_at : null,
     }));
     const buffer = await buildXlsx({ clientLogo: await projectClientLogo(p.id), title: `${p.name} — Devices`, subtitle: [p.client], sheets: [{ name: "Devices", rows, columns: [
-      { header: "Zone", key: "zone", width: 20 }, { header: "Device", key: "name", width: 26 }, { header: "Type", key: "type", width: 16 }, { header: "Location", key: "location", width: 22 },
+      { header: "Site", key: "zone", width: 20 }, { header: "Device", key: "name", width: 26 }, { header: "Type", key: "type", width: 16 }, { header: "Location", key: "location", width: 22 },
       { header: "Status", key: "status", width: 13 }, { header: "Serial", key: "serial", width: 18 }, { header: "MAC", key: "mac", width: 18 }, { header: "IP", key: "ip", width: 15 },
       { header: "Installed by", key: "installedBy", width: 15 }, { header: "Installed", key: "installedAt", type: "date", width: 13 },
       { header: "Commissioned", key: "commissioned", width: 14 }, { header: "Commissioned on", key: "commissionedAt", type: "date", width: 16 },

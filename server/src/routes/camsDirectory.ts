@@ -69,14 +69,14 @@ router.post("/sites", keyed, async (req: Request, res: Response) => {
     const linked = (await pool.query(`SELECT id FROM client_sites WHERE cams_zone_id = $1`, [zoneId])).rows[0];
     if (linked) return res.json({ eest_site_id: linked.id });
     const same = (await pool.query(`SELECT id, cams_zone_id FROM client_sites WHERE client_id = $1 AND lower(trim(name)) = lower($2)`, [client.id, name])).rows[0];
-    if (same && same.cams_zone_id) return res.status(409).json({ error: `Site ${name} is already linked to another CAMS zone` });
+    if (same && same.cams_zone_id) return res.status(409).json({ error: `Site ${name} is already linked to another CAMS site` });
     if (same) {
       await pool.query(`UPDATE client_sites SET cams_zone_id = $1, updated_at = NOW() WHERE id = $2`, [zoneId, same.id]);
-      await logCamsLink("CAMS link", `Site ${name} (${client.name}) linked to its CAMS zone.`, VIA);
+      await logCamsLink("CAMS link", `Site ${name} (${client.name}) linked to its CAMS site.`, VIA);
       return res.json({ eest_site_id: same.id });
     }
     const created = (await pool.query(`INSERT INTO client_sites (client_id, name, cams_zone_id) VALUES ($1, $2, $3) RETURNING id`, [client.id, name, zoneId])).rows[0];
-    await logCamsLink("CAMS link", `Site ${name} (${client.name}) created from a CAMS zone and linked.`, VIA);
+    await logCamsLink("CAMS link", `Site ${name} (${client.name}) created from a CAMS site and linked.`, VIA);
     res.status(201).json({ eest_site_id: created.id });
   } catch (err) {
     console.error("POST /integrations/cams/sites error:", err);

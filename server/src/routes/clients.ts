@@ -407,6 +407,8 @@ router.patch("/sites/:siteId", requireAdmin, async (req: Request, res: Response)
     );
     if (result.rows.length === 0) { await db.query("ROLLBACK"); return res.status(404).json({ error: "Site not found" }); }
     if (name) await db.query(`UPDATE projects SET location = $2, updated_at = NOW() WHERE site_id = $1`, [result.rows[0].id, name]);
+    // INT-12: the site's place on each project's installation shows its name.
+    if (name) await db.query(`UPDATE install_zones SET name = $2 WHERE site_id = $1`, [result.rows[0].id, name]);
     await db.query("COMMIT");
     // A renamed site renames its CAMS zone (and the zone on its assets) (INT-1).
     if (name && (await pool.query(`SELECT 1 FROM clients WHERE id = $1 AND cams_client_id IS NOT NULL`, [result.rows[0].client_id])).rows.length) queueCams("site", result.rows[0].id, sessionUserName(req));

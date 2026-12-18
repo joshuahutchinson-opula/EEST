@@ -108,7 +108,7 @@ export function AsBuiltModal({ deviceName, value, onSave, onClose, camsKind, cam
               </div>
             ) : (
               <label className="block text-[#8b949e] text-meta font-bold">Door
-                <input list="asbuilt-zone-doors" value={typed} onChange={(e) => pickDoor(e.target.value)} placeholder="Pick a door in this zone or type a new one" className={input} style={G.input} />
+                <input list="asbuilt-zone-doors" value={typed} onChange={(e) => pickDoor(e.target.value)} placeholder="Pick a door at this site or type a new one" className={input} style={G.input} />
                 <datalist id="asbuilt-zone-doors">{(zoneDoors || []).map((x) => <option key={x.id} value={x.name} />)}</datalist>
               </label>
             )}

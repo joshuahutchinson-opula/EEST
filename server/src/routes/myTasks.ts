@@ -5,6 +5,7 @@ import { teamMemberForEmail } from "../lib/team";
 import { demoClause } from "../lib/demo";
 import { setTaskDigest, taskDigestOn } from "../lib/alerts";
 import { PRIORITIES, STATUSES, mentionedNames } from "../lib/taskPlan";
+import { siteLabel } from "../lib/installSites";
 
 // /api/my-tasks (EEST-019): a technician's My Tasks: every task assigned to them on projects they can
 // reach, the tasks they created, and their private tasks (personal to-dos with no project, seen only
@@ -89,7 +90,7 @@ router.get("/home", async (req: Request, res: Response) => {
          WHERE p.deleted_at IS NULL AND p.pipeline_type = 'project'${demo} AND (mt.project_id IS NOT NULL OR md.project_id IS NOT NULL)
          ORDER BY mt.next_due NULLS LAST, lower(p.name)`, [name]),
       pool.query(
-        `SELECT p.id AS project_id, p.name AS project_name, z.id AS zone_id, z.name AS zone_name, COUNT(*)::int AS to_install
+        `SELECT p.id AS project_id, p.name AS project_name, z.id AS zone_id, ${siteLabel("z")} AS zone_name, COUNT(*)::int AS to_install
          FROM install_devices d JOIN install_zones z ON z.id = d.zone_id JOIN projects p ON p.id = z.project_id
          WHERE p.deleted_at IS NULL AND p.pipeline_type = 'project'${demo} AND lower(trim(d.assignee)) = lower($1) AND d.status <> 'complete'
          GROUP BY p.id, p.name, z.id, z.name ORDER BY lower(p.name), lower(z.name)`, [name]),

@@ -975,6 +975,9 @@ export async function initDB() {
     // queues EEST's calls to CAMS (new or renamed clients and sites), retried until CAMS takes them.
     await client.query(`ALTER TABLE client_sites ADD COLUMN IF NOT EXISTS cams_zone_id INTEGER`);
     await client.query(`CREATE UNIQUE INDEX IF NOT EXISTS client_sites_cams_zone_id_key ON client_sites (cams_zone_id) WHERE cams_zone_id IS NOT NULL`);
+    // INT-12: an install zone is the project's place at one client site (lib/installSites.ts).
+    await client.query(`ALTER TABLE install_zones ADD COLUMN IF NOT EXISTS site_id UUID REFERENCES client_sites(id) ON DELETE SET NULL`);
+    await client.query(`CREATE INDEX IF NOT EXISTS install_zones_site_id_idx ON install_zones (site_id)`);
     await client.query(`
       CREATE TABLE IF NOT EXISTS cams_outbox (
         id SERIAL PRIMARY KEY,

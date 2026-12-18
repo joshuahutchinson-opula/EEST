@@ -58,7 +58,7 @@ function WorkCard({ w, project, companyName, companyId, open, onToggle, onChange
       setOpts(o);
       // A company already on the project: its on-site dates start as they are.
       if (o.linked && !w.onSiteStart && !w.onSiteFinish && (o.onSiteStart || o.onSiteFinish)) onChange({ ...w, onSiteStart: o.onSiteStart, onSiteFinish: o.onSiteFinish });
-    }).catch((e) => toast.error(errText(e, "Couldn't load the project's zones")));
+    }).catch((e) => toast.error(errText(e, "Couldn't load the project's sites")));
     return () => { live = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [w.projectId, companyId]);
@@ -81,7 +81,7 @@ function WorkCard({ w, project, companyName, companyId, open, onToggle, onChange
   };
   const setTask = (i: number, patch: Partial<ContractorProjectWork["tasks"][number]>) => onChange({ ...w, tasks: w.tasks.map((t, j) => (j === i ? { ...t, ...patch } : t)) });
   const summary = [
-    w.zoneIds.length ? `${w.zoneIds.length} zone${w.zoneIds.length === 1 ? "" : "s"}` : "No zones",
+    w.zoneIds.length ? `${w.zoneIds.length} site${w.zoneIds.length === 1 ? "" : "s"}` : "No sites",
     w.types.length ? w.types.map(typeLabel).join(", ") : null,
     opts ? `${n.free} device${n.free === 1 ? "" : "s"}` : null,
     w.tasks.filter((t) => t.title.trim()).length ? `${w.tasks.filter((t) => t.title.trim()).length} task${w.tasks.filter((t) => t.title.trim()).length === 1 ? "" : "s"}` : null,
@@ -100,8 +100,8 @@ function WorkCard({ w, project, companyName, companyId, open, onToggle, onChange
         <div className="px-3 pb-3 space-y-3" style={{ borderTop: "1px solid rgba(255,255,255,0.06)" }}>
           {!opts ? <p className="text-[#8b949e] text-meta pt-2 flex items-center gap-1.5"><Loader2 className="w-3 h-3 animate-spin" /> Loading the Install Tracker…</p> : <>
             <div className="pt-2">
-              <p className="text-[#a3acb9] text-meta font-bold mb-1">Zones</p>
-              {zones.length === 0 ? <p className="text-[#8b949e] text-meta">This project has no zones in its Install Tracker yet. Add tasks or dates, or assign devices later.</p> : (
+              <p className="text-[#a3acb9] text-meta font-bold mb-1">Sites</p>
+              {zones.length === 0 ? <p className="text-[#8b949e] text-meta">This project has no sites on its Installation yet. Add tasks or dates, or assign devices later.</p> : (
                 <div className="flex flex-wrap gap-x-4 gap-y-1">
                   {zones.map((z) => (
                     <label key={z.id} className="flex items-center gap-1.5 text-body text-[#c9d1d9] cursor-pointer"><input type="checkbox" checked={w.zoneIds.includes(z.id)} onChange={(e) => toggleZone(z.id, e.target.checked)} className="accent-blue-500 cursor-pointer" />{z.name}<span className="text-[#8b949e] text-meta">({z.types.reduce((s, t) => s + t.total, 0)})</span></label>
@@ -111,8 +111,8 @@ function WorkCard({ w, project, companyName, companyId, open, onToggle, onChange
             </div>
             {w.zoneIds.length > 0 && (
               <div>
-                <p className="text-[#a3acb9] text-meta font-bold mb-1">Device types in those zones</p>
-                {types.length === 0 ? <p className="text-[#8b949e] text-meta">No devices in those zones yet.</p> : (
+                <p className="text-[#a3acb9] text-meta font-bold mb-1">Device types at those sites</p>
+                {types.length === 0 ? <p className="text-[#8b949e] text-meta">No devices at those sites yet.</p> : (
                   <div className="flex flex-wrap gap-x-4 gap-y-1">
                     {types.map(([t, c]) => (
                       <label key={t} className="flex items-center gap-1.5 text-body text-[#c9d1d9] cursor-pointer"><input type="checkbox" checked={w.types.includes(t)} onChange={(e) => onChange({ ...w, types: e.target.checked ? [...w.types, t] : w.types.filter((x) => x !== t) })} className="accent-blue-500 cursor-pointer" />{typeLabel(t)}<span className="text-[#8b949e] text-meta">({c.free + c.mine + c.other})</span></label>

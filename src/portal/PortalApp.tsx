@@ -399,7 +399,7 @@ function FirstVisit({ me, onDone }: { me: Me; onDone: () => void }) {
   };
   const field = "w-full h-12 rounded-xl border border-slate-300 px-4 text-[16px] bg-white mt-1";
   const tips: { icon: typeof Camera; title: string; text: string }[] = [
-    { icon: Camera, title: "Mark devices Installed with a photo", text: "Open a project, find the device in its zone, tap Installed and add an as-installed photo." },
+    { icon: Camera, title: "Mark devices Installed with a photo", text: "Open a project, find the device at its site, tap Installed and add an as-installed photo." },
     { icon: CheckCircle2, title: "Tick off your tasks", text: "Your tasks show under My Tasks and on each project. Tick one when it's done." },
     { icon: FileUp, title: "Upload paperwork", text: "Certificates, test sheets and anything E-Tech asks for: a photo or a PDF." },
   ];

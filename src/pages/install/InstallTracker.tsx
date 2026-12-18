@@ -26,7 +26,7 @@ export const STATUS_META: Record<InstallStatus, { label: string; color: string; 
 export const INSTALL_TRACKER_STEPS: TutorialStep[] = [
   { target: "it-progress", title: "Overall Progress", description: "Percent complete across every project listed here (Installation and Commissioning stages), broken down by Complete, In Progress, Failed, and Pending." },
   { target: "it-filter", title: "Status Filter", description: "Narrow the device list down to just one status." },
-  { target: "it-project-row", title: "Projects & Zones", description: "Click a project to expand its zones and devices. Tasks are added from the project's Tasks or from My Tasks." },
+  { target: "it-project-row", title: "Projects & Sites", description: "Click a project to expand its sites and devices. Tasks are added from the project's Tasks or from My Tasks." },
   { target: "it-device-row", title: "Device Status", description: "Each device has its own assignee, its contractor when the project has one, and a status dropdown — Pending, In Progress, Complete, or Failed — that updates immediately. Assign devices one at a time. On a phone the dropdowns sit under the device name." },
   { target: "it-device-photo", title: "As-Installed Photo", description: "Attach a photo of the device as it was actually installed — separate from the pre-install coverage photo on Project Assets. Devices go to CAMS only when you press Send to CAMS, and only Complete ones: cameras, recorders, servers, switches, intrusion, workstations, monitors and software (materials such as cable and brackets stay in inventory). Readers, locks and controllers are parts of a door: in As-built details, pick which part it is and its door (or type a new one; a controller can serve several), and it fills in that door in CAMS. Send to CAMS lists anything that can't go with the reason; press it again to send changed details, which updates devices already in CAMS instead of adding them twice." },
   { target: "it-commissioning", title: "Photos and In CAMS", description: "Each device can have photos, and shows In CAMS once Send to CAMS has sent it. As-built details also hold the camera login for cameras (staff only) and the door details for door parts. Devices added by hand show under Added by hand." },
@@ -223,7 +223,7 @@ export function InstallTracker({ navigate: _navigate }: { navigate: (p: Page) =>
       {commAsBuilt && <AsBuiltModal deviceName={commAsBuilt.item.deviceName} value={commAsBuilt.item.asBuilt} camsKind={commAsBuilt.item.camsKind} camsDetails={commAsBuilt.item.camsDetails} door={commAsBuilt.item.door} zoneDoors={commAsBuilt.item.zoneDoors} onClose={() => setCommAsBuilt(null)} onSave={(v, d, dr) => saveCommAsBuilt(v, d, dr)} />}
       {asBuiltFor && <AsBuiltModal deviceName={asBuiltFor.device.name} value={asBuiltFor.device.asBuilt} camsKind={asBuiltFor.device.door ? "door" : undefined} door={asBuiltFor.device.door} zoneDoors={zones.find((z) => z.id === asBuiltFor.zoneId)?.doors} onClose={() => setAsBuiltFor(null)} onSave={(v, _d, door) => saveAsBuilt(asBuiltFor.zoneId, asBuiltFor.device.id, v, door)} />}
       <div className="mb-4 md:mb-6 flex items-center justify-between">
-        <div><h1 className="text-white font-extrabold text-2xl md:text-3xl tracking-tight">Installation</h1><p className="text-[#8b949e] text-body mt-0.5">{projects.length} project{projects.length === 1 ? "" : "s"} · {total} devices across {listedZones.length} zones</p></div>
+        <div><h1 className="text-white font-extrabold text-2xl md:text-3xl tracking-tight">Installation</h1><p className="text-[#8b949e] text-body mt-0.5">{projects.length} project{projects.length === 1 ? "" : "s"} · {total} devices across {new Set(listedZones.map((z) => z.siteId || z.id)).size} sites</p></div>
       </div>
       {projects.length === 0 ? <EmptyState icon={CheckSquare} title="No active installs" description="Projects in the Installation and Commissioning stages will appear here." /> : (
         <>
@@ -274,9 +274,9 @@ export function InstallTracker({ navigate: _navigate }: { navigate: (p: Page) =>
                     return (
                       <div key={zone.id}>
                         <div className="flex items-center gap-2 px-4 py-2" style={{ borderTop: "1px solid rgba(255,255,255,0.06)", background: "rgba(255,255,255,0.02)" }}>
-                          <span className="flex-1 text-[#c9d1d9] text-label font-extrabold uppercase tracking-widest">{zone.name} <span className="text-[#8b949e] normal-case tracking-normal font-semibold">· {zone.devices.length} device{zone.devices.length === 1 ? "" : "s"}</span></span>
+                          <span className="flex-1 text-[#c9d1d9] text-label font-extrabold uppercase tracking-widest">{!zone.siteId && zone.name === "Unassigned" ? "No site" : zone.name} <span className="text-[#8b949e] normal-case tracking-normal font-semibold">· {zone.devices.length} device{zone.devices.length === 1 ? "" : "s"}</span></span>
                         </div>
-                        {zoneDevices.length === 0 && <p className="px-4 py-2 text-[#8b949e] text-meta">No devices in this zone.</p>}
+                        {zoneDevices.length === 0 && <p className="px-4 py-2 text-[#8b949e] text-meta">No devices at this site.</p>}
                   {zoneDevices.map((device) => {
                     const meta = STATUS_META[device.status];
                     const showContractor = !tech && (projectSubs[project.id]?.length ?? 0) > 0;

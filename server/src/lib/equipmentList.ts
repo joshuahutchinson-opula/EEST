@@ -1,6 +1,7 @@
 import pool from "../db";
 import { isLate, type PoStage } from "./procurementMath";
 import { TRANSACTION_SELECT, mapTransaction } from "./inventory";
+import { siteLabel } from "./installSites";
 
 // A project's Equipment list (EEST-040): one row per project asset with what's needed, what's in
 // stock for it, what's on order and what's installed. No money here: prices stay on the asset list
@@ -53,7 +54,7 @@ export async function equipmentList(projectId: string): Promise<EquipmentList> {
 
   // Installed: install devices of the asset marked complete.
   const devices = (await pool.query(
-    `SELECT d.id, d.name, d.status, d.project_asset_id, z.name AS zone FROM install_devices d JOIN install_zones z ON z.id = d.zone_id
+    `SELECT d.id, d.name, d.status, d.project_asset_id, ${siteLabel("z")} AS zone FROM install_devices d JOIN install_zones z ON z.id = d.zone_id
      WHERE z.project_id = $1 AND d.project_asset_id IS NOT NULL ORDER BY z.sort_order NULLS LAST, z.name, d.name`, [projectId]
   )).rows;
   for (const d of devices) {

@@ -42,6 +42,7 @@ import camsDirectoryRouter from "./routes/camsDirectory";
 import camsPortalRouter from "./routes/camsPortal";
 import { startCamsOutbox } from "./lib/camsSync";
 import { runInt9CodeFix } from "./lib/int9Codes";
+import { matchInstallZonesToSites } from "./lib/installSites";
 import camsServiceRequestsRouter from "./routes/camsServiceRequests";
 import exportsRouter from "./routes/exports";
 import dashboardRouter from "./routes/dashboard";
@@ -111,6 +112,8 @@ app.get("/api/health", (_req, res) => {
 if (sentryEnabled) Sentry.setupExpressErrorHandler(app);
 
 initDB()
+  // INT-12: once, existing install zones are matched to the clients' sites (before serving).
+  .then(() => matchInstallZonesToSites().catch((err) => console.error("[int12] Matching install zones to sites failed; it runs again at the next start:", err)))
   .then(() => {
     startOverdueChecks();
     startLateOrderChecks();

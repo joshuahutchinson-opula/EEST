@@ -9,6 +9,7 @@ import { DecisionError, approvalInputError, clientProcurement, decideChangeOrder
 import { CLIENT_PORTAL_MOVED, PortalError, camsPortalUrl, companyFor, domainAllowed, isClientPortalEmail, isEmail, portalUrl, requestCode, sendInvite, teamCard, verifyCode } from "../lib/portal";
 import { signFileUrl, signFileUrls } from "../lib/uploads";
 import { repeatTask } from "../lib/taskPlan";
+import { siteLabel } from "../lib/installSites";
 
 // /api/portal/* (F25): the only routes client and contractor accounts reach (middleware/auth.ts).
 // Every query is scoped to the signed-in account's own company. Nothing here returns money, client
@@ -125,7 +126,7 @@ router.get("/client/projects/:id", onlyRole("client"), async (req: Request, res:
     const [progress, photos, docs, cos, orders, tasks, team] = await Promise.all([
       progressFor([p.id]),
       pool.query(
-        `SELECT d.name, z.name AS zone, d.installed_photos, d.completed_at FROM install_devices d JOIN install_zones z ON z.id = d.zone_id
+        `SELECT d.name, ${siteLabel("z")} AS zone, d.installed_photos, d.completed_at FROM install_devices d JOIN install_zones z ON z.id = d.zone_id
          WHERE z.project_id = $1 AND jsonb_array_length(COALESCE(d.installed_photos, '[]'::jsonb)) > 0 ORDER BY d.completed_at DESC NULLS LAST`, [p.id]),
       pool.query(`SELECT id, filename, file_url, file_type, file_size, created_at FROM documents WHERE project_id = $1 AND shared_with_client AND kind NOT IN ('photo', 'change_order') ORDER BY created_at DESC`, [p.id]),
       pool.query(
@@ -332,7 +333,7 @@ router.get("/contractor/projects/:id", onlyRole("contractor"), async (req: Reque
     if (!p) return;
     const [devices, tasks, docs, asks] = await Promise.all([
       pool.query(
-        `SELECT d.id, d.name, d.type, d.location, d.status, d.installed_photos, z.name AS zone FROM install_devices d JOIN install_zones z ON z.id = d.zone_id, projects p
+        `SELECT d.id, d.name, d.type, d.location, d.status, d.installed_photos, ${siteLabel("z")} AS zone FROM install_devices d JOIN install_zones z ON z.id = d.zone_id, projects p
          WHERE p.id = $1 AND z.project_id = p.id AND d.subcontractor_id IN (${SUBS}) ORDER BY z.sort_order NULLS LAST, z.name, d.name`, [p.id, u.companyId]),
       pool.query(
         `SELECT t.id, t.title, CASE WHEN t.notes_internal THEN NULL ELSE t.description END AS description, t.status, t.priority, t.due_date, ${DUE_DAY("t.due_date")} < ${TODAY} AS overdue
@@ -356,7 +357,7 @@ router.get("/contractor/projects/:id", onlyRole("contractor"), async (req: Reque
 async function contractorDevice(req: Request, res: Response): Promise<any | null> {
   const u = who(req);
   const d = (await pool.query(
-    `SELECT d.id, d.name, d.status, z.project_id, z.name AS zone, p.name AS project_name, p.is_demo FROM install_devices d JOIN install_zones z ON z.id = d.zone_id JOIN projects p ON p.id = z.project_id
+    `SELECT d.id, d.name, d.status, z.project_id, ${siteLabel("z")} AS zone, p.name AS project_name, p.is_demo FROM install_devices d JOIN install_zones z ON z.id = d.zone_id JOIN projects p ON p.id = z.project_id
      WHERE d.id::text = $1 AND ${ACTIVE}${demoFilter(u)} AND d.subcontractor_id IN (${SUBS})`, [req.params.deviceId, u.companyId]
   )).rows[0];
   if (!d) { res.status(404).json({ error: "Device not found" }); return null; }

@@ -4,6 +4,7 @@ import { notifyClientApproval } from "./alerts";
 import { notifyAdmins } from "./notify";
 import { PO_STAGE_LABELS, isLate, type PoStage } from "./procurementMath";
 import { todayISO } from "./procurement";
+import { siteLabel } from "./installSites";
 
 // What a client sees of its projects, shared by the EEST portal (/api/portal/client) and the CAMS
 // client portal (INT-5, /api/integrations/cams/client). Never money: no prices, costs, quotes,
@@ -23,7 +24,7 @@ export async function progressFor(projectIds: string[]) {
   const out = new Map<string, { zones: ZoneProgress[]; percent: number }>();
   if (!projectIds.length) return out;
   const rows = (await pool.query(
-    `SELECT z.project_id, z.name, z.sort_order, COUNT(d.id)::int AS devices,
+    `SELECT z.project_id, ${siteLabel("z")} AS name, z.sort_order, COUNT(d.id)::int AS devices,
             COUNT(d.id) FILTER (WHERE d.status = 'complete')::int AS installed,
             COUNT(d.id) FILTER (WHERE EXISTS (SELECT 1 FROM commissioning_checklists cc WHERE cc.device_id = d.id::text AND cc.status = 'pass'))::int AS commissioned
      FROM install_zones z LEFT JOIN install_devices d ON d.zone_id = z.id

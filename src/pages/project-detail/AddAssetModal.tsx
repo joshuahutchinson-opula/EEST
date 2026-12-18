@@ -9,14 +9,14 @@ import type { AccessControlType, AssetCategory, CableSpec, CatalogDevice, Instal
 import { useAutoTutorial, useCurrency } from "../../lib/contexts";
 
 // Add asset (EEST-003): three choices, one tap each — From Inventory (stock we have; reserves it to
-// the project), From the Device Library (to be ordered), or Manual. Zone and location sit on the same
+// the project), From the Device Library (to be ordered), or Manual. Site and location sit on the same
 // short screen; purpose, notes and access-control type under More details. Editing an asset uses the
 // same short form. Costs are never shown to techs (and the server never sends them).
 
 export const ADD_ASSET_MODAL_STEPS: TutorialStep[] = [
   { target: "aam-modes", title: "Three ways to add", description: "From Inventory reserves stock we already have to this project. From the Device Library adds devices to be ordered. Manual is for anything else, including cable runs." },
   { target: "aam-pick", title: "Pick and set quantities", description: "Search, then set a quantity for each item you want. Add them all at once." },
-  { target: "aam-where", title: "Zone and location", description: "Where it's going and its Installation zone. Each unit becomes a device on the Installation page." },
+  { target: "aam-where", title: "Site and location", description: "Which of the client's sites it's going to, and where there. Each unit becomes a device at that site on the Installation page." },
   { target: "aam-more", title: "More details", description: "Purpose, notes and the access-control type, when you need them." },
 ];
 
@@ -31,12 +31,14 @@ const assetCategoryOf = (d: CatalogDevice): AssetCategory => ((DEVICE_CATEGORIES
 
 export interface AddAssetResult { assets: ProjectAsset[]; warnings: string[]; keepOpen: boolean }
 
-export function AddAssetModal({ projectId, tech, devices, zones, createZone, editing, onDone, onClose }: {
+export function AddAssetModal({ projectId, tech, devices, zones, otherSites = [], createZone, editing, onDone, onClose }: {
   projectId: string;
   tech: boolean;
   devices: CatalogDevice[];
+  // INT-12: the project's sites, and the client's sites not on the project yet.
   zones: InstallZone[];
-  createZone: (name: string) => Promise<InstallZone | null>;
+  otherSites?: { id: string; name: string }[];
+  createZone: (input: { siteId?: string; name?: string }) => Promise<InstallZone | null>;
   editing: ProjectAsset | null;
   onDone: (r: AddAssetResult & { edited?: ProjectAsset }) => void;
   onClose: () => void;
@@ -229,17 +231,23 @@ export function AddAssetModal({ projectId, tech, devices, zones, createZone, edi
           <>
             {!(mode === "manual" && category === "cable-wire") && (
               <div data-tour="aam-where" className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div><label className={label}>Zone</label>
+                <div><label className={label}>Site</label>
                   {newZone !== null ? (
                     <div className="flex gap-2">
-                      <input autoFocus value={newZone} onChange={(e) => setNewZone(e.target.value)} placeholder="New zone name" className={field} style={G.input} />
-                      <button type="button" onClick={async () => { const z = await createZone(newZone); if (z) { setZoneId(z.id); setNewZone(null); } }} disabled={!newZone.trim()} className="h-9 px-3 rounded-xl text-white text-body font-extrabold cursor-pointer disabled:opacity-40" style={{ background: "#3b82f6" }}>Add</button>
+                      <input autoFocus value={newZone} onChange={(e) => setNewZone(e.target.value)} placeholder="New site name" className={field} style={G.input} />
+                      <button type="button" onClick={async () => { const z = await createZone({ name: newZone }); if (z) { setZoneId(z.id); setNewZone(null); } }} disabled={!newZone.trim()} title="Adds the site to the client too (and to CAMS)" className="h-9 px-3 rounded-xl text-white text-body font-extrabold cursor-pointer disabled:opacity-40" style={{ background: "#3b82f6" }}>Add</button>
                     </div>
                   ) : (
-                    <select value={zoneId} onChange={(e) => (e.target.value === "__new" ? setNewZone("") : setZoneId(e.target.value))} className={field} style={selectStyle}>
-                      <option value="">Unassigned</option>
+                    <select value={zoneId} onChange={async (e) => {
+                      const v = e.target.value;
+                      if (v === "__new") { setNewZone(""); return; }
+                      if (v.startsWith("site:")) { const z = await createZone({ siteId: v.slice(5) }); if (z) setZoneId(z.id); return; }
+                      setZoneId(v);
+                    }} className={field} style={selectStyle}>
+                      <option value="">No site</option>
                       {zones.map((z) => <option key={z.id} value={z.id}>{z.name}</option>)}
-                      <option value="__new">+ New zone</option>
+                      {otherSites.length > 0 && <optgroup label="Other client sites">{otherSites.map((c) => <option key={c.id} value={`site:${c.id}`}>{c.name}</option>)}</optgroup>}
+                      <option value="__new">+ New site</option>
                     </select>
                   )}
                 </div>

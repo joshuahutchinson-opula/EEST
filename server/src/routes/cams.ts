@@ -3,7 +3,7 @@ import pool from "../db";
 import { requireAdmin, requireProjectAccess, sessionUserName } from "../lib/roles";
 import { assignCamsClient, closeInCams, importOpenCamsRequests } from "../lib/camsRequests";
 import { CAMS_IMPORT_TYPES, CamsError, CamsImportType, cams, camsTypeFor, isCamsConfigured } from "../lib/cams";
-import { NO_DOOR_REASON, devicePayload, upsertInCams } from "../lib/camsDevices";
+import { NO_DOOR_REASON, NO_SITE_REASON, devicePayload, upsertInCams } from "../lib/camsDevices";
 import { doorsByDevice } from "../lib/installDoors";
 import { isDemoProject } from "../lib/demo";
 import { camsSyncStatus, codeFromCamsName, logCamsLink, queueCams, retryCamsOutbox, sendClientNow } from "../lib/camsSync";
@@ -27,10 +27,14 @@ function sendError(res: Response, err: unknown, what: string) {
 async function projectDevices(projectId: string) {
   const result = await pool.query(
     `SELECT d.id, d.name, d.type, d.status, d.notes, d.serial_number, d.mac_address, d.ip_address, d.firmware,
-            d.warranty_expiry, d.completed_at, d.cams_sent_at, z.id AS zone_id, z.name AS zone_name,
+            d.warranty_expiry, d.completed_at, d.cams_sent_at, z.id AS zone_id, COALESCE(zs.name, z.name) AS zone_name,
+            (zs.id IS NOT NULL OR z.name <> 'Unassigned' OR ps.id IS NOT NULL) AS has_site,
             pa.category AS asset_category, dv.category AS catalog_category, dv.manufacturer, dv.model, dv.resolution
      FROM install_devices d
      JOIN install_zones z ON z.id = d.zone_id
+     JOIN projects p ON p.id = z.project_id
+     LEFT JOIN client_sites zs ON zs.id = z.site_id
+     LEFT JOIN client_sites ps ON ps.id = p.site_id
      LEFT JOIN project_assets pa ON pa.id = d.project_asset_id
      LEFT JOIN devices dv ON dv.id::text = pa.device_store_ref
      WHERE z.project_id = $1
@@ -41,14 +45,10 @@ async function projectDevices(projectId: string) {
   const doors = await doorsByDevice(result.rows.map((d) => d.id));
   return result.rows.map((d) => {
     const cams = camsTypeFor({ type: d.type, assetCategory: d.asset_category, catalogCategory: d.catalog_category, name: d.name, model: [d.manufacturer, d.model].filter(Boolean).join(" ") });
+    // INT-12: a device goes to its site; one with no site (and no project site) can't go yet.
+    if ("type" in cams && cams.type !== "software" && !d.has_site) return { ...d, cams: { skip: NO_SITE_REASON } };
     return { ...d, cams: "type" in cams && cams.type === "doors" && !doors.get(d.id)?.length ? { skip: NO_DOOR_REASON } : cams };
   });
-}
-
-async function zoneChoicesFor(camsClientId: number | null): Promise<Record<string, string>> {
-  if (!camsClientId) return {};
-  const result = await pool.query(`SELECT eest_zone_name, cams_zone FROM cams_zone_choices WHERE cams_client_id = $1`, [camsClientId]);
-  return Object.fromEntries(result.rows.map((r) => [r.eest_zone_name, r.cams_zone]));
 }
 
 // Zone names CAMS already knows for a client: its zones table plus names in use on its assets.
@@ -80,11 +80,12 @@ router.get("/clients", async (_req: Request, res: Response) => {
 router.get("/zones", async (req: Request, res: Response) => {
   const clientId = clientIdParam(req.query.clientId);
   if (!clientId) return res.status(400).json({ error: "clientId is required" });
-  try { res.json(await camsZoneNames(clientId)); } catch (err) { sendError(res, err, "load CAMS zones"); }
+  try { res.json(await camsZoneNames(clientId)); } catch (err) { sendError(res, err, "load CAMS sites"); }
 });
 
-// GET /api/cams/projects/:projectId/plan?clientId= — the project's install devices with the CAMS
-// table each would go to (or why it's skipped), plus the remembered CAMS client and zone choices.
+// GET /api/cams/projects/:projectId/plan?clientId= — the project's install devices by site, with the
+// CAMS table each would go to (or why it's skipped), and the CAMS client. INT-12: no site mapping;
+// each device goes to its site.
 router.get("/projects/:projectId/plan", async (req: Request, res: Response) => {
   try {
     // A per-project override, else the project's client's CAMS link (INT-1).
@@ -101,19 +102,15 @@ router.get("/projects/:projectId/plan", async (req: Request, res: Response) => {
         camsType: "type" in d.cams ? d.cams.type : null, skipReason: "skip" in d.cams ? d.cams.skip : null,
       });
     }
-    res.json({ camsClientId: clientId, zoneChoices: await zoneChoicesFor(clientId), zones: [...zones.values()] });
+    res.json({ camsClientId: clientId, zones: [...zones.values()] });
   } catch (err) { sendError(res, err, "load the CAMS send plan"); }
 });
 
-// POST /api/cams/projects/:projectId/send
-// { clientId, zoneByZoneId: { [eestZoneId]: camsZone }, zoneByDeviceId: { [deviceId]: camsZone }, resendAll }
+// POST /api/cams/projects/:projectId/send { clientId, resendAll } — INT-12: each device goes to its site.
 router.post("/projects/:projectId/send", async (req: Request, res: Response) => {
   const { projectId } = req.params;
   const clientId = clientIdParam(req.body?.clientId);
   if (!clientId) return res.status(400).json({ error: "Pick a CAMS client" });
-  const zoneName = (v: unknown) => (typeof v === "string" ? v.trim().slice(0, 100) : "");
-  const zoneByZoneId: Record<string, unknown> = req.body?.zoneByZoneId && typeof req.body.zoneByZoneId === "object" ? req.body.zoneByZoneId : {};
-  const zoneByDeviceId: Record<string, unknown> = req.body?.zoneByDeviceId && typeof req.body.zoneByDeviceId === "object" ? req.body.zoneByDeviceId : {};
   const resendAll = req.body?.resendAll === true;
 
   try {
@@ -124,9 +121,6 @@ router.post("/projects/:projectId/send", async (req: Request, res: Response) => 
     const toSend = devices.filter((d) => d.status === "complete" && (resendAll || !d.cams_sent_at) && "type" in d.cams);
     if (toSend.length === 0) return res.status(400).json({ error: "Nothing to send: no completed devices that CAMS tracks and that haven't been sent" });
 
-    // Device override, else the zone chosen for its EEST zone, else the remembered choice, else the EEST zone name.
-    const remembered = await zoneChoicesFor(clientId);
-    const zoneFor = (d: (typeof devices)[number]) => zoneName(zoneByDeviceId[d.id]) || zoneName(zoneByZoneId[d.zone_id]) || remembered[d.zone_name] || d.zone_name;
     const clients = await cams<{ id: number; name: string }[]>("GET", "/clients");
     const client = clients.find((c) => Number(c.id) === clientId);
     if (!client) return res.status(400).json({ error: "That CAMS client no longer exists" });
@@ -134,7 +128,7 @@ router.post("/projects/:projectId/send", async (req: Request, res: Response) => 
     const actor = sessionUserName(req);
     const payloads: any[] = [];
     for (const d of toSend) {
-      const built = await devicePayload(d.id, actor, { clientId, zoneName: (d.cams as { type: CamsImportType }).type === "software" ? null : zoneFor(d) });
+      const built = await devicePayload(d.id, actor, { clientId });
       if ("payload" in built) payloads.push(built.payload);
     }
     const results = payloads.length ? await upsertInCams(payloads, actor) : [];
@@ -150,7 +144,7 @@ router.post("/projects/:projectId/send", async (req: Request, res: Response) => 
     const newZones: string[] = [];
 
     // The project's CAMS client comes from its client's link (INT-1); a different pick is kept as
-    // this project's override. And remember the zone choices for this client.
+    // this project's override.
     const linkedCams = (await pool.query(`SELECT c.cams_client_id FROM projects p JOIN clients c ON c.id = p.client_id WHERE p.id = $1`, [projectId])).rows[0]?.cams_client_id ?? null;
     if (linkedCams === clientId) await pool.query(`DELETE FROM cams_project_clients WHERE project_id = $1`, [projectId]);
     else await pool.query(
@@ -158,17 +152,6 @@ router.post("/projects/:projectId/send", async (req: Request, res: Response) => 
        ON CONFLICT (project_id) DO UPDATE SET cams_client_id = EXCLUDED.cams_client_id, updated_at = NOW()`,
       [projectId, clientId]
     );
-    const zoneNames = new Map(devices.map((d) => [d.zone_id, d.zone_name]));
-    for (const [zoneId, eestName] of zoneNames) {
-      const chosen = zoneName(zoneByZoneId[zoneId]);
-      if (!chosen) continue;
-      await pool.query(
-        `INSERT INTO cams_zone_choices (cams_client_id, eest_zone_name, cams_zone, updated_at) VALUES ($1, $2, $3, NOW())
-         ON CONFLICT (cams_client_id, eest_zone_name) DO UPDATE SET cams_zone = EXCLUDED.cams_zone, updated_at = NOW()`,
-        [clientId, eestName, chosen]
-      );
-    }
-
     const total = Object.values(imported).reduce((s, n) => s + (n || 0), 0);
     const parts = CAMS_IMPORT_TYPES.filter((t) => imported[t] !== undefined).map((t) => `${imported[t]} ${t}`);
     await pool.query(
@@ -273,7 +256,7 @@ router.post("/client-links", requireAdmin, async (req: Request, res: Response) =
     // EEST-045: devices waiting for the link go with Send to CAMS, not on their own.
     // INT-9: CAMS then shows it by its code, with its full name for staff.
     queueCams("client", client.id, who);
-    await logCamsLink("CAMS link", `${client.name}${raw === "new" ? " (created from CAMS)" : ""} linked to CAMS client ${camsClient.name}${sitesLinked ? `; ${sitesLinked} site${sitesLinked === 1 ? "" : "s"} linked to zones` : ""}.`, who);
+    await logCamsLink("CAMS link", `${client.name}${raw === "new" ? " (created from CAMS)" : ""} linked to CAMS client ${camsClient.name}${sitesLinked ? `; ${sitesLinked} site${sitesLinked === 1 ? "" : "s"} linked to CAMS sites` : ""}.`, who);
     res.json({ linked: { id: client.id, name: client.name }, sitesLinked, filed });
   } catch (err) { sendError(res, err, "link the CAMS client"); }
 });

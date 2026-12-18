@@ -234,7 +234,7 @@ router.get("/project-work/:projectId", async (req: Request, res: Response) => {
     const company = typeof req.query.company === "string" && req.query.company ? req.query.company : null;
     res.json(await projectWorkOptions(String(req.params.projectId), company));
   } catch (err) {
-    sendError(res, err, "Failed to load the project's zones", "GET /external-access/project-work/:projectId");
+    sendError(res, err, "Failed to load the project's sites", "GET /external-access/project-work/:projectId");
   }
 });
 

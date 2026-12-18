@@ -53,7 +53,10 @@ export function ProjectAssetsTab({ projectId, projectName }: { projectId: string
   const [equipment, setEquipment] = useState<EquipmentList>({ rows: [], otherOrdered: [], otherReserved: [] });
   const [orders, setOrders] = useState<PurchaseOrder[]>([]);
   const [storeDevices, setStoreDevices] = useState<CatalogDevice[]>([]);
+  // INT-12: the project's sites (each an install zone tied to a client site), and the client's sites.
   const [zones, setZones] = useState<InstallZone[]>([]);
+  const [clientSites, setClientSites] = useState<{ id: string; name: string }[]>([]);
+  const [siteToAdd, setSiteToAdd] = useState("");
   const [loading, setLoading] = useState(true);
   const [showForm, setShowForm] = useState(false);
   const [editingAssetId, setEditingAssetId] = useState<string | null>(null);
@@ -77,6 +80,7 @@ export function ProjectAssetsTab({ projectId, projectName }: { projectId: string
     setLoading(true);
     try {
       const [deviceData, zoneData] = await Promise.all([API.devices.list(), API.install.zones(), fetchNumbers()]);
+      API.install.clientSites(projectId).then(setClientSites).catch(() => setClientSites([]));
       setStoreDevices(deviceData);
       setZones(zoneData.filter(z => z.projectId === projectId));
     } catch { /* fetchNumbers says so */ } finally { setLoading(false); }
@@ -86,13 +90,16 @@ export function ProjectAssetsTab({ projectId, projectName }: { projectId: string
   const showWarnings = (warnings?: string[]) => (warnings || []).forEach(w => toast.warning(w, { duration: 10000 }));
 
   const errorText = (err: unknown, fallback: string) => ((err as { body?: { error?: string } })?.body?.error) || fallback;
-  const createZone = async (name: string): Promise<InstallZone | null> => {
-    if (!name.trim()) return null;
+  // Adds one of the client's sites to the project (siteId), or the client's site by name (a new
+  // client site, and so a new site in CAMS, when the client has none by that name).
+  const createZone = async (input: { siteId?: string; name?: string }): Promise<InstallZone | null> => {
+    if (!input.siteId && !input.name?.trim()) return null;
     try {
-      const zone = await API.install.createZone({ name: name.trim(), projectId });
-      setZones(prev => [...prev, zone]);
+      const zone = await API.install.createZone({ ...(input.siteId ? { siteId: input.siteId } : { name: input.name!.trim() }), projectId });
+      setZones(prev => prev.some(z => z.id === zone.id) ? prev : [...prev, zone]);
+      if (zone.siteId && !clientSites.some(c => c.id === zone.siteId)) setClientSites(prev => [...prev, { id: zone.siteId!, name: zone.name }].sort((a, b) => a.name.localeCompare(b.name)));
       return zone;
-    } catch (err) { toast.error(errorText(err, "Failed to add zone")); return null; }
+    } catch (err) { toast.error(errorText(err, "Failed to add the site")); return null; }
   };
   const renameZone = async () => {
     if (!renamingZone || !renamingZone.name.trim()) return;
@@ -100,24 +107,26 @@ export function ProjectAssetsTab({ projectId, projectName }: { projectId: string
       await API.install.renameZone(renamingZone.id, renamingZone.name.trim());
       setZones(prev => prev.map(z => z.id === renamingZone.id ? { ...z, name: renamingZone.name.trim() } : z));
       setRenamingZone(null);
-    } catch (err) { toast.error(errorText(err, "Failed to rename zone")); }
+    } catch (err) { toast.error(errorText(err, "Failed to rename the site")); }
   };
   const moveZone = async (index: number, delta: number) => {
     const next = [...zones];
     const [moved] = next.splice(index, 1);
     next.splice(index + delta, 0, moved);
     setZones(next);
-    try { await API.install.reorderZones(projectId, next.map(z => z.id)); } catch { toast.error("Failed to reorder zones"); refreshZones(); }
+    try { await API.install.reorderZones(projectId, next.map(z => z.id)); } catch { toast.error("Failed to reorder sites"); refreshZones(); }
   };
   const deleteZone = async (zone: InstallZone) => {
     try {
       await API.install.deleteZone(zone.id);
       setZones(prev => prev.filter(z => z.id !== zone.id));
       setAssets(prev => prev.map(a => a.zoneId === zone.id ? { ...a, zoneId: undefined } : a));
-    } catch (err) { toast.error(errorText(err, "Failed to delete zone")); }
+    } catch (err) { toast.error(errorText(err, "Failed to remove the site")); }
   };
-  // Assets with no zone go into the project's "Unassigned" zone, so the picker shows that as the blank choice.
-  const pickableZones = zones.filter(z => z.name !== "Unassigned");
+  // Assets with no site go into the project's "Unassigned" bucket, so the picker shows that as the
+  // blank choice (No site). The client's other sites can be picked too (they join the project).
+  const pickableZones = zones.filter(z => z.name !== "Unassigned" || z.siteId);
+  const otherSites = clientSites.filter(c => !zones.some(z => z.siteId === c.id));
 
   const openAddForm = () => { setEditingAssetId(null); setShowForm(true); };
   const openEditForm = (asset: ProjectAsset) => { setEditingAssetId(asset.id); setShowForm(true); };
@@ -222,7 +231,7 @@ export function ProjectAssetsTab({ projectId, projectName }: { projectId: string
         </div>
       </div>
 
-      {showForm && <AddAssetModal projectId={projectId} tech={tech} devices={storeDevices} zones={pickableZones} createZone={createZone} editing={editingAssetId ? assets.find(a => a.id === editingAssetId) ?? null : null} onDone={onAdded} onClose={closeForm} />}
+      {showForm && <AddAssetModal projectId={projectId} tech={tech} devices={storeDevices} zones={pickableZones} otherSites={otherSites} createZone={createZone} editing={editingAssetId ? assets.find(a => a.id === editingAssetId) ?? null : null} onDone={onAdded} onClose={closeForm} />}
       {ordering && <OrderFormModal projectId={projectId} initialItems={ordering} onClose={() => setOrdering(null)} onSaved={() => { setOrdering(null); fetchNumbers(); }} />}
       {viewOrders && (
         <Overlay onClose={() => setViewOrders(null)} wide>
@@ -335,22 +344,35 @@ export function ProjectAssetsTab({ projectId, projectName }: { projectId: string
       )}
 
       <div className="rounded-2xl p-4" style={G.card}>
-        <div className="flex items-center gap-2 mb-3"><MapPin className="w-3.5 h-3.5 text-blue-400" /><h3 className="text-white text-[14px] font-extrabold">Install Zones</h3><span className="text-[#8b949e] text-meta">Each asset unit becomes a device in its zone on the Installation page</span></div>
+        <div className="flex items-center gap-2 mb-3"><MapPin className="w-3.5 h-3.5 text-blue-400" /><h3 className="text-white text-[14px] font-extrabold">Sites</h3><span className="text-[#8b949e] text-meta">The client's sites this project works at. Each asset unit becomes a device at its site on the Installation page</span></div>
         <div className="space-y-1.5">
-          {zones.map((zone, i) => (
+          {zones.map((zone, i) => {
+            const noSite = !zone.siteId && zone.name === "Unassigned";
+            return (
             <div key={zone.id} className="flex items-center gap-2 rounded-xl px-3 py-1.5" style={G.subtle}>
               {renamingZone?.id === zone.id
                 ? <input autoFocus value={renamingZone.name} onChange={e => setRenamingZone({ id: zone.id, name: e.target.value })} onKeyDown={e => { if (e.key === "Enter") renameZone(); if (e.key === "Escape") setRenamingZone(null); }} onBlur={renameZone} className="flex-1 h-7 rounded-lg px-2 text-body text-white focus:outline-none" style={G.input} />
-                : <span className="flex-1 text-white text-body font-bold">{zone.name} <span className="text-[#8b949e] font-semibold">· {zone.devices.length} device{zone.devices.length === 1 ? "" : "s"}</span></span>}
+                : <span className="flex-1 text-white text-body font-bold">{noSite ? "No site" : zone.name} <span className="text-[#8b949e] font-semibold">· {zone.devices.length} device{zone.devices.length === 1 ? "" : "s"}</span></span>}
               <button onClick={() => moveZone(i, -1)} disabled={i === 0} className="w-7 h-7 rounded-lg flex items-center justify-center hover:bg-white/[0.06] cursor-pointer disabled:opacity-30 disabled:cursor-default" title="Move up"><ArrowUp className="w-3 h-3 text-[#8b949e]" /></button>
               <button onClick={() => moveZone(i, 1)} disabled={i === zones.length - 1} className="w-7 h-7 rounded-lg flex items-center justify-center hover:bg-white/[0.06] cursor-pointer disabled:opacity-30 disabled:cursor-default" title="Move down"><ArrowDown className="w-3 h-3 text-[#8b949e]" /></button>
-              <button onClick={() => setRenamingZone({ id: zone.id, name: zone.name })} className="w-7 h-7 rounded-lg flex items-center justify-center hover:bg-white/[0.06] cursor-pointer" title="Rename"><Pencil className="w-3 h-3 text-[#8b949e]" /></button>
-              <button onClick={() => deleteZone(zone)} disabled={zone.devices.length > 0} className="w-7 h-7 rounded-lg flex items-center justify-center hover:bg-rose-500/10 cursor-pointer disabled:opacity-30 disabled:cursor-default" title={zone.devices.length > 0 ? "Only an empty zone can be deleted" : "Delete zone"}><Trash2 className="w-3 h-3 text-rose-400" /></button>
+              {/* A client site is renamed on the client's page; only a project's own group can be renamed here. */}
+              {!zone.siteId && !noSite && <button onClick={() => setRenamingZone({ id: zone.id, name: zone.name })} className="w-7 h-7 rounded-lg flex items-center justify-center hover:bg-white/[0.06] cursor-pointer" title="Rename"><Pencil className="w-3 h-3 text-[#8b949e]" /></button>}
+              <button onClick={() => deleteZone(zone)} disabled={zone.devices.length > 0} className="w-7 h-7 rounded-lg flex items-center justify-center hover:bg-rose-500/10 cursor-pointer disabled:opacity-30 disabled:cursor-default" title={zone.devices.length > 0 ? "Only a site with no devices can be taken off the project" : "Take this site off the project (the client keeps it)"}><Trash2 className="w-3 h-3 text-rose-400" /></button>
             </div>
-          ))}
-          <form onSubmit={async e => { e.preventDefault(); if (await createZone(newZoneName)) setNewZoneName(""); }} className="flex items-center gap-2 pt-1">
-            <input value={newZoneName} onChange={e => setNewZoneName(e.target.value)} placeholder="New zone, e.g. Main Lobby" className="flex-1 h-8 rounded-lg px-2 text-body text-white focus:outline-none" style={G.input} />
-            <button type="submit" disabled={!newZoneName.trim()} className="flex items-center gap-1 h-8 px-3 rounded-lg text-white text-meta font-extrabold cursor-pointer disabled:opacity-40" style={{ background: "#3b82f6" }}><Plus className="w-3 h-3" /> Add Zone</button>
+            );
+          })}
+          <form onSubmit={async e => {
+            e.preventDefault();
+            const added = siteToAdd === "__new" ? await createZone({ name: newZoneName }) : siteToAdd ? await createZone({ siteId: siteToAdd }) : null;
+            if (added) { setNewZoneName(""); setSiteToAdd(""); }
+          }} className="flex items-center gap-2 pt-1 flex-wrap">
+            <select value={siteToAdd} onChange={e => setSiteToAdd(e.target.value)} className="flex-1 min-w-[160px] h-8 rounded-lg px-2 text-body cursor-pointer focus:outline-none" style={{ ...G.input, background: "#0d1117", color: siteToAdd ? "#e6edf3" : "#8b949e" }} aria-label="Site to add">
+              <option value="">Add one of the client's sites…</option>
+              {otherSites.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+              <option value="__new">+ New site</option>
+            </select>
+            {siteToAdd === "__new" && <input autoFocus value={newZoneName} onChange={e => setNewZoneName(e.target.value)} placeholder="New site, e.g. Main Warehouse" className="flex-1 min-w-[160px] h-8 rounded-lg px-2 text-body text-white focus:outline-none" style={G.input} />}
+            <button type="submit" disabled={!siteToAdd || (siteToAdd === "__new" && !newZoneName.trim())} className="flex items-center gap-1 h-8 px-3 rounded-lg text-white text-meta font-extrabold cursor-pointer disabled:opacity-40" style={{ background: "#3b82f6" }} title={siteToAdd === "__new" ? "Adds the site to the client too (and to CAMS)" : undefined}><Plus className="w-3 h-3" /> Add site</button>
           </form>
         </div>
       </div>
@@ -389,7 +411,7 @@ function RowDetail({ projectId, asset, row, orders, zones, storeDevices, onAsset
         {!row?.devices.length ? <p className="text-[#8b949e] text-meta">{INSTALL_DEVICE_TYPE_FOR_ASSET(asset, storeDevices) ? "None yet." : "This item has no install devices."}</p> : row.devices.map((d) => (
           <p key={d.id} className="text-body text-[#c9d1d9] flex items-center gap-2"><span className="flex-1 min-w-0 truncate">{d.name} <span className="text-[#8b949e] text-meta">· {d.zone}</span></span><span className={clsx("text-meta font-bold", d.status === "complete" ? "text-emerald-400" : d.status === "failed" ? "text-rose-400" : "text-[#8b949e]")}>{DEVICE_STATUS[d.status] ?? d.status}</span></p>
         ))}
-        <p className="text-[#8b949e] text-meta pt-2">Zone: {(asset.zoneId && zones.find(z => z.id === asset.zoneId)?.name) || "Unassigned"}{asset.purpose ? ` · ${asset.purpose}` : ""}</p>
+        <p className="text-[#8b949e] text-meta pt-2">Site: {(asset.zoneId && zones.find(z => z.id === asset.zoneId && (z.siteId || z.name !== "Unassigned"))?.name) || "No site"}{asset.purpose ? ` · ${asset.purpose}` : ""}</p>
         {asset.notes && <p className="text-[#8b949e] text-meta italic">{asset.notes}</p>}
         {asset.category === "camera" && (
           <div className="pt-2 space-y-1.5">

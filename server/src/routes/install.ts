@@ -1,7 +1,8 @@
 import { Router, Request, Response } from "express";
 import { installDeviceLink } from "../lib/links";
 import pool from "../db";
-import { isTech, requireProjectAccess, sessionUserName, techMayAccessProject } from "../lib/roles";
+import { isTech, requireAdmin, requireProjectAccess, sessionUserName, techMayAccessProject } from "../lib/roles";
+import { findOrCreateClientSite, siteMatchingReport, zoneForSite } from "../lib/installSites";
 import { signFileUrls, toStoredFileUrl } from "../lib/uploads";
 import { mapAsBuilt, parseAsBuilt } from "../lib/asBuilt";
 import { SET_INSTALL_STATUS } from "../lib/installStatus";
@@ -33,10 +34,11 @@ router.param("zoneId", async (req, res, next, zoneId) => {
 router.get("/zones", async (req: Request, res: Response) => {
   try {
     // Zones of deleted projects are left out for every role; Tech also sees only Projects-pipeline zones.
+    // INT-12: each zone is the project's place at a client site, shown by the site's name.
     const zonesResult = await pool.query(
-      `SELECT * FROM install_zones
-       WHERE project_id IS NULL OR project_id IN (SELECT id FROM projects WHERE deleted_at IS NULL${demoClause(req, "is_demo")} AND ($1 = FALSE OR pipeline_type = 'project'))
-       ORDER BY sort_order`,
+      `SELECT iz.*, cs.name AS site_name FROM install_zones iz LEFT JOIN client_sites cs ON cs.id = iz.site_id
+       WHERE iz.project_id IS NULL OR iz.project_id IN (SELECT id FROM projects WHERE deleted_at IS NULL${demoClause(req, "is_demo")} AND ($1 = FALSE OR pipeline_type = 'project'))
+       ORDER BY iz.sort_order`,
       [isTech(req)]
     );
     // The inventory unit installed as each device, if one was picked.
@@ -55,7 +57,8 @@ router.get("/zones", async (req: Request, res: Response) => {
       const doorOf = await doorsByDevice(devicesResult.rows.map((d) => d.id));
       zones.push({
         id: z.id,
-        name: z.name,
+        name: z.site_name || z.name,
+        siteId: z.site_id || undefined,
         projectId: z.project_id || undefined,
         isQuickSupport: z.is_quick_support,
         doors: zoneDoors.get(z.id) || [],
@@ -80,20 +83,38 @@ router.get("/zones", async (req: Request, res: Response) => {
     res.json(zones);
   } catch (err) {
     console.error("GET /install/zones error:", err);
-    res.status(500).json({ error: "Failed to fetch install zones" });
+    res.status(500).json({ error: "Failed to load the installation sites" });
   }
 });
 
-// POST /api/install/zones
+// POST /api/install/zones { projectId, siteId } or { projectId, name } — adds a site to the project
+// (INT-12). siteId: one of the project's client's sites. name: that client's site with this name, or
+// a new client site (which goes to CAMS when the client is linked). A project with no client (and
+// quick-support work) gets a plain group with that name, as before.
 router.post("/zones", async (req: Request, res: Response) => {
   try {
     const { projectId, isQuickSupport } = req.body;
-    const name = typeof req.body.name === "string" ? req.body.name.trim() : "";
-    if (!name) return res.status(400).json({ error: "Give the zone a name" });
+    const name = typeof req.body.name === "string" ? req.body.name.trim().slice(0, 200) : "";
+    const siteId = typeof req.body.siteId === "string" ? req.body.siteId : "";
+    if (!name && !siteId) return res.status(400).json({ error: "Pick a site or give the new site a name" });
     if (isTech(req) && projectId && !(await techMayAccessProject(projectId))) {
       return res.status(403).json({ error: "Forbidden for this role" });
     }
-    // New zones go last.
+    const project = projectId ? (await pool.query(`SELECT id, client_id FROM projects WHERE id::text = $1`, [projectId])).rows[0] : null;
+    if (projectId && !project) return res.status(404).json({ error: "Project not found" });
+    if (project?.client_id) {
+      let site: { id: string; name: string };
+      if (siteId) {
+        const found = (await pool.query(`SELECT id, name FROM client_sites WHERE id::text = $1 AND client_id = $2`, [siteId, project.client_id])).rows[0];
+        if (!found) return res.status(400).json({ error: "Pick one of the client's sites" });
+        site = found;
+      } else site = await findOrCreateClientSite(pool, project.client_id, name, sessionUserName(req));
+      const zone = await zoneForSite(pool, project.id, site.id);
+      if (zone.created) await logProjectAudit(req, project.id, "Site added", `${site.name} added to the project's installation`);
+      return res.status(zone.created ? 201 : 200).json({ id: zone.id, name: site.name, siteId: site.id, projectId: project.id, isQuickSupport: false, devices: [] });
+    }
+    if (!name) return res.status(400).json({ error: "Give the site a name" });
+    // New groups go last.
     const result = await pool.query(
       `INSERT INTO install_zones (name, project_id, is_quick_support, sort_order)
        VALUES ($1, $2, $3, (SELECT COALESCE(MAX(sort_order), -1) + 1 FROM install_zones WHERE project_id IS NOT DISTINCT FROM $2::uuid)) RETURNING *`,
@@ -102,8 +123,28 @@ router.post("/zones", async (req: Request, res: Response) => {
     res.status(201).json({ id: result.rows[0].id, name: result.rows[0].name, projectId: result.rows[0].project_id || undefined, isQuickSupport: result.rows[0].is_quick_support, devices: [] });
   } catch (err) {
     console.error("POST /install/zones error:", err);
-    res.status(500).json({ error: "Failed to create zone" });
+    res.status(500).json({ error: "Failed to add the site" });
   }
+});
+
+// GET /api/install/projects/:projectId/sites — the project's client's sites (not archived), to add
+// to the project (INT-12). Empty for a project with no client.
+router.get("/projects/:projectId/sites", async (req: Request, res: Response) => {
+  try {
+    const { projectId } = req.params;
+    if (isTech(req) && !(await techMayAccessProject(projectId))) return res.status(403).json({ error: "Forbidden for this role" });
+    const rows = (await pool.query(
+      `SELECT s.id, s.name FROM projects p JOIN client_sites s ON s.client_id = p.client_id
+       WHERE p.id::text = $1 AND NOT s.archived ORDER BY lower(s.name)`, [projectId])).rows;
+    res.json(rows);
+  } catch (err) { console.error("GET /install/projects/:projectId/sites error:", err); res.status(500).json({ error: "Failed to load the client's sites" }); }
+});
+
+// GET /api/install/site-matching — admins: what the one-time INT-12 matching of install zones to
+// client sites did.
+router.get("/site-matching", requireAdmin, async (_req: Request, res: Response) => {
+  try { res.json(await siteMatchingReport()); }
+  catch (err) { console.error("GET /install/site-matching error:", err); res.status(500).json({ error: "Failed to load the report" }); }
 });
 
 // POST /api/install/zones/reorder { projectId, zoneIds } — sets the project's zone order.
@@ -120,37 +161,40 @@ router.post("/zones/reorder", async (req: Request, res: Response) => {
     res.json({ success: true });
   } catch (err) {
     console.error("POST /install/zones/reorder error:", err);
-    res.status(500).json({ error: "Failed to reorder zones" });
+    res.status(500).json({ error: "Failed to reorder sites" });
   }
 });
 
-// PATCH /api/install/zones/:zoneId { name } — renames a zone.
+// PATCH /api/install/zones/:zoneId { name } — renames a group that isn't a client site (a client
+// site is renamed on the client's page, since it's the client's and CAMS's site too).
 router.patch("/zones/:zoneId", async (req: Request, res: Response) => {
   try {
     const name = typeof req.body.name === "string" ? req.body.name.trim() : "";
-    if (!name) return res.status(400).json({ error: "Give the zone a name" });
+    if (!name) return res.status(400).json({ error: "Give the site a name" });
+    const linked = (await pool.query(`SELECT site_id FROM install_zones WHERE id::text = $1`, [req.params.zoneId])).rows[0]?.site_id;
+    if (linked) return res.status(400).json({ error: "This is one of the client's sites: rename it on the client's page (Clients)" });
     const result = await pool.query(`UPDATE install_zones SET name = $2 WHERE id::text = $1 RETURNING id, name`, [req.params.zoneId, name]);
-    if (!result.rows.length) return res.status(404).json({ error: "Zone not found" });
+    if (!result.rows.length) return res.status(404).json({ error: "Site not found" });
     res.json(result.rows[0]);
   } catch (err) {
     console.error("PATCH /install/zones/:zoneId error:", err);
-    res.status(500).json({ error: "Failed to rename zone" });
+    res.status(500).json({ error: "Failed to rename the site" });
   }
 });
 
-// DELETE /api/install/zones/:zoneId — only an empty zone. Assets that pointed at it fall back to
-// the Unassigned zone.
+// DELETE /api/install/zones/:zoneId — takes an empty site off the project (the client keeps the
+// site). Assets that pointed at it fall back to No site.
 router.delete("/zones/:zoneId", async (req: Request, res: Response) => {
   try {
     const zoneId = req.params.zoneId;
     const used = await pool.query(`SELECT COUNT(*)::int AS n FROM install_devices WHERE zone_id::text = $1`, [zoneId]);
-    if (used.rows[0].n > 0) return res.status(409).json({ error: `This zone still has ${used.rows[0].n} device${used.rows[0].n === 1 ? "" : "s"}. Move or remove them first.` });
+    if (used.rows[0].n > 0) return res.status(409).json({ error: `This site still has ${used.rows[0].n} device${used.rows[0].n === 1 ? "" : "s"} on the project. Move or remove them first.` });
     await pool.query(`UPDATE project_assets SET zone_id = NULL WHERE zone_id::text = $1`, [zoneId]);
     await pool.query(`DELETE FROM install_zones WHERE id::text = $1`, [zoneId]);
     res.json({ success: true });
   } catch (err) {
     console.error("DELETE /install/zones/:zoneId error:", err);
-    res.status(500).json({ error: "Failed to delete zone" });
+    res.status(500).json({ error: "Failed to remove the site" });
   }
 });
 

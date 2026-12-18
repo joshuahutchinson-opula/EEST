@@ -9,6 +9,7 @@ import { INSTALL_STATUSES, SET_INSTALL_STATUS } from "../lib/installStatus";
 import { signFileUrls } from "../lib/uploads";
 import { documentUpload } from "./documents";
 import { setServiced } from "../lib/maintenance";
+import { siteLabel } from "../lib/installSites";
 
 // Server-to-server API for the CAMS mobile app's Installation tab. Only the CAMS server calls
 // these (never the phone): every request carries the shared X-Integration-Key and the email of
@@ -59,7 +60,7 @@ const mapDevice = (d: any) => ({
 // The device with its project, if it belongs to one of this tech's jobs.
 async function jobDevice(member: TeamMember, deviceId: string) {
   const result = await pool.query(
-    `SELECT d.*, z.project_id, z.name AS zone_name FROM install_devices d JOIN install_zones z ON z.id = d.zone_id
+    `SELECT d.*, z.project_id, ${siteLabel("z")} AS zone_name FROM install_devices d JOIN install_zones z ON z.id = d.zone_id
      WHERE d.id::text = $3 AND z.project_id IN (${JOB_PROJECTS_SQL})`,
     [member.name, member.email, deviceId]
   );
@@ -79,7 +80,7 @@ router.get("/jobs", async (req: Request, res: Response) => {
   try {
     const result = await pool.query(
       `SELECT p.id AS project_id, p.name AS project_name, p.client, p.location AS project_location, p.project_stage, p.due_date,
-              z.id AS zone_id, z.name AS zone_name, d.*
+              z.id AS zone_id, ${siteLabel("z")} AS zone_name, d.*
        FROM projects p
        JOIN install_zones z ON z.project_id = p.id
        JOIN install_devices d ON d.zone_id = z.id
@@ -116,7 +117,7 @@ router.get("/jobs", async (req: Request, res: Response) => {
       }
       const zid = `${pid}:${r.zone || ""}`;
       let zone = project.zones.find((z: any) => z.id === zid);
-      if (!zone) { zone = { id: zid, name: r.zone || "No zone", devices: [] }; project.zones.push(zone); }
+      if (!zone) { zone = { id: zid, name: r.zone || "No site", devices: [] }; project.zones.push(zone); }
       zone.devices.push({
         id: `mt:${r.id}`, name: r.name, type: r.cams_asset_type, location: "", status: r.serviced_at ? "complete" : "pending", assignee: r.assignee || "",
         notes: r.due_date ? `Service due ${new Date(r.due_date).toISOString().slice(0, 10)}` : "", completedAt: r.serviced_at || null, photos: [],

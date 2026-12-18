@@ -75,7 +75,7 @@ export async function ingestServiceDue(clients: DueClient[]): Promise<{ tasksCre
         `SELECT id, name FROM client_sites WHERE client_id = $1 AND NOT archived AND (cams_zone_id = $2 OR lower(trim(name)) = lower(trim($3)))
          ORDER BY (cams_zone_id = $2) DESC NULLS LAST LIMIT 1`, [client.id, z.zone_id ?? -1, z.zone || ""])).rows[0];
       const key = site ? `site:${site.id}` : `zone:${dc.cams_client_id}:${(z.zone || "").trim().toLowerCase()}`;
-      const label = site?.name || z.zone || "No zone";
+      const label = site?.name || z.zone || "No site";
       // Assets already on an open maintenance task aren't added again.
       const onOpen = new Set((await pool.query(
         `SELECT mi.cams_asset_type || ':' || mi.cams_asset_id AS k FROM maintenance_items mi JOIN tasks t ON t.id = mi.task_id

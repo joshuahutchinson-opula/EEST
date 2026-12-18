@@ -71,7 +71,7 @@ export function CamsClientLinksPanel() {
     setBusy(camsId);
     try {
       const r = await API.cams.setClientLink(camsId, clientId);
-      toast.success(r.linked ? `Linked to ${r.linked.name}${r.sitesLinked ? ` · ${r.sitesLinked} site${r.sitesLinked === 1 ? "" : "s"} matched to zones` : ""}${r.filed ? ` · ${r.filed} request${r.filed === 1 ? "" : "s"} filed` : ""}` : "Unlinked");
+      toast.success(r.linked ? `Linked to ${r.linked.name}${r.sitesLinked ? ` · ${r.sitesLinked} site${r.sitesLinked === 1 ? "" : "s"} matched to CAMS sites` : ""}${r.filed ? ` · ${r.filed} request${r.filed === 1 ? "" : "s"} filed` : ""}` : "Unlinked");
       load();
     } catch (e) { toast.error(errText(e, "Couldn't save the link")); } finally { setBusy(null); }
   };
