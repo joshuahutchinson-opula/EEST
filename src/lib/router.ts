@@ -30,6 +30,9 @@ export function readLocation(pathname = window.location.pathname, search = windo
     return { page: "ops-dashboard" };
   }
   if (path === "/pipeline") return { page: "pipeline" };
+  // FEAT-016: CAMS's "Edit in Operations Center" opens a client (?view=clients) or, for one not yet linked, Clients › CAMS (?view=cams).
+  const view = q.get("view");
+  if (path.startsWith("/clients") && (view === "clients" || view === "cams")) localStorage.setItem("clients_view", view);
   if (path === "/clients") { localStorage.removeItem("active_client_id"); return { page: "clients" }; }
   if ((m = new RegExp(`^/clients/(${UUID})$`, "i").exec(path))) {
     localStorage.setItem("active_client_id", m[1]);
