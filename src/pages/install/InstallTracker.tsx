@@ -1,9 +1,9 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { ItemGone } from "../../components/NoAccess";
 import { toast } from "sonner";
-import { AlertCircle, AlertTriangle, AppWindow, Camera, CloudUpload, CheckCircle2, CheckSquare, ChevronDown, ChevronUp, Clock, Cpu, DoorOpen, Key, Loader2, Package, PanelRight, Phone, Server, Trash2, Upload, Zap, ClipboardList, X } from "lucide-react";
+import { AlertTriangle, AppWindow, Camera, CheckCircle2, CheckSquare, ChevronDown, ChevronRight, CloudUpload, Cpu, DoorOpen, Key, PanelRight, Phone, RotateCcw, Search, Server, X, Zap } from "lucide-react";
 import { clsx } from "clsx";
-import { API, fileHref, ApiError } from "../../api";
+import { API, ApiError } from "../../api";
 import { EmptyState } from "../../components/EmptyState";
 import { Skeleton } from "../../components/Skeleton";
 import { G, TEAM_ALPHABETICAL } from "../../lib/constants";
@@ -14,22 +14,21 @@ import { AsBuiltModal } from "../../components/AsBuiltModal";
 import { CamsSendModal } from "./CamsSendModal";
 import { RemoveDeviceModal } from "./RemoveDeviceModal";
 import { UnitPickerModal } from "./UnitPickerModal";
-import { CommissioningControls, HandAddedDevices, useCommissioning } from "./Commissioning";
+import { HandAddedDevices, useCommissioning } from "./Commissioning";
+import { DevicePanel, STATUS_BUTTONS, STATUS_LABEL, StatusButtons, TYPE_LABEL } from "./DevicePanel";
 
 export const STATUS_META: Record<InstallStatus, { label: string; color: string; bg: string; icon: IconType }> = {
   complete: { label: "Complete", color: "text-emerald-400", bg: "bg-emerald-500/12", icon: CheckCircle2 },
-  "in-progress": { label: "In Progress", color: "text-blue-400", bg: "bg-blue-500/12", icon: Clock },
+  "in-progress": { label: "In Progress", color: "text-blue-400", bg: "bg-blue-500/12", icon: STATUS_BUTTONS[1].icon },
   failed: { label: "Failed", color: "text-rose-400", bg: "bg-rose-500/12", icon: AlertTriangle },
-  pending: { label: "Pending", color: "text-[#8b949e]", bg: "bg-white/[0.04]", icon: AlertCircle },
+  pending: { label: "Pending", color: "text-[#8b949e]", bg: "bg-white/[0.04]", icon: STATUS_BUTTONS[0].icon },
 };
 
 export const INSTALL_TRACKER_STEPS: TutorialStep[] = [
-  { target: "it-progress", title: "Overall Progress", description: "Percent complete across every project listed here (Installation and Commissioning stages), broken down by Complete, In Progress, Failed, and Pending." },
-  { target: "it-filter", title: "Status Filter", description: "Narrow the device list down to just one status." },
-  { target: "it-project-row", title: "Projects & Sites", description: "Click a project to expand its sites and devices. Tasks are added from the project's Tasks or from My Tasks." },
-  { target: "it-device-row", title: "Device Status", description: "Each device has its own assignee, its contractor when the project has one, and a status dropdown — Pending, In Progress, Complete, or Failed — that updates immediately. Assign devices one at a time. On a phone the dropdowns sit under the device name." },
-  { target: "it-device-photo", title: "As-Installed Photo", description: "Attach a photo of the device as it was actually installed — separate from the pre-install coverage photo on Project Assets. Devices go to CAMS only when you press Send to CAMS, and only Complete ones: cameras, recorders, servers, switches, intrusion, workstations, monitors and software (materials such as cable and brackets stay in inventory). Readers, locks and controllers are parts of a door: in As-built details, pick which part it is and its door (or type a new one; a controller can serve several), and it fills in that door in CAMS. Send to CAMS lists anything that can't go with the reason; press it again to send changed details, which updates devices already in CAMS instead of adding them twice." },
-  { target: "it-commissioning", title: "Photos and In CAMS", description: "Each device can have photos, and shows In CAMS once Send to CAMS has sent it. As-built details also hold the camera login for cameras (staff only) and the door details for door parts. Devices added by hand show under Added by hand." },
+  { target: "it-progress", title: "Overall Progress", description: "Percent complete across every project listed here (Installation and Commissioning stages)." },
+  { target: "it-filter", title: "Search and filters", description: "Search by device name, model, serial or IP, and filter by project, site, status or who it's assigned to (Only mine shows yours). Your filters and the projects you have open are remembered for next time. Reset clears them." },
+  { target: "it-project-row", title: "Projects & Sites", description: "Each project shows its client, % complete and counts. Click it to open its sites; each site has its own progress and can be collapsed. Send to CAMS sends the project's Complete devices to CAMS. Tasks are added from the project's Tasks or from My Tasks." },
+  { target: "it-device-row", title: "Devices", description: "Tap Not started, In progress or Complete to set a device's status. Click the row for its details: assignee, as-built details (serial, MAC, IP, the camera login for cameras, staff only, and door details for door parts), the inventory unit, as-installed photos, In CAMS and notes. Tick rows (or a whole site) to set the status or assign them all at once. Devices go to CAMS only when you press Send to CAMS, and only Complete ones; press it again to send changed details." },
 ];
 
 // The stages whose projects this page lists, in order — the same projects CAMS mobile shows as jobs.
@@ -41,22 +40,55 @@ const onInstallPage = (p: Project) => p.pipelineType === "project" && INSTALL_PA
 // Project Detail's "Installation" quick action sets this so the page opens with that project expanded.
 export const INSTALL_EXPAND_PROJECT_KEY = "install_expand_project_id";
 
+// EEST-047: filters, open projects and collapsed sites, remembered per person on this device.
+interface InstallView { project: string; site: string; status: InstallStatus | "all"; assignee: string; open: string[]; closedSites: string[] }
+const DEFAULT_VIEW: InstallView = { project: "", site: "", status: "all", assignee: "", open: [], closedSites: [] };
+const MINE = "__mine__";
+const NOBODY = "__none__";
+const viewKey = (who: string) => `install_view:${who.trim().toLowerCase() || "me"}`;
+const readView = (who: string): InstallView => {
+  try { const v = JSON.parse(localStorage.getItem(viewKey(who)) || "null"); return v && typeof v === "object" ? { ...DEFAULT_VIEW, ...v } : DEFAULT_VIEW; }
+  catch { return DEFAULT_VIEW; }
+};
+const siteKey = (z: InstallZone) => z.siteId || `name:${z.name.toLowerCase()}`;
+const siteLabel = (z: InstallZone) => (!z.siteId && z.name === "Unassigned" ? "No site" : z.name);
+const errorText = (err: unknown, fallback: string) => ((err instanceof ApiError ? (err.body as { error?: string } | null)?.error : null)) || fallback;
+const countsOf = (devices: InstallDevice[]) => {
+  const c = { pending: 0, "in-progress": 0, complete: 0, failed: 0 } as Record<InstallStatus, number>;
+  for (const d of devices) c[d.status] = (c[d.status] ?? 0) + 1;
+  return c;
+};
+const pctOf = (devices: InstallDevice[]) => (devices.length ? Math.round((devices.filter((d) => d.status === "complete").length / devices.length) * 100) : 0);
+
+function Bar({ pct, className }: { pct: number; className?: string }) {
+  return <div className={clsx("relative rounded-full overflow-hidden", className)} style={{ background: "rgba(255,255,255,0.07)" }}><div className="absolute left-0 top-0 h-full bg-gradient-to-r from-blue-600 to-emerald-500 rounded-full" style={{ width: `${pct}%` }} /></div>;
+}
+
 export function InstallTracker({ navigate: _navigate }: { navigate: (p: Page) => void }) {
   useAutoTutorial("install-tracker", INSTALL_TRACKER_STEPS);
   const tech = isTechRole(useRole());
+  const session = useSessionUser();
+  const who = session.email || session.name;
+  const myName = session.name.trim().toLowerCase();
   const [projects, setProjects] = useState<Project[]>([]);
   const [zones, setZones] = useState<InstallZone[]>([]);
   const [loading, setLoading] = useState(true);
-  const [expandedProject, setExpandedProject] = useState<string | null>(() => {
-    const id = localStorage.getItem(INSTALL_EXPAND_PROJECT_KEY);
+
+  // The remembered view. Project Detail's "Installation" opens its project; My Tasks (EEST-032) links
+  // here with ?mine=1 to show only the devices assigned to you.
+  const [view, setView] = useState<InstallView>(() => {
+    const v = readView(who);
+    const expand = localStorage.getItem(INSTALL_EXPAND_PROJECT_KEY);
     localStorage.removeItem(INSTALL_EXPAND_PROJECT_KEY);
-    return id;
+    const mine = localStorage.getItem("install_mine_only") === "1";
+    localStorage.removeItem("install_mine_only");
+    return { ...v, ...(expand ? { open: [...v.open.filter((id) => id !== expand), expand] } : {}), ...(mine ? { assignee: MINE } : {}) };
   });
-  const [statusFilter, setStatusFilter] = useState<InstallStatus | "all">("all");
-  // EEST-032: My Tasks links here with ?mine=1 to show only the devices assigned to you.
-  const myName = useSessionUser().name.trim().toLowerCase();
-  const [mineOnly, setMineOnly] = useState(() => { const on = localStorage.getItem("install_mine_only") === "1"; localStorage.removeItem("install_mine_only"); return on; });
-  const shows = (d: InstallDevice) => (statusFilter === "all" || d.status === statusFilter) && (!mineOnly || (d.assignee || "").trim().toLowerCase() === myName);
+  useEffect(() => { try { localStorage.setItem(viewKey(who), JSON.stringify(view)); } catch { /* storage full or off */ } }, [view, who]);
+  const patchView = (patch: Partial<InstallView>) => setView((v) => ({ ...v, ...patch }));
+  const [query, setQuery] = useState("");
+  const q = query.trim().toLowerCase();
+
   const [uploadingDevicePhoto, setUploadingDevicePhoto] = useState<string | null>(null);
   // Send to CAMS is offered only when the server has CAMS credentials.
   const [camsConfigured, setCamsConfigured] = useState(false);
@@ -79,13 +111,16 @@ export function InstallTracker({ navigate: _navigate }: { navigate: (p: Page) =>
     finally { setLoading(false); }
   }, []);
   useEffect(() => { fetchData(); }, [fetchData]);
-  // A device link (/install?project=&device=, EEST-008): scroll to it once loaded, or say it's gone.
+  // A device link (/install?project=&device=, EEST-008): open its project, scroll to it, or say it's gone.
   const [focusDevice, setFocusDevice] = useState(() => { const d = localStorage.getItem("install_focus_device"); localStorage.removeItem("install_focus_device"); return d; });
   const [goneDevice, setGoneDevice] = useState(false);
   useEffect(() => {
     if (!focusDevice || loading) return;
-    if (zones.some((z) => z.devices.some((d) => d.id === focusDevice))) setTimeout(() => document.getElementById(`device-${focusDevice}`)?.scrollIntoView({ block: "center", behavior: "smooth" }), 120);
-    else setGoneDevice(true);
+    const zone = zones.find((z) => z.devices.some((d) => d.id === focusDevice));
+    if (zone) {
+      setView((v) => ({ ...v, open: zone.projectId && !v.open.includes(zone.projectId) ? [...v.open, zone.projectId] : v.open, closedSites: v.closedSites.filter((k) => k !== `${zone.projectId}:${siteKey(zone)}`) }));
+      setTimeout(() => document.getElementById(`device-${focusDevice}`)?.scrollIntoView({ block: "center", behavior: "smooth" }), 150);
+    } else setGoneDevice(true);
     const t = setTimeout(() => setFocusDevice(null), 4000);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -99,10 +134,9 @@ export function InstallTracker({ navigate: _navigate }: { navigate: (p: Page) =>
   }, [projects]);
 
   const [asBuiltFor, setAsBuiltFor] = useState<{ zoneId: string; device: InstallDevice } | null>(null);
-  // Commissioning (EEST-039): loaded for the open project; devices from the tracker join its checklist.
+  // Commissioning (EEST-039): loaded for each open project; devices from the tracker join its checklist.
   const comm = useCommissioning();
   const { load: loadCommissioning } = comm;
-  useEffect(() => { if (expandedProject) loadCommissioning(expandedProject); }, [expandedProject, loadCommissioning]);
   const commItemFor = (projectId: string, deviceId: string) => comm.items[projectId]?.find((i) => i.deviceId === deviceId);
   // As-built details for a device on the checklist (with the camera login and door details).
   const [commAsBuilt, setCommAsBuilt] = useState<{ projectId: string; item: CommissioningItem; zoneId?: string } | null>(null);
@@ -121,20 +155,27 @@ export function InstallTracker({ navigate: _navigate }: { navigate: (p: Page) =>
       setZones((prev) => prev.map((z) => z.id !== zoneId ? z : { ...z, devices: z.devices.map((d) => d.id !== deviceId ? d : { ...d, asBuilt, ...(door && d.door ? { door: { part: door.part ?? d.door.part, doors: door.doors ?? d.door.doors } } : {}) }) }));
       // The zone's door list (a new door, new door details).
       if (door) fetchData();
-    } catch (err) { toast.error(((err instanceof ApiError ? (err.body as { error?: string } | null)?.error : null)) || "Failed to save as-built details"); }
+    } catch (err) { toast.error(errorText(err, "Failed to save as-built details")); }
+  };
+  const openAsBuilt = (projectId: string, zoneId: string, device: InstallDevice) => {
+    const item = commItemFor(projectId, device.id);
+    if (item) setCommAsBuilt({ projectId, item, zoneId }); else setAsBuiltFor({ zoneId, device });
   };
 
   const setDevice = (zoneId: string, deviceId: string, patch: Partial<InstallDevice>) =>
     setZones((prev) => prev.map((z) => z.id !== zoneId ? z : { ...z, devices: z.devices.map((d) => d.id !== deviceId ? d : { ...d, ...patch }) }));
 
-  // Picking the inventory unit installed as a device (offered when it's completed).
+  // Picking the inventory unit installed as a device (from its panel, or offered when it's completed).
   const [unitPick, setUnitPick] = useState<{ zoneId: string; device: InstallDevice; units: InventoryItem[]; others: InventoryItem[]; matchedModel: boolean } | null>(null);
   const [unitBusy, setUnitBusy] = useState(false);
-  const offerUnits = async (zoneId: string, device: InstallDevice, openWhenEmpty: boolean) => {
+  const offerUnits = async (zoneId: string, device: InstallDevice, openNow: boolean) => {
     try {
       const { units, others = [], matchedModel } = await API.install.unitCandidates(zoneId, device.id);
-      if (units.length > 0 || openWhenEmpty) setUnitPick({ zoneId, device, units, others, matchedModel });
-    } catch { if (openWhenEmpty) toast.error("Couldn't load inventory units"); }
+      const pick = { zoneId, device, units, others, matchedModel };
+      if (openNow) setUnitPick(pick);
+      // A one-tap Complete isn't interrupted: the offer waits in a toast.
+      else if (units.length > 0) toast.message(`${device.name} is complete`, { description: "Pick the inventory unit installed as it?", action: { label: "Pick unit", onClick: () => setUnitPick(pick) } });
+    } catch { if (openNow) toast.error("Couldn't load inventory units"); }
   };
   const pickUnit = async (unit: InventoryItem) => {
     if (!unitPick) return;
@@ -144,7 +185,7 @@ export function InstallTracker({ navigate: _navigate }: { navigate: (p: Page) =>
       setDevice(unitPick.zoneId, unitPick.device.id, { asBuilt: r.asBuilt, inventoryUnitId: r.inventoryUnitId });
       toast.success(`S/N ${unit.serialNumber || "—"} marked installed`);
       setUnitPick(null);
-    } catch (err) { toast.error(((err instanceof ApiError ? (err.body as { error?: string } | null)?.error : null)) || "Failed to install unit"); }
+    } catch (err) { toast.error(errorText(err, "Failed to install unit")); }
     finally { setUnitBusy(false); }
   };
 
@@ -158,7 +199,8 @@ export function InstallTracker({ navigate: _navigate }: { navigate: (p: Page) =>
       setZones((prev) => prev.map((z) => z.id !== removeFor.zoneId ? z : { ...z, devices: z.devices.filter((d) => d.id !== removeFor.device.id) }));
       toast.success(r.returned ? "Device removed — unit returned to storage" : r.unitId ? "Device removed — unit marked to be returned" : "Device removed");
       setRemoveFor(null);
-    } catch (err) { toast.error(((err instanceof ApiError ? (err.body as { error?: string } | null)?.error : null)) || "Failed to remove device"); }
+      setPanelFor(null);
+    } catch (err) { toast.error(errorText(err, "Failed to remove device")); }
     finally { setRemoving(false); }
   };
 
@@ -170,22 +212,27 @@ export function InstallTracker({ navigate: _navigate }: { navigate: (p: Page) =>
     } catch { toast.error("Failed to save device status"); fetchData(); }
   };
 
-  // Contractor companies on the open project (F25): a device can be given to one, so that company's
+  // Contractor companies on each open project (F25): a device can be given to one, so that company's
   // portal users can mark it installed and add photos. Admins only.
   const [projectSubs, setProjectSubs] = useState<Record<string, Subcontractor[]>>({});
+  const openKey = view.open.join(",");
   useEffect(() => {
-    if (!expandedProject || tech || projectSubs[expandedProject]) return;
-    API.subcontractors.list(expandedProject).then((subs) => setProjectSubs((p) => ({ ...p, [expandedProject]: subs.filter((s) => s.contractorCompanyId) }))).catch(() => {});
-  }, [expandedProject, tech, projectSubs]);
+    for (const id of view.open) {
+      if (!projects.some((p) => p.id === id)) continue;
+      loadCommissioning(id);
+      if (!tech && !projectSubs[id]) API.subcontractors.list(id).then((subs) => setProjectSubs((p) => ({ ...p, [id]: subs.filter((s) => s.contractorCompanyId) }))).catch(() => {});
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [openKey, projects, tech, loadCommissioning]);
   const assignContractor = async (zoneId: string, device: InstallDevice, subcontractorId: string) => {
     setDevice(zoneId, device.id, { subcontractorId: subcontractorId || undefined });
     try { await API.install.assignContractor(zoneId, device.id, subcontractorId || null); }
-    catch (err) { toast.error(((err instanceof ApiError ? (err.body as { error?: string } | null)?.error : null)) || "Failed to assign the contractor"); fetchData(); }
+    catch (err) { toast.error(errorText(err, "Failed to assign the contractor")); fetchData(); }
   };
   const assignDevice = async (zoneId: string, device: InstallDevice, assignee: string) => {
     setDevice(zoneId, device.id, { assignee });
     try { await API.install.assignDevice(zoneId, device.id, assignee); }
-    catch (err) { toast.error(((err instanceof ApiError ? (err.body as { error?: string } | null)?.error : null)) || "Failed to assign device"); fetchData(); }
+    catch (err) { toast.error(errorText(err, "Failed to assign device")); fetchData(); }
   };
   const handleDevicePhotoUpload = async (projectId: string, zoneId: string, deviceId: string, e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -202,7 +249,44 @@ export function InstallTracker({ navigate: _navigate }: { navigate: (p: Page) =>
     e.target.value = "";
   };
 
+  // The device whose panel is open, and the ticked devices (device id → its zone id) for the bulk bar.
+  const [panelFor, setPanelFor] = useState<{ zoneId: string; deviceId: string } | null>(null);
+  const [selected, setSelected] = useState<Record<string, string>>({});
+  const selectedCount = Object.keys(selected).length;
+  const [bulkBusy, setBulkBusy] = useState(false);
+  const toggleSelected = (zoneId: string, deviceId: string) => setSelected((s) => { const n = { ...s }; if (n[deviceId]) delete n[deviceId]; else n[deviceId] = zoneId; return n; });
+  const runBulk = async (change: { status?: InstallStatus; assignee?: string }) => {
+    const devices = Object.entries(selected).map(([deviceId, zoneId]) => ({ zoneId, deviceId }));
+    if (!devices.length || bulkBusy) return;
+    setBulkBusy(true);
+    try {
+      const r = await API.install.bulk({ devices, ...change });
+      const ids = new Set(devices.map((d) => d.deviceId));
+      setZones((prev) => prev.map((z) => ({ ...z, devices: z.devices.map((d) => (ids.has(d.id) ? { ...d, ...change } : d)) })));
+      toast.success(change.status ? `${r.updated} device${r.updated === 1 ? "" : "s"} set to ${STATUS_LABEL[change.status]}` : change.assignee ? `${r.updated} device${r.updated === 1 ? "" : "s"} assigned to ${change.assignee}` : `${r.updated} device${r.updated === 1 ? "" : "s"} unassigned`);
+      setSelected({});
+    } catch (err) { toast.error(errorText(err, "Failed to update the devices")); fetchData(); }
+    finally { setBulkBusy(false); }
+  };
+
   const typeIcons: Record<string, IconType> = { camera: Camera, access: Key, nvr: Cpu, door: DoorOpen, panel: PanelRight, power: Zap, server: Server, intercom: Phone, software: AppWindow };
+
+  // Filtering: search (name, model, serial, IP), project, site, status and assignee.
+  const matches = useMemo(() => (z: InstallZone, d: InstallDevice) => {
+    if (view.status !== "all" && d.status !== view.status) return false;
+    if (view.site && siteKey(z) !== view.site) return false;
+    const who = (d.assignee || "").trim().toLowerCase();
+    if (view.assignee === MINE && who !== myName) return false;
+    if (view.assignee === NOBODY && who) return false;
+    if (view.assignee && view.assignee !== MINE && view.assignee !== NOBODY && d.assignee !== view.assignee) return false;
+    if (q) {
+      const hay = [d.name, d.model, d.asBuilt?.serialNumber, d.asBuilt?.ipAddress].filter(Boolean).join(" ").toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  }, [view.status, view.site, view.assignee, q, myName]);
+  const deviceFiltered = !!q || view.status !== "all" || !!view.site || !!view.assignee;
+  const anyFilter = deviceFiltered || !!view.project;
 
   if (loading) return (<div className="px-3 md:px-5 py-4 md:py-6 space-y-4"><Skeleton className="h-10 w-48" /><Skeleton className="h-32 rounded-2xl" /><Skeleton className="h-48 rounded-2xl" /></div>);
 
@@ -210,18 +294,37 @@ export function InstallTracker({ navigate: _navigate }: { navigate: (p: Page) =>
   const listedIds = new Set(projects.map((p) => p.id));
   const listedZones = zones.filter((z) => z.projectId && listedIds.has(z.projectId));
   const allDevices = listedZones.flatMap((z) => z.devices);
-  const complete = allDevices.filter((d) => d.status === "complete").length;
+  const totals = countsOf(allDevices);
   const total = allDevices.length;
-  const pct = total > 0 ? Math.round((complete / total) * 100) : 0;
+  const pct = pctOf(allDevices);
+  const siteOptions = [...new Map(listedZones.filter((z) => !view.project || z.projectId === view.project).map((z) => [siteKey(z), siteLabel(z)])).entries()].sort((a, b) => a[1].localeCompare(b[1]));
+  const anyFailed = totals.failed > 0;
+  const visibleProjects = projects.filter((p) => (!view.project || p.id === view.project) && (!deviceFiltered || listedZones.some((z) => z.projectId === p.id && z.devices.some((d) => matches(z, d)))));
+  const toggleProject = (id: string) => patchView({ open: view.open.includes(id) ? view.open.filter((x) => x !== id) : [...view.open, id] });
+  const toggleSite = (k: string) => patchView({ closedSites: view.closedSites.includes(k) ? view.closedSites.filter((x) => x !== k) : [...view.closedSites, k] });
+  const resetFilters = () => { setQuery(""); patchView({ project: "", site: "", status: "all", assignee: "" }); };
+
+  const panelZone = panelFor ? zones.find((z) => z.id === panelFor.zoneId) : undefined;
+  const panelDevice = panelZone?.devices.find((d) => d.id === panelFor?.deviceId);
+  const panelProject = panelZone ? projects.find((p) => p.id === panelZone.projectId) : undefined;
+  const selectCls = "h-10 rounded-xl px-2 text-body font-bold cursor-pointer min-w-0";
+  const selectStyle = (on: boolean) => ({ ...G.input, background: "#0d1117", color: on ? "#e6edf3" : "#8b949e" });
 
   return (
-    <div className="px-3 md:px-5 py-4 md:py-6 max-w-[1600px] mx-auto w-full">
+    <div className={clsx("px-3 md:px-5 py-4 md:py-6 max-w-[1600px] mx-auto w-full", selectedCount > 0 && "pb-28")}>
       {goneDevice && <ItemGone what="device" actionLabel="See the installation list" onAction={() => setGoneDevice(false)} />}
       {camsProject && <CamsSendModal projectId={camsProject.id} projectName={camsProject.name} onClose={() => setCamsProject(null)} onSent={() => { API.install.zones().then(setZones).catch(() => {}); }} />}
       {unitPick && <UnitPickerModal deviceName={unitPick.device.name} units={unitPick.units} others={unitPick.others} matchedModel={unitPick.matchedModel} busy={unitBusy} onPick={pickUnit} onClose={() => setUnitPick(null)} />}
       {removeFor && <RemoveDeviceModal device={removeFor.device} busy={removing} onConfirm={removeDevice} onClose={() => setRemoveFor(null)} />}
       {commAsBuilt && <AsBuiltModal deviceName={commAsBuilt.item.deviceName} value={commAsBuilt.item.asBuilt} camsKind={commAsBuilt.item.camsKind} camsDetails={commAsBuilt.item.camsDetails} door={commAsBuilt.item.door} zoneDoors={commAsBuilt.item.zoneDoors} onClose={() => setCommAsBuilt(null)} onSave={(v, d, dr) => saveCommAsBuilt(v, d, dr)} />}
       {asBuiltFor && <AsBuiltModal deviceName={asBuiltFor.device.name} value={asBuiltFor.device.asBuilt} camsKind={asBuiltFor.device.door ? "door" : undefined} door={asBuiltFor.device.door} zoneDoors={zones.find((z) => z.id === asBuiltFor.zoneId)?.doors} onClose={() => setAsBuiltFor(null)} onSave={(v, _d, door) => saveAsBuilt(asBuiltFor.zoneId, asBuiltFor.device.id, v, door)} />}
+      {panelFor && panelZone && panelDevice && panelProject && !asBuiltFor && !commAsBuilt && !unitPick && !removeFor && (
+        <DevicePanel device={panelDevice} siteName={siteLabel(panelZone)} projectName={panelProject.name} tech={tech} subs={projectSubs[panelProject.id] ?? []}
+          commItem={commItemFor(panelProject.id, panelDevice.id)} ctl={comm} projectId={panelProject.id} uploading={uploadingDevicePhoto === panelDevice.id}
+          onStatus={(s) => updateStatus(panelZone.id, panelDevice, s)} onAssign={(n) => assignDevice(panelZone.id, panelDevice, n)} onContractor={(id) => assignContractor(panelZone.id, panelDevice, id)}
+          onAsBuilt={() => openAsBuilt(panelProject.id, panelZone.id, panelDevice)} onPickUnit={() => offerUnits(panelZone.id, panelDevice, true)}
+          onPhoto={(e) => handleDevicePhotoUpload(panelProject.id, panelZone.id, panelDevice.id, e)} onRemove={() => setRemoveFor({ zoneId: panelZone.id, device: panelDevice })} onClose={() => setPanelFor(null)} />
+      )}
       <div className="mb-4 md:mb-6 flex items-center justify-between">
         <div><h1 className="text-white font-extrabold text-2xl md:text-3xl tracking-tight">Installation</h1><p className="text-[#8b949e] text-body mt-0.5">{projects.length} project{projects.length === 1 ? "" : "s"} · {total} devices across {new Set(listedZones.map((z) => z.siteId || z.id)).size} sites</p></div>
       </div>
@@ -229,27 +332,57 @@ export function InstallTracker({ navigate: _navigate }: { navigate: (p: Page) =>
         <>
           <div data-tour="it-progress" className="rounded-2xl p-4 md:p-5 mb-4" style={G.card}>
             <div className="flex flex-col md:flex-row md:items-center justify-between mb-4 gap-3">
-              <div><p className="text-white text-[1.8rem] md:text-[2.2rem] font-extrabold">{pct}%</p><p className="text-[#8b949e] text-meta">{complete} of {total} complete</p></div>
-              <div className="grid grid-cols-4 gap-3">
+              <div><p className="text-white text-[1.8rem] md:text-[2.2rem] font-extrabold">{pct}%</p><p className="text-[#8b949e] text-meta">{totals.complete} of {total} complete</p></div>
+              <div className={clsx("grid gap-3", anyFailed ? "grid-cols-4" : "grid-cols-3")}>
                 {[
-                  { label: "Complete", count: complete, color: "text-emerald-400" },
-                  { label: "In Progress", count: allDevices.filter(d=>d.status==="in-progress").length, color: "text-blue-400" },
-                  { label: "Failed", count: allDevices.filter(d=>d.status==="failed").length, color: "text-rose-400" },
-                  { label: "Pending", count: allDevices.filter(d=>d.status==="pending").length, color: "text-[#8b949e]" },
+                  { label: "Complete", count: totals.complete, color: "text-emerald-400" },
+                  { label: "In progress", count: totals["in-progress"], color: "text-blue-400" },
+                  { label: "Not started", count: totals.pending, color: "text-[#8b949e]" },
+                  ...(anyFailed ? [{ label: "Failed", count: totals.failed, color: "text-rose-400" }] : []),
                 ].map((s) => (<div key={s.label}><p className={clsx("text-[1.3rem] font-extrabold", s.color)}>{s.count}</p><p className="text-[#8b949e] text-meta">{s.label}</p></div>))}
               </div>
             </div>
-            <div className="relative w-full h-3 rounded-full overflow-hidden" style={{ background: "rgba(255,255,255,0.07)" }}><div className="absolute left-0 top-0 h-full bg-gradient-to-r from-blue-600 to-emerald-500 rounded-full" style={{ width: `${pct}%` }} /></div>
+            <Bar pct={pct} className="w-full h-3" />
           </div>
-          <div data-tour="it-filter" className="flex items-center gap-1 mb-3">
-            {(["all","pending","in-progress","complete","failed"] as const).map(s => (
-              <button key={s} onClick={() => setStatusFilter(s)} className={clsx("h-7 px-2.5 rounded-lg text-meta font-bold cursor-pointer", statusFilter === s ? "text-white" : "text-[#8b949e]")} style={statusFilter === s ? { background: "rgba(255,255,255,0.10)" } : G.btn}>{s === "all" ? "All" : s === "in-progress" ? "In Progress" : s.charAt(0).toUpperCase() + s.slice(1)}</button>
-            ))}
-            {mineOnly && <button onClick={() => setMineOnly(false)} title="Show everyone's devices" className="ml-2 h-7 px-2.5 rounded-lg text-meta font-bold text-white cursor-pointer flex items-center gap-1" style={{ background: "rgba(59,130,246,0.25)" }}>Only your devices <X className="w-3 h-3" /></button>}
+
+          {/* One toolbar: search, project, site, status, assignee and reset (EEST-047). */}
+          <div data-tour="it-filter" className="flex flex-wrap items-center gap-2 mb-4">
+            <div className="relative flex-1 min-w-[220px]">
+              <Search className="w-4 h-4 text-[#8b949e] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none z-10" />
+              <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search name, model, serial or IP" className="w-full h-10 rounded-xl pl-9 pr-9 text-body text-white" style={G.input} aria-label="Search devices" />
+              {query && <button onClick={() => setQuery("")} className="absolute right-0 top-0 z-10 w-10 h-10 flex items-center justify-center text-[#8b949e] hover:text-white cursor-pointer" aria-label="Clear search"><X className="w-4 h-4" /></button>}
+            </div>
+            <select value={view.project} onChange={(e) => patchView({ project: e.target.value, site: "" })} className={clsx(selectCls, "max-w-[220px]")} style={selectStyle(!!view.project)} aria-label="Project">
+              <option value="">All projects</option>
+              {projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+            </select>
+            <select value={view.site} onChange={(e) => patchView({ site: e.target.value })} className={clsx(selectCls, "max-w-[200px]")} style={selectStyle(!!view.site)} aria-label="Site">
+              <option value="">All sites</option>
+              {siteOptions.map(([k, label]) => <option key={k} value={k}>{label}</option>)}
+            </select>
+            <select value={view.status} onChange={(e) => patchView({ status: e.target.value as InstallView["status"] })} className={selectCls} style={selectStyle(view.status !== "all")} aria-label="Status">
+              <option value="all">All statuses</option>
+              {STATUS_BUTTONS.map((b) => <option key={b.id} value={b.id}>{b.label}</option>)}
+              {(anyFailed || view.status === "failed") && <option value="failed">Failed</option>}
+            </select>
+            <select value={view.assignee} onChange={(e) => patchView({ assignee: e.target.value })} className={clsx(selectCls, "max-w-[200px]")} style={selectStyle(!!view.assignee)} aria-label="Assigned to">
+              <option value="">Anyone</option>
+              <option value={MINE}>Only mine</option>
+              <option value={NOBODY}>Unassigned</option>
+              {TEAM_ALPHABETICAL.map((t) => <option key={t.name} value={t.name}>{t.name}</option>)}
+            </select>
+            {anyFilter && <button onClick={resetFilters} className="h-10 px-3 rounded-xl text-body font-bold text-[#c9d1d9] hover:text-white cursor-pointer flex items-center gap-1.5" style={G.btn}><RotateCcw className="w-4 h-4" /> Reset</button>}
           </div>
+
+          {visibleProjects.length === 0 ? (
+            <div className="rounded-2xl p-8 text-center" style={G.card}>
+              <p className="text-white text-body font-bold">No devices match these filters.</p>
+              <button onClick={resetFilters} className="mt-3 h-10 px-4 rounded-xl text-body font-bold text-blue-400 cursor-pointer" style={G.btn}>Reset filters</button>
+            </div>
+          ) : (
           <div className="space-y-5">
             {INSTALL_PAGE_STAGES.map((stage) => {
-              const stageProjects = projects.filter((p) => p.projectStage === stage.id);
+              const stageProjects = visibleProjects.filter((p) => p.projectStage === stage.id);
               if (stageProjects.length === 0) return null;
               return (
               <div key={stage.id}>
@@ -257,75 +390,79 @@ export function InstallTracker({ navigate: _navigate }: { navigate: (p: Page) =>
               <div className="space-y-3">
             {stageProjects.map((project) => {
               const projectZones = zones.filter((z) => z.projectId === project.id);
-              const projectDevices = projectZones.flatMap((z) => z.devices).filter(shows);
-              const isExpanded = expandedProject === project.id;
+              const projectDevices = projectZones.flatMap((z) => z.devices);
+              const c = countsOf(projectDevices);
+              const ppct = pctOf(projectDevices);
+              // A search opens every project with a match (without changing what's remembered).
+              const isOpen = view.open.includes(project.id) || (!!q && deviceFiltered);
+              const clientCode = projectZones.find((z) => z.clientCode)?.clientCode;
               return (
                 <div key={project.id} data-tour="it-project-row" className="rounded-2xl overflow-hidden" style={G.card}>
-                  <div className="w-full flex items-center gap-3 px-4 py-3">
-                    <button onClick={() => setExpandedProject(isExpanded ? null : project.id)} className="flex-1 min-w-0 flex items-center gap-3 cursor-pointer min-h-[44px]">
-                      <div className="flex-1 min-w-0 text-left"><p className="text-white text-[14px] font-extrabold">{project.name}</p><p className="text-[#8b949e] text-meta">{projectDevices.length} devices</p></div>
-                      {isExpanded ? <ChevronUp className="w-4 h-4 text-[#8b949e]" /> : <ChevronDown className="w-4 h-4 text-[#8b949e]" />}
+                  <div className="w-full flex items-center gap-2 md:gap-3 px-3 md:px-4 py-2">
+                    <button onClick={() => toggleProject(project.id)} className="flex-1 min-w-0 flex items-center gap-3 cursor-pointer min-h-[52px] text-left" aria-expanded={isOpen}>
+                      {isOpen ? <ChevronDown className="w-4 h-4 text-[#8b949e] flex-shrink-0" /> : <ChevronRight className="w-4 h-4 text-[#8b949e] flex-shrink-0" />}
+                      <div className="flex-1 min-w-0">
+                        <p className="text-white text-[14px] font-extrabold truncate">{project.name}{clientCode && <span className="ml-2 text-label font-extrabold px-1.5 py-0.5 rounded-md text-[#c9d1d9] align-middle" style={{ background: "rgba(255,255,255,0.08)" }}>{clientCode}</span>}</p>
+                        <p className="text-[#8b949e] text-meta truncate">{c.pending} not started · {c["in-progress"]} in progress · {c.complete} complete{c.failed ? ` · ${c.failed} failed` : ""}</p>
+                      </div>
+                      <div className="hidden sm:flex items-center gap-2 flex-shrink-0 w-40"><Bar pct={ppct} className="flex-1 h-2" /><span className="text-white text-meta font-extrabold w-9 text-right">{ppct}%</span></div>
                     </button>
-                    {camsConfigured && <button onClick={() => setCamsProject(project)} className="flex items-center gap-1 h-7 px-2.5 rounded-lg text-meta font-extrabold text-[#c9d1d9] hover:text-white cursor-pointer flex-shrink-0" style={G.btn} title="Send this project's completed devices to CAMS"><CloudUpload className="w-3 h-3" /> Send to CAMS</button>}
+                    {camsConfigured && <button onClick={() => setCamsProject(project)} className="flex items-center gap-1.5 h-10 px-3 rounded-xl text-meta font-extrabold text-[#c9d1d9] hover:text-white cursor-pointer flex-shrink-0" style={G.btn} title="Send this project's completed devices to CAMS"><CloudUpload className="w-4 h-4" /><span className="hidden md:inline">Send to CAMS</span></button>}
                   </div>
-                  {isExpanded && projectZones.map((zone) => {
-                    const zoneDevices = zone.devices.filter(shows);
-                    if (zoneDevices.length === 0 && (statusFilter !== "all" || mineOnly)) return null;
+                  {isOpen && <div className="sm:hidden px-4 pb-2 flex items-center gap-2"><Bar pct={ppct} className="flex-1 h-2" /><span className="text-white text-meta font-extrabold">{ppct}%</span></div>}
+                  {isOpen && projectZones.length === 0 && <p className="px-4 py-3 text-[#8b949e] text-meta" style={{ borderTop: "1px solid rgba(255,255,255,0.06)" }}>No sites or devices on this project yet. Add them from the project's Assets.</p>}
+                  {isOpen && projectZones.map((zone) => {
+                    const zoneDevices = zone.devices.filter((d) => matches(zone, d));
+                    if (deviceFiltered && zoneDevices.length === 0) return null;
+                    const k = `${project.id}:${siteKey(zone)}`;
+                    const siteOpen = !view.closedSites.includes(k) || (!!q && deviceFiltered);
+                    const zc = countsOf(zone.devices);
+                    const zpct = pctOf(zone.devices);
+                    const allDone = zone.devices.length > 0 && zc.complete === zone.devices.length;
+                    const ticked = zoneDevices.length > 0 && zoneDevices.every((d) => selected[d.id]);
+                    const label = siteLabel(zone);
                     return (
                       <div key={zone.id}>
-                        <div className="flex items-center gap-2 px-4 py-2" style={{ borderTop: "1px solid rgba(255,255,255,0.06)", background: "rgba(255,255,255,0.02)" }}>
-                          <span className="flex-1 text-[#c9d1d9] text-label font-extrabold uppercase tracking-widest">{!zone.siteId && zone.name === "Unassigned" ? "No site" : zone.name} <span className="text-[#8b949e] normal-case tracking-normal font-semibold">· {zone.devices.length} device{zone.devices.length === 1 ? "" : "s"}</span></span>
-                        </div>
-                        {zoneDevices.length === 0 && <p className="px-4 py-2 text-[#8b949e] text-meta">No devices at this site.</p>}
-                  {zoneDevices.map((device) => {
-                    const meta = STATUS_META[device.status];
-                    const showContractor = !tech && (projectSubs[project.id]?.length ?? 0) > 0;
-                    const TypeIcon = typeIcons[device.type] ?? Camera;
-                    return (
-                      <div key={device.id} id={`device-${device.id}`} data-tour="it-device-row" style={{ borderTop: "1px solid rgba(255,255,255,0.04)", ...(device.id === focusDevice ? { background: "rgba(59,130,246,0.12)" } : {}) }}>
-                        {/* Phone: icon and name, then assignee / contractor / status wrapped underneath. From sm up the
-                            selects join the grid (display: contents), with a contractor column only when there is one. */}
-                        <div className="grid gap-2 px-3 py-3 items-center grid-cols-[36px_minmax(0,1fr)] sm:[grid-template-columns:var(--it-cols)]" style={{ "--it-cols": showContractor ? "36px minmax(0,2fr) minmax(0,1fr) minmax(0,1fr) 140px" : "36px minmax(0,2fr) minmax(0,1fr) 140px" } as React.CSSProperties}>
-                          <div className="w-7 h-7 rounded-xl flex items-center justify-center" style={{ background: "rgba(255,255,255,0.04)" }}><TypeIcon className="w-3.5 h-3.5 text-[#8b949e]" /></div>
-                          <div className="min-w-0"><p className="text-white text-body font-bold truncate">{device.name}</p><p className="text-[#8b949e] text-meta">{device.location}{device.door && <>{device.location ? " · " : ""}{device.door.doors.length ? `${device.door.part === "controller" ? "Doors" : "Door"}: ${device.door.doors.join(", ")}` : <span className="text-amber-400">No door yet</span>}</>}</p></div>
-                          <div className="col-span-2 flex flex-wrap gap-2 sm:contents">
-                          <select value={device.assignee || ""} onChange={(e) => assignDevice(zone.id, device, e.target.value)} className="flex-1 min-w-[120px] sm:min-w-0 sm:w-full h-7 rounded-xl px-2 text-meta font-bold cursor-pointer truncate" style={{ ...G.input, background: "#0d1117", color: device.assignee ? "#e6edf3" : "#8b949e" }} title="Assigned to">
-                            <option value="">Unassigned</option>
-                            {device.assignee && !TEAM_ALPHABETICAL.some((t) => t.name === device.assignee) && <option value={device.assignee}>{device.assignee}</option>}
-                            {TEAM_ALPHABETICAL.map((t) => <option key={t.name} value={t.name}>{t.name}</option>)}
-                          </select>
-                          {showContractor && (
-                            <select value={device.subcontractorId || ""} onChange={(e) => assignContractor(zone.id, device, e.target.value)} className="flex-1 min-w-[120px] sm:min-w-0 sm:w-full h-7 rounded-xl px-2 text-meta font-bold cursor-pointer truncate" style={{ ...G.input, background: "#0d1117", color: device.subcontractorId ? "#e6edf3" : "#8b949e" }} title="Contractor (sees this device on the portal)">
-                              <option value="">No contractor</option>
-                              {projectSubs[project.id].map((s) => <option key={s.id} value={s.id}>{s.contractorCompanyName || s.name}</option>)}
-                            </select>
-                          )}
-                          <select value={device.status} onChange={(e) => { const z = projectZones.find(z => z.devices.some(d => d.id === device.id)); if (z) updateStatus(z.id, device, e.target.value as InstallStatus); }} className={clsx("flex-1 min-w-[120px] sm:w-full h-7 rounded-xl border px-2 text-meta font-extrabold appearance-none cursor-pointer", meta.bg, meta.color)} style={{ background: "#0d1117" }}>
-                            {Object.entries(STATUS_META).map(([val, m]) => (<option key={val} value={val} style={{ background: "#0d1117", color: "#e6edf3" }}>{m.label}</option>))}
-                          </select>
-                          </div>
-                        </div>
-                        <div className="px-3 pb-3 pl-[52px] flex items-center gap-2 flex-wrap" data-tour="it-device-photo">
-                          {(device.installedPhotos || []).map((p, i) => <img key={i} src={fileHref(p)} alt="" className="w-12 h-12 rounded-lg object-cover" style={{ border: "1px solid rgba(255,255,255,0.10)" }} />)}
-                          <button onClick={() => { const z = projectZones.find(z => z.devices.some(d => d.id === device.id)); if (!z) return; const item = commItemFor(project.id, device.id); if (item) setCommAsBuilt({ projectId: project.id, item, zoneId: z.id }); else setAsBuiltFor({ zoneId: z.id, device }); }} className="inline-flex items-center gap-1 text-meta text-violet-400 cursor-pointer" title={device.asBuilt?.serialNumber ? `S/N ${device.asBuilt.serialNumber}` : "Record serial, MAC, IP, firmware and warranty"}>
-                            <ClipboardList className="w-3 h-3" /> {device.asBuilt?.serialNumber ? `S/N ${device.asBuilt.serialNumber}` : "As-built details"}
-                          </button>
-                          {device.inventoryUnitId ? <span className="inline-flex items-center gap-1 text-meta text-emerald-400" title="An inventory unit is installed as this device"><Package className="w-3 h-3" /> From inventory</span>
-                            : device.status === "complete" && <button onClick={() => { const z = projectZones.find(z => z.devices.some(d => d.id === device.id)); if (z) offerUnits(z.id, device, true); }} className="inline-flex items-center gap-1 text-meta text-emerald-400 cursor-pointer"><Package className="w-3 h-3" /> Pick inventory unit</button>}
-                          <label className="inline-flex items-center gap-1 text-meta text-blue-400 cursor-pointer">
-                            {uploadingDevicePhoto === device.id ? <Loader2 className="w-3 h-3 animate-spin" /> : <Upload className="w-3 h-3" />} {uploadingDevicePhoto === device.id ? "Uploading…" : "Add as-installed photo"}
-                            <input type="file" accept="image/*" className="hidden" onChange={(e) => { const z = projectZones.find(z => z.devices.some(d => d.id === device.id)); if (z) handleDevicePhotoUpload(project.id, z.id, device.id, e); }} disabled={uploadingDevicePhoto === device.id} />
+                        <div className="flex items-center gap-1 pr-3" style={{ borderTop: "1px solid rgba(255,255,255,0.06)", background: "rgba(255,255,255,0.02)" }}>
+                          <label className="w-10 h-10 flex items-center justify-center cursor-pointer flex-shrink-0 ml-1" title={`Select every device shown in ${label}`}>
+                            <input type="checkbox" checked={ticked} disabled={zoneDevices.length === 0} onChange={() => setSelected((s) => { const n = { ...s }; for (const d of zoneDevices) { if (ticked) delete n[d.id]; else n[d.id] = zone.id; } return n; })} className="w-4 h-4 cursor-pointer" />
                           </label>
-                          <button onClick={() => { const z = projectZones.find(z => z.devices.some(d => d.id === device.id)); if (z) setRemoveFor({ zoneId: z.id, device }); }} className="inline-flex items-center gap-1 text-meta text-rose-400 cursor-pointer ml-auto"><Trash2 className="w-3 h-3" /> Remove</button>
+                          <button onClick={() => toggleSite(k)} className="flex-1 min-w-0 flex items-center gap-2 min-h-[44px] cursor-pointer text-left" aria-expanded={siteOpen}>
+                            {siteOpen ? <ChevronDown className="w-3.5 h-3.5 text-[#8b949e] flex-shrink-0" /> : <ChevronRight className="w-3.5 h-3.5 text-[#8b949e] flex-shrink-0" />}
+                            <span className="flex-1 min-w-0 truncate text-[#c9d1d9] text-label font-extrabold uppercase tracking-widest">{label} <span className="text-[#8b949e] normal-case tracking-normal font-semibold">· {zc.complete} of {zone.devices.length} complete</span></span>
+                            <span className="hidden sm:flex items-center gap-2 w-28 flex-shrink-0"><Bar pct={zpct} className="flex-1 h-1.5" /><span className="text-[#c9d1d9] text-label font-extrabold w-8 text-right">{zpct}%</span></span>
+                          </button>
                         </div>
-                        {(() => { const item = commItemFor(project.id, device.id); return item && <div className="px-3 pb-3 pl-[52px]" data-tour="it-commissioning"><CommissioningControls ctl={comm} projectId={project.id} item={item} /></div>; })()}
+                        {siteOpen && (
+                          <>
+                            {zone.devices.length === 0 && <p className="px-4 py-3 text-[#8b949e] text-meta" style={{ borderTop: "1px solid rgba(255,255,255,0.04)" }}>No devices at this site.</p>}
+                            {allDone && !deviceFiltered && <p className="px-4 py-2 text-emerald-400 text-meta font-bold flex items-center gap-1.5" style={{ borderTop: "1px solid rgba(255,255,255,0.04)" }}><CheckCircle2 className="w-3.5 h-3.5" /> All devices in {label} are complete</p>}
+                            {zoneDevices.map((device) => {
+                              const TypeIcon = typeIcons[device.type] ?? Camera;
+                              const inCams = !!(device.camsSentAt || commItemFor(project.id, device.id)?.camsSentAt);
+                              const sub = [TYPE_LABEL[device.type] ?? device.type, device.model].filter(Boolean).join(" · ");
+                              return (
+                                <div key={device.id} id={`device-${device.id}`} data-tour="it-device-row" onClick={() => setPanelFor({ zoneId: zone.id, deviceId: device.id })}
+                                  className="flex items-center gap-2 pr-2 md:pr-3 min-h-[52px] cursor-pointer hover:bg-white/[0.03]"
+                                  style={{ borderTop: "1px solid rgba(255,255,255,0.04)", ...(device.id === focusDevice ? { background: "rgba(59,130,246,0.12)" } : selected[device.id] ? { background: "rgba(59,130,246,0.07)" } : {}) }}>
+                                  <label className="w-10 h-10 flex items-center justify-center cursor-pointer flex-shrink-0 ml-1" onClick={(e) => e.stopPropagation()} title="Select">
+                                    <input type="checkbox" checked={!!selected[device.id]} onChange={() => toggleSelected(zone.id, device.id)} className="w-4 h-4 cursor-pointer" />
+                                  </label>
+                                  <div className="w-8 h-8 rounded-xl hidden sm:flex items-center justify-center flex-shrink-0" style={{ background: "rgba(255,255,255,0.04)" }}><TypeIcon className="w-3.5 h-3.5 text-[#8b949e]" /></div>
+                                  <p className="flex-1 min-w-0 truncate text-body"><span className="text-white font-bold">{device.name}</span>{sub && <span className="text-[#8b949e] hidden sm:inline"> · {sub}</span>}</p>
+                                  {device.status === "failed" && <span className="text-label font-extrabold px-1.5 py-0.5 rounded-full bg-rose-500/15 text-rose-300 flex-shrink-0">Failed</span>}
+                                  <span className={clsx("hidden lg:block w-36 truncate text-meta flex-shrink-0", device.assignee ? "text-[#c9d1d9]" : "text-[#8b949e]")} title="Assigned to">{device.assignee || "Unassigned"}</span>
+                                  <span className={clsx("w-2.5 h-2.5 rounded-full flex-shrink-0", inCams ? "bg-sky-400" : "bg-transparent")} title={inCams ? "In CAMS" : undefined} aria-label={inCams ? "In CAMS" : undefined} />
+                                  <StatusButtons value={device.status} onChange={(s) => updateStatus(zone.id, device, s)} />
+                                </div>
+                              );
+                            })}
+                          </>
+                        )}
                       </div>
                     );
                   })}
-                      </div>
-                    );
-                  })}
-                  {isExpanded && statusFilter === "all" && !mineOnly && (() => {
+                  {isOpen && !deviceFiltered && (() => {
                     const ids = new Set(projectZones.flatMap((z) => z.devices.map((d) => d.id)));
                     const byHand = (comm.items[project.id] ?? []).filter((i) => !i.deviceId || !ids.has(i.deviceId));
                     return <HandAddedDevices ctl={comm} projectId={project.id} items={byHand} onAsBuilt={(item) => setCommAsBuilt({ projectId: project.id, item })} />;
@@ -338,7 +475,26 @@ export function InstallTracker({ navigate: _navigate }: { navigate: (p: Page) =>
               );
             })}
           </div>
+          )}
         </>
+      )}
+
+      {/* Bulk bar: the ticked devices' status or assignee, all at once. */}
+      {selectedCount > 0 && (
+        <div className="fixed bottom-3 left-1/2 -translate-x-1/2 z-40 w-[calc(100%-1.5rem)] max-w-[860px] rounded-2xl px-3 py-2 flex flex-wrap items-center gap-2" style={G.panel} role="region" aria-label="Bulk actions">
+          <span className="text-white text-body font-extrabold px-1">{selectedCount} selected</span>
+          <div className="flex items-center gap-1">
+            {STATUS_BUTTONS.map((b) => (
+              <button key={b.id} disabled={bulkBusy} onClick={() => runBulk({ status: b.id })} className="h-10 px-2 sm:px-3 rounded-xl text-meta font-extrabold text-[#e6edf3] whitespace-nowrap cursor-pointer flex items-center gap-1 sm:gap-1.5 disabled:opacity-50" style={G.btn}><b.icon className="w-4 h-4 flex-shrink-0" /> {b.label}</button>
+            ))}
+          </div>
+          <select value="" disabled={bulkBusy} onChange={(e) => { if (e.target.value) runBulk({ assignee: e.target.value === NOBODY ? "" : e.target.value }); }} className={clsx(selectCls, "flex-1 min-w-[150px]")} style={selectStyle(false)} aria-label="Assign selected devices">
+            <option value="">Assign to…</option>
+            <option value={NOBODY}>Unassigned</option>
+            {TEAM_ALPHABETICAL.map((t) => <option key={t.name} value={t.name}>{t.name}</option>)}
+          </select>
+          <button onClick={() => setSelected({})} className="h-10 px-3 rounded-xl text-meta font-bold text-[#8b949e] hover:text-white cursor-pointer flex items-center gap-1" style={G.btn}><X className="w-4 h-4" /> Clear</button>
+        </div>
       )}
     </div>
   );

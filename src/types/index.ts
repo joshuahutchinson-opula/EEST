@@ -263,7 +263,7 @@ export interface QuoteCtx {
 
 export type InstallStatus = "pending" | "in-progress" | "complete" | "failed";
 
-export interface InstallDevice { id: string; name: string; type: "camera" | "access" | "nvr" | "door" | "panel" | "power" | "server" | "intercom" | "software"; location: string; status: InstallStatus; assignee: string; notes?: string; installedPhotos?: string[]; asBuilt?: AsBuilt; projectAssetId?: string; camsSentAt?: string; inventoryUnitId?: string; subcontractorId?: string; door?: DoorAssignment; }
+export interface InstallDevice { id: string; name: string; type: "camera" | "access" | "nvr" | "door" | "panel" | "power" | "server" | "intercom" | "software"; model?: string; location: string; status: InstallStatus; assignee: string; notes?: string; installedPhotos?: string[]; asBuilt?: AsBuilt; projectAssetId?: string; camsSentAt?: string; inventoryUnitId?: string; subcontractorId?: string; door?: DoorAssignment; }
 
 // Send to CAMS (routes/cams.ts).
 export type CamsImportType = "cameras" | "doors" | "servers" | "storage" | "switches" | "intrusion" | "stations" | "monitors" | "software" | "other_equipment";
@@ -276,7 +276,7 @@ export interface CamsSendResult { imported: Partial<Record<CamsImportType, numbe
 // INT-12: what the one-time matching of install zones to client sites did.
 export interface SiteMatchingReport { at: string; byMapping: string[]; byName: string[]; created: string[]; restored: string[]; noSite: number; noClient: string[] }
 // INT-12: an install zone is the project's place at a client site (siteId); name is the site's name.
-export interface InstallZone { id: string; name: string; siteId?: string; devices: InstallDevice[]; projectId?: string; isQuickSupport?: boolean; doors?: InstallDoor[] }
+export interface InstallZone { id: string; name: string; siteId?: string; devices: InstallDevice[]; projectId?: string; clientCode?: string; isQuickSupport?: boolean; doors?: InstallDoor[] }
 
 export type DeviceTag = "LPR" | "Night Vision" | "Thermal" | "PTZ" | "Panoramic" | "WDR" | "Lightfinder" | "IR" | "4K" | "8MP" | "Indoor" | "Outdoor";
 

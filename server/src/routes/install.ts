@@ -5,7 +5,7 @@ import { isTech, requireAdmin, requireProjectAccess, sessionUserName, techMayAcc
 import { findOrCreateClientSite, siteMatchingReport, zoneForSite } from "../lib/installSites";
 import { signFileUrls, toStoredFileUrl } from "../lib/uploads";
 import { mapAsBuilt, parseAsBuilt } from "../lib/asBuilt";
-import { SET_INSTALL_STATUS } from "../lib/installStatus";
+import { INSTALL_STATUSES, SET_INSTALL_STATUS } from "../lib/installStatus";
 import { applyAction, defaultLocationId, InventoryError, ITEM_SELECT, mapItem } from "../lib/inventory";
 import { logProjectAudit } from "../lib/audit";
 import { isTeamName } from "../lib/team";
@@ -36,7 +36,8 @@ router.get("/zones", async (req: Request, res: Response) => {
     // Zones of deleted projects are left out for every role; Tech also sees only Projects-pipeline zones.
     // INT-12: each zone is the project's place at a client site, shown by the site's name.
     const zonesResult = await pool.query(
-      `SELECT iz.*, cs.name AS site_name FROM install_zones iz LEFT JOIN client_sites cs ON cs.id = iz.site_id
+      `SELECT iz.*, cs.name AS site_name, cl.code AS client_code FROM install_zones iz LEFT JOIN client_sites cs ON cs.id = iz.site_id
+       LEFT JOIN projects pr ON pr.id = iz.project_id LEFT JOIN clients cl ON cl.id = pr.client_id
        WHERE iz.project_id IS NULL OR iz.project_id IN (SELECT id FROM projects WHERE deleted_at IS NULL${demoClause(req, "is_demo")} AND ($1 = FALSE OR pipeline_type = 'project'))
        ORDER BY iz.sort_order`,
       [isTech(req)]
@@ -60,12 +61,16 @@ router.get("/zones", async (req: Request, res: Response) => {
         name: z.site_name || z.name,
         siteId: z.site_id || undefined,
         projectId: z.project_id || undefined,
+        // EEST-047: the project card shows the client's code.
+        clientCode: z.client_code || undefined,
         isQuickSupport: z.is_quick_support,
         doors: zoneDoors.get(z.id) || [],
         devices: devicesResult.rows.map((d) => ({
           id: d.id,
           name: d.name,
           type: d.type,
+          // EEST-047: the Device Library make and model, shown on the row and searchable.
+          model: d.catalog_model || undefined,
           location: d.location || "",
           status: d.status,
           assignee: d.assignee || "",
@@ -278,6 +283,53 @@ router.patch("/zones/:zoneId/devices/:deviceId", async (req: Request, res: Respo
   } catch (err) {
     console.error("PATCH /install/zones/:zoneId/devices/:deviceId error:", err);
     res.status(500).json({ error: "Failed to update device status" });
+  }
+});
+
+// POST /api/install/devices/bulk { devices: [{ zoneId, deviceId }], status?, assignee? } — the
+// Installation tab's bulk bar (EEST-047): sets the status of, or assigns, many devices at once, as
+// the single-device PATCH does, with one "assigned to you" notice per person rather than one per device.
+router.post("/devices/bulk", async (req: Request, res: Response) => {
+  try {
+    const list: { zoneId: string; deviceId: string }[] = Array.isArray(req.body.devices)
+      ? req.body.devices.filter((d: any) => d && typeof d.zoneId === "string" && typeof d.deviceId === "string").slice(0, 1000)
+      : [];
+    const { status, assignee } = req.body;
+    if (list.length === 0) return res.status(400).json({ error: "Pick at least one device" });
+    if (status === undefined && assignee === undefined) return res.status(400).json({ error: "Nothing to change" });
+    if (status !== undefined && !(INSTALL_STATUSES as readonly string[]).includes(status)) return res.status(400).json({ error: "Unknown status" });
+    if (assignee !== undefined && (typeof assignee !== "string" || (assignee !== "" && !isTeamName(assignee)))) return res.status(400).json({ error: "Assign the devices to a team member" });
+    const found = await pool.query(
+      `SELECT d.id, d.name, d.zone_id, d.assignee, z.project_id FROM install_devices d JOIN install_zones z ON z.id = d.zone_id
+       WHERE (d.id::text, d.zone_id::text) IN (SELECT * FROM unnest($1::text[], $2::text[]))`,
+      [list.map((d) => d.deviceId), list.map((d) => d.zoneId)]
+    );
+    if (isTech(req)) {
+      for (const projectId of new Set(found.rows.map((r) => r.project_id).filter(Boolean))) {
+        if (!(await techMayAccessProject(projectId))) return res.status(403).json({ error: "Forbidden for this role" });
+      }
+    }
+    const ids = found.rows.map((r) => r.id);
+    if (status !== undefined && ids.length) {
+      await pool.query(`UPDATE install_devices SET ${SET_INSTALL_STATUS} WHERE id = ANY($2::uuid[])`, [status, ids]);
+    }
+    if (assignee !== undefined) {
+      const changed = found.rows.filter((r) => (r.assignee || "") !== assignee);
+      if (changed.length) {
+        await pool.query(`UPDATE install_devices SET assignee = $1 WHERE id = ANY($2::uuid[])`, [assignee, changed.map((r) => r.id)]);
+        const byProject = new Map<string, string[]>();
+        for (const r of changed) if (r.project_id) byProject.set(r.project_id, [...(byProject.get(r.project_id) || []), r.name]);
+        for (const [projectId, names] of byProject) {
+          const what = names.length === 1 ? names[0] : `${names.length} devices`;
+          await logProjectAudit(req, projectId, "Device assigned", assignee ? `${what} assigned to ${assignee}` : `${what} unassigned`);
+          if (assignee) void notifyTeamMembers([assignee], { type: "device-assigned", title: names.length === 1 ? "Install device assigned to you" : "Install devices assigned to you", details: `${sessionUserName(req)} assigned you ${names.length === 1 ? names[0] : `${names.length} devices`}.`, projectId, link: names.length === 1 ? installDeviceLink(projectId, changed.find((r) => r.project_id === projectId)!.id) : null }, { exceptEmail: (req as any).user?.email });
+        }
+      }
+    }
+    res.json({ updated: ids.length });
+  } catch (err) {
+    console.error("POST /install/devices/bulk error:", err);
+    res.status(500).json({ error: "Failed to update the devices" });
   }
 });
 

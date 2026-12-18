@@ -154,6 +154,8 @@ export const API = {
     addInstalledPhoto: (zoneId: string, deviceId: string, photoUrl: string) => apiFetch<void>(`/install/zones/${zoneId}/devices/${deviceId}`, { method: "PATCH", body: JSON.stringify({ addPhoto: photoUrl }) }),
     unitCandidates: (zoneId: string, deviceId: string) => apiFetch<{ matchedModel: boolean; units: InventoryItem[]; others?: InventoryItem[] }>(`/install/zones/${zoneId}/devices/${deviceId}/units`),
     installUnit: (zoneId: string, deviceId: string, unitId: string) => apiFetch<{ asBuilt: AsBuilt; inventoryUnitId: string }>(`/install/zones/${zoneId}/devices/${deviceId}/unit`, { method: "POST", body: JSON.stringify({ unitId }) }),
+    // EEST-047: the bulk bar on Installation (status or assignee for many devices).
+    bulk: (data: { devices: { zoneId: string; deviceId: string }[]; status?: InstallStatus; assignee?: string }) => apiFetch<{ updated: number }>("/install/devices/bulk", { method: "POST", body: JSON.stringify(data) }),
     removeDevice: (zoneId: string, deviceId: string, returnUnit: boolean) => apiFetch<{ success: boolean; unitId?: string; returned: boolean }>(`/install/zones/${zoneId}/devices/${deviceId}${returnUnit ? "?returnUnit=1" : ""}`, { method: "DELETE" }),
   },
   cams: {
