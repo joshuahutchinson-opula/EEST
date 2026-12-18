@@ -27,6 +27,9 @@ import type { CatalogDevice, CurrencyCtx, Page, Quote, QuoteCtx, QuoteLineItem, 
 
 // EEST-030: the pages a technician can open.
 const TECH_PAGES: Page[] = ["my-tasks", "pipeline", "project-detail", "install-tracker", "inventory", "device-library"];
+// EEST-042: the Workbook is archived (no tab, no links; its address opens the Dashboard). Its code,
+// routes and data are kept: set this to false to bring it back.
+const WORKBOOK_ARCHIVED = true;
 
 const PORTAL_HOST = (() => { try { return import.meta.env.VITE_PORTAL_URL ? new URL(import.meta.env.VITE_PORTAL_URL).host : null; } catch { return null; } })();
 
@@ -131,8 +134,16 @@ export function AuthenticatedApp() {
   }, [authChecking]);
 
   useEffect(() => { if (page !== "login" && !authChecking) API.auth.me().then((u) => { setRole(u.role); setWorkbookEnabled(u.workbookEnabled === true); setSessionUser({ name: u.name, email: u.email, displayName: u.displayName, canSwitchView: u.canSwitchView === true }); }).catch(() => {}); }, [page, authChecking]);
-  // A Workbook address while the Workbook is off (or for Tech) shows the no-access page.
-  const canWorkbook = workbookEnabled && !isTechRole(role);
+  // EEST-042: the Workbook is archived. Its code, routes and data stay, but nothing links to it
+  // (the context says it's off whatever WORKBOOK_ENABLED is) and its address opens the Dashboard.
+  const workbookOn = workbookEnabled && !WORKBOOK_ARCHIVED;
+  const canWorkbook = workbookOn && !isTechRole(role);
+  const workbookArchived = WORKBOOK_ARCHIVED && page === "workbook" && !isTechRole(role);
+  useEffect(() => {
+    if (authChecking || !workbookArchived) return;
+    window.history.replaceState({}, "", pathFor("ops-dashboard"));
+    setPage("ops-dashboard");
+  }, [authChecking, workbookArchived]);
   // EEST-030: technicians have My Tasks (their home), Projects, Installation, Inventory and the
   // Device Library. Any other page (Dashboard, Clients, Procurement, Workbook, a link to one) opens
   // My Tasks instead.
@@ -181,11 +192,11 @@ export function AuthenticatedApp() {
   if (page === "login") return (<CurrencyContext.Provider value={currencyCtx}><LoginPage /></CurrencyContext.Provider>);
 
   const breadcrumb = page === "project-detail" ? { label: isTechRole(role) ? "Projects" : "Pipeline", parent: "pipeline" as Page } : undefined;
-  const shown: Page = techBlocked ? "my-tasks" : page;
+  const shown: Page = techBlocked ? "my-tasks" : workbookArchived ? "ops-dashboard" : page;
 
   return (
     <RoleContext.Provider value={role}>
-    <WorkbookEnabledContext.Provider value={workbookEnabled}>
+    <WorkbookEnabledContext.Provider value={workbookOn}>
     <SessionUserContext.Provider value={sessionUser}>
     <CurrencyContext.Provider value={currencyCtx}>
       <QuoteContext.Provider value={quoteCtx}>

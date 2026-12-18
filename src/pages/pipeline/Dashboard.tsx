@@ -24,7 +24,7 @@ export const dashboardSteps = (workbook: boolean): TutorialStep[] => [
   { target: "db-kanban-card", title: "Card Details", description: "Every card shows the client, value (Sales only), risk, assignee and due date. Click a card to open its Project Detail; the quick-actions menu has a quick view for editing the deal, delete, and (once a sales deal is Won) moving it into the Project pipeline." },
   { target: "db-search", title: "Search the Board", description: "Type a name, client or location to narrow the board to matching cards. Links from the dashboard open the board showing just those deals or projects; click the chip's × to see everything again." },
   { target: "db-new-project", title: "New Project", description: "Add a new lead or project directly from here." },
-  { target: "nav-clients", title: "More Sections", description: `Head to Clients, ${workbook ? "Workbook, " : ""}Installation, or Device Library from the nav bar to dig into a specific project.` },
+  { target: "nav-clients", title: "More Sections", description: `Head to Clients, ${workbook ? "Workbook, " : ""}Procurement, Inventory, Installation, or Device Library from the nav bar to dig into a specific project.` },
 ];
 
 export function Dashboard({ navigate }: { navigate: (p: Page) => void }) {
@@ -237,8 +237,8 @@ export function Dashboard({ navigate }: { navigate: (p: Page) => void }) {
               {!tech && (
                 <div data-tour="db-pipeline-toggle" className="flex items-center h-7 rounded-xl overflow-hidden" style={{ background: "rgba(255,255,255,0.05)", border: "1px solid rgba(255,255,255,0.10)" }}>
                   <button onClick={() => { setPipelineType("sales"); setForecastOpen(false); }} className={clsx("h-full px-3 text-meta font-extrabold cursor-pointer", !showForecast && pipelineType === "sales" ? "text-white" : "text-[#8b949e]")} style={!showForecast && pipelineType === "sales" ? { background: "#3b82f6" } : undefined}>Sales</button>
-                  <button onClick={() => { setPipelineType("project"); setForecastOpen(false); }} className={clsx("h-full px-3 text-meta font-extrabold cursor-pointer", !showForecast && pipelineType === "project" ? "text-white" : "text-[#8b949e]")} style={!showForecast && pipelineType === "project" ? { background: "#8b5cf6" } : undefined}>Projects</button>
                   {role === "admin" && <button onClick={() => setForecastOpen(true)} className={clsx("h-full px-3 text-meta font-extrabold cursor-pointer", showForecast ? "text-white" : "text-[#8b949e]")} style={showForecast ? { background: "#0069B8" } : undefined}>Forecast</button>}
+                  <button onClick={() => { setPipelineType("project"); setForecastOpen(false); }} className={clsx("h-full px-3 text-meta font-extrabold cursor-pointer", !showForecast && pipelineType === "project" ? "text-white" : "text-[#8b949e]")} style={!showForecast && pipelineType === "project" ? { background: "#8b5cf6" } : undefined}>Projects</button>
                 </div>
               )}
             </div>
