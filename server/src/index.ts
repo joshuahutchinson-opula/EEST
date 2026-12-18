@@ -56,6 +56,8 @@ import { startClientReminderChecks } from "./lib/clientReminders";
 import { startInsuranceReminders } from "./lib/contractorInsurance";
 import { startSlaChecks } from "./lib/sla";
 import { startCamsCloseRetries } from "./lib/camsRequests";
+import constraintsRouter from "./routes/constraints";
+import { startConstraintReminders } from "./lib/constraints";
 import { requireWorkbook } from "./lib/features";
 
 dotenv.config();
@@ -81,6 +83,7 @@ app.use("/api/change-orders", changeOrdersRouter);
 app.use("/api/audit", auditRouter);
 app.use("/api/tasks", tasksRouter);
 app.use("/api/my-tasks", myTasksRouter);
+app.use("/api", constraintsRouter);
 app.use("/api/documents", documentsRouter);
 app.use("/api/notifications", notificationsRouter);
 app.use("/api/workbook", requireWorkbook, workbookRouter);
@@ -123,6 +126,8 @@ initDB()
     startSlaChecks();
     startCamsOutbox();
     startCamsCloseRetries();
+    // INT-13: a reminder to the client 3 days before a constraint is needed.
+    startConstraintReminders();
     // INT-9: once, CAMS's client names are set back to the clients' codes.
     setTimeout(() => { runInt9CodeFix().catch((err) => console.error("[int9] Client code fix failed:", err)); }, 15_000);
     // INT-16: once, every linked client's code and full name go to CAMS again.

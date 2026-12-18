@@ -6,6 +6,10 @@ import { teamCard } from "../lib/portal";
 import { signFileUrl } from "../lib/uploads";
 import { todayISO } from "../lib/procurement";
 import { PO_STAGES, stageIndex, type PoStage } from "../lib/procurementMath";
+import { siteLabel } from "../lib/installSites";
+import { clientConstraintsFor, saveConstraintFile } from "../lib/constraints";
+import { notifyAdmins, notifyTeamMembers } from "../lib/notify";
+import { projectLink } from "../lib/links";
 import { AnswerError, recordSiteAccess, recordVisitAnswer, upcomingInstalls } from "../lib/clientAnswers";
 import { AttachmentError, checkClientAttachment, clientCostOf, saveClientAttachment, sharedCoDocs } from "../lib/changeOrderFiles";
 
@@ -65,7 +69,7 @@ router.get("/client/:clientId/projects", keyed, async (req: Request, res: Respon
        FROM projects p LEFT JOIN client_sites s ON s.id = p.site_id
        WHERE p.client_id = $1 AND ${projectsWhere(req)} ORDER BY (p.project_stage = 'complete'), (p.project_stage = 'support'), p.updated_at DESC`, [c.id])).rows;
     const ids = rows.map((r) => r.id);
-    const [progress, orders, waiting, visits, installs] = await Promise.all([
+    const [progress, orders, waiting, visits, installs, constraints] = await Promise.all([
       progressFor(ids),
       clientProcurement(ids),
       ids.length ? pool.query(
@@ -76,6 +80,7 @@ router.get("/client/:clientId/projects", keyed, async (req: Request, res: Respon
          FROM tasks t JOIN projects p ON p.id = t.project_id
          WHERE p.client_id = $1 AND p.deleted_at IS NULL AND t.maintenance_key IS NOT NULL AND t.status <> 'complete' ORDER BY t.due_date NULLS LAST`, [c.id]),
       upcomingInstalls(c.id),
+      clientConstraintsFor(ids),
     ]);
     const names = new Map(rows.map((r) => [r.id, r.name]));
     const waitingDocs = await sharedCoDocs(waiting.rows.map((w) => w.id));
@@ -99,6 +104,8 @@ router.get("/client/:clientId/projects", keyed, async (req: Request, res: Respon
       arrivals: open.filter((o) => o.expectedArrival).map((o) => ({ projectId: o.projectId, projectName: names.get(o.projectId), expectedArrival: o.expectedArrival, late: o.late, items: (o.items as any[]).length })),
       // Installations starting within 7 days, for "please confirm we'll have access" (FEAT-006).
       installs,
+      // INT-13: what E-Tech needs from the client, for Needs your attention (open and arranged).
+      needs: constraints.filter((k) => k.needsFromYou).map((k) => ({ ...k, projectName: names.get(k.projectId) })),
     });
   } catch (err) {
     console.error("GET /integrations/cams/client/:id/projects error:", err);
@@ -123,7 +130,7 @@ router.get("/client/:clientId/projects/:projectId", keyed, async (req: Request, 
     if (!c) return;
     const p = await projectOf(req, res, c.id);
     if (!p) return;
-    const [progress, orders, cos, docs, srTasks, team] = await Promise.all([
+    const [progress, orders, cos, docs, srTasks, team, assets, clientOrderList, constraints, installs] = await Promise.all([
       progressFor([p.id]),
       clientProcurement([p.id]),
       pool.query(
@@ -134,17 +141,32 @@ router.get("/client/:clientId/projects/:projectId", keyed, async (req: Request, 
       // The client's own CAMS requests on a Support item.
       pool.query(`SELECT title, due_date, created_at FROM tasks WHERE project_id = $1 AND cams_request_id IS NOT NULL AND status <> 'complete' ORDER BY due_date NULLS LAST, created_at`, [p.id]),
       teamCard(p.client_id, p.assignee_name),
+      clientAssets(p.id),
+      clientOrders(req, c.id, p.id),
+      clientConstraintsFor([p.id]),
+      upcomingInstalls(c.id),
     ]);
     const coDocs = await sharedCoDocs(cos.rows.map((co) => co.id));
     const prog = progress.get(p.id) || { zones: [], percent: 0 };
     const devices = prog.zones.reduce((s, z) => s + z.devices, 0), installed = prog.zones.reduce((s, z) => s + z.installed, 0);
     // What's next: equipment arriving, the client's open requests and the handover target.
     const today = todayISO();
-    const next: { title: string; date: string | null }[] = [
+    const next: { title: string; date: string | null; constraintId?: string }[] = [
       ...orders.filter((o) => !["received", "on_site"].includes(o.stage) && o.expectedArrival).map((o) => ({ title: `Equipment arriving (${(o.items as any[]).length} item${(o.items as any[]).length === 1 ? "" : "s"})`, date: o.expectedArrival })),
       ...srTasks.rows.map((t) => ({ title: t.title, date: day(t.due_date) })),
       ...(p.project_stage !== "complete" && p.project_stage !== "support" && p.due_date ? [{ title: "Handover", date: day(p.due_date) }] : []),
+      // INT-13: on-site dates and what's needed from the client, by when.
+      ...installs.filter((i) => i.projectId === p.id).map((i) => ({ title: "Installation on site", date: i.startDate })),
+      ...constraints.filter((k) => k.needsFromYou && k.status === "open" && k.neededBy).map((k) => ({ title: `Needed from you: ${k.title}`, date: k.neededBy, constraintId: k.id })),
     ].sort((a, b) => (a.date || "9999").localeCompare(b.date || "9999"));
+    // INT-13: % installed per site (installed or in CAMS), from the devices.
+    const siteRows = new Map<string, { name: string; camsZoneId: number | null; devices: number; installed: number }>();
+    for (const a of assets) {
+      const k = `${a.site}|${a.camsZoneId ?? ""}`;
+      const r = siteRows.get(k) || { name: a.site, camsZoneId: a.camsZoneId, devices: 0, installed: 0 };
+      r.devices++; if (a.status === "installed" || a.status === "in_cams") r.installed++;
+      siteRows.set(k, r);
+    }
     res.json({
       id: p.id, name: p.name, site: p.site, camsZoneId: p.cams_zone_id ?? null, stage: p.project_stage || "planning", stageLabel: STAGE_LABELS[p.project_stage || "planning"] || p.project_stage,
       startedAt: day(p.created_at), dueDate: day(p.due_date), completedAt: day(p.completed_at), today,
@@ -159,7 +181,13 @@ router.get("/client/:clientId/projects/:projectId", keyed, async (req: Request, 
         documents: coDocs.get(co.id) || [],
       })),
       procurement: orders.map(({ projectId: _p, ...o }) => o),
-      next: next.slice(0, 3),
+      next: next.slice(0, 5),
+      // INT-13: devices by site with their status, each site's progress, this project's orders in the
+      // client widget's shape, and its constraints shown to the client.
+      sites: [...siteRows.values()].map((r) => ({ ...r, percent: r.devices ? Math.round((r.installed / r.devices) * 100) : 0 })),
+      assets,
+      orders: clientOrderList.orders,
+      constraints,
       documents: docs.rows.map((d) => ({ id: d.id, filename: d.filename, fileType: d.file_type, fileSize: d.file_size, createdAt: d.created_at })),
       team,
     });
@@ -197,6 +225,99 @@ router.post("/client/:clientId/projects/:projectId/change-orders/:coId/decision"
     if (err instanceof DecisionError || err instanceof AttachmentError) return res.status(err.status).json({ error: err.message });
     console.error("POST /integrations/cams/client/.../decision error:", err);
     res.status(500).json({ error: "Failed to record the decision" });
+  }
+});
+
+// INT-13: the project's devices for the client, by site: name, type, model, manufacturer and where
+// each is (Planned · Ordered · Delivered · Installed · In CAMS), with its CAMS record once it's there.
+// Nothing else from the device (no serial, IP, MAC, logins, notes or who installed it).
+const DEVICE_TYPE_LABEL: Record<string, string> = { camera: "Camera", access: "Access", nvr: "Recorder", door: "Door", panel: "Panel", power: "Power", server: "Server", intercom: "Intercom", software: "Software" };
+const ASSET_STATUS_LABEL = { planned: "Planned", ordered: "Ordered", delivered: "Delivered", installed: "Installed", in_cams: "In CAMS" } as const;
+async function clientAssets(projectId: string) {
+  const rows = (await pool.query(
+    `SELECT d.id, d.name, d.type, d.status, d.completed_at, d.cams_sent_at, d.cams_asset_type, d.cams_asset_id, ${siteLabel("z")} AS site, s.cams_zone_id,
+       dv.model, dv.manufacturer,
+       (SELECT MAX(CASE WHEN po.stage IN ('received', 'on_site') OR i.received_at IS NOT NULL THEN 2 ELSE 1 END)
+          FROM purchase_order_items i JOIN purchase_orders po ON po.id = i.order_id WHERE d.project_asset_id IS NOT NULL AND i.project_asset_id = d.project_asset_id) AS ordered
+     FROM install_devices d JOIN install_zones z ON z.id = d.zone_id LEFT JOIN client_sites s ON s.id = z.site_id
+     LEFT JOIN project_assets pa ON pa.id = d.project_asset_id LEFT JOIN devices dv ON dv.id::text = pa.device_store_ref
+     WHERE z.project_id = $1
+     ORDER BY z.sort_order NULLS LAST, z.name, regexp_replace(d.name, ' #[0-9]+$', ''), NULLIF(substring(d.name from '#([0-9]+)$'), '')::int NULLS FIRST, d.id`, [projectId])).rows;
+  return rows.map((d) => {
+    const inCams = !!d.cams_sent_at && d.cams_asset_id != null && !!d.cams_asset_type;
+    const status: keyof typeof ASSET_STATUS_LABEL = inCams ? "in_cams" : d.status === "complete" ? "installed" : d.ordered === 2 ? "delivered" : d.ordered === 1 ? "ordered" : "planned";
+    return {
+      id: d.id as string, name: d.name as string, type: DEVICE_TYPE_LABEL[d.type] || (d.type ? String(d.type) : "Device"),
+      model: (d.model || null) as string | null, manufacturer: (d.manufacturer || null) as string | null,
+      status, statusLabel: ASSET_STATUS_LABEL[status], installedAt: d.status === "complete" || inCams ? day(d.completed_at) : null,
+      site: d.site as string, camsZoneId: (d.cams_zone_id ?? null) as number | null,
+      ...(inCams ? { camsAsset: { type: String(d.cams_asset_type), id: Number(d.cams_asset_id) } } : {}),
+    };
+  });
+}
+
+// The constraint a client may act on: shown to them, needed from them and not resolved.
+async function clientConstraintOf(req: Request, res: Response, projectId: string) {
+  const k = (await pool.query(`SELECT * FROM project_constraints WHERE id::text = $1 AND project_id = $2 AND show_to_client AND needed_from = 'client' AND status <> 'resolved'`, [req.params.constraintId, projectId])).rows[0];
+  if (!k) res.status(404).json({ error: "This request isn't open any more" });
+  return k || null;
+}
+
+// POST /api/integrations/cams/client/:clientId/projects/:projectId/constraints/:constraintId/arranged
+// { note?, date?, attachment?, user } — the client says it's arranged (INT-13). Staff resolve it.
+router.post("/client/:clientId/projects/:projectId/constraints/:constraintId/arranged", keyed, async (req: Request, res: Response) => {
+  try {
+    const user = camsUser(req, res);
+    if (!user) return;
+    const file = checkClientAttachment(req.body?.attachment);
+    const c = await clientOf(req, res);
+    if (!c) return;
+    const p = await projectOf(req, res, c.id);
+    if (!p) return;
+    const k = await clientConstraintOf(req, res, p.id);
+    if (!k) return;
+    const note = typeof req.body?.note === "string" && req.body.note.trim() ? req.body.note.trim().slice(0, 2000) : null;
+    const date = typeof req.body?.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(req.body.date) ? req.body.date : null;
+    await pool.query(
+      `UPDATE project_constraints SET status = 'arranged', arranged_note = $2, arranged_date = $3, arranged_by = $4, arranged_by_email = $5, arranged_at = NOW(), updated_at = NOW() WHERE id = $1`,
+      [k.id, note, date, user.name, user.email]);
+    if (file) await saveConstraintFile(p.id, k, file, user).catch((err) => console.error("Saving the client's constraint file failed:", err));
+    const details = `${user.name} (${user.email}) marked "${k.title}" arranged in CAMS${date ? ` for ${date}` : ""}.${note ? ` Note: ${note}` : ""}${file ? ` Attached ${file.filename}.` : ""}`;
+    await pool.query(`INSERT INTO audit_logs (project_id, event, details, user_name, user_email) VALUES ($1, 'Constraint', $2, $3, $4)`, [p.id, details, `${user.name} (via CAMS)`, user.email]);
+    const n = { type: "client-constraint", title: `Client arranged: ${k.title}`, details, projectId: p.id, link: projectLink(p.id) };
+    await notifyAdmins(n);
+    await notifyTeamMembers([p.assignee_name], n);
+    res.json({ success: true });
+  } catch (err) {
+    if (err instanceof AttachmentError) return res.status(err.status).json({ error: err.message });
+    console.error("POST /integrations/cams/client/.../constraints/.../arranged error:", err);
+    res.status(500).json({ error: "Failed to record it" });
+  }
+});
+
+// POST .../constraints/:constraintId/question { question, user } — the client asks E-Tech about it:
+// on the project's log and to the admins and the project lead.
+router.post("/client/:clientId/projects/:projectId/constraints/:constraintId/question", keyed, async (req: Request, res: Response) => {
+  try {
+    const user = camsUser(req, res);
+    if (!user) return;
+    const q = typeof req.body?.question === "string" ? req.body.question.trim().slice(0, 2000) : "";
+    if (!q) return res.status(400).json({ error: "Type your question" });
+    const c = await clientOf(req, res);
+    if (!c) return;
+    const p = await projectOf(req, res, c.id);
+    if (!p) return;
+    const k = await clientConstraintOf(req, res, p.id);
+    if (!k) return;
+    const details = `${user.name} (${user.email}) asked about "${k.title}" in CAMS: ${q}`;
+    await pool.query(`INSERT INTO audit_logs (project_id, event, details, user_name, user_email) VALUES ($1, 'Client question', $2, $3, $4)`, [p.id, details, `${user.name} (via CAMS)`, user.email]);
+    const n = { type: "client-constraint", title: `Client question: ${k.title}`, details, projectId: p.id, link: projectLink(p.id) };
+    await notifyAdmins(n);
+    await notifyTeamMembers([p.assignee_name], n);
+    res.json({ success: true });
+  } catch (err) {
+    console.error("POST /integrations/cams/client/.../constraints/.../question error:", err);
+    res.status(500).json({ error: "Failed to send the question" });
   }
 });
 
@@ -275,17 +396,16 @@ const SPEC_FIELDS: [string, string][] = [
   ["frame_rate", "Frame rate"], ["compression", "Compression"], ["night_vision", "Night vision"], ["weather_rating", "Weather rating"],
   ["power_input", "Power"], ["storage", "Storage"], ["channels", "Channels"], ["readers", "Readers"], ["authentication", "Authentication"], ["operating_temp", "Operating temperature"],
 ];
-router.get("/client/:clientId/procurement", keyed, async (req: Request, res: Response) => {
-  try {
-    const c = await clientOf(req, res);
-    if (!c) return;
+// The client's orders in that shape: every order on their active projects (the widget), or one
+// project's orders (its page, INT-13, whatever its stage).
+async function clientOrders(req: Request, clientId: string, projectId?: string) {
     const today = (await pool.query(`SELECT to_char(${JAMAICA_TODAY}, 'YYYY-MM-DD') AS d`)).rows[0].d as string;
     const orders = (await pool.query(
       `SELECT po.id, po.stage, to_char(po.expected_arrival, 'YYYY-MM-DD') AS expected_arrival, to_char(po.ordered_date, 'YYYY-MM-DD') AS ordered_date,
          ${localDay("po.created_at")} AS created, ${localDay("po.received_at")} AS received, p.id AS project_id, p.name AS project_name, p.is_demo
        FROM purchase_orders po JOIN projects p ON p.id = po.project_id
-       WHERE p.client_id = $1 AND ${projectsWhere(req)} AND COALESCE(p.project_stage, 'planning') <> 'complete'
-       ORDER BY po.expected_arrival NULLS LAST, po.created_at`, [c.id])).rows;
+       WHERE p.client_id = $1 AND ${projectsWhere(req)} AND ${projectId ? "p.id = $2" : "COALESCE(p.project_stage, 'planning') <> 'complete'"}
+       ORDER BY po.expected_arrival NULLS LAST, po.created_at`, projectId ? [clientId, projectId] : [clientId])).rows;
     const ids = orders.map((o) => o.id);
     const [items, events] = ids.length ? await Promise.all([
       pool.query(
@@ -302,7 +422,7 @@ router.get("/client/:clientId/procurement", keyed, async (req: Request, res: Res
       pool.query(`SELECT order_id, stage, ${localDay("MIN(occurred_at)")} AS at FROM purchase_order_events WHERE order_id = ANY($1::uuid[]) GROUP BY order_id, stage`, [ids]),
     ]).then(([a, b]) => [a.rows, b.rows]) : [[], []];
     const text = (v: unknown) => (v === null || v === undefined || String(v).trim() === "" ? null : String(v).trim());
-    res.json({
+    return {
       today,
       orders: orders.map((o) => {
         const stage = o.stage as PoStage;
@@ -326,7 +446,13 @@ router.get("/client/:clientId/procurement", keyed, async (req: Request, res: Res
           })),
         };
       }),
-    });
+    };
+}
+router.get("/client/:clientId/procurement", keyed, async (req: Request, res: Response) => {
+  try {
+    const c = await clientOf(req, res);
+    if (!c) return;
+    res.json(await clientOrders(req, c.id));
   } catch (err) {
     console.error("GET /integrations/cams/client/:id/procurement error:", err);
     res.status(500).json({ error: "Failed to load orders" });

@@ -71,7 +71,7 @@ router.get("/home", async (req: Request, res: Response) => {
     const name = myName(req);
     const demo = demoClause(req, "p.is_demo");
     const mine = `($1 = ANY(t.assignees) OR t.assignee = $1)`;
-    const [places, projects, devices, requests, mentions] = await Promise.all([
+    const [places, projects, devices, requests, mentions, waiting] = await Promise.all([
       // The site of each open task: a maintenance visit's own site, else its project's site.
       pool.query(
         `SELECT t.id, COALESCE(ms.name, ps.name) AS site_name, COALESCE(ms.address, ps.address) AS address
@@ -106,10 +106,20 @@ router.get("/home", async (req: Request, res: Response) => {
          WHERE p.deleted_at IS NULL AND p.pipeline_type = 'project'${demo}
            AND strpos(lower(c.body), '@' || lower($1)) > 0 AND lower(COALESCE(c.author_email, '')) <> $2
          ORDER BY c.created_at DESC LIMIT 60`, [name, email(req)]),
+      // INT-13: your devices still to install that an open constraint blocks (waiting on others).
+      pool.query(
+        `SELECT c.id, c.title, c.needed_from, c.needed_by, c.status, s.name AS site_name, p.id AS project_id, p.name AS project_name, COUNT(d.id)::int AS devices
+         FROM project_constraints c JOIN projects p ON p.id = c.project_id LEFT JOIN client_sites s ON s.id = c.site_id
+         JOIN install_zones z ON z.project_id = c.project_id JOIN install_devices d ON d.zone_id = z.id
+         WHERE c.status <> 'resolved' AND p.deleted_at IS NULL AND p.pipeline_type = 'project'${demo}
+           AND lower(trim(d.assignee)) = lower($1) AND d.status <> 'complete'
+           AND (d.id = ANY(c.blocked_device_ids) OR (c.blocks_site AND c.site_id IS NOT NULL AND z.site_id = c.site_id))
+         GROUP BY c.id, s.name, p.id ORDER BY c.needed_by NULLS LAST, c.created_at`, [name]),
     ]);
     res.json({
       places: Object.fromEntries(places.rows.filter((r) => r.site_name || r.address).map((r) => [r.id, { siteName: r.site_name || null, address: r.address?.trim() || null }])),
       projects: projects.rows.map((r) => ({ id: r.id, name: r.name, client: r.client, lead: r.assignee_name || null, openTasks: r.open_tasks, nextDue: day(r.next_due), devices: r.devices, installed: r.installed })),
+      waitingOnOthers: waiting.rows.map((r) => ({ constraintId: r.id, title: r.title, neededFrom: r.needed_from, neededBy: day(r.needed_by), status: r.status, siteName: r.site_name || null, projectId: r.project_id, projectName: r.project_name, devices: r.devices })),
       devicesToInstall: devices.rows.map((r) => ({ projectId: r.project_id, projectName: r.project_name, zoneId: r.zone_id, zoneName: r.zone_name, count: r.to_install })),
       serviceRequests: requests.rows.filter((r) => r.cams_request_id != null).map((r) => ({ taskId: r.id, projectId: r.project_id, title: r.title, srCode: r.cams_sr_code || `SR #${r.cams_request_id}`, clientCode: r.client_code || null, status: r.cams_status || null, url: r.cams_url || null })),
       visits: requests.rows.filter((r) => r.cams_request_id == null && r.maintenance_key).map((r) => ({ taskId: r.id, projectId: r.project_id, title: r.title, dueDate: day(r.due_date) })),

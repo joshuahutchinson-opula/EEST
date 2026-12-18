@@ -190,6 +190,8 @@ export interface MyTasksHome {
   places: Record<string, { siteName: string | null; address: string | null }>;
   projects: { id: string; name: string; client: string; lead: string | null; openTasks: number; nextDue: string | null; devices: number; installed: number }[];
   devicesToInstall: { projectId: string; projectName: string; zoneId: string; zoneName: string; count: number }[];
+  // INT-13: your devices blocked by an open constraint.
+  waitingOnOthers?: { constraintId: string; title: string; neededFrom: "client" | "etech" | "contractor"; neededBy: string | null; status: "open" | "arranged"; siteName: string | null; projectId: string; projectName: string; devices: number }[];
   serviceRequests: { taskId: string; projectId: string; title: string; srCode: string; clientCode: string | null; status: string | null; url: string | null }[];
   visits: { taskId: string; projectId: string; title: string; dueDate: string | null }[];
   mentions: { id: string; taskId: string; projectId: string; taskTitle: string; projectName: string; author: string | null; body: string; createdAt: string }[];
@@ -276,6 +278,17 @@ export interface CamsSendResult { imported: Partial<Record<CamsImportType, numbe
 // INT-12: what the one-time matching of install zones to client sites did.
 export interface SiteMatchingReport { at: string; byMapping: string[]; byName: string[]; created: string[]; restored: string[]; noSite: number; noClient: string[] }
 // INT-12: an install zone is the project's place at a client site (siteId); name is the site's name.
+// INT-13: a constraint ("Needs from client") on a project.
+export type ConstraintNeededFrom = "client" | "etech" | "contractor";
+export type ConstraintStatus = "open" | "arranged" | "resolved";
+export interface ProjectConstraint {
+  id: string; projectId: string; title: string; details: string; neededFrom: ConstraintNeededFrom; siteId: string | null; siteName: string | null;
+  neededBy: string | null; blocksSite: boolean; deviceIds: string[]; blockedDeviceIds: string[]; showToClient: boolean; status: ConstraintStatus;
+  arrangedNote: string | null; arrangedDate: string | null; arrangedBy: string | null; arrangedAt: string | null; resolvedBy: string | null; resolvedAt: string | null;
+  clientNotifiedAt: string | null; createdBy: string | null; createdAt: string; updatedAt: string;
+  files?: { id: string; filename: string; url: string; uploadedBy: string | null; createdAt: string }[];
+}
+export interface ConstraintInput { title?: string; details?: string; neededFrom?: ConstraintNeededFrom; siteId?: string | null; neededBy?: string | null; blocksSite?: boolean; deviceIds?: string[]; showToClient?: boolean; status?: "open" | "resolved" }
 export interface InstallZone { id: string; name: string; siteId?: string; devices: InstallDevice[]; projectId?: string; clientCode?: string; isQuickSupport?: boolean; doors?: InstallDoor[] }
 
 export type DeviceTag = "LPR" | "Night Vision" | "Thermal" | "PTZ" | "Panoramic" | "WDR" | "Lightfinder" | "IR" | "4K" | "8MP" | "Indoor" | "Outdoor";

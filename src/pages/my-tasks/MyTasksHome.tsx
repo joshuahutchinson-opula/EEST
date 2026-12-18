@@ -168,6 +168,19 @@ export function MyTasksHome({ part, name, mine, rows, home, filter, setFilter, o
         </section>
       )}
 
+      {/* INT-13: Waiting on others: your devices blocked by an open constraint */}
+      {home && (home.waitingOnOthers?.length ?? 0) > 0 && (
+        <section className="space-y-1.5">
+          <H2>Waiting on others · {home.waitingOnOthers!.reduce((n, w) => n + w.devices, 0)}</H2>
+          {home.waitingOnOthers!.map((w) => (
+            <AppLink key={w.constraintId} to={installLink(w.projectId, true)} title="Open the Install Tracker with only your devices" className="block px-3 py-2 rounded-xl hover:bg-white/[0.03]">
+              <span className="text-body font-bold text-white">{w.title}</span>
+              <span className="block text-meta text-[#8b949e]">{w.projectName}{w.siteName ? ` · ${w.siteName}` : ""} · {w.devices} of your device{w.devices === 1 ? "" : "s"} · needed from {w.neededFrom === "client" ? "the client" : w.neededFrom === "etech" ? "E-Tech" : "a contractor"}{w.neededBy ? ` by ${fmtDay(w.neededBy)}` : ""}{w.status === "arranged" ? " · arranged" : ""}</span>
+            </AppLink>
+          ))}
+        </section>
+      )}
+
       {/* 8. Your CAMS service requests (read only) and maintenance visits */}
       {home && (home.serviceRequests.length > 0 || home.visits.length > 0) && (
         <section className="space-y-1.5">

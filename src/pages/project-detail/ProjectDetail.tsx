@@ -21,6 +21,7 @@ import { OrderFormModal } from "../../components/Procurement";
 import { ChangeOrderExtras } from "./ChangeOrderExtras";
 import { ProjectTeamCard } from "./ProjectTeamCard";
 import { SubcontractorTab } from "./SubcontractorTab";
+import { ConstraintsPanel } from "../../components/Constraints";
 import type { AuditLogEntry, ChangeOrder, InstallZone, Page, Project, ProjectAsset, Quote, SynthesisOverride, TutorialStep } from "../../types";
 import { SELECTION_CHANGED } from "../../components/GlobalSearch";
 import { ItemGone, NoAccess } from "../../components/NoAccess";
@@ -227,6 +228,8 @@ export function ProjectDetail({ navigate }: { navigate: (p: Page) => void }) {
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
           <div className="md:col-span-2 space-y-4">
             <div data-tour="pd-scope" className="rounded-2xl p-4 md:p-5" style={G.card}><h3 className="text-white text-[15px] md:text-[16px] font-extrabold mb-3">Project Scope</h3><p className="text-[#8b949e] text-[14px] leading-relaxed">{p.summary ?? "No scope defined yet."}</p></div>
+            {/* INT-13: what the project is waiting on. */}
+            {isProjPipe && <ConstraintsPanel key={`c-${p.id}`} projectId={p.id} />}
             <ProjectTeamCard key={p.id} project={p} tech={tech} onSaved={(updated) => { setProject(updated); API.audit.list(updated.id).then(setAuditLog).catch(() => {}); }} />
           </div>
           <div className="space-y-4">

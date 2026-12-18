@@ -8,10 +8,11 @@ import { EmptyState } from "../../components/EmptyState";
 import { Skeleton } from "../../components/Skeleton";
 import { G, TEAM_ALPHABETICAL } from "../../lib/constants";
 import { isTechRole, useAutoTutorial, useRole, useSessionUser } from "../../lib/contexts";
-import type { IconType, InstallStatus, InstallZone, InventoryItem, Page, Project, TutorialStep, AsBuilt, InstallDevice, Subcontractor, DoorInput, CommissioningItem } from "../../types";
+import type { ProjectConstraint, IconType, InstallStatus, InstallZone, InventoryItem, Page, Project, TutorialStep, AsBuilt, InstallDevice, Subcontractor, DoorInput, CommissioningItem } from "../../types";
 import { cacheData, isNetworkError, readCachedData, submit } from "../../lib/offlineQueue";
 import { AsBuiltModal } from "../../components/AsBuiltModal";
 import { CamsSendModal } from "./CamsSendModal";
+import { ConstraintsPanel } from "../../components/Constraints";
 import { RemoveDeviceModal } from "./RemoveDeviceModal";
 import { UnitPickerModal } from "./UnitPickerModal";
 import { HandAddedDevices, useCommissioning } from "./Commissioning";
@@ -41,7 +42,7 @@ const onInstallPage = (p: Project) => p.pipelineType === "project" && INSTALL_PA
 export const INSTALL_EXPAND_PROJECT_KEY = "install_expand_project_id";
 
 // EEST-047: filters, open projects and collapsed sites, remembered per person on this device.
-interface InstallView { project: string; site: string; status: InstallStatus | "all"; assignee: string; open: string[]; closedSites: string[] }
+interface InstallView { project: string; site: string; status: InstallStatus | "all" | "blocked"; assignee: string; open: string[]; closedSites: string[] }
 const DEFAULT_VIEW: InstallView = { project: "", site: "", status: "all", assignee: "", open: [], closedSites: [] };
 const MINE = "__mine__";
 const NOBODY = "__none__";
@@ -111,6 +112,16 @@ export function InstallTracker({ navigate: _navigate }: { navigate: (p: Page) =>
     finally { setLoading(false); }
   }, []);
   useEffect(() => { fetchData(); }, [fetchData]);
+  // INT-13: open constraints and the devices each blocks ("Blocked: Manlift required").
+  const [constraints, setConstraints] = useState<ProjectConstraint[]>([]);
+  const loadConstraints = useCallback(() => { API.constraints.active().then(setConstraints).catch(() => {}); }, []);
+  useEffect(() => { loadConstraints(); }, [loadConstraints]);
+  const blockedBy = useMemo(() => {
+    const m = new Map<string, string[]>();
+    for (const c of constraints) for (const id of c.blockedDeviceIds) m.set(id, [...(m.get(id) || []), c.title]);
+    return m;
+  }, [constraints]);
+  const [constraintsOpen, setConstraintsOpen] = useState<string[]>([]);
   // A device link (/install?project=&device=, EEST-008): open its project, scroll to it, or say it's gone.
   const [focusDevice, setFocusDevice] = useState(() => { const d = localStorage.getItem("install_focus_device"); localStorage.removeItem("install_focus_device"); return d; });
   const [goneDevice, setGoneDevice] = useState(false);
@@ -127,11 +138,11 @@ export function InstallTracker({ navigate: _navigate }: { navigate: (p: Page) =>
   }, [loading]);
   // Changes made elsewhere (e.g. from the CAMS mobile app) show up without a manual reload.
   useEffect(() => {
-    const refresh = () => { if (document.visibilityState === "visible") API.install.zones().then((z) => { setZones(z); cacheData("install", { projects, zones: z }); }).catch(() => {}); };
+    const refresh = () => { if (document.visibilityState === "visible") { API.install.zones().then((z) => { setZones(z); cacheData("install", { projects, zones: z }); }).catch(() => {}); loadConstraints(); } };
     const timer = setInterval(refresh, 15000);
     document.addEventListener("visibilitychange", refresh);
     return () => { clearInterval(timer); document.removeEventListener("visibilitychange", refresh); };
-  }, [projects]);
+  }, [projects, loadConstraints]);
 
   const [asBuiltFor, setAsBuiltFor] = useState<{ zoneId: string; device: InstallDevice } | null>(null);
   // Commissioning (EEST-039): loaded for each open project; devices from the tracker join its checklist.
@@ -273,7 +284,8 @@ export function InstallTracker({ navigate: _navigate }: { navigate: (p: Page) =>
 
   // Filtering: search (name, model, serial, IP), project, site, status and assignee.
   const matches = useMemo(() => (z: InstallZone, d: InstallDevice) => {
-    if (view.status !== "all" && d.status !== view.status) return false;
+    if (view.status === "blocked") { if (!blockedBy.has(d.id) || d.status === "complete") return false; }
+    else if (view.status !== "all" && d.status !== view.status) return false;
     if (view.site && siteKey(z) !== view.site) return false;
     const who = (d.assignee || "").trim().toLowerCase();
     if (view.assignee === MINE && who !== myName) return false;
@@ -284,7 +296,7 @@ export function InstallTracker({ navigate: _navigate }: { navigate: (p: Page) =>
       if (!hay.includes(q)) return false;
     }
     return true;
-  }, [view.status, view.site, view.assignee, q, myName]);
+  }, [view.status, view.site, view.assignee, q, myName, blockedBy]);
   const deviceFiltered = !!q || view.status !== "all" || !!view.site || !!view.assignee;
   const anyFilter = deviceFiltered || !!view.project;
 
@@ -364,6 +376,7 @@ export function InstallTracker({ navigate: _navigate }: { navigate: (p: Page) =>
               <option value="all">All statuses</option>
               {STATUS_BUTTONS.map((b) => <option key={b.id} value={b.id}>{b.label}</option>)}
               {(anyFailed || view.status === "failed") && <option value="failed">Failed</option>}
+              <option value="blocked">Blocked</option>
             </select>
             <select value={view.assignee} onChange={(e) => patchView({ assignee: e.target.value })} className={clsx(selectCls, "max-w-[200px]")} style={selectStyle(!!view.assignee)} aria-label="Assigned to">
               <option value="">Anyone</option>
@@ -396,6 +409,8 @@ export function InstallTracker({ navigate: _navigate }: { navigate: (p: Page) =>
               // A search opens every project with a match (without changing what's remembered).
               const isOpen = view.open.includes(project.id) || (!!q && deviceFiltered);
               const clientCode = projectZones.find((z) => z.clientCode)?.clientCode;
+              const openConstraints = constraints.filter((k) => k.projectId === project.id);
+              const showConstraints = constraintsOpen.includes(project.id);
               return (
                 <div key={project.id} data-tour="it-project-row" className="rounded-2xl overflow-hidden" style={G.card}>
                   <div className="w-full flex items-center gap-2 md:gap-3 px-3 md:px-4 py-2">
@@ -404,11 +419,19 @@ export function InstallTracker({ navigate: _navigate }: { navigate: (p: Page) =>
                       <div className="flex-1 min-w-0">
                         <p className="text-white text-[14px] font-extrabold truncate">{project.name}{clientCode && <span className="ml-2 text-label font-extrabold px-1.5 py-0.5 rounded-md text-[#c9d1d9] align-middle" style={{ background: "rgba(255,255,255,0.08)" }}>{clientCode}</span>}</p>
                         <p className="text-[#8b949e] text-meta truncate">{c.pending} not started · {c["in-progress"]} in progress · {c.complete} complete{c.failed ? ` · ${c.failed} failed` : ""}</p>
+                        {openConstraints.length > 0 && <p className="text-amber-300 text-meta font-bold truncate">Waiting on: {openConstraints.map((k) => k.title).join(" · ")}</p>}
                       </div>
                       <div className="hidden sm:flex items-center gap-2 flex-shrink-0 w-40"><Bar pct={ppct} className="flex-1 h-2" /><span className="text-white text-meta font-extrabold w-9 text-right">{ppct}%</span></div>
                     </button>
+                    <button onClick={() => setConstraintsOpen((o) => (o.includes(project.id) ? o.filter((x) => x !== project.id) : [...o, project.id]))} aria-expanded={showConstraints}
+                      className={clsx("flex items-center gap-1.5 h-10 px-3 rounded-xl text-meta font-extrabold cursor-pointer flex-shrink-0", openConstraints.length ? "text-amber-300" : "text-[#c9d1d9] hover:text-white")}
+                      style={openConstraints.length ? { background: "rgba(245,158,11,0.12)", border: "1px solid rgba(245,158,11,0.35)" } : G.btn}
+                      title={openConstraints.length ? openConstraints.map((k) => k.title).join("\n") : "Constraints: what this project is waiting on"}>
+                      <AlertTriangle className="w-3.5 h-3.5" /><span className="hidden md:inline">{openConstraints.length ? `${openConstraints.length} constraint${openConstraints.length === 1 ? "" : "s"}` : "Constraints"}</span>{openConstraints.length > 0 && <span className="md:hidden">{openConstraints.length}</span>}
+                    </button>
                     {camsConfigured && <button onClick={() => setCamsProject(project)} className="flex items-center gap-1.5 h-10 px-3 rounded-xl text-meta font-extrabold text-[#c9d1d9] hover:text-white cursor-pointer flex-shrink-0" style={G.btn} title="Send this project's completed devices to CAMS"><CloudUpload className="w-4 h-4" /><span className="hidden md:inline">Send to CAMS</span></button>}
                   </div>
+                  {showConstraints && <ConstraintsPanel compact projectId={project.id} onChanged={loadConstraints} />}
                   {isOpen && <div className="sm:hidden px-4 pb-2 flex items-center gap-2"><Bar pct={ppct} className="flex-1 h-2" /><span className="text-white text-meta font-extrabold">{ppct}%</span></div>}
                   {isOpen && projectZones.length === 0 && <p className="px-4 py-3 text-[#8b949e] text-meta" style={{ borderTop: "1px solid rgba(255,255,255,0.06)" }}>No sites or devices on this project yet. Add them from the project's Assets.</p>}
                   {isOpen && projectZones.map((zone) => {
@@ -450,6 +473,7 @@ export function InstallTracker({ navigate: _navigate }: { navigate: (p: Page) =>
                                   </label>
                                   <div className="w-8 h-8 rounded-xl hidden sm:flex items-center justify-center flex-shrink-0" style={{ background: "rgba(255,255,255,0.04)" }}><TypeIcon className="w-3.5 h-3.5 text-[#8b949e]" /></div>
                                   <p className="flex-1 min-w-0 truncate text-body"><span className="text-white font-bold">{device.name}</span>{sub && <span className="text-[#8b949e] hidden sm:inline"> · {sub}</span>}</p>
+                                  {blockedBy.has(device.id) && device.status !== "complete" && <span className="max-w-[9rem] md:max-w-[14rem] truncate text-label font-extrabold px-1.5 py-0.5 rounded-full bg-amber-500/15 text-amber-300 flex-shrink-0" title={blockedBy.get(device.id)!.join("\n")}>Blocked: {blockedBy.get(device.id)![0]}</span>}
                                   {device.status === "failed" && <span className="text-label font-extrabold px-1.5 py-0.5 rounded-full bg-rose-500/15 text-rose-300 flex-shrink-0">Failed</span>}
                                   <span className={clsx("hidden lg:block w-36 truncate text-meta flex-shrink-0", device.assignee ? "text-[#c9d1d9]" : "text-[#8b949e]")} title="Assigned to">{device.assignee || "Unassigned"}</span>
                                   <span className={clsx("w-2.5 h-2.5 rounded-full flex-shrink-0", inCams ? "bg-sky-400" : "bg-transparent")} title={inCams ? "In CAMS" : undefined} aria-label={inCams ? "In CAMS" : undefined} />

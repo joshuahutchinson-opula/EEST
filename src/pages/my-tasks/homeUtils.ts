@@ -36,5 +36,5 @@ export const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" :
 export const mapsLink = (address: string) => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(address)}`;
 
 // Whether the home's side sections (projects, devices, service requests and visits, mentions) have anything.
-export const hasSide = (h: { projects: unknown[]; devicesToInstall: unknown[]; serviceRequests: unknown[]; visits: unknown[]; mentions: unknown[] } | null) =>
-  !!h && (h.projects.length > 0 || h.devicesToInstall.length > 0 || h.serviceRequests.length > 0 || h.visits.length > 0 || h.mentions.length > 0);
+export const hasSide = (h: { projects: unknown[]; devicesToInstall: unknown[]; serviceRequests: unknown[]; visits: unknown[]; mentions: unknown[]; waitingOnOthers?: unknown[] } | null) =>
+  !!h && (h.projects.length > 0 || h.devicesToInstall.length > 0 || h.serviceRequests.length > 0 || h.visits.length > 0 || h.mentions.length > 0 || (h.waitingOnOthers?.length ?? 0) > 0);

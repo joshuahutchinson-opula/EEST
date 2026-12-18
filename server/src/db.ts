@@ -1315,6 +1315,39 @@ export async function initDB() {
       )
     `);
 
+    // INT-13: constraints ("Needs from client") on a project; a file the client sent when arranging one
+    // is kept with the project's documents (internal), tied to it.
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS project_constraints (
+        id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+        project_id UUID NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+        title TEXT NOT NULL,
+        details TEXT,
+        needed_from TEXT NOT NULL DEFAULT 'client' CHECK (needed_from IN ('client', 'etech', 'contractor')),
+        site_id UUID REFERENCES client_sites(id) ON DELETE SET NULL,
+        needed_by DATE,
+        blocks_site BOOLEAN NOT NULL DEFAULT FALSE,
+        blocked_device_ids UUID[] NOT NULL DEFAULT '{}',
+        show_to_client BOOLEAN NOT NULL DEFAULT FALSE,
+        status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'arranged', 'resolved')),
+        arranged_note TEXT,
+        arranged_date DATE,
+        arranged_by TEXT,
+        arranged_by_email TEXT,
+        arranged_at TIMESTAMPTZ,
+        resolved_by TEXT,
+        resolved_at TIMESTAMPTZ,
+        client_notified_at TIMESTAMPTZ,
+        reminder_sent_at TIMESTAMPTZ,
+        created_by TEXT,
+        created_by_email TEXT,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      )
+    `);
+    await client.query(`CREATE INDEX IF NOT EXISTS project_constraints_project ON project_constraints (project_id)`);
+    await client.query(`ALTER TABLE documents ADD COLUMN IF NOT EXISTS constraint_id UUID`);
+
     await backfillTeamNames(client);
     await backfillAssetDevices(client);
 
