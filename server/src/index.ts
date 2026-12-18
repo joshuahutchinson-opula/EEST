@@ -42,6 +42,7 @@ import camsDirectoryRouter from "./routes/camsDirectory";
 import camsPortalRouter from "./routes/camsPortal";
 import { startCamsOutbox } from "./lib/camsSync";
 import { runInt9CodeFix } from "./lib/int9Codes";
+import { runInt16NameResync } from "./lib/int16Names";
 import { matchInstallZonesToSites } from "./lib/installSites";
 import camsServiceRequestsRouter from "./routes/camsServiceRequests";
 import exportsRouter from "./routes/exports";
@@ -124,6 +125,8 @@ initDB()
     startCamsCloseRetries();
     // INT-9: once, CAMS's client names are set back to the clients' codes.
     setTimeout(() => { runInt9CodeFix().catch((err) => console.error("[int9] Client code fix failed:", err)); }, 15_000);
+    // INT-16: once, every linked client's code and full name go to CAMS again.
+    setTimeout(() => { runInt16NameResync().catch((err) => console.error("[int16] Name resync failed:", err)); }, 20_000);
     app.listen(PORT, () => {
       console.log("Server running on port " + PORT);
     });

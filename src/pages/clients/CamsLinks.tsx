@@ -15,6 +15,15 @@ const KIND_LABEL: Record<string, string> = { client: "Client", site: "Site" };
 // INT-9: clients are shown "CODE · Full name"; CAMS shows them by the code.
 const lab = (code: string | null | undefined, name: string) => (code ? `${code} · ${name}` : name);
 // A client linked to CAMS needs a code first: asked for here, then saved on the client.
+// INT-16: a client whose name is still its code (made from a CAMS client) gets its full name here.
+async function askForFullName(id: string, code: string): Promise<boolean> {
+  const v = window.prompt(`${code}'s name is still its code. Enter the client's full name (CAMS shows it to staff under the code):`, "");
+  if (v === null) return false;
+  const name = v.trim();
+  if (!name || name.toUpperCase() === code.toUpperCase()) { toast.error("Enter the full name, not the code"); return false; }
+  try { await API.clients.update(id, { name }); return true; }
+  catch (e) { toast.error(errText(e, "Couldn't save the full name")); return false; }
+}
 async function askForCode(id: string, name: string): Promise<boolean> {
   const v = window.prompt(`${name} needs a code first: CAMS shows clients by their code. Enter its code (up to 10 letters or digits):`, "");
   if (v === null) return false;
@@ -75,6 +84,12 @@ export function CamsClientLinksPanel() {
       load();
     } catch (e) { toast.error(errText(e, "Couldn't save the link")); } finally { setBusy(null); }
   };
+  const [resyncing, setResyncing] = useState(false);
+  const resyncNames = async () => {
+    setResyncing(true);
+    try { const r = await API.cams.resyncNames(); toast.success(`Sending ${r.queued} client name${r.queued === 1 ? "" : "s"} to CAMS`); }
+    catch (e) { toast.error(errText(e, "Couldn't resync the names")); } finally { setResyncing(false); }
+  };
   const createInCams = async (clientId: string) => {
     const target = data?.unlinkedClients.find((x) => x.id === clientId);
     if (target && !target.code && !(await askForCode(target.id, target.name))) return;
@@ -92,7 +107,10 @@ export function CamsClientLinksPanel() {
   return (
     <div className="space-y-3">
       <div>
-        <h2 className="text-white font-bold text-[15px]">Client links</h2>
+        <div className="flex items-center justify-between gap-3 flex-wrap">
+          <h2 className="text-white font-bold text-[15px]">Client links</h2>
+          <button onClick={resyncNames} disabled={resyncing} className="h-8 px-3 rounded-lg text-white text-meta font-bold cursor-pointer disabled:opacity-50 flex items-center gap-1.5" style={G.btn} title="Send every linked client's code and full name to CAMS again">{resyncing ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RefreshCw className="w-3.5 h-3.5" />} Resync names to CAMS</button>
+        </div>
         <p className="text-[#8b949e] text-body mt-0.5">A client exists once and appears in both apps. Operations Center owns the client and its sites. CAMS shows each client by its code (the full name is shown there to staff only): changing the code here renames it in CAMS, and new clients and sites are created there. Confirm or correct each match below: nothing links until you do.</p>
       </div>
       {(data.needsCode ?? []).length > 0 && (
@@ -107,9 +125,22 @@ export function CamsClientLinksPanel() {
           ))}
         </div>
       )}
+      {(data.needsFullName ?? []).length > 0 && (
+        <div className="rounded-2xl p-4 space-y-1" style={G.card}>
+          <p className="text-amber-300 text-[14px] font-bold flex items-center gap-1.5"><AlertTriangle className="w-4 h-4" />Needs a full name</p>
+          <p className="text-[#8b949e] text-meta mb-1">These clients' names are still their codes (they were made from CAMS clients), so CAMS has no full name to show staff. Enter each one's full name.</p>
+          {data.needsFullName!.map((c) => (
+            <div key={c.id} className="flex items-center justify-between gap-3 text-body py-1" style={{ borderTop: "1px solid rgba(255,255,255,0.06)" }}>
+              <span className="min-w-0 truncate"><b className="text-white">{c.code}</b></span>
+              <button onClick={async () => { if (await askForFullName(c.id, c.code)) { toast.success("Full name saved: CAMS is updated shortly"); load(); } }} className="h-7 px-2.5 rounded-lg text-white text-meta font-bold cursor-pointer flex-shrink-0" style={G.btn}>Enter full name</button>
+            </div>
+          ))}
+        </div>
+      )}
       {toMatch.length > 0 && (
         <div className="rounded-2xl p-4 space-y-2" style={G.card}>
-          <p className="text-white text-[14px] font-bold">{toMatch.length} CAMS client{toMatch.length === 1 ? "" : "s"} to match</p>
+          <p className="text-white text-[14px] font-bold">Not linked: {toMatch.length} CAMS client{toMatch.length === 1 ? "" : "s"} with no Operations Center client</p>
+          <p className="text-[#8b949e] text-meta">Link each one to its client, or create it in Operations Center.</p>
           {toMatch.map((c) => {
             const value = pick[c.camsId] ?? c.suggestion?.id ?? "";
             return (

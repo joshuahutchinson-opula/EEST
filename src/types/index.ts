@@ -535,6 +535,8 @@ export interface CamsClientLinks {
   unlinkedClients: { id: string; name: string; code?: string | null }[];
   // INT-9: linked clients with no code (CAMS keeps its name for them until one is added).
   needsCode?: { id: string; name: string; camsName: string | null }[];
+  // INT-16: clients whose name is still their code (made from a CAMS client).
+  needsFullName?: { id: string; name: string; code: string }[];
 }
 export interface CamsSyncStatus {
   configured: boolean; lastSync: string | null; pending: number; failed: number; failedCloses: number;

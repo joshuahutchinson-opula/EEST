@@ -7,6 +7,7 @@ import { NO_DOOR_REASON, NO_SITE_REASON, devicePayload, upsertInCams } from "../
 import { doorsByDevice } from "../lib/installDoors";
 import { isDemoProject } from "../lib/demo";
 import { camsSyncStatus, codeFromCamsName, logCamsLink, queueCams, retryCamsOutbox, sendClientNow } from "../lib/camsSync";
+import { queueNameResync } from "../lib/int16Names";
 
 // "Send to CAMS" on the Installation page: pushes a project's completed install devices into
 // CAMS. Open to admins and techs (no pricing is involved); the per-project routes follow the
@@ -199,7 +200,9 @@ router.get("/client-links", requireAdmin, async (_req: Request, res: Response) =
     });
     // INT-9: linked clients with no code keep their CAMS name until an admin adds one.
     const needsCode = eest.filter((c) => c.cams_client_id != null && !String(c.code ?? "").trim()).map((c) => ({ id: c.id, name: c.name, camsName: camsClients.find((cc) => cc.id === c.cams_client_id)?.name ?? null }));
-    res.json({ camsClients: rows, unlinkedClients: unlinked.filter((c) => !c.archived).map((c) => ({ id: c.id, name: c.name, code: c.code || null })), needsCode });
+    // INT-16: clients whose name is still their code (made from a CAMS client) need their full name.
+    const needsFullName = eest.filter((c) => !c.archived && String(c.code ?? "").trim() && normName(c.name) === normName(c.code)).map((c) => ({ id: c.id, name: c.name, code: c.code }));
+    res.json({ camsClients: rows, unlinkedClients: unlinked.filter((c) => !c.archived).map((c) => ({ id: c.id, name: c.name, code: c.code || null })), needsCode, needsFullName });
   } catch (err) { sendError(res, err, "load the CAMS client links"); }
 });
 
@@ -274,6 +277,15 @@ router.post("/client-links/create", requireAdmin, async (req: Request, res: Resp
 
 // GET /api/cams/sync-status — the CAMS link's last successful sync, what's waiting and what
 // failed (with the error). POST /api/cams/sync-retry sends everything waiting or failed now.
+// POST /api/cams/resync-names — INT-16: sends every linked client's code and full name to CAMS again.
+router.post("/resync-names", requireAdmin, async (req: Request, res: Response) => {
+  try {
+    const queued = await queueNameResync(sessionUserName(req));
+    await logCamsLink("CAMS link", `Names resynced to CAMS for ${queued} linked client${queued === 1 ? "" : "s"}.`, sessionUserName(req));
+    res.json({ queued });
+  } catch (err) { sendError(res, err, "resync the names to CAMS"); }
+});
+
 router.get("/sync-status", requireAdmin, async (_req: Request, res: Response) => {
   try { res.json(await camsSyncStatus()); } catch (err) { sendError(res, err, "load the CAMS sync status"); }
 });

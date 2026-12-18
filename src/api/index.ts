@@ -175,6 +175,8 @@ export const API = {
     createClientInCams: (clientId: string) => apiFetch<{ camsClientId: number | null }>("/cams/client-links/create", { method: "POST", body: JSON.stringify({ clientId }) }),
     syncStatus: () => apiFetch<CamsSyncStatus>("/cams/sync-status"),
     syncRetry: () => apiFetch<{ retried: number }>("/cams/sync-retry", { method: "POST" }),
+    // INT-16: every linked client's code and full name, sent to CAMS again.
+    resyncNames: () => apiFetch<{ queued: number }>("/cams/resync-names", { method: "POST" }),
   },
   projectAssets: {
     list: (projectId: string) => apiFetch<ProjectAsset[]>(`/projects/${projectId}/assets`),
