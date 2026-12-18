@@ -1,12 +1,12 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { motion } from "motion/react";
 import { clsx } from "clsx";
-import { AlertTriangle, Loader2, Plus, Trash2, X } from "lucide-react";
+import { Loader2, Plus, Trash2, X } from "lucide-react";
 import { API, ApiError } from "../../api";
 import { G } from "../../lib/constants";
-import { clientLabel, clientMatches } from "../../lib/utils";
-import type { ClientContact, ClientMergePreview, ClientSlaInput, ClientSummary } from "../../types";
+import { clientLabel } from "../../lib/utils";
+import type { ClientContact, ClientSlaInput, ClientSummary } from "../../types";
 import { setClientLogos, useClientLogos } from "../../components/ClientLogo";
 import { ClientLogoFields, logoDraftOf, logoInputOf, type LogoDraft } from "./ClientLogoFields";
 
@@ -197,71 +197,5 @@ export function ClientFormModal({ client, onClose, onSaved }: { client?: ClientS
         </div>
       </form>
     </Modal>
-  );
-}
-
-// Merge: pick the duplicate to fold into this client, see what will move, then confirm.
-export function MergeClientModal({ client, onClose, onMerged }: { client: ClientSummary; onClose: () => void; onMerged: () => void }) {
-  const [clients, setClients] = useState<ClientSummary[]>([]);
-  const [q, setQ] = useState("");
-  const [fromId, setFromId] = useState<string | null>(null);
-  const [preview, setPreview] = useState<ClientMergePreview | null>(null);
-  const [merging, setMerging] = useState(false);
-  useEffect(() => { API.clients.list({ archived: true }).then((l) => setClients(l.filter((c) => c.id !== client.id))).catch(() => toast.error("Failed to load clients")); }, [client.id]);
-  useEffect(() => {
-    setPreview(null);
-    if (!fromId) return;
-    API.clients.mergePreview(client.id, fromId).then(setPreview).catch((err) => toast.error(apiErrorText(err, "Failed to preview merge")));
-  }, [client.id, fromId]);
-  const matches = useMemo(() => clients.filter((c) => clientMatches(c, q)).slice(0, 30), [clients, q]);
-
-  const merge = async () => {
-    if (!fromId || merging) return;
-    setMerging(true);
-    try { const r = await API.clients.merge(client.id, fromId); toast.success(`Merged: ${r.movedProjects} project${r.movedProjects === 1 ? "" : "s"} moved`); onMerged(); }
-    catch (err) { toast.error(apiErrorText(err, "Failed to merge clients")); setMerging(false); }
-  };
-
-  return (
-    <Modal title={`Merge into ${clientLabel(client)}`} onClose={onClose} width={520}>
-      {!preview ? (
-        <div className="space-y-2">
-          <p className="text-[#8b949e] text-body">Pick the duplicate client to fold into this one.</p>
-          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search by name or code" className={inputCls} style={G.input} autoFocus />
-          <div className="max-h-72 overflow-y-auto rounded-xl" style={G.subtle}>
-            {matches.length === 0 ? <p className="text-[#8b949e] text-body p-3">No other clients</p> : matches.map((c) => (
-              <button key={c.id} onClick={() => setFromId(c.id)} className="w-full flex items-center justify-between px-3 py-2 text-left hover:bg-white/[0.05] cursor-pointer" style={{ borderBottom: "1px solid rgba(255,255,255,0.04)" }}>
-                <span className="text-white text-body font-bold truncate">{clientLabel(c)}{c.archived && <span className="text-[#8b949e] font-normal"> · archived</span>}</span>
-                <span className="text-[#8b949e] text-meta flex-shrink-0">{c.projectCount} project{c.projectCount === 1 ? "" : "s"}</span>
-              </button>
-            ))}
-          </div>
-          {fromId && <p className="text-[#8b949e] text-meta flex items-center gap-1.5"><Loader2 className="w-3 h-3 animate-spin" /> Checking what will move…</p>}
-        </div>
-      ) : (
-        <div className="space-y-3">
-          <div className="rounded-xl p-3 flex gap-2" style={{ background: "rgba(245,158,11,0.10)", border: "1px solid rgba(245,158,11,0.25)" }}>
-            <AlertTriangle className="w-4 h-4 text-amber-400 flex-shrink-0 mt-0.5" />
-            <p className="text-amber-200 text-body"><b>{clientLabel(preview.from)}</b> will be deleted and everything below moves to <b>{clientLabel(client)}</b>. This can't be undone.</p>
-          </div>
-          <MoveList title="Projects" items={preview.projects.map((p) => p.name)} />
-          <MoveList title="Sites" items={preview.sites.map((s) => (s.mergesInto ? `${s.name} → joins ${s.mergesInto}` : s.name))} />
-          <MoveList title="Contacts" items={preview.contacts} />
-          <div className="flex gap-2 pt-1">
-            <button onClick={() => { setFromId(null); setPreview(null); }} className="flex-1 h-10 rounded-xl text-[#8b949e] text-[14px] font-bold cursor-pointer" style={G.btn}>Back</button>
-            <button onClick={merge} disabled={merging} className="flex-1 h-10 rounded-xl text-white text-[14px] font-extrabold cursor-pointer disabled:opacity-40 flex items-center justify-center gap-1.5" style={{ background: "#f43f5e" }}>{merging && <Loader2 className="w-3.5 h-3.5 animate-spin" />}Merge</button>
-          </div>
-        </div>
-      )}
-    </Modal>
-  );
-}
-
-function MoveList({ title, items }: { title: string; items: string[] }) {
-  return (
-    <div>
-      <p className="text-[#8b949e] text-label font-extrabold uppercase tracking-widest mb-1">{title} ({items.length})</p>
-      {items.length === 0 ? <p className="text-[#8b949e] text-body">None</p> : <ul className="text-white text-body space-y-0.5 max-h-32 overflow-y-auto">{items.map((t, i) => <li key={i}>· {t}</li>)}</ul>}
-    </div>
   );
 }
