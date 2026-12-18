@@ -332,7 +332,6 @@ export const API = {
     charts: () => apiFetch<DashboardCharts>("/dashboard/charts"),
     ops: () => apiFetch<OpsDashboardData>("/dashboard/ops"),
     // EEST-026, admins only.
-    setStaleDays: (days: { proposal: number; negotiation: number }) => apiFetch<{ proposal: number; negotiation: number }>("/dashboard/stale-days", { method: "PUT", body: JSON.stringify(days) }),
   },
   notifications: {
     list: () => apiFetch<NotificationItem[]>("/notifications"),

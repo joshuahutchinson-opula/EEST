@@ -46,7 +46,7 @@ export function Dashboard({ navigate }: { navigate: (p: Page) => void }) {
   const [showNewProject, setShowNewProject] = useState(() => !!prefill);
   const [progressAnim, setProgressAnim] = useState<{ id: string; stage: string } | null>(null);
   // The dashboard's Proposal & Negotiation cards (F33) leave a one-shot filter: a Sales stage, and
-  // optionally the deals to show (the stale ones). The Board then shows only those cards (EEST-012).
+  // optionally the deals to show. The Board then shows only those cards (EEST-012).
   const [handoff] = useState<{ stage: string; ids?: string[]; label?: string; pipelineType?: PipelineType } | null>(() => { try { return JSON.parse(localStorage.getItem(PIPELINE_FILTER_KEY) || "null"); } catch { return null; } });
   useEffect(() => { localStorage.removeItem(PIPELINE_FILTER_KEY); }, []);
   const [pipelineType, setPipelineType] = useState<PipelineType>(() => prefill?.pipelineType || (handoff ? (handoff.pipelineType ?? "sales") : (localStorage.getItem("pipeline_type") as PipelineType)) || "sales");

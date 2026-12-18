@@ -499,7 +499,7 @@ export interface DashboardCharts {
     kpis: Record<"projected" | "weighted" | "conservative" | "won" | "openDeals" | "winRate", DashKpi>;
     openValue: number; monthly: number[]; cumulative: number[]; wonByMonth: number[];
     funnel: { stage: Stage; count: number; value: number | null; conversion: number | null }[];
-    stages: { stage: Stage; count: number; value: number; withoutValue: number; weighted: number; avgDays: number | null; staleDays: number; stale: string[]; deals: DashDeal[] }[];
+    stages: { stage: Stage; count: number; value: number; withoutValue: number; weighted: number; avgDays: number | null; deals: DashDeal[] }[];
     topDeals: (DashDeal & { stage: Stage; chance: number | null })[];
     systems: { name: string; weighted: number; other: boolean }[];
     owners: { name: string; weighted: number; won: number }[];

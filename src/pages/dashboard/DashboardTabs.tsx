@@ -1,7 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { Bar, BarChart, CartesianGrid, Cell, ComposedChart, LabelList, Line, Pie, PieChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { AlertTriangle, CheckSquare, FolderKanban, LifeBuoy, PackageMinus, Settings, Truck } from "lucide-react";
-import { toast } from "sonner";
+import { AlertTriangle, CheckSquare, FolderKanban, LifeBuoy, PackageMinus, Truck } from "lucide-react";
 import { clsx } from "clsx";
 import { API } from "../../api";
 import { ANIMATION_MS, Avatar, BentoGrid, CHART, ChancePill, KpiStrip, KpiTile, LegendDot, ListRow, Widget, axisProps, pct, tooltipProps, usd, usdFull } from "../../components/charts";
@@ -30,7 +29,7 @@ const OTHER_COLOR = "#6e7681";
 const AGE_COLORS = ["#10b981", "#eab308", "#f97316", "#f43f5e"];
 const PO_STEPS: [string, string][] = [["ordered", "Ordered"], ["shipped", "Shipped"], ["arrived_jamaica", "In Jamaica"], ["received", "Received"], ["on_site", "On site"]];
 // EEST-026: the Proposal & Negotiation dot line runs 0–12 months; time in stage reads in weeks under
-// 8 weeks, otherwise months. The stale setting comes from the server with the figures.
+// 8 weeks, otherwise months. EEST-044: no settings and no stale.
 const PN_DAYS = 365;
 const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
 const ageShort = (days: number) => (days < 7 ? "<1 wk" : days < 56 ? `${Math.round(days / 7)} wk` : `${Math.round(days / 30.44)} mo`);
@@ -115,24 +114,6 @@ export function SalesTab({ data, navigate, animate }: { data: Data; navigate: Na
   const yearWeighted = (s?.monthly ?? []).reduce((t, x) => t + x, 0);
   const funnelMax = s?.funnel.length ?? 1;
   const pn = s?.stages ?? [];
-  // Stale setting: as the server sent it, or as an admin just saved it (until the next refresh).
-  const [staleSaved, setStaleSaved] = useState<Record<string, number> | null>(null);
-  const [staleEdit, setStaleEdit] = useState<{ proposal: string; negotiation: string } | null>(null);
-  useEffect(() => { setStaleSaved(null); }, [s]);
-  const staleDaysOf = (x: { stage: string; staleDays: number }) => staleSaved?.[x.stage] ?? x.staleDays;
-  const staleOf = (x: { stage: string; staleDays: number; stale: string[]; deals: { id: string; days: number }[] }) =>
-    staleSaved ? x.deals.filter((d) => d.days > staleDaysOf(x)).map((d) => d.id) : x.stale;
-  const openStaleEdit = () => {
-    const get = (stage: string) => String(pn.find((x) => x.stage === stage) ? staleDaysOf(pn.find((x) => x.stage === stage)!) : 90);
-    setStaleEdit((v) => (v ? null : { proposal: get("proposal"), negotiation: get("negotiation") }));
-  };
-  const saveStale = async () => {
-    if (!staleEdit) return;
-    const proposal = Number(staleEdit.proposal), negotiation = Number(staleEdit.negotiation);
-    if (![proposal, negotiation].every((n) => Number.isInteger(n) && n >= 1 && n <= 730)) { toast.error("Enter a whole number of days from 1 to 730"); return; }
-    try { setStaleSaved(await API.dashboard.setStaleDays({ proposal, negotiation })); setStaleEdit(null); toast.success("Stale setting saved"); }
-    catch { toast.error("Failed to save"); }
-  };
   const pnMaxValue = Math.max(1, ...pn.flatMap((x) => x.deals.map((d) => d.value ?? 0)));
   const systemsTotal = (s?.systems ?? []).reduce((t, x) => t + x.weighted, 0);
   const systems = (s?.systems ?? []).map((x, i) => ({ ...x, color: x.other ? OTHER_COLOR : SYSTEM_COLORS[i], label: x.other ? "Other" : x.name || "Not set", share: systemsTotal ? x.weighted / systemsTotal : 0 }));
@@ -189,26 +170,7 @@ export function SalesTab({ data, navigate, animate }: { data: Data; navigate: Na
           </div>
         </Widget>
 
-        <Widget span={6} size="medium" title="Proposal & Negotiation" onTitle={() => openSalesStage(navigate, "proposal")} figure={usd(pn.reduce((t, x) => t + x.value, 0))} figureTitle={usdFull(pn.reduce((t, x) => t + x.value, 0))} loading={loading}
-          action={s && <button onClick={openStaleEdit} title="When a deal counts as stale" aria-label="Stale setting" className="text-[#8b949e] hover:text-white cursor-pointer"><Settings className="w-3.5 h-3.5" /></button>}>
-          {/* Admins only: the Sales dashboard is only sent to admins, and the server checks the role. */}
-          {staleEdit && (
-            <div className="absolute inset-0 z-10 rounded-lg p-3 flex flex-col gap-2" style={{ background: "#161b22", border: "1px solid rgba(255,255,255,0.12)" }}>
-              <p className="text-white text-body font-bold">Deal is stale after</p>
-              {(["proposal", "negotiation"] as const).map((stage) => (
-                <label key={stage} className="flex items-center gap-2 text-body text-[#e6edf3]">
-                  <input type="number" min={1} max={730} value={staleEdit[stage]} onChange={(e) => setStaleEdit({ ...staleEdit, [stage]: e.target.value })}
-                    onKeyDown={(e) => { if (e.key === "Enter") saveStale(); if (e.key === "Escape") setStaleEdit(null); }}
-                    className="w-20 h-7 rounded-md px-1.5 text-body text-white outline-none" style={{ ...G.input, background: "#0d1117", colorScheme: "dark" }} />
-                  days in {SALES_LABEL[stage]}
-                </label>
-              ))}
-              <div className="flex gap-2 mt-auto">
-                <button onClick={saveStale} className="h-7 px-3 rounded-lg text-white text-body font-bold cursor-pointer" style={{ background: "#3b82f6" }}>Save</button>
-                <button onClick={() => setStaleEdit(null)} className="h-7 px-3 rounded-lg text-[#e6edf3] text-body font-bold cursor-pointer" style={G.btn}>Cancel</button>
-              </div>
-            </div>
-          )}
+        <Widget span={6} size="medium" title="Proposal & Negotiation" onTitle={() => openSalesStage(navigate, "proposal")} figure={usd(pn.reduce((t, x) => t + x.value, 0))} figureTitle={usdFull(pn.reduce((t, x) => t + x.value, 0))} loading={loading}>
           <div className="h-full flex flex-col gap-2">
             <div className="grid grid-cols-2 gap-2">
               {pn.map((x) => (
@@ -216,11 +178,6 @@ export function SalesTab({ data, navigate, animate }: { data: Data; navigate: Na
                   className="rounded-lg p-2 min-w-0 cursor-pointer hover:bg-white/[0.05]" style={G.subtle}>
                   <p className="flex items-center gap-1.5 text-label font-extrabold uppercase tracking-wide text-[#8b949e] min-w-0">
                     <span className="w-2 h-2 rounded-full flex-shrink-0" style={{ background: SALES_COLOR[x.stage] }} /><span className="truncate">{SALES_LABEL[x.stage]}</span>
-                    <span className="flex-1" />
-                    {staleOf(x).length > 0 && (
-                      <button onClick={(e) => { e.stopPropagation(); openSalesStage(navigate, x.stage, staleOf(x), `${staleOf(x).length} stale in ${SALES_LABEL[x.stage]}`); }}
-                        className="h-[18px] px-1.5 rounded-full text-meta font-bold normal-case tracking-normal text-amber-300 cursor-pointer hover:brightness-125 whitespace-nowrap" style={{ background: "rgba(245,158,11,0.16)" }} title={`In this stage over ${staleDaysOf(x)} days`}>{staleOf(x).length} stale</button>
-                    )}
                   </p>
                   <p className="text-white text-[15px] font-black tabular-nums leading-tight mt-1 truncate" title={usdFull(x.value)}>
                     {x.count} · {usd(x.value) || "$0"}{x.withoutValue > 0 && <span className="text-[#8b949e] text-meta font-bold"> · {x.withoutValue} without value</span>}
@@ -229,7 +186,6 @@ export function SalesTab({ data, navigate, animate }: { data: Data; navigate: Na
                   {/* Aging: one dot per deal by days in the stage, sized by value. */}
                   <div className="relative h-5 mt-1.5" aria-label="Days in stage">
                     <span className="absolute left-0 right-0 top-1/2 h-px" style={{ background: "rgba(255,255,255,0.1)" }} />
-                    <span className="absolute top-1/2 h-2 w-px -translate-y-1/2" style={{ left: `${(Math.min(staleDaysOf(x), PN_DAYS) / PN_DAYS) * 100}%`, background: "rgba(245,158,11,0.5)" }} />
                     {x.deals.map((d) => {
                       const size = d.value == null ? 6 : 6 + 8 * Math.sqrt(d.value / pnMaxValue);
                       return <span key={d.id} title={`${d.client} · ${d.name}\n${usdFull(d.value) || "No value"} · ${ageLong(d.days)} in ${SALES_LABEL[x.stage]}`}
