@@ -1,14 +1,14 @@
 import { useCallback, useEffect, useState } from "react";
 import { ItemGone } from "../../components/NoAccess";
 import { toast } from "sonner";
-import { AlertCircle, AlertTriangle, AppWindow, Camera, CloudUpload, CheckCircle2, CheckSquare, ChevronDown, ChevronUp, Clock, Cpu, DoorOpen, Key, Loader2, Package, PanelRight, Phone, Plus, Server, Trash2, Upload, Zap, ClipboardList, X } from "lucide-react";
+import { AlertCircle, AlertTriangle, AppWindow, Camera, CloudUpload, CheckCircle2, CheckSquare, ChevronDown, ChevronUp, Clock, Cpu, DoorOpen, Key, Loader2, Package, PanelRight, Phone, Server, Trash2, Upload, Zap, ClipboardList, X } from "lucide-react";
 import { clsx } from "clsx";
 import { API, fileHref, ApiError } from "../../api";
 import { EmptyState } from "../../components/EmptyState";
 import { Skeleton } from "../../components/Skeleton";
 import { G, TEAM_ALPHABETICAL } from "../../lib/constants";
 import { isTechRole, useAutoTutorial, useRole, useSessionUser } from "../../lib/contexts";
-import type { IconType, InstallStatus, InstallZone, InventoryItem, Page, Project, TaskPriority, TutorialStep, AsBuilt, InstallDevice, Subcontractor, DoorInput, CommissioningItem } from "../../types";
+import type { IconType, InstallStatus, InstallZone, InventoryItem, Page, Project, TutorialStep, AsBuilt, InstallDevice, Subcontractor, DoorInput, CommissioningItem } from "../../types";
 import { cacheData, isNetworkError, readCachedData, submit } from "../../lib/offlineQueue";
 import { AsBuiltModal } from "../../components/AsBuiltModal";
 import { CamsSendModal } from "./CamsSendModal";
@@ -26,7 +26,7 @@ export const STATUS_META: Record<InstallStatus, { label: string; color: string; 
 export const INSTALL_TRACKER_STEPS: TutorialStep[] = [
   { target: "it-progress", title: "Overall Progress", description: "Percent complete across every project listed here (Installation and Commissioning stages), broken down by Complete, In Progress, Failed, and Pending." },
   { target: "it-filter", title: "Status Filter", description: "Narrow the device list down to just one status." },
-  { target: "it-project-row", title: "Projects & Zones", description: "Click a project to expand its zones and devices. \"Task\" adds a quick task (title, priority, due date) directly to that project." },
+  { target: "it-project-row", title: "Projects & Zones", description: "Click a project to expand its zones and devices. Tasks are added from the project's Tasks or from My Tasks." },
   { target: "it-device-row", title: "Device Status", description: "Each device has its own assignee, its contractor when the project has one, and a status dropdown — Pending, In Progress, Complete, or Failed — that updates immediately. Assign devices one at a time. On a phone the dropdowns sit under the device name." },
   { target: "it-device-photo", title: "As-Installed Photo", description: "Attach a photo of the device as it was actually installed — separate from the pre-install coverage photo on Project Assets. When a device passes commissioning it goes to CAMS on its own: cameras, recorders, servers, switches, intrusion, workstations, monitors and software (materials such as cable and brackets stay in inventory). Readers, locks and controllers are parts of a door: in As-built details, pick which part it is and its door (or type a new one; a controller can serve several), and it fills in that door in CAMS. Send to CAMS is there for a manual resend, lists anything that can't go with the reason, and updates devices already in CAMS instead of adding them twice." },
   { target: "it-commissioning", title: "Commissioning", description: "Commissioning happens here, on each device: Pass or Fail (a failed device offers a follow-up task), a note and a commissioning photo. Tick devices to Pass or Fail several at once. As-built details also hold the camera login for cameras and the door details for door parts. In CAMS shows a device that has gone across: passing commissioning sends it. Devices added to commissioning by hand show under Added by hand, and Commissioning report downloads the project's report." },
@@ -57,10 +57,6 @@ export function InstallTracker({ navigate: _navigate }: { navigate: (p: Page) =>
   const myName = useSessionUser().name.trim().toLowerCase();
   const [mineOnly, setMineOnly] = useState(() => { const on = localStorage.getItem("install_mine_only") === "1"; localStorage.removeItem("install_mine_only"); return on; });
   const shows = (d: InstallDevice) => (statusFilter === "all" || d.status === statusFilter) && (!mineOnly || (d.assignee || "").trim().toLowerCase() === myName);
-  const [addTaskProjectId, setAddTaskProjectId] = useState<string | null>(null);
-  const [taskTitle, setTaskTitle] = useState("");
-  const [taskPriority, setTaskPriority] = useState<TaskPriority>("medium");
-  const [taskDueDate, setTaskDueDate] = useState("");
   const [uploadingDevicePhoto, setUploadingDevicePhoto] = useState<string | null>(null);
   // Send to CAMS is offered only when the server has CAMS credentials.
   const [camsConfigured, setCamsConfigured] = useState(false);
@@ -206,15 +202,6 @@ export function InstallTracker({ navigate: _navigate }: { navigate: (p: Page) =>
     e.target.value = "";
   };
 
-  const handleAddTask = async (projectId: string) => {
-    if (!taskTitle.trim()) return;
-    try {
-      await API.tasks.create(projectId, { title: taskTitle.trim(), priority: taskPriority, dueDate: taskDueDate || undefined, status: "todo" });
-      setTaskTitle(""); setTaskPriority("medium"); setTaskDueDate(""); setAddTaskProjectId(null);
-      toast.success("Task added to project");
-    } catch { toast.error("Failed to add task"); }
-  };
-
   const typeIcons: Record<string, IconType> = { camera: Camera, access: Key, nvr: Cpu, door: DoorOpen, panel: PanelRight, power: Zap, server: Server, intercom: Phone, software: AppWindow };
 
   if (loading) return (<div className="px-3 md:px-5 py-4 md:py-6 space-y-4"><Skeleton className="h-10 w-48" /><Skeleton className="h-32 rounded-2xl" /><Skeleton className="h-48 rounded-2xl" /></div>);
@@ -281,20 +268,7 @@ export function InstallTracker({ navigate: _navigate }: { navigate: (p: Page) =>
                     </button>
                     <ReportButton ctl={comm} projectId={project.id} />
                     {camsConfigured && <button onClick={() => setCamsProject(project)} className="flex items-center gap-1 h-7 px-2.5 rounded-lg text-meta font-extrabold text-[#c9d1d9] hover:text-white cursor-pointer flex-shrink-0" style={G.btn} title="Send this project's completed devices to CAMS"><CloudUpload className="w-3 h-3" /> Send to CAMS</button>}
-                    <button onClick={() => setAddTaskProjectId(addTaskProjectId === project.id ? null : project.id)} className="flex items-center gap-1 h-7 px-2.5 rounded-lg text-meta font-extrabold text-white cursor-pointer flex-shrink-0" style={{ background: "#3b82f6" }}><Plus className="w-3 h-3" /> Task</button>
                   </div>
-                  {addTaskProjectId === project.id && (
-                    <div className="px-4 pb-3 space-y-2" style={{ borderTop: "1px solid rgba(255,255,255,0.04)" }}>
-                      <input value={taskTitle} onChange={e => setTaskTitle(e.target.value)} placeholder="Task title…" className="w-full h-8 rounded-lg px-2 text-body text-white mt-3" style={G.input} />
-                      <div className="flex gap-2 flex-wrap">
-                        <select value={taskPriority} onChange={e => setTaskPriority(e.target.value as TaskPriority)} className="h-8 rounded-lg px-2 text-meta cursor-pointer" style={{ ...G.input, background: "#0d1117", color: "#e6edf3" }}>
-                          <option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option>
-                        </select>
-                        <input type="date" value={taskDueDate} onChange={e => setTaskDueDate(e.target.value)} className="h-8 rounded-lg px-2 text-meta" style={{ ...G.input, colorScheme: "dark", background: "#0d1117", color: "#e6edf3" }} />
-                        <button onClick={() => handleAddTask(project.id)} className="h-8 px-3 rounded-lg text-meta font-extrabold text-white cursor-pointer" style={{ background: "#10b981" }}>Add to Project</button>
-                      </div>
-                    </div>
-                  )}
                   {isExpanded && <BulkBar ctl={comm} projectId={project.id} />}
                   {isExpanded && projectZones.map((zone) => {
                     const zoneDevices = zone.devices.filter(shows);
