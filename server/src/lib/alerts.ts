@@ -87,15 +87,19 @@ export async function taskDigestOn(email: string): Promise<boolean> {
 export async function setTaskDigest(email: string, on: boolean, by: string): Promise<void> {
   await pool.query(`INSERT INTO app_settings (key, value, updated_by, updated_at) VALUES ($1, $2::jsonb, $3, NOW()) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_by = EXCLUDED.updated_by, updated_at = NOW()`, [digestKey(email), JSON.stringify(on), by]);
 }
-async function taskMail(to: string, subject: string, heading: string, rows: [string, string][], footer: string, open: { label: string; path: string }): Promise<void> {
+// EEST-051: some events no longer send their own email (instant: false); they still go into the
+// daily digest for people who chose it, so the digest is unchanged.
+async function taskMail(to: string, subject: string, heading: string, rows: [string, string][], footer: string, open: { label: string; path: string }, instant = true): Promise<void> {
   if (await taskDigestOn(to)) {
     await pool.query(`INSERT INTO task_email_digest (recipient_email, line, link) VALUES ($1, $2, $3)`, [to.toLowerCase(), subject, open.path]);
     return;
   }
+  if (!instant) return;
   await sendMail([to], subject, layout(heading, rows, footer, open));
 }
 
-// A task was created with, or (re)assigned to, people: tell them (names: who to tell; by default the
+// A task was created with, or (re)assigned to, people: no email of its own (EEST-051; the bell
+// notification still appears), only a digest line for people on the daily digest. Tell them (names: who to tell; by default the
 // task's assignees).
 export async function notifyTaskAssigned(taskId: string, assignedBy: string, names?: string[]): Promise<void> {
   if (!isMailConfigured()) return;
@@ -106,14 +110,15 @@ export async function notifyTaskAssigned(taskId: string, assignedBy: string, nam
     for (const to of new Set(who.map((n) => emailForTeamMember(n)).filter((e): e is string => !!e))) {
       await taskMail(to, `Task assigned: ${t.title}`, "You've been assigned a task", [
         ["Task", t.title], ["Project", t.project_name], ["Priority", t.priority], ["Due", dateText(t.due_date)], ["Assigned by", assignedBy],
-      ], "You're receiving this because a task was assigned to you in Operations Center.", { label: "Open the task", path: taskLink(t.project_id, t.id) });
+      ], "You're receiving this because a task was assigned to you in Operations Center.", { label: "Open the task", path: taskLink(t.project_id, t.id) }, false);
     }
   } catch (err) {
     console.error(`[alerts] Task assignment alert failed for ${taskId}:`, err);
   }
 }
 
-// Someone @mentioned people in a task comment, or commented on their task (EEST-019).
+// Someone @mentioned people in a task comment, or commented on their task (EEST-019). No email of
+// its own (EEST-051), only a digest line for people on the daily digest.
 export async function emailTaskComment(taskId: string, emails: string[], heading: string, author: string, body: string): Promise<void> {
   if (!isMailConfigured()) return;
   try {
@@ -121,7 +126,7 @@ export async function emailTaskComment(taskId: string, emails: string[], heading
     if (!t || t.project_is_demo) return;
     for (const to of new Set(emails.map((e) => e.toLowerCase()))) {
       await taskMail(to, `${heading}: ${t.title}`, heading, [["Task", t.title], ["Project", t.project_name], ["From", author], ["Comment", body.slice(0, 500)]],
-        "You're receiving this because of a comment on a task in Operations Center.", { label: "Open the task", path: taskLink(t.project_id, t.id) });
+        "You're receiving this because of a comment on a task in Operations Center.", { label: "Open the task", path: taskLink(t.project_id, t.id) }, false);
     }
   } catch (err) {
     console.error(`[alerts] Task comment email failed for ${taskId}:`, err);
