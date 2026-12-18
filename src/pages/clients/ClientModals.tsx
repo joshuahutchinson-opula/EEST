@@ -67,13 +67,14 @@ export function SlaFields({ value, onChange }: { value: SlaDraft; onChange: (d: 
 
 // Add client and Edit client share one short form (EEST-010): name, code and contacts, each with a
 // "receives approval requests" tick, and the maintenance SLA question (EEST-015); adding also takes
-// a first site.
+// the client's sites (EEST-041), each created as a client site and sent to CAMS as that client's site.
 export function ClientFormModal({ client, onClose, onSaved }: { client?: ClientSummary; onClose: () => void; onSaved: (c: ClientSummary) => void }) {
   const editing = !!client;
   const [name, setName] = useState(client?.name ?? "");
   const [code, setCode] = useState(client?.code ?? "");
   const [contacts, setContacts] = useState<ClientContact[]>(() => (client?.contacts.length ? client.contacts.map((c) => ({ ...c })) : [blankContact()]));
-  const [site, setSite] = useState({ name: "", address: "" });
+  const [sites, setSites] = useState([{ name: "", address: "" }]);
+  const setSiteRow = (i: number, patch: Partial<{ name: string; address: string }>) => setSites(sites.map((s, j) => (j === i ? { ...s, ...patch } : s)));
   const [sla, setSla] = useState<SlaDraft>(() => slaDraftOf(client));
   const [saving, setSaving] = useState(false);
   // Optional when adding (INT-8): invite the first client admin to the CAMS portal.
@@ -101,7 +102,7 @@ export function ClientFormModal({ client, onClose, onSaved }: { client?: ClientS
     try {
       const c = editing
         ? await API.clients.update(client!.id, { name: name.trim(), code: code.trim(), contacts: list, sla: slaInputOf(sla) })
-        : await API.clients.create({ name: name.trim(), code: code.trim() || undefined, contacts: list, sla: slaInputOf(sla), site: site.name.trim() ? { name: site.name.trim(), address: site.address.trim() } : undefined });
+        : await API.clients.create({ name: name.trim(), code: code.trim() || undefined, contacts: list, sla: slaInputOf(sla), sites: sites.filter((s) => s.name.trim()).map((s) => ({ name: s.name.trim(), address: s.address.trim() })) });
       toast.success(editing ? "Client saved" : "Client added");
       const logoInput = logoInputOf(logos);
       if (logoInput) {
@@ -149,8 +150,19 @@ export function ClientFormModal({ client, onClose, onSaved }: { client?: ClientS
         <ClientLogoFields value={logos} onChange={setLogos} />
         {!editing && (
           <div>
-            <p className="text-white text-body font-extrabold mb-2">First site</p>
-            <div className="grid grid-cols-2 gap-2">{field("Site name", site.name, (v) => setSite({ ...site, name: v }), "e.g. Head Office")}{field("Address", site.address, (v) => setSite({ ...site, address: v }))}</div>
+            <p className="text-white text-body font-extrabold mb-2">Sites</p>
+            <div className="space-y-2">
+              {sites.map((s, i) => (
+                <div key={i} className="grid grid-cols-[1fr_1fr_auto] gap-2 items-end">
+                  {field("Site name", s.name, (v) => setSiteRow(i, { name: v }), i === 0 ? "e.g. Head Office" : "")}
+                  {field("Address", s.address, (v) => setSiteRow(i, { address: v }))}
+                  {sites.length > 1
+                    ? <button type="button" onClick={() => setSites(sites.filter((_, j) => j !== i))} className="h-10 px-2 text-rose-400 text-meta cursor-pointer flex items-center gap-1" title="Remove this site"><Trash2 className="w-3 h-3" /> Remove</button>
+                    : <span />}
+                </div>
+              ))}
+              <button type="button" onClick={() => setSites([...sites, { name: "", address: "" }])} className="text-blue-400 text-meta font-bold cursor-pointer flex items-center gap-1"><Plus className="w-3 h-3" /> Add another site</button>
+            </div>
           </div>
         )}
         {!editing && (

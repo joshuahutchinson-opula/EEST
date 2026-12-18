@@ -276,18 +276,30 @@ router.post("/", requireAdmin, async (req: Request, res: Response) => {
     // INT-9: a new client is created in CAMS, where it's shown by its code.
     if (!code && isCamsConfigured()) throw new BadRequest("Enter the client's code: CAMS shows the client by its code");
     const sla = parseSla(req.body.sla);
-    const siteName = text(req.body.site?.name, 200);
+    // EEST-041: a new client can be added with several sites ({ sites: [{ name, address }] }); the
+    // older single { site } is still accepted. Blank rows are ignored and a repeated name is added once.
+    const siteRows: unknown[] = Array.isArray(req.body.sites) ? req.body.sites.slice(0, 100) : req.body.site ? [req.body.site] : [];
+    const seen = new Set<string>();
+    const siteInputs: { name: string; address: string | null }[] = [];
+    for (const row of siteRows) {
+      const r = (row && typeof row === "object" ? row : {}) as { name?: unknown; address?: unknown };
+      const siteName = text(r.name, 200);
+      if (!siteName || seen.has(siteName.toLowerCase())) continue;
+      seen.add(siteName.toLowerCase());
+      siteInputs.push({ name: siteName, address: text(r.address, 500) || null });
+    }
     await db.query("BEGIN");
     const result = await db.query(
       `INSERT INTO clients (name, code, contacts, maintenance_sla, sla_start, sla_end, sla_visits_per_year, sla_answered) VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING *`,
       [name.slice(0, 200), code, JSON.stringify(cleanContacts(req.body.contacts) || []), sla?.has ?? false, sla?.start ?? null, sla?.end ?? null, sla?.visitsPerYear ?? 4, sla !== undefined]
     );
     if (sla) await db.query(`INSERT INTO audit_logs (project_id, event, details, user_name) VALUES (NULL, 'Client updated', $1, $2)`, [`${result.rows[0].name}: ${slaText(sla)}`, sessionUserName(req)]);
-    const sites = siteName
-      ? (await db.query(`INSERT INTO client_sites (client_id, name, address) VALUES ($1, $2, $3) RETURNING *`, [result.rows[0].id, siteName, text(req.body.site?.address, 500) || null])).rows
-      : [];
+    const sites: any[] = [];
+    for (const site of siteInputs) {
+      sites.push((await db.query(`INSERT INTO client_sites (client_id, name, address) VALUES ($1, $2, $3) RETURNING *`, [result.rows[0].id, site.name, site.address])).rows[0]);
+    }
     await db.query("COMMIT");
-    // A new client is created in CAMS too, linked (INT-1); its site follows once the link exists.
+    // A new client is created in CAMS too, linked (INT-1); each of its sites follows once the link exists.
     queueCams("client", result.rows[0].id, sessionUserName(req));
     for (const site of sites) queueCams("site", site.id, sessionUserName(req));
     res.status(201).json(mapClient(result.rows[0], false, sites));

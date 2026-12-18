@@ -206,7 +206,7 @@ export const API = {
   clients: {
     list: (opts?: { archived?: boolean }) => apiFetch<ClientSummary[]>(`/clients${opts?.archived ? "?archived=1" : ""}`),
     get: (id: string) => apiFetch<ClientDetail>(`/clients/${id}`),
-    create: (data: { name: string; code?: string; contacts?: ClientContact[]; sla?: ClientSlaInput; site?: { name: string; address?: string } }) => apiFetch<ClientSummary>("/clients", { method: "POST", body: JSON.stringify(data) }),
+    create: (data: { name: string; code?: string; contacts?: ClientContact[]; sla?: ClientSlaInput; sites?: { name: string; address?: string }[] }) => apiFetch<ClientSummary>("/clients", { method: "POST", body: JSON.stringify(data) }),
     update: (id: string, data: Partial<{ name: string; code: string; contacts: ClientContact[]; archived: boolean; maintenanceSla: boolean; sla: ClientSlaInput }>) => apiFetch<ClientSummary>(`/clients/${id}`, { method: "PATCH", body: JSON.stringify(data) }),
     addSite: (id: string, data: { name: string; address?: string; notes?: string; contacts?: ClientContact[] }) => apiFetch<ClientSite>(`/clients/${id}/sites`, { method: "POST", body: JSON.stringify(data) }),
     updateSite: (siteId: string, data: Partial<{ name: string; address: string; notes: string; contacts: ClientContact[]; archived: boolean }>) => apiFetch<ClientSite>(`/clients/sites/${siteId}`, { method: "PATCH", body: JSON.stringify(data) }),
