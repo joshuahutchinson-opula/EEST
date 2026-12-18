@@ -5,6 +5,7 @@ import { DecisionError, NOT_SUPPORT, approvalInputError, clientProcurement, deci
 import { teamCard } from "../lib/portal";
 import { signFileUrl } from "../lib/uploads";
 import { todayISO } from "../lib/procurement";
+import { PO_STAGES, stageIndex, type PoStage } from "../lib/procurementMath";
 import { AnswerError, recordSiteAccess, recordVisitAnswer, upcomingInstalls } from "../lib/clientAnswers";
 import { AttachmentError, checkClientAttachment, clientCostOf, saveClientAttachment, sharedCoDocs } from "../lib/changeOrderFiles";
 
@@ -254,6 +255,81 @@ router.get("/client/:clientId/projects/:projectId/documents/:docId", keyed, asyn
   } catch (err) {
     console.error("GET /integrations/cams/client/.../documents error:", err);
     res.status(500).json({ error: "Failed to open the document" });
+  }
+});
+
+// INT-11: the client's equipment orders, for the Procurement widget and its modal on the CAMS client
+// dashboard. The same orders as the admin dashboard's Procurement widget (orders on projects that
+// aren't complete), on this client's projects only: no support items, demo projects only with
+// ?demo=1. Built field by field (an allow-list): no money, files, supplier, PO number, carrier,
+// tracking, notes, who made it or event text. Each item lists where it's going (the install devices
+// it's linked to, with their CAMS site id) so CAMS can limit a client user to their sites; CAMS shows
+// an item with no site to client admins only.
+const JAMAICA_TODAY = `(NOW() AT TIME ZONE 'America/Jamaica')::date`;
+const localDay = (col: string) => `to_char((${col} AT TIME ZONE 'America/Jamaica')::date, 'YYYY-MM-DD')`;
+// Device Library specs a client may see (no price, SKU, image or files).
+// The admin dashboard widget's step names (PO_STEPS there).
+const CLIENT_STEP_LABELS: Record<PoStage, string> = { ordered: "Ordered", shipped: "Shipped", arrived_jamaica: "In Jamaica", received: "Received", on_site: "On site" };
+const SPEC_FIELDS: [string, string][] = [
+  ["category", "Category"], ["system", "System"], ["resolution", "Resolution"], ["lens", "Lens"], ["sensor", "Sensor"], ["fov", "Field of view"],
+  ["frame_rate", "Frame rate"], ["compression", "Compression"], ["night_vision", "Night vision"], ["weather_rating", "Weather rating"],
+  ["power_input", "Power"], ["storage", "Storage"], ["channels", "Channels"], ["readers", "Readers"], ["authentication", "Authentication"], ["operating_temp", "Operating temperature"],
+];
+router.get("/client/:clientId/procurement", keyed, async (req: Request, res: Response) => {
+  try {
+    const c = await clientOf(req, res);
+    if (!c) return;
+    const today = (await pool.query(`SELECT to_char(${JAMAICA_TODAY}, 'YYYY-MM-DD') AS d`)).rows[0].d as string;
+    const orders = (await pool.query(
+      `SELECT po.id, po.stage, to_char(po.expected_arrival, 'YYYY-MM-DD') AS expected_arrival, to_char(po.ordered_date, 'YYYY-MM-DD') AS ordered_date,
+         ${localDay("po.created_at")} AS created, ${localDay("po.received_at")} AS received, p.id AS project_id, p.name AS project_name, p.is_demo
+       FROM purchase_orders po JOIN projects p ON p.id = po.project_id
+       WHERE p.client_id = $1 AND ${projectsWhere(req)} AND COALESCE(p.project_stage, 'planning') <> 'complete'
+       ORDER BY po.expected_arrival NULLS LAST, po.created_at`, [c.id])).rows;
+    const ids = orders.map((o) => o.id);
+    const [items, events] = ids.length ? await Promise.all([
+      pool.query(
+        `SELECT i.id, i.order_id, i.description, i.quantity, d.model, d.manufacturer, ${SPEC_FIELDS.map(([k]) => `d.${k}`).join(", ")},
+           COALESCE((SELECT json_agg(json_build_object('site', COALESCE(s.name, z.name), 'camsZoneId', s.cams_zone_id, 'location', NULLIF(dv.location, ''),
+               'camsType', CASE WHEN dv.cams_sent_at IS NOT NULL AND dv.cams_asset_id IS NOT NULL THEN dv.cams_asset_type END,
+               'camsId', CASE WHEN dv.cams_sent_at IS NOT NULL THEN dv.cams_asset_id END) ORDER BY z.sort_order, dv.name)
+             FROM install_devices dv JOIN install_zones z ON z.id = dv.zone_id LEFT JOIN client_sites s ON s.id = z.site_id
+             WHERE i.project_asset_id IS NOT NULL AND dv.project_asset_id = i.project_asset_id), '[]') AS places
+         FROM purchase_order_items i
+         LEFT JOIN project_assets pa ON pa.id = i.project_asset_id
+         LEFT JOIN devices d ON d.id::text = COALESCE(i.device_id::text, pa.device_store_ref)
+         WHERE i.order_id = ANY($1::uuid[]) ORDER BY i.sort_order, i.description`, [ids]),
+      pool.query(`SELECT order_id, stage, ${localDay("MIN(occurred_at)")} AS at FROM purchase_order_events WHERE order_id = ANY($1::uuid[]) GROUP BY order_id, stage`, [ids]),
+    ]).then(([a, b]) => [a.rows, b.rows]) : [[], []];
+    const text = (v: unknown) => (v === null || v === undefined || String(v).trim() === "" ? null : String(v).trim());
+    res.json({
+      today,
+      orders: orders.map((o) => {
+        const stage = o.stage as PoStage;
+        const happened = new Map(events.filter((e) => e.order_id === o.id).map((e) => [e.stage as string, e.at as string]));
+        return {
+          id: o.id as string, projectId: o.project_id as string, projectName: o.project_name as string, ...(o.is_demo ? { isDemo: true } : {}),
+          stage, stageLabel: CLIENT_STEP_LABELS[stage] || stage, expectedArrival: o.expected_arrival as string | null,
+          // Ordered, Shipped, In Jamaica, Received, On site: done up to the order's step, with the date each happened.
+          steps: PO_STAGES.map((s) => ({
+            stage: s, label: CLIENT_STEP_LABELS[s], done: stageIndex(s) <= stageIndex(stage),
+            date: happened.get(s) || (s === "ordered" ? o.ordered_date || o.created : s === "received" ? o.received : null) || null,
+          })),
+          items: items.filter((i) => i.order_id === o.id).map((i) => ({
+            id: i.id as string, name: (i.description as string) || "Item", quantity: Number(i.quantity) || 1,
+            model: text(i.model), manufacturer: text(i.manufacturer),
+            specs: SPEC_FIELDS.filter(([k]) => text(i[k]) !== null).map(([k, label]) => ({ label, value: text(i[k]) })),
+            places: (i.places as any[]).map((pl) => ({
+              site: text(pl.site), camsZoneId: pl.camsZoneId ?? null, location: text(pl.location),
+              ...(pl.camsType && pl.camsId != null ? { camsAsset: { type: String(pl.camsType), id: Number(pl.camsId) } } : {}),
+            })),
+          })),
+        };
+      }),
+    });
+  } catch (err) {
+    console.error("GET /integrations/cams/client/:id/procurement error:", err);
+    res.status(500).json({ error: "Failed to load orders" });
   }
 });
 
