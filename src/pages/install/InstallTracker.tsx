@@ -128,12 +128,12 @@ export function InstallTracker({ navigate: _navigate }: { navigate: (p: Page) =>
     setZones((prev) => prev.map((z) => z.id !== zoneId ? z : { ...z, devices: z.devices.map((d) => d.id !== deviceId ? d : { ...d, ...patch }) }));
 
   // Picking the inventory unit installed as a device (offered when it's completed).
-  const [unitPick, setUnitPick] = useState<{ zoneId: string; device: InstallDevice; units: InventoryItem[]; matchedModel: boolean } | null>(null);
+  const [unitPick, setUnitPick] = useState<{ zoneId: string; device: InstallDevice; units: InventoryItem[]; others: InventoryItem[]; matchedModel: boolean } | null>(null);
   const [unitBusy, setUnitBusy] = useState(false);
   const offerUnits = async (zoneId: string, device: InstallDevice, openWhenEmpty: boolean) => {
     try {
-      const { units, matchedModel } = await API.install.unitCandidates(zoneId, device.id);
-      if (units.length > 0 || openWhenEmpty) setUnitPick({ zoneId, device, units, matchedModel });
+      const { units, others = [], matchedModel } = await API.install.unitCandidates(zoneId, device.id);
+      if (units.length > 0 || openWhenEmpty) setUnitPick({ zoneId, device, units, others, matchedModel });
     } catch { if (openWhenEmpty) toast.error("Couldn't load inventory units"); }
   };
   const pickUnit = async (unit: InventoryItem) => {
@@ -218,7 +218,7 @@ export function InstallTracker({ navigate: _navigate }: { navigate: (p: Page) =>
     <div className="px-3 md:px-5 py-4 md:py-6 max-w-[1600px] mx-auto w-full">
       {goneDevice && <ItemGone what="device" actionLabel="See the installation list" onAction={() => setGoneDevice(false)} />}
       {camsProject && <CamsSendModal projectId={camsProject.id} projectName={camsProject.name} onClose={() => setCamsProject(null)} onSent={() => { API.install.zones().then(setZones).catch(() => {}); }} />}
-      {unitPick && <UnitPickerModal deviceName={unitPick.device.name} units={unitPick.units} matchedModel={unitPick.matchedModel} busy={unitBusy} onPick={pickUnit} onClose={() => setUnitPick(null)} />}
+      {unitPick && <UnitPickerModal deviceName={unitPick.device.name} units={unitPick.units} others={unitPick.others} matchedModel={unitPick.matchedModel} busy={unitBusy} onPick={pickUnit} onClose={() => setUnitPick(null)} />}
       {removeFor && <RemoveDeviceModal device={removeFor.device} busy={removing} onConfirm={removeDevice} onClose={() => setRemoveFor(null)} />}
       {commAsBuilt && <AsBuiltModal deviceName={commAsBuilt.item.deviceName} value={commAsBuilt.item.asBuilt} camsKind={commAsBuilt.item.camsKind} camsDetails={commAsBuilt.item.camsDetails} door={commAsBuilt.item.door} zoneDoors={commAsBuilt.item.zoneDoors} onClose={() => setCommAsBuilt(null)} onSave={(v, d, dr) => saveCommAsBuilt(v, d, dr)} />}
       {asBuiltFor && <AsBuiltModal deviceName={asBuiltFor.device.name} value={asBuiltFor.device.asBuilt} camsKind={asBuiltFor.device.door ? "door" : undefined} door={asBuiltFor.device.door} zoneDoors={zones.find((z) => z.id === asBuiltFor.zoneId)?.doors} onClose={() => setAsBuiltFor(null)} onSave={(v, _d, door) => saveAsBuilt(asBuiltFor.zoneId, asBuiltFor.device.id, v, door)} />}

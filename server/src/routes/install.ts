@@ -238,8 +238,8 @@ router.patch("/zones/:zoneId/devices/:deviceId", async (req: Request, res: Respo
 });
 
 // GET /api/install/zones/:zoneId/devices/:deviceId/units — tracked units that can be installed as
-// this device: the same Device Library model (when the device has one), in storage or checked out
-// to the requester.
+// this device, in storage or reserved for the project: units (the same Device Library model when the
+// device has one, else all) and others (every other available unit, EEST-046).
 router.get("/zones/:zoneId/devices/:deviceId/units", async (req: Request, res: Response) => {
   try {
     const { zoneId, deviceId } = req.params;
@@ -256,7 +256,15 @@ router.get("/zones/:zoneId/devices/:deviceId/units", async (req: Request, res: R
        ORDER BY ii.status = 'reserved' DESC, ii.name, ii.serial_number`,
       [model, dev.rows[0].project_id ? String(dev.rows[0].project_id) : ""]
     );
-    res.json({ matchedModel: !!model, units: result.rows.map((r) => mapItem(r, isTech(req))) });
+    // EEST-046: every other available unit too, so the picker can search all of them.
+    const others = model ? (await pool.query(
+      `${ITEM_SELECT}
+       WHERE ii.kind = 'unit' AND (ii.device_id IS NULL OR ii.device_id::text <> $1)
+         AND (ii.status = 'in_storage' OR (ii.status = 'reserved' AND ii.project_id::text = $2))
+       ORDER BY ii.status = 'reserved' DESC, ii.name, ii.serial_number`,
+      [model, dev.rows[0].project_id ? String(dev.rows[0].project_id) : ""]
+    )).rows : [];
+    res.json({ matchedModel: !!model, units: result.rows.map((r) => mapItem(r, isTech(req))), others: others.map((r) => mapItem(r, isTech(req))) });
   } catch (err) {
     console.error("GET /install/zones/:zoneId/devices/:deviceId/units error:", err);
     res.status(500).json({ error: "Failed to fetch units" });
@@ -282,7 +290,7 @@ router.post("/zones/:zoneId/devices/:deviceId/unit", async (req: Request, res: R
     if (!device.project_id) throw new InventoryError("Only devices on a project can take an inventory unit");
     const unit = (await client.query(`SELECT * FROM inventory_items WHERE id::text = $1 AND kind = 'unit'`, [unitId])).rows[0];
     if (!unit) throw new InventoryError("Unit not found", 404);
-    if (device.device_store_ref && String(unit.device_id) !== String(device.device_store_ref)) throw new InventoryError("That unit is a different model");
+    // EEST-046: any available unit can be picked (the picker searches them all), not only the device's model.
     const email = String((req as any).user?.email || "").toLowerCase();
     // EEST-009: a unit in storage, or reserved for this project (not for another one).
     if (unit.status === "reserved" && String(unit.project_id) !== String(device.project_id)) throw new InventoryError("That unit is reserved for another project", 409);

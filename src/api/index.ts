@@ -149,7 +149,7 @@ export const API = {
     addDevice: (zoneId: string, data: Partial<InstallDevice>) => apiFetch<InstallDevice>(`/install/zones/${zoneId}/devices`, { method: "POST", body: JSON.stringify(data) }),
     updateStatus: (zoneId: string, deviceId: string, status: InstallStatus) => apiFetch<void>(`/install/zones/${zoneId}/devices/${deviceId}`, { method: "PATCH", body: JSON.stringify({ status }) }),
     addInstalledPhoto: (zoneId: string, deviceId: string, photoUrl: string) => apiFetch<void>(`/install/zones/${zoneId}/devices/${deviceId}`, { method: "PATCH", body: JSON.stringify({ addPhoto: photoUrl }) }),
-    unitCandidates: (zoneId: string, deviceId: string) => apiFetch<{ matchedModel: boolean; units: InventoryItem[] }>(`/install/zones/${zoneId}/devices/${deviceId}/units`),
+    unitCandidates: (zoneId: string, deviceId: string) => apiFetch<{ matchedModel: boolean; units: InventoryItem[]; others?: InventoryItem[] }>(`/install/zones/${zoneId}/devices/${deviceId}/units`),
     installUnit: (zoneId: string, deviceId: string, unitId: string) => apiFetch<{ asBuilt: AsBuilt; inventoryUnitId: string }>(`/install/zones/${zoneId}/devices/${deviceId}/unit`, { method: "POST", body: JSON.stringify({ unitId }) }),
     removeDevice: (zoneId: string, deviceId: string, returnUnit: boolean) => apiFetch<{ success: boolean; unitId?: string; returned: boolean }>(`/install/zones/${zoneId}/devices/${deviceId}${returnUnit ? "?returnUnit=1" : ""}`, { method: "DELETE" }),
   },
