@@ -6,8 +6,8 @@ import { projectClientLogo } from "../lib/clientLogos";
 import { isExternal, requireProjectAccess } from "../lib/roles";
 import { signFileUrls, toStoredFileUrl, toStoredFileUrls } from "../lib/uploads";
 import { mapAsBuilt, parseAsBuilt } from "../lib/asBuilt";
-import { camsDetailSets, camsKindOf, DEVICE_KIND_COLUMNS, DEVICE_KIND_SQL, mapCamsDetails, queueDeviceToCams, queueReadyDevices, queueSentDevices } from "../lib/camsDevices";
-import { DoorInputError, devicesOnDoors, doorPartOf, doorsByDevice, doorsByZone, setDeviceDoors } from "../lib/installDoors";
+import { camsDetailSets, camsKindOf, DEVICE_KIND_COLUMNS, DEVICE_KIND_SQL, mapCamsDetails } from "../lib/camsDevices";
+import { DoorInputError, doorPartOf, doorsByDevice, doorsByZone, setDeviceDoors } from "../lib/installDoors";
 import { sessionUserName } from "../lib/roles";
 
 const withSignedPhotos = (row: any) => ({ ...row, photos: signFileUrls(row.photos) });
@@ -118,11 +118,10 @@ router.patch("/:projectId/:deviceId", async (req: Request, res: Response) => {
     const { projectId, deviceId } = req.params;
     const { status, notes, photos, addPhoto, asBuilt, camsDetails, door } = req.body;
     // A door part's part and door(s), and its door's details (Item A).
-    let doorDevices: string[] = [];
     if (door !== undefined) {
       const owned = (await pool.query(`SELECT 1 FROM install_devices WHERE id::text = $2 AND zone_id IN (SELECT id FROM install_zones WHERE project_id = $1)`, [projectId, deviceId])).rows.length;
       if (!owned) return res.status(400).json({ error: "Doors can only be set for devices from the install tracker" });
-      try { doorDevices = await devicesOnDoors(await setDeviceDoors(deviceId, door)); }
+      try { await setDeviceDoors(deviceId, door); }
       catch (e) { if (e instanceof DoorInputError) return res.status(400).json({ error: e.message }); throw e; }
     }
     // Door details and the camera login, with CAMS's own values (INT-2).
@@ -137,7 +136,6 @@ router.patch("/:projectId/:deviceId", async (req: Request, res: Response) => {
         if (updated.rowCount === 0) return res.status(400).json({ error: "These details can only be recorded for devices from the install tracker" });
       }
     }
-    const before = status !== undefined ? (await pool.query(`SELECT status FROM commissioning_checklists WHERE project_id = $1 AND device_id = $2`, [projectId, deviceId])).rows[0] : null;
     if (asBuilt !== undefined) {
       const parsed = parseAsBuilt(asBuilt);
       if (typeof parsed === "string") return res.status(400).json({ error: parsed });
@@ -159,14 +157,7 @@ router.patch("/:projectId/:deviceId", async (req: Request, res: Response) => {
       [projectId, deviceId, status, notes, photos !== undefined ? JSON.stringify(toStoredFileUrls(photos) ?? []) : undefined, appended]
     );
     if (result.rows.length === 0) return res.status(404).json({ error: "Device not found" });
-    // Passing commissioning sends the device to CAMS; a later change to its details updates it there.
-    if (status === "pass" && before?.status !== "pass") queueDeviceToCams(deviceId, sessionUserName(req));
-    else if (asBuilt !== undefined || camsDetails !== undefined) await queueSentDevices([deviceId], sessionUserName(req));
-    // A door change: this device once it's ready, and every device already sent on its door(s).
-    if (door !== undefined) {
-      if (!(status === "pass" && before?.status !== "pass")) await queueReadyDevices([deviceId], sessionUserName(req));
-      await queueSentDevices(doorDevices.filter((id) => id !== deviceId), sessionUserName(req));
-    }
+    // EEST-045: nothing goes to CAMS from here; devices go only with Send to CAMS (Complete ones).
     res.json(withSignedPhotos(result.rows[0]));
   } catch (err) {
     console.error("PATCH /commissioning/:projectId/:deviceId error:", err);
@@ -189,7 +180,6 @@ router.post("/:projectId/bulk", async (req: Request, res: Response) => {
         );
       }
       await client.query("COMMIT");
-      if (status === "pass") for (const id of deviceIds) queueDeviceToCams(String(id), sessionUserName(req));
       res.json({ success: true });
     } catch (err) {
       await client.query("ROLLBACK");

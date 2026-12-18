@@ -10,8 +10,8 @@ import { logProjectAudit } from "../lib/audit";
 import { isTeamName } from "../lib/team";
 import { notifyTeamMembers } from "../lib/notify";
 import { demoClause } from "../lib/demo";
-import { camsKindOf, DEVICE_KIND_COLUMNS, DEVICE_KIND_SQL, queueDeviceRemovals, queueReadyDevices, queueSentDevices } from "../lib/camsDevices";
-import { DoorInputError, devicesOnDoors, doorPartOf, doorsByDevice, doorsByZone, setDeviceDoors } from "../lib/installDoors";
+import { camsKindOf, DEVICE_KIND_COLUMNS, DEVICE_KIND_SQL, queueDeviceRemovals } from "../lib/camsDevices";
+import { DoorInputError, doorPartOf, doorsByDevice, doorsByZone, setDeviceDoors } from "../lib/installDoors";
 
 const router = Router();
 
@@ -183,11 +183,9 @@ router.patch("/zones/:zoneId/devices/:deviceId", async (req: Request, res: Respo
     if (door !== undefined) {
       const owned = (await pool.query(`SELECT 1 FROM install_devices WHERE id::text = $1 AND zone_id::text = $2`, [deviceId, zoneId])).rows.length;
       if (!owned) return res.status(404).json({ error: "Device not found" });
-      let touched: string[];
-      try { touched = await devicesOnDoors(await setDeviceDoors(deviceId, door)); }
+      try { await setDeviceDoors(deviceId, door); }
       catch (e) { if (e instanceof DoorInputError) return res.status(400).json({ error: e.message }); throw e; }
-      await queueReadyDevices([deviceId], sessionUserName(req));
-      await queueSentDevices(touched.filter((id) => id !== deviceId), sessionUserName(req));
+      // EEST-045: devices go to CAMS only with Send to CAMS.
     }
     // subcontractorId: one of this project's subcontractor rows (its contractor company's portal
     // users can then mark the device installed and add photos, F25), or null. Admin only.
@@ -221,8 +219,7 @@ router.patch("/zones/:zoneId/devices/:deviceId", async (req: Request, res: Respo
         `UPDATE install_devices SET serial_number = $3, mac_address = $4, ip_address = $5, firmware = $6, warranty_expiry = $7 WHERE id = $1 AND zone_id = $2`,
         [deviceId, zoneId, parsed.serialNumber, parsed.macAddress, parsed.ipAddress, parsed.firmware, parsed.warrantyExpiry]
       );
-      // A device already in CAMS is updated there (INT-2).
-      await queueSentDevices([deviceId], sessionUserName(req));
+      // EEST-045: a device already in CAMS is updated there when Send to CAMS is pressed again.
     }
     if (status) {
       await pool.query(`UPDATE install_devices SET ${SET_INSTALL_STATUS} WHERE id = $2 AND zone_id = $3`, [status, deviceId, zoneId]);

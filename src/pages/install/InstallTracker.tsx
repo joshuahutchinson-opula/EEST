@@ -14,7 +14,7 @@ import { AsBuiltModal } from "../../components/AsBuiltModal";
 import { CamsSendModal } from "./CamsSendModal";
 import { RemoveDeviceModal } from "./RemoveDeviceModal";
 import { UnitPickerModal } from "./UnitPickerModal";
-import { BulkBar, CommissioningControls, HandAddedDevices, ReportButton, useCommissioning } from "./Commissioning";
+import { CommissioningControls, HandAddedDevices, useCommissioning } from "./Commissioning";
 
 export const STATUS_META: Record<InstallStatus, { label: string; color: string; bg: string; icon: IconType }> = {
   complete: { label: "Complete", color: "text-emerald-400", bg: "bg-emerald-500/12", icon: CheckCircle2 },
@@ -28,8 +28,8 @@ export const INSTALL_TRACKER_STEPS: TutorialStep[] = [
   { target: "it-filter", title: "Status Filter", description: "Narrow the device list down to just one status." },
   { target: "it-project-row", title: "Projects & Zones", description: "Click a project to expand its zones and devices. Tasks are added from the project's Tasks or from My Tasks." },
   { target: "it-device-row", title: "Device Status", description: "Each device has its own assignee, its contractor when the project has one, and a status dropdown — Pending, In Progress, Complete, or Failed — that updates immediately. Assign devices one at a time. On a phone the dropdowns sit under the device name." },
-  { target: "it-device-photo", title: "As-Installed Photo", description: "Attach a photo of the device as it was actually installed — separate from the pre-install coverage photo on Project Assets. When a device passes commissioning it goes to CAMS on its own: cameras, recorders, servers, switches, intrusion, workstations, monitors and software (materials such as cable and brackets stay in inventory). Readers, locks and controllers are parts of a door: in As-built details, pick which part it is and its door (or type a new one; a controller can serve several), and it fills in that door in CAMS. Send to CAMS is there for a manual resend, lists anything that can't go with the reason, and updates devices already in CAMS instead of adding them twice." },
-  { target: "it-commissioning", title: "Commissioning", description: "Commissioning happens here, on each device: Pass or Fail (a failed device offers a follow-up task), a note and a commissioning photo. Tick devices to Pass or Fail several at once. As-built details also hold the camera login for cameras and the door details for door parts. In CAMS shows a device that has gone across: passing commissioning sends it. Devices added to commissioning by hand show under Added by hand, and Commissioning report downloads the project's report." },
+  { target: "it-device-photo", title: "As-Installed Photo", description: "Attach a photo of the device as it was actually installed — separate from the pre-install coverage photo on Project Assets. Devices go to CAMS only when you press Send to CAMS, and only Complete ones: cameras, recorders, servers, switches, intrusion, workstations, monitors and software (materials such as cable and brackets stay in inventory). Readers, locks and controllers are parts of a door: in As-built details, pick which part it is and its door (or type a new one; a controller can serve several), and it fills in that door in CAMS. Send to CAMS lists anything that can't go with the reason; press it again to send changed details, which updates devices already in CAMS instead of adding them twice." },
+  { target: "it-commissioning", title: "Photos and In CAMS", description: "Each device can have photos, and shows In CAMS once Send to CAMS has sent it. As-built details also hold the camera login for cameras (staff only) and the door details for door parts. Devices added by hand show under Added by hand." },
 ];
 
 // The stages whose projects this page lists, in order — the same projects CAMS mobile shows as jobs.
@@ -266,10 +266,8 @@ export function InstallTracker({ navigate: _navigate }: { navigate: (p: Page) =>
                       <div className="flex-1 min-w-0 text-left"><p className="text-white text-[14px] font-extrabold">{project.name}</p><p className="text-[#8b949e] text-meta">{projectDevices.length} devices</p></div>
                       {isExpanded ? <ChevronUp className="w-4 h-4 text-[#8b949e]" /> : <ChevronDown className="w-4 h-4 text-[#8b949e]" />}
                     </button>
-                    <ReportButton ctl={comm} projectId={project.id} />
                     {camsConfigured && <button onClick={() => setCamsProject(project)} className="flex items-center gap-1 h-7 px-2.5 rounded-lg text-meta font-extrabold text-[#c9d1d9] hover:text-white cursor-pointer flex-shrink-0" style={G.btn} title="Send this project's completed devices to CAMS"><CloudUpload className="w-3 h-3" /> Send to CAMS</button>}
                   </div>
-                  {isExpanded && <BulkBar ctl={comm} projectId={project.id} />}
                   {isExpanded && projectZones.map((zone) => {
                     const zoneDevices = zone.devices.filter(shows);
                     if (zoneDevices.length === 0 && (statusFilter !== "all" || mineOnly)) return null;

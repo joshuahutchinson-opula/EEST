@@ -4,9 +4,10 @@ import { Permanent, queueCams, registerCamsSender } from "./camsSync";
 import { absoluteLink, projectLink } from "./links";
 import { DOOR_CONTROLLER_TYPES, DOOR_LOCK_TYPES, DoorPart, doorPartOf, doorsByDevice } from "./installDoors";
 
-// Commissioning fills CAMS directly (INT-2). A device that passes commissioning is sent to CAMS
-// within a minute (through the CAMS outbox), on its client and zone from the client link (INT-1),
-// and sent again when its details change. CAMS updates the asset it made before (matched on
+// Devices go to CAMS only with Send to CAMS on Installation, and only when Complete (EEST-045; it
+// used to happen on passing commissioning). Pressing it again resends changed details. Queued
+// "device" jobs (from before EEST-045) still go through the CAMS outbox, on the device's client and
+// site from the client link (INT-1). CAMS updates the asset it made before (matched on
 // eest_device_id), never adding it twice. A sent device deleted here is reported to CAMS, which
 // flags the asset for review. Never for demo projects. Every installable device goes: cameras,
 // recorders and storage, servers, switches, intrusion, workstations, monitors, software, and the
@@ -157,24 +158,6 @@ export async function upsertInCams(payloads: any[], actor?: string): Promise<Ups
   return results;
 }
 
-// Queues a device to be sent (it passed commissioning, or its details changed after it was sent).
-export function queueDeviceToCams(deviceId: string, actor?: string | null): void {
-  queueCams("device", deviceId, actor);
-}
-// Queues each device that's in CAMS already or has passed commissioning (after its door changed).
-export async function queueReadyDevices(deviceIds: string[], actor?: string | null): Promise<void> {
-  if (!deviceIds.length) return;
-  const rows = (await pool.query(
-    `SELECT d.id FROM install_devices d WHERE d.id::text = ANY($1::text[])
-       AND (d.cams_sent_at IS NOT NULL OR EXISTS (SELECT 1 FROM commissioning_checklists cc WHERE cc.device_id = d.id::text AND cc.status = 'pass'))`, [deviceIds])).rows;
-  for (const r of rows) queueDeviceToCams(r.id, actor);
-}
-// Queues each device that's already in CAMS (after a change to its details).
-export async function queueSentDevices(deviceIds: string[], actor?: string | null): Promise<void> {
-  if (!deviceIds.length) return;
-  const rows = (await pool.query(`SELECT id FROM install_devices WHERE id::text = ANY($1::text[]) AND cams_sent_at IS NOT NULL`, [deviceIds])).rows;
-  for (const r of rows) queueDeviceToCams(r.id, actor);
-}
 // Before deleting devices: CAMS is told about each one it has (flagged for review there).
 export async function queueDeviceRemovals(db: { query: typeof pool.query }, where: string, params: unknown[], actor?: string | null): Promise<void> {
   const rows = (await db.query(

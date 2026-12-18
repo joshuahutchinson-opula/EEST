@@ -3,7 +3,7 @@ import pool from "../db";
 import { requireAdmin, requireProjectAccess, sessionUserName } from "../lib/roles";
 import { assignCamsClient, closeInCams, importOpenCamsRequests } from "../lib/camsRequests";
 import { CAMS_IMPORT_TYPES, CamsError, CamsImportType, cams, camsTypeFor, isCamsConfigured } from "../lib/cams";
-import { NO_DOOR_REASON, devicePayload, queueDeviceToCams, upsertInCams } from "../lib/camsDevices";
+import { NO_DOOR_REASON, devicePayload, upsertInCams } from "../lib/camsDevices";
 import { doorsByDevice } from "../lib/installDoors";
 import { isDemoProject } from "../lib/demo";
 import { camsSyncStatus, codeFromCamsName, logCamsLink, queueCams, retryCamsOutbox, sendClientNow } from "../lib/camsSync";
@@ -270,12 +270,7 @@ router.post("/client-links", requireAdmin, async (req: Request, res: Response) =
       zone.eest_site_id = site.id;
       sitesLinked++;
     }
-    // Devices that passed commissioning while the client wasn't linked go to CAMS now (INT-2).
-    const waiting = (await pool.query(
-      `SELECT idv.id FROM install_devices idv JOIN install_zones z ON z.id = idv.zone_id JOIN projects p ON p.id = z.project_id
-       JOIN commissioning_checklists cc ON cc.device_id = idv.id::text AND cc.status = 'pass'
-       WHERE p.client_id = $1 AND p.deleted_at IS NULL AND NOT p.is_demo AND idv.cams_sent_at IS NULL`, [client.id])).rows;
-    for (const w of waiting) queueDeviceToCams(w.id, who);
+    // EEST-045: devices waiting for the link go with Send to CAMS, not on their own.
     // INT-9: CAMS then shows it by its code, with its full name for staff.
     queueCams("client", client.id, who);
     await logCamsLink("CAMS link", `${client.name}${raw === "new" ? " (created from CAMS)" : ""} linked to CAMS client ${camsClient.name}${sitesLinked ? `; ${sitesLinked} site${sitesLinked === 1 ? "" : "s"} linked to zones` : ""}.`, who);
