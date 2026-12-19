@@ -27,6 +27,7 @@
   --color-c-link: #58a6ff;
   --color-c-blue-400: #60a5fa;
   --color-c-blue-300: #93c5fd;
+  --color-c-blue-200: #bfdbfe;   /* EEST-055: Schedule chip text (Dark as before) */
   --color-c-series-1: #338ced;
   --color-c-series-2: #e76624;
   --color-c-emerald-500: #10b981;
@@ -96,6 +97,7 @@ html.light-theme {
   --color-c-link: #0969da;
   --color-c-blue-400: #1d4ed8;
   --color-c-blue-300: #1e40af;
+  --color-c-blue-200: #1e3a8a;
   --color-c-emerald-500: #047857;
   --color-c-emerald-400: #047857;
   --color-c-green-400: #15803d;

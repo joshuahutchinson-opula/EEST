@@ -33,9 +33,10 @@ export function TaskPlanner({ projectId }: { projectId: string }) {
   const [plan, setPlan] = useState<TaskPlan>({ buckets: [] });
   const [subcontractors, setSubcontractors] = useState<Subcontractor[]>([]);
   const [loading, setLoading] = useState(true);
-  const [view, setViewState] = useState<View>(() => { const v = localStorage.getItem("task_view") as View | null; return v && VIEWS.includes(v) ? v : "board"; });
+  // EEST-055: Tasks always opens on Board; Grid and Schedule are a click away for this visit only.
+  const [view, setViewState] = useState<View>("board");
   const [groupBy, setGroupByState] = useState<GroupBy>(() => { const g = localStorage.getItem("task_group") as GroupBy | null; return g && g in GROUP_LABEL ? g : "bucket"; });
-  const setView = (v: View) => { setViewState(v); localStorage.setItem("task_view", v); };
+  const setView = (v: View) => { if (VIEWS.includes(v)) setViewState(v); };
   const setGroupBy = (g: GroupBy) => { setGroupByState(g); localStorage.setItem("task_group", g); };
   const [filters, setFilters] = useState<Filters>(NO_FILTERS);
   const [showFilters, setShowFilters] = useState(false);
@@ -134,8 +135,8 @@ export function TaskPlanner({ projectId }: { projectId: string }) {
       case "bucket": return plan.buckets.map((b) => ({ key: b.id, label: b.name, tasks: sorted.filter((t) => (t.bucketId ?? first) === b.id) }));
       case "progress": return PROGRESS.map((p) => ({ key: p.id, label: p.label, color: p.color, tasks: sorted.filter((t) => progressOf(t.status) === p.id) }));
       case "priority": return PRIORITY.map((p) => ({ key: p.id, label: p.label, color: p.color, tasks: sorted.filter((t) => t.priority === p.id) }));
-      case "due": return DUE_GROUPS.map((g): Group => ({ key: g, label: g, color: g === "Overdue" ? "#f87171" : undefined, tasks: sorted.filter((t) => t.status !== "complete" && dueGroup(t.dueDate) === g) }))
-        .concat([{ key: "Completed", label: "Completed", color: "#10b981", tasks: sorted.filter((t) => t.status === "complete") }]);
+      case "due": return DUE_GROUPS.map((g): Group => ({ key: g, label: g, color: g === "Overdue" ? "var(--color-c-red-400)" : undefined, tasks: sorted.filter((t) => t.status !== "complete" && dueGroup(t.dueDate) === g) }))
+        .concat([{ key: "Completed", label: "Completed", color: "var(--color-c-emerald-500)", tasks: sorted.filter((t) => t.status === "complete") }]);
       case "assignee": {
         const names = TEAM_ALPHABETICAL.map((m) => m.name).filter((n) => sorted.some((t) => namesOf(t).includes(n)));
         return [{ key: NONE, label: "Unassigned", tasks: sorted.filter((t) => !namesOf(t).length) }, ...names.map((n) => ({ key: n, label: n, tasks: sorted.filter((t) => namesOf(t).includes(n)) }))];
@@ -424,9 +425,9 @@ function TaskCard({ task, subcontractors, selected, selecting, onSelect, onOpen,
         {task.checklist && task.checklist.total > 0 && <span className={clsx("flex items-center gap-0.5", task.checklist.done === task.checklist.total ? "text-emerald-400" : "text-muted")}><ListChecks className="w-3.5 h-3.5" />{task.checklist.done}/{task.checklist.total}</span>}
         {!!task.attachmentCount && <span className="flex items-center gap-0.5 text-muted"><Paperclip className="w-3.5 h-3.5" />{task.attachmentCount}</span>}
         {!!task.commentCount && <span className="flex items-center gap-0.5 text-muted"><MessageSquare className="w-3.5 h-3.5" />{task.commentCount}</span>}
-        {task.cams && <span className="flex items-center gap-0.5 font-bold" style={{ color: "#22d3ee" }}><LifeBuoy className="w-3.5 h-3.5" />CAMS {task.cams.srCode || `#${task.cams.requestId}`}</span>}
+        {task.cams && <span className="flex items-center gap-0.5 font-bold" style={{ color: "var(--color-c-cyan-400)" }}><LifeBuoy className="w-3.5 h-3.5" />CAMS {task.cams.srCode || `#${task.cams.requestId}`}</span>}
         {task.maintenance && <span className="flex items-center gap-0.5 font-bold text-amber-300"><Wrench className="w-3.5 h-3.5" />{task.maintenance.serviced}/{task.maintenance.total}</span>}
-        {sub && <span className="flex items-center gap-0.5 font-bold" style={{ color: "#a78bfa" }}><Users className="w-3.5 h-3.5" />{sub.name}</span>}
+        {sub && <span className="flex items-center gap-0.5 font-bold" style={{ color: "var(--color-c-violet-400)" }}><Users className="w-3.5 h-3.5" />{sub.name}</span>}
         <span className="flex-1" />
         {names.length > 0 && <span className="flex items-center"><Avatars names={names.slice(0, 3)} size={24} />{names.length > 3 && <span className="text-[13px] text-muted pl-1.5">+{names.length - 3}</span>}</span>}
       </div>
@@ -510,7 +511,7 @@ function ScheduleView({ tasks, onOpen, onMove }: { tasks: Task[]; onOpen: (id: s
   const chip = (t: Task) => (
     <button key={t.id} draggable onDragStart={() => setDragId(t.id)} onClick={() => onOpen(t.id)} title={t.title}
       className={clsx("w-full text-left truncate rounded px-1.5 h-7 leading-7 text-[14px] font-bold cursor-pointer flex-shrink-0", t.status === "complete" && "line-through opacity-60")}
-      style={{ background: isOverdue(t) ? "rgba(244,63,94,0.2)" : "rgba(59,130,246,0.18)", color: isOverdue(t) ? "#fda4af" : "#bfdbfe" }}>{t.title}</button>
+      style={{ background: isOverdue(t) ? "rgba(244,63,94,0.2)" : "rgba(59,130,246,0.18)", color: isOverdue(t) ? "var(--color-c-rose-300)" : "var(--color-c-blue-200)" }}>{t.title}</button>
   );
   return (
     <div className="flex gap-3 items-start">
@@ -529,7 +530,7 @@ function ScheduleView({ tasks, onOpen, onMove }: { tasks: Task[]; onOpen: (id: s
             const day = ymd(d); const items = on(day); const other = mode === "month" && d.getMonth() !== cursor.getMonth();
             return (
               <div key={day} onDragOver={(e) => e.preventDefault()} onDrop={() => dropOn(day)} className={clsx("rounded-lg p-1 space-y-0.5 overflow-y-auto", mode === "month" ? "h-32" : "h-64", other && "opacity-40")} style={{ ...G.subtle, ...(day === today ? { border: "1px solid rgba(59,130,246,0.6)" } : {}) }}>
-                <p className={clsx("text-[11px] font-bold", day === today ? "text-blue-300" : "text-muted")}>{d.getDate()}</p>
+                <p className={clsx("text-[11px] font-bold", day === today ? "text-c-blue-300" : "text-muted")}>{d.getDate()}</p>
                 {items.map(chip)}
               </div>
             );

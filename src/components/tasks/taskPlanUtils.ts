@@ -4,20 +4,21 @@ import type { TaskPriority, TaskRepeat, TaskStatus } from "../../types";
 
 // Shared by the project planner, the task details panel and My Tasks (EEST-019).
 
-// Progress: the stored statuses are unchanged; "review" shows as In progress.
+// Progress: the stored statuses are unchanged; "review" shows as In progress. Colours are theme
+// tokens (EEST-055): as before in Dark and Jet Black, darker in Light so they stay readable.
 export const PROGRESS: { id: "todo" | "in-progress" | "complete"; label: string; color: string }[] = [
-  { id: "todo", label: "Not started", color: "#94a3b8" },
-  { id: "in-progress", label: "In progress", color: "#3b82f6" },
-  { id: "complete", label: "Completed", color: "#10b981" },
+  { id: "todo", label: "Not started", color: "var(--color-c-slate-400)" },
+  { id: "in-progress", label: "In progress", color: "var(--color-c-blue-500)" },
+  { id: "complete", label: "Completed", color: "var(--color-c-emerald-500)" },
 ];
 export const progressOf = (s: TaskStatus): "todo" | "in-progress" | "complete" => (s === "review" ? "in-progress" : s);
 export const progressLabel = (s: TaskStatus) => PROGRESS.find((p) => p.id === progressOf(s))!.label;
 
 export const PRIORITY: { id: TaskPriority; label: string; color: string }[] = [
-  { id: "urgent", label: "Urgent", color: "#e11d48" },
-  { id: "high", label: "Important", color: "#f87171" },
-  { id: "medium", label: "Medium", color: "#fbbf24" },
-  { id: "low", label: "Low", color: "#94a3b8" },
+  { id: "urgent", label: "Urgent", color: "var(--color-c-rose-600)" },
+  { id: "high", label: "Important", color: "var(--color-c-red-400)" },
+  { id: "medium", label: "Medium", color: "var(--color-c-amber-400)" },
+  { id: "low", label: "Low", color: "var(--color-c-slate-400)" },
 ];
 export const priorityOf = (p: TaskPriority) => PRIORITY.find((x) => x.id === p) ?? PRIORITY[2];
 
