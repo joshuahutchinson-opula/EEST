@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { clsx } from "clsx";
-import { KeyRound, Loader2, MailPlus, MapPin, MoreHorizontal, Pencil, Power, RotateCcw, Send, Trash2, X } from "lucide-react";
+import { KeyRound, Loader2, MailPlus, MapPin, MoreHorizontal, Pencil, Power, RotateCcw, Send, Trash2, X, ShieldOff } from "lucide-react";
 import { API } from "../../api";
 import { G } from "../../lib/constants";
 import { fmtDateFull } from "../../lib/utils";
@@ -89,6 +89,8 @@ function useActions(reload: () => void) {
       ? { icon: Power, label: "Disable", act: () => setConfirm({ title: "Disable this user?", message: `${personName(u) || u.email} won't be able to sign in to CAMS until re-enabled.`, label: "Disable", run: () => API.camsUsers.setStatus(u.id, "disabled"), done: "User disabled" }) }
       : { icon: Power, label: "Re-enable", act: () => run(() => API.camsUsers.setStatus(u.id, "active"), "User re-enabled", "Failed to re-enable") },
     ...(u.status === "active" ? [{ icon: KeyRound, label: "Send password reset", act: () => setConfirm({ title: "Send a password reset?", message: `Emails ${u.email} a link to choose a new password. The link works once, for 1 hour.`, label: "Send", danger: false, run: () => API.camsUsers.passwordReset(u.id), done: "Password reset email sent" }) }] : []),
+    // FEAT-013: shown when the person signs in with a code. They set it up again at their next sign-in if it's required.
+    ...(u.twofa_method ? [{ icon: ShieldOff, label: "Reset two-factor", act: () => setConfirm({ title: "Reset two-factor sign-in?", message: `${personName(u) || u.email} stops using ${u.twofa_method === "app" ? "their authenticator app and recovery codes" : "emailed codes"}, and every device they trusted asks again.${u.role === "client_admin" ? " As a client admin, they set it up again at their next sign-in." : ""}`, label: "Reset", run: () => API.camsUsers.resetTwoFactor(u.id), done: "Two-factor sign-in reset" }) }] : []),
     { icon: RotateCcw, label: "Reset walkthrough", act: () => setConfirm({ title: "Reset the walkthrough?", message: `${personName(u) || u.email} will see the CAMS walkthrough again the next time they sign in.`, label: "Reset", danger: false, run: () => API.camsUsers.resetWalkthrough(u.id), done: "Walkthrough reset" }) },
     { icon: Trash2, label: "Remove", act: () => setConfirm({ title: "Remove this user?", message: `${personName(u) || u.email} will be removed from CAMS and can no longer sign in.`, label: "Remove", run: () => API.camsUsers.remove(u.id), done: "User removed" }) },
   ];

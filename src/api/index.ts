@@ -217,6 +217,7 @@ export const API = {
     setStatus: (id: number, status: "active" | "disabled") => apiFetch<{ success: boolean }>(`/cams-users/${id}/status`, { method: "PUT", body: JSON.stringify({ status }) }),
     passwordReset: (id: number) => apiFetch<{ success: boolean }>(`/cams-users/${id}/password-reset`, { method: "POST" }),
     resetWalkthrough: (id: number) => apiFetch<{ success: boolean }>(`/cams-users/${id}/reset-walkthrough`, { method: "POST" }),
+    resetTwoFactor: (id: number) => apiFetch<{ success: boolean }>(`/cams-users/${id}/reset-2fa`, { method: "POST" }),
     remove: (id: number) => apiFetch<{ success: boolean }>(`/cams-users/${id}`, { method: "DELETE" }),
     resendInvite: (id: number) => apiFetch<{ success: boolean }>(`/cams-users/invites/${id}/resend`, { method: "POST" }),
     revokeInvite: (id: number) => apiFetch<{ success: boolean }>(`/cams-users/invites/${id}`, { method: "DELETE" }),

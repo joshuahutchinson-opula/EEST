@@ -567,6 +567,6 @@ export interface CamsSyncStatus {
 
 // CAMS client portal users and invites, managed from EEST (INT-8). Read live from CAMS.
 export type CamsPortalRole = "client_admin" | "client_user";
-export interface CamsPortalUser { id: number; email: string; first_name: string | null; last_name: string | null; role: CamsPortalRole; status: string; created_at: string; onboarded_at: string | null; client_id: number; client_name: string; zones: string[]; eest_client_id?: string | null; eest_client_name?: string | null }
+export interface CamsPortalUser { id: number; email: string; first_name: string | null; last_name: string | null; role: CamsPortalRole; status: string; created_at: string; onboarded_at: string | null; twofa_method?: "email" | "app" | null; client_id: number; client_name: string; zones: string[]; eest_client_id?: string | null; eest_client_name?: string | null }
 export interface CamsPortalInvite { id: number; email: string; first_name: string | null; last_name: string | null; role: CamsPortalRole; client_id: number; client_name: string; expires_at: string; created_at: string; zones: string[]; eest_client_id?: string | null; eest_client_name?: string | null }
 export interface CamsPortalUsers { camsClientId?: number; users: CamsPortalUser[]; invites: CamsPortalInvite[]; zones?: { id: number; name: string }[] }

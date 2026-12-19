@@ -14,7 +14,7 @@ router.use(requireAdmin);
 
 export interface CamsPortalUser {
   id: number; email: string; first_name: string | null; last_name: string | null; role: "client_admin" | "client_user";
-  status: string; created_at: string; onboarded_at: string | null; client_id: number; client_name: string; zones: string[];
+  status: string; created_at: string; onboarded_at: string | null; twofa_method?: "email" | "app" | null; client_id: number; client_name: string; zones: string[];
 }
 export interface CamsPortalInvite {
   id: number; email: string; first_name: string | null; last_name: string | null; role: "client_admin" | "client_user";
@@ -95,6 +95,8 @@ router.put("/:id/status", (req, res, next) => {
   next();
 }, userAction("PUT", (id) => `/users/${id}/status`, (req) => ({ status: req.body.status }), "update the user"));
 router.post("/:id/password-reset", userAction("POST", (id) => `/users/${id}/send-password-reset`, () => undefined, "send the password reset"));
+// FEAT-013: CAMS clears their two-factor sign-in and trusted devices, and logs it.
+router.post("/:id/reset-2fa", userAction("POST", (id) => `/users/${id}/reset-2fa`, () => undefined, "reset two-factor sign-in"));
 router.post("/:id/reset-walkthrough", userAction("POST", (id) => `/users/${id}/reset-onboarding`, () => undefined, "reset the walkthrough"));
 router.delete("/:id", userAction("DELETE", (id) => `/users/${id}`, () => undefined, "remove the user"));
 router.post("/invites/:id/resend", userAction("POST", (id) => `/invites/${id}/resend`, () => undefined, "resend the invite"));
