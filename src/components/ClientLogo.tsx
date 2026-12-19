@@ -1,3 +1,4 @@
+import { useTheme } from "../lib/theme";
 import { useEffect, useState } from "react";
 import { API } from "../api";
 import type { ClientLogos, LogoChoice, LogoDisplay } from "../types";
@@ -88,10 +89,12 @@ export function LogoView({ src, darkSrc, choice, height, maxWidth, title }: { sr
   return <span className="inline-flex flex-shrink-0 items-center" style={{ background: choice.color || "#ffffff", borderRadius: Math.max(4, Math.round(height * 0.22)), padding: pad }}>{img}</span>;
 }
 
-// A client's logo on EEST's (dark) pages. kind "icon" falls back to the full logo and the other way
-// round; nothing is drawn when the client has no logo.
+// A client's logo on EEST's pages, as chosen for the theme in use (EEST-052: the light setting on
+// Light; the dark one on Dark and Jet Black). kind "icon" falls back to the full logo and the other
+// way round; nothing is drawn when the client has no logo.
 export function ClientLogo({ clientId, kind, height, maxWidth }: { clientId?: string | null; kind: "full" | "icon"; height: number; maxWidth?: number }) {
   const all = useClientLogos();
+  const theme = useTheme();
   const l = clientId ? all[clientId] : undefined;
   if (!l) return null;
   const own = kind === "full" ? { light: l.full, dark: l.fullDark } : { light: l.icon, dark: l.iconDark };
@@ -99,5 +102,6 @@ export function ClientLogo({ clientId, kind, height, maxWidth }: { clientId?: st
   const use = own.light || own.dark ? own : other;
   const useKind = use === own ? kind : kind === "full" ? "icon" : "full";
   if (!use.light && !use.dark) return null;
-  return <LogoView src={use.light} darkSrc={use.dark} choice={logoChoice(l.display, useKind, "dark", !!use.dark)} height={height} maxWidth={maxWidth} />;
+  const shown = theme === "light" ? "light" : "dark";
+  return <LogoView src={use.light} darkSrc={use.dark} choice={logoChoice(l.display, useKind, shown, !!use.dark)} height={height} maxWidth={maxWidth} />;
 }

@@ -42,21 +42,21 @@ export function BomTab({ quoteCategories, synthesisOverrides, fmt, onLineItemUpd
     <div className="space-y-4">
       <div data-tour="wb-bom-filter" className="flex items-center gap-2">
         {(["VSS","EAC","Intercom"] as SystemType[]).map(s => (
-          <button key={s} onClick={() => onSystemFilterChange(s)} className={clsx("h-9 md:h-7 px-3 rounded-lg text-meta font-extrabold cursor-pointer", systemFilter === s ? "text-white" : "text-[#8b949e]")} style={systemFilter === s ? { background: s === "VSS" ? "#3b82f6" : s === "EAC" ? "#8b5cf6" : "#14b8a6" } : G.btn}>{s}</button>
+          <button key={s} onClick={() => onSystemFilterChange(s)} className={clsx("h-9 md:h-7 px-3 rounded-lg text-meta font-extrabold cursor-pointer", systemFilter === s ? "text-ink" : "text-muted")} style={systemFilter === s ? { background: s === "VSS" ? "#3b82f6" : s === "EAC" ? "#8b5cf6" : "#14b8a6" } : G.btn}>{s}</button>
         ))}
       </div>
       <div data-tour="wb-bom-table" className="rounded-2xl overflow-hidden" style={G.card}>
-        <div className="sticky top-0 z-10 overflow-hidden" style={{ borderBottom: "1px solid rgba(255,255,255,0.08)", background: "rgba(7,12,26,0.95)" }}>
+        <div className="sticky top-0 z-10 overflow-hidden" style={{ borderBottom: "1px solid rgba(var(--ink),0.08)", background: "rgba(var(--panel),0.95)" }}>
           <div style={{ marginLeft: -stickyScrollLeft }}>
             <table style={{ minWidth: "900px" }}>
-              <thead><tr style={{ background: "rgba(255,255,255,0.03)" }}><th className="sticky left-0 z-20 px-3 py-2.5 text-[#8b949e] text-label font-extrabold uppercase tracking-widest text-left" style={{ background: "rgba(7,12,26,0.95)", minWidth: "100px" }}>Item No</th><th className="px-3 py-2.5 text-[#8b949e] text-label font-extrabold uppercase tracking-widest text-left" style={{ minWidth: "250px" }}>Products – Description</th><th className="px-3 py-2.5 text-[#8b949e] text-label font-extrabold uppercase tracking-widest text-right" style={{ minWidth: "120px" }}>List</th><th className="px-3 py-2.5 text-[#8b949e] text-label font-extrabold uppercase tracking-widest text-center" style={{ minWidth: "60px" }}>Qty</th><th className="px-3 py-2.5 text-[#8b949e] text-label font-extrabold uppercase tracking-widest text-right" style={{ minWidth: "140px" }}>Extended</th></tr></thead>
+              <thead><tr style={{ background: "rgba(var(--ink),0.03)" }}><th className="sticky left-0 z-20 px-3 py-2.5 text-muted text-label font-extrabold uppercase tracking-widest text-left" style={{ background: "rgba(var(--panel),0.95)", minWidth: "100px" }}>Item No</th><th className="px-3 py-2.5 text-muted text-label font-extrabold uppercase tracking-widest text-left" style={{ minWidth: "250px" }}>Products – Description</th><th className="px-3 py-2.5 text-muted text-label font-extrabold uppercase tracking-widest text-right" style={{ minWidth: "120px" }}>List</th><th className="px-3 py-2.5 text-muted text-label font-extrabold uppercase tracking-widest text-center" style={{ minWidth: "60px" }}>Qty</th><th className="px-3 py-2.5 text-muted text-label font-extrabold uppercase tracking-widest text-right" style={{ minWidth: "140px" }}>Extended</th></tr></thead>
             </table>
           </div>
         </div>
         <div ref={bodyRef} className="overflow-x-auto" style={{ maxHeight: "calc(100vh - 420px)", scrollbarWidth: "thin" }}>
           <table style={{ minWidth: "900px" }}>
             <tbody>
-              <tr style={{ background: SYSTEM_DISPLAY[systemFilter].tint }}><td colSpan={5} className="sticky left-0 px-4 py-2.5 text-white text-[14px] font-extrabold uppercase tracking-widest" style={{ background: "rgba(7,12,26,0.9)" }}>{SYSTEM_DISPLAY[systemFilter].label}</td></tr>
+              <tr style={{ background: SYSTEM_DISPLAY[systemFilter].tint }}><td colSpan={5} className="sticky left-0 px-4 py-2.5 text-ink text-[14px] font-extrabold uppercase tracking-widest" style={{ background: "rgba(var(--panel),0.9)" }}>{SYSTEM_DISPLAY[systemFilter].label}</td></tr>
               {visibleSections.map(section => {
                 const rows = sectionRows.get(section.section) || [];
                 const category = categoryFor(section.section);
@@ -64,29 +64,29 @@ export function BomTab({ quoteCategories, synthesisOverrides, fmt, onLineItemUpd
                 let itemIndex = 0;
                 return (
                   <Fragment key={section.section}>
-                    <tr style={{ background: "rgba(255,255,255,0.02)" }}>
-                      <td className="sticky left-0 px-4 py-2 text-[#8b949e] text-meta font-mono" style={{ background: "rgba(7,12,26,0.9)" }}>{section.section}</td>
-                      <td colSpan={4} className="px-4 py-2 text-white text-body font-extrabold"><span className="inline-flex items-center gap-1">{section.name}{section.override !== null && <OverrideIndicator isOverridden={true} />}</span></td>
+                    <tr style={{ background: "rgba(var(--ink),0.02)" }}>
+                      <td className="sticky left-0 px-4 py-2 text-muted text-meta font-mono" style={{ background: "rgba(var(--panel),0.9)" }}>{section.section}</td>
+                      <td colSpan={4} className="px-4 py-2 text-ink text-body font-extrabold"><span className="inline-flex items-center gap-1">{section.name}{section.override !== null && <OverrideIndicator isOverridden={true} />}</span></td>
                     </tr>
                     {rows.length === 0 && (
-                      <tr style={{ borderBottom: "1px solid rgba(255,255,255,0.03)" }}>
-                        <td className="sticky left-0 px-4 py-2" style={{ background: "rgba(7,12,26,0.9)" }}></td>
-                        <td className="px-4 py-2 text-[#8b949e] text-body italic">No items</td>
-                        <td className="px-4 py-2 text-right text-white text-body">—</td>
-                        <td className="px-4 py-2 text-center text-[#8b949e] text-body">0</td>
-                        <td className="px-4 py-2 text-right text-white text-body font-extrabold">—</td>
+                      <tr style={{ borderBottom: "1px solid rgba(var(--ink),0.03)" }}>
+                        <td className="sticky left-0 px-4 py-2" style={{ background: "rgba(var(--panel),0.9)" }}></td>
+                        <td className="px-4 py-2 text-muted text-body italic">No items</td>
+                        <td className="px-4 py-2 text-right text-ink text-body">—</td>
+                        <td className="px-4 py-2 text-center text-muted text-body">0</td>
+                        <td className="px-4 py-2 text-right text-ink text-body font-extrabold">—</td>
                       </tr>
                     )}
                     {rows.map((row, rowIndex) => {
                       if (row.kind !== "item") {
-                        const tone = row.kind === "import" ? "text-amber-400" : row.kind === "adjustment" ? "text-amber-300 italic" : "text-white";
+                        const tone = row.kind === "import" ? "text-amber-400" : row.kind === "adjustment" ? "text-amber-300 italic" : "text-ink";
                         const label = row.kind === "adjustment" ? "Price adjustment (Synthesis override)" : row.description;
                         return (
-                          <tr key={`${row.kind}-${rowIndex}`} style={{ borderBottom: "1px solid rgba(255,255,255,0.03)" }}>
-                            <td className="sticky left-0 px-4 py-2 text-[#8b949e] text-meta font-mono" style={{ background: "rgba(7,12,26,0.9)" }}>{row.kind === "adjustment" ? "" : row.kind === "import" ? `${section.section}.${rowIndex + 1}` : section.section}</td>
+                          <tr key={`${row.kind}-${rowIndex}`} style={{ borderBottom: "1px solid rgba(var(--ink),0.03)" }}>
+                            <td className="sticky left-0 px-4 py-2 text-muted text-meta font-mono" style={{ background: "rgba(var(--panel),0.9)" }}>{row.kind === "adjustment" ? "" : row.kind === "import" ? `${section.section}.${rowIndex + 1}` : section.section}</td>
                             <td className={clsx("px-4 py-2 text-body font-bold", tone)}>{label}</td>
                             <td className={clsx("px-4 py-2 text-right text-body", tone)}>{fmt(row.unitPrice)}</td>
-                            <td className="px-4 py-2 text-center text-[#8b949e] text-body">{row.quantity}</td>
+                            <td className="px-4 py-2 text-center text-muted text-body">{row.quantity}</td>
                             <td className={clsx("px-4 py-2 text-right text-body font-extrabold", tone)}>{fmt(row.extended)}</td>
                           </tr>
                         );
@@ -102,32 +102,32 @@ export function BomTab({ quoteCategories, synthesisOverrides, fmt, onLineItemUpd
                       // Price and quantity edits change the section total, which may be overridden in Synthesis.
                       const editValue = (updates: Partial<QuoteLineItem>) => onBomEditWithOverride(section.section, section.name, () => onLineItemUpdate(found.categoryId, item.id, updates));
                       return (
-                        <tr key={item.id} {...rowProps(found.categoryId, item.id, countedIds(found.categoryId))} style={{ borderBottom: "1px solid rgba(255,255,255,0.03)", borderLeft: incomplete ? "3px solid #f59e0b" : "3px solid transparent" }}>
-                          <td className="sticky left-0 px-4 py-2 text-[#8b949e] text-meta font-mono" style={{ background: "rgba(7,12,26,0.9)", paddingLeft: itemRowCount > 1 ? "28px" : "16px" }}><span className="inline-flex items-center gap-1"><span {...handleProps(found.categoryId, item.id)} className="cursor-grab" title="Drag to reorder"><GripVertical className="w-3 h-3 text-[#8b949e]" /></span>{subNumber}</span></td>
-                          <td className="px-4 py-2 text-white text-body font-bold max-w-[250px]">
+                        <tr key={item.id} {...rowProps(found.categoryId, item.id, countedIds(found.categoryId))} style={{ borderBottom: "1px solid rgba(var(--ink),0.03)", borderLeft: incomplete ? "3px solid #f59e0b" : "3px solid transparent" }}>
+                          <td className="sticky left-0 px-4 py-2 text-muted text-meta font-mono" style={{ background: "rgba(var(--panel),0.9)", paddingLeft: itemRowCount > 1 ? "28px" : "16px" }}><span className="inline-flex items-center gap-1"><span {...handleProps(found.categoryId, item.id)} className="cursor-grab" title="Drag to reorder"><GripVertical className="w-3 h-3 text-muted" /></span>{subNumber}</span></td>
+                          <td className="px-4 py-2 text-ink text-body font-bold max-w-[250px]">
                             <div className="flex items-center gap-1.5">
-                              <button onClick={() => toggleUnlock(item.id)} className="flex-shrink-0 w-5 h-5 rounded flex items-center justify-center hover:bg-white/[0.08] cursor-pointer" title={isUnlocked ? "Lock this row" : "Unlock to edit this row"}><Pencil className={clsx("w-3 h-3", isUnlocked ? "text-blue-400" : "text-[#8b949e]")} /></button>
+                              <button onClick={() => toggleUnlock(item.id)} className="flex-shrink-0 w-5 h-5 rounded flex items-center justify-center hover:bg-ink/[0.08] cursor-pointer" title={isUnlocked ? "Lock this row" : "Unlock to edit this row"}><Pencil className={clsx("w-3 h-3", isUnlocked ? "text-blue-400" : "text-muted")} /></button>
                               {incomplete && <span title={item.unitCost === 0 ? "Cost is $0 — pricing incomplete" : "Markup is 0% — pricing incomplete"} className="flex-shrink-0"><AlertTriangle className="w-3 h-3 text-amber-400" /></span>}
                               {isUnlocked ? <InlineEditCell value={item.description} onChange={(val) => onLineItemUpdate(found.categoryId, item.id, { description: val })} /> : <span className="truncate">{item.description}</span>}
                               {isUnlocked && !item.projectAssetId && <button onClick={() => onDeleteLineItem(found.categoryId, item.id)} className="flex-shrink-0 w-5 h-5 rounded flex items-center justify-center cursor-pointer hover:bg-rose-500/10" title="Delete line item"><Trash2 className="w-3 h-3 text-rose-400" /></button>}
                             </div>
                           </td>
-                          <td className="px-4 py-2 text-right text-white text-body">{isUnlocked ? <InlineEditCell type="number" value={Number((item.sellPrice).toFixed(2))} onChange={(val) => { const newSellUSD = (parseFloat(val) || 0); const denom = 1 + item.markupPercent; editValue({ unitCost: denom !== 0 ? newSellUSD / denom : newSellUSD }); }} /> : fmt(item.sellPrice)}</td>
-                          <td className="px-4 py-2 text-center">{isUnlocked ? <InlineEditCell type="number" value={item.quantity} onChange={(val) => editValue({ quantity: parseInt(val) || 0 })} /> : <span className="text-[#8b949e] text-body">{item.quantity}</span>}</td>
-                          <td className="px-4 py-2 text-right text-white text-body font-extrabold flex items-center justify-end gap-1">{fmt(item.sellTotal)}{fs === "saving" && <Loader2 className="w-2.5 h-2.5 animate-spin text-[#8b949e]" />}{fs === "saved" && <CheckCircle2 className="w-2.5 h-2.5 text-emerald-400" />}</td>
+                          <td className="px-4 py-2 text-right text-ink text-body">{isUnlocked ? <InlineEditCell type="number" value={Number((item.sellPrice).toFixed(2))} onChange={(val) => { const newSellUSD = (parseFloat(val) || 0); const denom = 1 + item.markupPercent; editValue({ unitCost: denom !== 0 ? newSellUSD / denom : newSellUSD }); }} /> : fmt(item.sellPrice)}</td>
+                          <td className="px-4 py-2 text-center">{isUnlocked ? <InlineEditCell type="number" value={item.quantity} onChange={(val) => editValue({ quantity: parseInt(val) || 0 })} /> : <span className="text-muted text-body">{item.quantity}</span>}</td>
+                          <td className="px-4 py-2 text-right text-ink text-body font-extrabold flex items-center justify-end gap-1">{fmt(item.sellTotal)}{fs === "saving" && <Loader2 className="w-2.5 h-2.5 animate-spin text-muted" />}{fs === "saved" && <CheckCircle2 className="w-2.5 h-2.5 text-emerald-400" />}</td>
                         </tr>
                       );
                     })}
-                    {section.kind === "items" && category && <tr style={{ borderBottom: "1px solid rgba(255,255,255,0.03)" }}><td colSpan={5} className="px-4 py-1.5"><span className="flex items-center gap-4"><button onClick={() => onAddLineItem(category.id)} className="flex items-center gap-1 text-[#8b949e] hover:text-white text-meta font-bold cursor-pointer"><PlusCircle className="w-3 h-3" /> Add Line Item</button><button onClick={() => onAddFromLibrary(category.id)} className="flex items-center gap-1 text-[#8b949e] hover:text-white text-meta font-bold cursor-pointer"><Package className="w-3 h-3" /> From Device Library</button>{[700, 1200, 1700].includes(category.sectionNumber) && <button onClick={() => onOpenLabour(category.id)} className="flex items-center gap-1 text-[#8b949e] hover:text-white text-meta font-bold cursor-pointer"><Clock className="w-3 h-3" /> Labour calculator</button>}</span></td></tr>}
-                    <tr style={{ borderBottom: "1px solid rgba(255,255,255,0.05)" }}><td colSpan={4} className="px-4 py-1.5 text-right text-[#8b949e] text-meta font-bold">{section.name} total</td><td className="px-4 py-1.5 text-right text-white text-body font-extrabold">{fmt(section.total)}</td></tr>
+                    {section.kind === "items" && category && <tr style={{ borderBottom: "1px solid rgba(var(--ink),0.03)" }}><td colSpan={5} className="px-4 py-1.5"><span className="flex items-center gap-4"><button onClick={() => onAddLineItem(category.id)} className="flex items-center gap-1 text-muted hover:text-ink text-meta font-bold cursor-pointer"><PlusCircle className="w-3 h-3" /> Add Line Item</button><button onClick={() => onAddFromLibrary(category.id)} className="flex items-center gap-1 text-muted hover:text-ink text-meta font-bold cursor-pointer"><Package className="w-3 h-3" /> From Device Library</button>{[700, 1200, 1700].includes(category.sectionNumber) && <button onClick={() => onOpenLabour(category.id)} className="flex items-center gap-1 text-muted hover:text-ink text-meta font-bold cursor-pointer"><Clock className="w-3 h-3" /> Labour calculator</button>}</span></td></tr>}
+                    <tr style={{ borderBottom: "1px solid rgba(var(--ink),0.05)" }}><td colSpan={4} className="px-4 py-1.5 text-right text-muted text-meta font-bold">{section.name} total</td><td className="px-4 py-1.5 text-right text-ink text-body font-extrabold">{fmt(section.total)}</td></tr>
                   </Fragment>
                 );
               })}
-              <tr style={{ background: "rgba(255,255,255,0.04)" }}><td colSpan={4} className="px-4 py-2.5 text-right text-white text-body font-extrabold uppercase">{SYSTEM_DISPLAY[systemFilter].label} Total</td><td className="px-4 py-2.5 text-right text-white text-[15px] font-extrabold">{fmt(system.total)}</td></tr>
-              <tr><td colSpan={5} className="px-4 pt-3 pb-1 text-[#8b949e] text-label font-extrabold uppercase tracking-widest">All systems</td></tr>
-              <tr style={{ background: "rgba(255,255,255,0.04)" }}><td colSpan={4} className="px-4 py-2.5 text-right text-white text-body font-extrabold uppercase">Subtotal</td><td className="px-4 py-2.5 text-right text-white text-[15px] font-extrabold">{fmt(totals.subtotal)}</td></tr>
-              <tr><td colSpan={4} className="px-4 py-2 text-right text-[#8b949e] text-body">GCT (15%)</td><td className="px-4 py-2 text-right text-white text-[14px] font-extrabold">{fmt(totals.gct)}</td></tr>
-              <tr style={{ background: "rgba(255,255,255,0.04)" }}><td colSpan={4} className="px-4 py-2.5 text-right text-white text-[15px] font-extrabold uppercase">Total</td><td className="px-4 py-2.5 text-right text-white text-[16px] font-black" style={{ color: "#60a5fa" }}>{fmt(totals.total)}</td></tr>
+              <tr style={{ background: "rgba(var(--ink),0.04)" }}><td colSpan={4} className="px-4 py-2.5 text-right text-ink text-body font-extrabold uppercase">{SYSTEM_DISPLAY[systemFilter].label} Total</td><td className="px-4 py-2.5 text-right text-ink text-[15px] font-extrabold">{fmt(system.total)}</td></tr>
+              <tr><td colSpan={5} className="px-4 pt-3 pb-1 text-muted text-label font-extrabold uppercase tracking-widest">All systems</td></tr>
+              <tr style={{ background: "rgba(var(--ink),0.04)" }}><td colSpan={4} className="px-4 py-2.5 text-right text-ink text-body font-extrabold uppercase">Subtotal</td><td className="px-4 py-2.5 text-right text-ink text-[15px] font-extrabold">{fmt(totals.subtotal)}</td></tr>
+              <tr><td colSpan={4} className="px-4 py-2 text-right text-muted text-body">GCT (15%)</td><td className="px-4 py-2 text-right text-ink text-[14px] font-extrabold">{fmt(totals.gct)}</td></tr>
+              <tr style={{ background: "rgba(var(--ink),0.04)" }}><td colSpan={4} className="px-4 py-2.5 text-right text-ink text-[15px] font-extrabold uppercase">Total</td><td className="px-4 py-2.5 text-right text-ink text-[16px] font-black" style={{ color: "#60a5fa" }}>{fmt(totals.total)}</td></tr>
             </tbody>
           </table>
         </div>

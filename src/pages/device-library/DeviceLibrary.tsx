@@ -73,18 +73,18 @@ export function DeviceLibrary({ navigate: _navigate }: { navigate: (p: Page) => 
     <div className="px-3 md:px-5 py-4 md:py-6">
       {selectedDevice && <DeviceSpecModal device={selectedDevice} onClose={() => setSelectedDevice(null)} />}
       <div className="flex items-center justify-between mb-4 md:mb-6">
-        <div><h1 className="text-white font-extrabold text-2xl md:text-3xl tracking-tight">Device Library</h1><p className="text-[#8b949e] text-body mt-0.5">{filtered.length} products</p></div>
+        <div><h1 className="text-ink font-extrabold text-2xl md:text-3xl tracking-tight">Device Library</h1><p className="text-muted text-body mt-0.5">{filtered.length} products</p></div>
       </div>
       <div className="mb-4 md:mb-5 flex items-center gap-2 flex-wrap">
-        <div data-tour="dl-search" className="relative flex-1 min-w-[160px] max-w-sm"><Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[#8b949e]" /><input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search model, SKU, tags…" className="h-9 rounded-xl pl-9 w-full text-[14px] text-[#e6edf3] focus:outline-none" style={G.input} /></div>
-        <div className="flex gap-1.5 flex-wrap">{categories.map((c) => (<button key={c.id} onClick={() => setCategoryFilter(c.id)} className="h-8 px-2.5 rounded-xl text-body font-bold cursor-pointer whitespace-nowrap" style={categoryFilter===c.id?{background:"rgba(59,130,246,0.15)",color:"#60a5fa",border:"1px solid rgba(59,130,246,0.35)"}:{...G.btn,color:"#8b949e"}}>{c.label}</button>))}</div>
-        <select value={systemFilter} onChange={(e) => setSystemFilter(e.target.value as SystemType | "all")} className="h-8 rounded-xl px-2 text-body cursor-pointer" style={{ ...G.btn, background: "#0d1117", color: "#e6edf3" }}>
-          <option value="all" style={{ background: "#0d1117", color: "#e6edf3" }}>All Systems</option>
-          <option value="VSS" style={{ background: "#0d1117", color: "#e6edf3" }}>VSS</option>
-          <option value="EAC" style={{ background: "#0d1117", color: "#e6edf3" }}>EAC</option>
-          <option value="Intercom" style={{ background: "#0d1117", color: "#e6edf3" }}>Intercom</option>
+        <div data-tour="dl-search" className="relative flex-1 min-w-[160px] max-w-sm"><Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted" /><input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search model, SKU, tags…" className="h-9 rounded-xl pl-9 w-full text-[14px] text-fg focus:outline-none" style={G.input} /></div>
+        <div className="flex gap-1.5 flex-wrap">{categories.map((c) => (<button key={c.id} onClick={() => setCategoryFilter(c.id)} className="h-8 px-2.5 rounded-xl text-body font-bold cursor-pointer whitespace-nowrap" style={categoryFilter===c.id?{background:"rgba(59,130,246,0.15)",color:"#60a5fa",border:"1px solid rgba(59,130,246,0.35)"}:{...G.btn,color:"var(--color-muted)"}}>{c.label}</button>))}</div>
+        <select value={systemFilter} onChange={(e) => setSystemFilter(e.target.value as SystemType | "all")} className="h-8 rounded-xl px-2 text-body cursor-pointer" style={{ ...G.btn, background: "var(--color-canvas)", color: "var(--color-fg)" }}>
+          <option value="all" style={{ background: "var(--color-canvas)", color: "var(--color-fg)" }}>All Systems</option>
+          <option value="VSS" style={{ background: "var(--color-canvas)", color: "var(--color-fg)" }}>VSS</option>
+          <option value="EAC" style={{ background: "var(--color-canvas)", color: "var(--color-fg)" }}>EAC</option>
+          <option value="Intercom" style={{ background: "var(--color-canvas)", color: "var(--color-fg)" }}>Intercom</option>
         </select>
-        {!tech && <label data-tour="dl-import" className="flex items-center gap-1.5 h-8 px-3 rounded-xl text-[#8b949e] text-body font-bold hover:text-white cursor-pointer" style={G.btn}><Upload className="w-3.5 h-3.5" /> {csvUploading ? "Importing…" : "Import CSV"}<input type="file" accept=".csv" className="hidden" onChange={handleCSVUpload} disabled={csvUploading} /></label>}
+        {!tech && <label data-tour="dl-import" className="flex items-center gap-1.5 h-8 px-3 rounded-xl text-muted text-body font-bold hover:text-ink cursor-pointer" style={G.btn}><Upload className="w-3.5 h-3.5" /> {csvUploading ? "Importing…" : "Import CSV"}<input type="file" accept=".csv" className="hidden" onChange={handleCSVUpload} disabled={csvUploading} /></label>}
       </div>
       {devices.length === 0 ? <EmptyState icon={Store} title="Device store is empty" description="Import a CSV to populate the catalog." /> : filtered.length === 0 ? <EmptyState icon={Search} title="No devices match" description="Try adjusting filters." /> : (
         <div className="grid gap-3 md:gap-4" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(200px, 1fr))" }}>
@@ -92,19 +92,19 @@ export function DeviceLibrary({ navigate: _navigate }: { navigate: (p: Page) => 
             const cc = CAT_COLOR_DS[device.category] ?? CAT_COLOR_DS.other;
             return (
               <div key={device.id} data-tour="dl-card" onClick={() => setSelectedDevice(device)} className="rounded-2xl overflow-hidden cursor-pointer group transition-all md:hover:-translate-y-1" style={{ ...G.card }}>
-                <div className="relative h-32 md:h-36 overflow-hidden" style={{ background: "rgba(255,255,255,0.03)" }}>
-                  <DeviceImage device={device} className="w-full h-full object-contain p-3 opacity-70 group-hover:opacity-90" iconClassName="w-12 h-12 text-[#8b949e]" />
+                <div className="relative h-32 md:h-36 overflow-hidden" style={{ background: "rgba(var(--ink),0.03)" }}>
+                  <DeviceImage device={device} className="w-full h-full object-contain p-3 opacity-70 group-hover:opacity-90" iconClassName="w-12 h-12 text-muted" />
                   <div className="absolute top-2.5 left-2.5 flex flex-wrap gap-1">
                     <span className="inline-block px-2 py-0.5 rounded-lg text-label font-extrabold uppercase" style={{ background: cc.bg, color: cc.text }}>{cc.label}</span>
-                    {device.cameraType && <span className="inline-block px-2 py-0.5 rounded-lg text-label font-extrabold uppercase" style={{ background: "rgba(255,255,255,0.08)", color: "#e6edf3" }}>{device.cameraType}</span>}
+                    {device.cameraType && <span className="inline-block px-2 py-0.5 rounded-lg text-label font-extrabold uppercase" style={{ background: "rgba(var(--ink),0.08)", color: "var(--color-fg)" }}>{device.cameraType}</span>}
                   </div>
-                  <div className="absolute bottom-2 left-2"><span className="inline-block px-1.5 py-0.5 rounded text-label font-extrabold uppercase" style={{ background: "rgba(0,0,0,0.5)", color: "#e6edf3" }}>{device.system}</span></div>
+                  <div className="absolute bottom-2 left-2"><span className="inline-block px-1.5 py-0.5 rounded text-label font-extrabold uppercase" style={{ background: "rgba(0,0,0,0.5)", color: "var(--color-fg)" }}>{device.system}</span></div>
                 </div>
                 <div className="p-3">
-                  <p className="text-[#8b949e] text-meta font-bold">{device.manufacturer}</p>
-                  <p className="text-white text-[14px] font-extrabold mt-0.5 truncate">{device.model}</p>
+                  <p className="text-muted text-meta font-bold">{device.manufacturer}</p>
+                  <p className="text-ink text-[14px] font-extrabold mt-0.5 truncate">{device.model}</p>
                   <div className="flex flex-wrap gap-1 mt-2">{device.tags?.slice(0,3).map((tag) => { const ts = TAG_STYLES[tag]; return ts ? <span key={tag} className="inline-block px-1.5 py-0.5 rounded-md text-label font-extrabold uppercase" style={{ background: ts.bg, color: ts.text }}>{tag}</span> : null; })}</div>
-                  <div className="flex items-center justify-between mt-2 pt-2" style={{ borderTop: "1px solid rgba(255,255,255,0.06)" }}><span className="text-[#8b949e] text-meta font-mono">{device.sku}</span><span className="font-extrabold text-body" style={{ color: cc.text }}>{device.price ? fmt(device.price) : "—"}</span></div>
+                  <div className="flex items-center justify-between mt-2 pt-2" style={{ borderTop: "1px solid rgba(var(--ink),0.06)" }}><span className="text-muted text-meta font-mono">{device.sku}</span><span className="font-extrabold text-body" style={{ color: cc.text }}>{device.price ? fmt(device.price) : "—"}</span></div>
                 </div>
               </div>
             );

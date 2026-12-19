@@ -17,7 +17,7 @@ function useExports() {
   return data;
 }
 
-const btn = "h-8 px-2.5 rounded-lg text-meta font-bold cursor-pointer flex items-center gap-1.5 disabled:opacity-40 text-[#e6edf3] hover:bg-white/[0.08]";
+const btn = "h-8 px-2.5 rounded-lg text-meta font-bold cursor-pointer flex items-center gap-1.5 disabled:opacity-40 text-fg hover:bg-ink/[0.08]";
 
 function Row({ icon: Icon, color, label, format, description, children }: { icon: typeof FileText; color: string; label: string; format: string; description: string; children: React.ReactNode }) {
   return (
@@ -25,8 +25,8 @@ function Row({ icon: Icon, color, label, format, description, children }: { icon
       <div className="flex items-start gap-2.5 min-w-0 flex-1">
         <Icon className="w-4 h-4 mt-0.5 flex-shrink-0" style={{ color }} />
         <div className="min-w-0">
-          <p className="text-white text-[14px] font-bold">{label} <span className="text-[#8b949e] text-label font-extrabold uppercase ml-1">{format}</span></p>
-          <p className="text-[#8b949e] text-meta">{description}</p>
+          <p className="text-ink text-[14px] font-bold">{label} <span className="text-muted text-label font-extrabold uppercase ml-1">{format}</span></p>
+          <p className="text-muted text-meta">{description}</p>
         </div>
       </div>
       <div className="flex items-center gap-1.5 pl-6 sm:pl-0 flex-shrink-0">{children}</div>
@@ -64,9 +64,9 @@ export function ExportsTab({ projectId, closeoutReady }: { projectId: string; cl
     try { const { blob, filename } = await API.projects.closeoutReport(projectId); downloadBlob(blob, filename); }
     catch { toast.error("Failed to generate close-out report"); } finally { setBusy(false); }
   };
-  if (!data) return <div className="rounded-2xl p-6 text-[#8b949e] text-body" style={G.card}>Loading exports…</div>;
+  if (!data) return <div className="rounded-2xl p-6 text-muted text-body" style={G.card}>Loading exports…</div>;
   return (
-    <div className="rounded-2xl overflow-hidden divide-y divide-white/[0.06]" style={G.card}>
+    <div className="rounded-2xl overflow-hidden divide-y divide-ink/[0.06]" style={G.card}>
       {data.exports.map((e) => <ExportRow key={e.key} exp={e} projectId={projectId} sharePoint={data.sharePoint} />)}
       {closeoutReady && (
         <Row icon={FileText} color="#60a5fa" label="Close-out report" format="Word" description="Internal report: timeline, quoted vs final value, equipment, commissioning, tasks and procurement.">

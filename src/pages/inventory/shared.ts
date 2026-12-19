@@ -10,8 +10,8 @@ export const UNIT_STATUS_META: Record<UnitStatus, { label: string; color: string
   defective: { label: "Defective", color: "#fb7185", bg: "rgba(244,63,94,0.14)" },
   under_repair: { label: "Under repair", color: "#fbbf24", bg: "rgba(245,158,11,0.14)" },
   to_be_returned: { label: "To be returned", color: "#fb923c", bg: "rgba(249,115,22,0.14)" },
-  returned_to_supplier: { label: "Returned to supplier", color: "#8b949e", bg: "rgba(255,255,255,0.06)" },
-  retired: { label: "Retired", color: "#6e7681", bg: "rgba(255,255,255,0.04)" },
+  returned_to_supplier: { label: "Returned to supplier", color: "var(--color-muted)", bg: "rgba(var(--ink),0.06)" },
+  retired: { label: "Retired", color: "var(--color-faint)", bg: "rgba(var(--ink),0.04)" },
 };
 
 // The four tabs across the top. Gone isn't counted in totals.
@@ -20,7 +20,7 @@ export const STATUS_GROUPS: { id: StatusGroup; label: string; statuses: UnitStat
   { id: "available", label: "Available", statuses: ["in_storage"], color: "#34d399" },
   { id: "in_use", label: "In use", statuses: ["reserved", "installed"], color: "#a78bfa" },
   { id: "attention", label: "Needs attention", statuses: ["defective", "under_repair", "to_be_returned"], color: "#fb7185" },
-  { id: "gone", label: "Gone", statuses: ["returned_to_supplier", "retired"], color: "#8b949e" },
+  { id: "gone", label: "Gone", statuses: ["returned_to_supplier", "retired"], color: "var(--color-muted)" },
 ];
 export const groupOf = (s: UnitStatus | undefined): StatusGroup => STATUS_GROUPS.find((g) => s && g.statuses.includes(s))?.id ?? "available";
 

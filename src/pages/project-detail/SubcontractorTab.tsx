@@ -80,53 +80,53 @@ export function SubcontractorTab({ projectId }: { projectId: string }) {
 
   return (
     <div className="space-y-3">
-      <div className="flex items-center justify-between"><p className="text-[#8b949e] text-body">{subs.length} subcontractors</p><div className="flex items-center gap-2">{!tech && <button onClick={() => setPicker(true)} className="flex items-center gap-1 h-8 px-3 rounded-xl text-white text-body font-bold cursor-pointer" style={G.btn}><UserCheck className="w-3 h-3" /> Add a contractor to this project</button>}<button onClick={() => setShowAdd(!showAdd)} className="flex items-center gap-1 h-8 px-3 rounded-xl text-white text-body font-extrabold cursor-pointer" style={{ background: "#3b82f6" }}><Plus className="w-3 h-3" /> Add</button></div></div>
+      <div className="flex items-center justify-between"><p className="text-muted text-body">{subs.length} subcontractors</p><div className="flex items-center gap-2">{!tech && <button onClick={() => setPicker(true)} className="flex items-center gap-1 h-8 px-3 rounded-xl text-ink text-body font-bold cursor-pointer" style={G.btn}><UserCheck className="w-3 h-3" /> Add a contractor to this project</button>}<button onClick={() => setShowAdd(!showAdd)} className="flex items-center gap-1 h-8 px-3 rounded-xl text-white text-body font-extrabold cursor-pointer" style={{ background: "#3b82f6" }}><Plus className="w-3 h-3" /> Add</button></div></div>
       {picker && <AddToProjectDialog projectId={projectId} onClose={() => setPicker(false)} onSaved={() => { setPicker(false); reload(); }} />}
       {showAdd && (
         <div className="rounded-xl p-3 space-y-2" style={G.card}>
-          <input value={name} onChange={e => setName(e.target.value)} placeholder="Company name" className="w-full h-8 rounded-lg px-2 text-body text-white" style={G.input} />
-          <input value={trade} onChange={e => setTrade(e.target.value)} placeholder="Trade (e.g. Electrical)" className="w-full h-8 rounded-lg px-2 text-body text-white" style={G.input} />
-          <input value={email} onChange={e => setEmail(e.target.value)} placeholder="Email" className="w-full h-8 rounded-lg px-2 text-body text-white" style={G.input} />
-          {!tech && <select value={companyId} onChange={(e) => { setCompanyId(e.target.value); const c = companies.find((x) => x.id === e.target.value); if (c && !name.trim()) setName(c.name); }} className="w-full h-8 rounded-lg px-2 text-body" style={{ ...G.input, background: "#0d1117", color: "#e6edf3" }}><option value="">No portal company</option>{companies.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select>}
+          <input value={name} onChange={e => setName(e.target.value)} placeholder="Company name" className="w-full h-8 rounded-lg px-2 text-body text-ink" style={G.input} />
+          <input value={trade} onChange={e => setTrade(e.target.value)} placeholder="Trade (e.g. Electrical)" className="w-full h-8 rounded-lg px-2 text-body text-ink" style={G.input} />
+          <input value={email} onChange={e => setEmail(e.target.value)} placeholder="Email" className="w-full h-8 rounded-lg px-2 text-body text-ink" style={G.input} />
+          {!tech && <select value={companyId} onChange={(e) => { setCompanyId(e.target.value); const c = companies.find((x) => x.id === e.target.value); if (c && !name.trim()) setName(c.name); }} className="w-full h-8 rounded-lg px-2 text-body" style={{ ...G.input, background: "var(--color-canvas)", color: "var(--color-fg)" }}><option value="">No portal company</option>{companies.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select>}
           <button onClick={handleAdd} className="w-full h-8 rounded-lg text-white text-body font-extrabold cursor-pointer" style={{ background: "#10b981" }}>Save</button>
         </div>
       )}
       {subs.length === 0 && !showAdd ? <EmptyState icon={UserCheck} title="No subcontractors" description="Add subcontractors working on this project." /> : subs.map((sub) => (
         <div key={sub.id} className="rounded-xl p-3" style={G.card}>
           <div className="flex items-center justify-between">
-            <div className="flex-1 min-w-0"><p className="text-white text-[14px] font-bold">{sub.name}</p><p className="text-[#8b949e] text-meta">{sub.trade}{sub.email ? ` · ${sub.email}` : ""}{sub.contractorCompanyName ? ` · portal: ${sub.contractorCompanyName}` : ""}</p></div>
+            <div className="flex-1 min-w-0"><p className="text-ink text-[14px] font-bold">{sub.name}</p><p className="text-muted text-meta">{sub.trade}{sub.email ? ` · ${sub.email}` : ""}{sub.contractorCompanyName ? ` · portal: ${sub.contractorCompanyName}` : ""}</p></div>
             <div className="flex items-center gap-2 flex-shrink-0">
-              {!tech && <select value={sub.contractorCompanyId || ""} onChange={(e) => setCompany(sub, e.target.value)} title="Contractor company (portal access)" className="h-7 max-w-[180px] rounded-lg px-2 text-meta font-bold cursor-pointer" style={{ ...G.btn, background: "#0d1117", color: sub.contractorCompanyId ? "#e6edf3" : "#8b949e" }}><option value="">No portal company</option>{companies.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}{sub.contractorCompanyId && !companies.some((c) => c.id === sub.contractorCompanyId) && <option value={sub.contractorCompanyId}>{sub.contractorCompanyName || "Company"}</option>}</select>}
-              <button onClick={() => setShowDocs(showDocs === sub.id ? null : sub.id)} className="w-7 h-7 rounded-lg flex items-center justify-center cursor-pointer hover:bg-white/10" style={G.btn}><Paperclip className="w-3.5 h-3.5 text-[#8b949e]" /></button>
+              {!tech && <select value={sub.contractorCompanyId || ""} onChange={(e) => setCompany(sub, e.target.value)} title="Contractor company (portal access)" className="h-7 max-w-[180px] rounded-lg px-2 text-meta font-bold cursor-pointer" style={{ ...G.btn, background: "var(--color-canvas)", color: sub.contractorCompanyId ? "var(--color-fg)" : "var(--color-muted)" }}><option value="">No portal company</option>{companies.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}{sub.contractorCompanyId && !companies.some((c) => c.id === sub.contractorCompanyId) && <option value={sub.contractorCompanyId}>{sub.contractorCompanyName || "Company"}</option>}</select>}
+              <button onClick={() => setShowDocs(showDocs === sub.id ? null : sub.id)} className="w-7 h-7 rounded-lg flex items-center justify-center cursor-pointer hover:bg-ink/10" style={G.btn}><Paperclip className="w-3.5 h-3.5 text-muted" /></button>
               <button onClick={() => handleDelete(sub.id)} className="w-7 h-7 rounded-lg flex items-center justify-center cursor-pointer hover:bg-rose-500/10"><Trash2 className="w-3 h-3 text-rose-400" /></button>
             </div>
           </div>
           {showDocs === sub.id && (
-            <div className="mt-2 pt-2 space-y-1" style={{ borderTop: "1px solid rgba(255,255,255,0.06)" }}>
+            <div className="mt-2 pt-2 space-y-1" style={{ borderTop: "1px solid rgba(var(--ink),0.06)" }}>
               <div className="flex items-center justify-between">
-                <p className="text-[#8b949e] text-label font-extrabold uppercase">Documents</p>
+                <p className="text-muted text-label font-extrabold uppercase">Documents</p>
                 <label className="text-meta text-blue-400 cursor-pointer flex items-center gap-1">{uploadingDoc === sub.id ? <Loader2 className="w-3 h-3 animate-spin" /> : <Upload className="w-3 h-3" />}{uploadingDoc === sub.id ? "Uploading..." : "Upload"}<input type="file" className="hidden" onChange={(e) => handleDocUpload(sub.id, e)} disabled={uploadingDoc === sub.id} /></label>
               </div>
-              {sub.documents.length === 0 ? <p className="text-[#8b949e] text-meta">No documents</p> : sub.documents.map(doc => (<div key={doc.id} className="flex items-center gap-2"><Paperclip className="w-3 h-3 text-[#8b949e]" /><a href={fileHref(doc.fileUrl)} target="_blank" rel="noopener noreferrer" className="text-white text-meta font-bold hover:text-blue-400">{doc.filename}</a></div>))}
-              <p className="text-[#8b949e] text-label font-extrabold uppercase pt-2">Paperwork asked for (portal)</p>
-              {(sub.paperworkRequests ?? []).length === 0 && <p className="text-[#8b949e] text-meta">Nothing asked for yet</p>}
+              {sub.documents.length === 0 ? <p className="text-muted text-meta">No documents</p> : sub.documents.map(doc => (<div key={doc.id} className="flex items-center gap-2"><Paperclip className="w-3 h-3 text-muted" /><a href={fileHref(doc.fileUrl)} target="_blank" rel="noopener noreferrer" className="text-ink text-meta font-bold hover:text-blue-400">{doc.filename}</a></div>))}
+              <p className="text-muted text-label font-extrabold uppercase pt-2">Paperwork asked for (portal)</p>
+              {(sub.paperworkRequests ?? []).length === 0 && <p className="text-muted text-meta">Nothing asked for yet</p>}
               {(sub.paperworkRequests ?? []).map((r) => (
                 <div key={r.id} className="flex items-start gap-2">
                   <FileQuestion className={`w-3 h-3 mt-0.5 flex-shrink-0 ${r.fulfilledAt ? "text-emerald-400" : "text-amber-400"}`} />
                   <div className="flex-1 min-w-0">
-                    <p className="text-white text-meta font-bold">{r.title}{r.note && <span className="text-[#8b949e] font-normal"> · {r.note}</span>}</p>
-                    <p className="text-[#8b949e] text-meta">Asked {fmtDay(r.requestedAt)}{r.requestedBy ? ` by ${r.requestedBy}` : ""} · {r.fulfilledAt ? <>sent {fmtDay(r.fulfilledAt)}{r.document && <> · <a href={fileHref(r.document.fileUrl)} target="_blank" rel="noopener noreferrer" className="text-blue-400 hover:underline">{r.document.filename}</a></>}</> : "waiting"}</p>
+                    <p className="text-ink text-meta font-bold">{r.title}{r.note && <span className="text-muted font-normal"> · {r.note}</span>}</p>
+                    <p className="text-muted text-meta">Asked {fmtDay(r.requestedAt)}{r.requestedBy ? ` by ${r.requestedBy}` : ""} · {r.fulfilledAt ? <>sent {fmtDay(r.fulfilledAt)}{r.document && <> · <a href={fileHref(r.document.fileUrl)} target="_blank" rel="noopener noreferrer" className="text-blue-400 hover:underline">{r.document.filename}</a></>}</> : "waiting"}</p>
                   </div>
                   {!r.fulfilledAt && <button onClick={() => withdraw(sub, r.id)} title="Withdraw the request" className="w-6 h-6 rounded-lg flex items-center justify-center cursor-pointer hover:bg-rose-500/10"><X className="w-3 h-3 text-rose-400" /></button>}
                 </div>
               ))}
               {sub.contractorCompanyId ? (
                 <div className="flex flex-wrap gap-1.5 pt-1">
-                  <input value={askTitle} onChange={(e) => setAskTitle(e.target.value)} placeholder="Ask for… (e.g. Electrical certificate)" className="flex-1 min-w-[160px] h-7 rounded-lg px-2 text-meta text-white" style={G.input} />
-                  <input value={askNote} onChange={(e) => setAskNote(e.target.value)} placeholder="Note (optional)" className="flex-1 min-w-[120px] h-7 rounded-lg px-2 text-meta text-white" style={G.input} />
+                  <input value={askTitle} onChange={(e) => setAskTitle(e.target.value)} placeholder="Ask for… (e.g. Electrical certificate)" className="flex-1 min-w-[160px] h-7 rounded-lg px-2 text-meta text-ink" style={G.input} />
+                  <input value={askNote} onChange={(e) => setAskNote(e.target.value)} placeholder="Note (optional)" className="flex-1 min-w-[120px] h-7 rounded-lg px-2 text-meta text-ink" style={G.input} />
                   <button disabled={asking || !askTitle.trim()} onClick={() => askPaperwork(sub)} className="h-7 px-2.5 rounded-lg text-white text-meta font-extrabold cursor-pointer disabled:opacity-50" style={{ background: "#3b82f6" }}>{asking ? "Asking…" : "Ask"}</button>
                 </div>
-              ) : <p className="text-[#8b949e] text-meta">Link a portal company to ask them for paperwork.</p>}
+              ) : <p className="text-muted text-meta">Link a portal company to ask them for paperwork.</p>}
             </div>
           )}
         </div>

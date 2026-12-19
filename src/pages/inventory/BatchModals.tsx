@@ -9,17 +9,17 @@ import type { InventoryBatchAction, InventoryImportCheck, InventoryItem, Project
 import { itemTitle } from "./shared";
 
 const errMsg = (err: unknown, fallback: string) => (err instanceof ApiError ? (err.body as { error?: string } | null)?.error : null) || fallback;
-const inputCls = "mt-1 w-full h-9 rounded-lg px-3 text-body text-white";
-const labelCls = "block text-[#8b949e] text-meta font-bold";
+const inputCls = "mt-1 w-full h-9 rounded-lg px-3 text-body text-ink";
+const labelCls = "block text-muted text-meta font-bold";
 
 function Shell({ title, onClose, children, width = 560 }: { title: string; onClose: () => void; children: React.ReactNode; width?: number }) {
   return (
     <div className="fixed inset-0 z-[400] flex items-center justify-center p-4" onClick={onClose}>
       <div className="absolute inset-0" style={{ background: "rgba(0,0,0,0.65)", backdropFilter: "blur(8px)" }} />
-      <motion.div initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }} onClick={(e) => e.stopPropagation()} className="relative z-10 w-full max-h-[90vh] overflow-y-auto rounded-2xl p-5 space-y-4" style={{ ...G.liquidGlass, maxWidth: width, background: "rgba(7,12,26,0.94)" }}>
+      <motion.div initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }} onClick={(e) => e.stopPropagation()} className="relative z-10 w-full max-h-[90vh] overflow-y-auto rounded-2xl p-5 space-y-4" style={{ ...G.liquidGlass, maxWidth: width, background: "rgba(var(--panel),0.94)" }}>
         <div className="flex items-center justify-between">
-          <h3 className="text-white text-[17px] font-extrabold">{title}</h3>
-          <button onClick={onClose} className="w-8 h-8 rounded-xl flex items-center justify-center hover:bg-white/[0.08] cursor-pointer"><X className="w-4 h-4 text-[#8b949e]" /></button>
+          <h3 className="text-ink text-[17px] font-extrabold">{title}</h3>
+          <button onClick={onClose} className="w-8 h-8 rounded-xl flex items-center justify-center hover:bg-ink/[0.08] cursor-pointer"><X className="w-4 h-4 text-muted" /></button>
         </div>
         {children}
       </motion.div>
@@ -72,7 +72,7 @@ export function BatchActionModal({ action, items, fixedProjectId, onClose, onDon
       <div className="grid grid-cols-1 gap-3">
         {action === "reserve" && !fixedProjectId && (
           <label className={labelCls}>Project
-            <select value={projectId} onChange={(e) => setProjectId(e.target.value)} className={`${inputCls} cursor-pointer`} style={{ ...G.input, background: "#0d1117" }}>
+            <select value={projectId} onChange={(e) => setProjectId(e.target.value)} className={`${inputCls} cursor-pointer`} style={{ ...G.input, background: "var(--color-canvas)" }}>
               <option value="">Pick a project</option>
               {projects.map((p) => <option key={p.id} value={p.id}>{p.name} — {p.client}</option>)}
             </select>
@@ -80,7 +80,7 @@ export function BatchActionModal({ action, items, fixedProjectId, onClose, onDon
         )}
         {action === "check_in" && fromProjects.length > 0 && (
           <label className={labelCls}>Counted stock comes back from
-            <select value={projectId} onChange={(e) => setProjectId(e.target.value)} className={`${inputCls} cursor-pointer`} style={{ ...G.input, background: "#0d1117" }}>
+            <select value={projectId} onChange={(e) => setProjectId(e.target.value)} className={`${inputCls} cursor-pointer`} style={{ ...G.input, background: "var(--color-canvas)" }}>
               <option value="">No project (extra stock)</option>
               {fromProjects.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
             </select>
@@ -92,16 +92,16 @@ export function BatchActionModal({ action, items, fixedProjectId, onClose, onDon
       </div>
       <div className="rounded-xl max-h-64 overflow-y-auto" style={G.subtle}>
         {items.map((i) => (
-          <div key={i.id} className="flex items-center justify-between gap-3 px-3 py-2" style={{ borderBottom: "1px solid rgba(255,255,255,0.04)" }}>
-            <div className="min-w-0"><p className="text-white text-body font-bold truncate">{itemTitle(i)}</p><p className="text-[#8b949e] text-meta truncate">{available(i)}</p></div>
-            {i.kind === "bulk" && <input type="number" min={1} value={qty[i.id] ?? ""} onChange={(e) => setQty({ ...qty, [i.id]: e.target.value })} className="w-20 h-8 rounded-lg px-2 text-body text-white text-right" style={G.input} aria-label={`Quantity of ${itemTitle(i)}`} />}
+          <div key={i.id} className="flex items-center justify-between gap-3 px-3 py-2" style={{ borderBottom: "1px solid rgba(var(--ink),0.04)" }}>
+            <div className="min-w-0"><p className="text-ink text-body font-bold truncate">{itemTitle(i)}</p><p className="text-muted text-meta truncate">{available(i)}</p></div>
+            {i.kind === "bulk" && <input type="number" min={1} value={qty[i.id] ?? ""} onChange={(e) => setQty({ ...qty, [i.id]: e.target.value })} className="w-20 h-8 rounded-lg px-2 text-body text-ink text-right" style={G.input} aria-label={`Quantity of ${itemTitle(i)}`} />}
           </div>
         ))}
       </div>
-      <p className="text-[#8b949e] text-meta">All or nothing: if any item can't be changed, nothing changes.</p>
+      <p className="text-muted text-meta">All or nothing: if any item can't be changed, nothing changes.</p>
       <div className="flex gap-2">
-        <button onClick={onClose} className="flex-1 h-10 rounded-xl text-[#8b949e] text-[14px] font-bold cursor-pointer" style={G.btn}>Cancel</button>
-        <button onClick={submit} disabled={busy} className="flex-1 h-10 rounded-xl text-white text-[14px] font-extrabold cursor-pointer disabled:opacity-50 flex items-center justify-center gap-1.5" style={{ background: action === "mark_defective" ? "#e11d48" : "#3b82f6" }}>{busy && <Loader2 className="w-3.5 h-3.5 animate-spin" />}{label}</button>
+        <button onClick={onClose} className="flex-1 h-10 rounded-xl text-muted text-[14px] font-bold cursor-pointer" style={G.btn}>Cancel</button>
+        <button onClick={submit} disabled={busy} className="flex-1 h-10 rounded-xl text-ink text-[14px] font-extrabold cursor-pointer disabled:opacity-50 flex items-center justify-center gap-1.5" style={{ background: action === "mark_defective" ? "#e11d48" : "#3b82f6" }}>{busy && <Loader2 className="w-3.5 h-3.5 animate-spin" />}{label}</button>
       </div>
     </Shell>
   );
@@ -174,11 +174,11 @@ export function ImportModal({ onClose, onImported }: { onClose: () => void; onIm
 
   return (
     <Shell title="Import inventory from CSV" onClose={onClose} width={720}>
-      <p className="text-[#8b949e] text-body">Use the template (the same columns as Export CSV). Each row is logged as received. A row with a serial number is one item tracked by its serial; a row without is counted by its quantity. Status and Project are ignored: everything arrives in storage.</p>
+      <p className="text-muted text-body">Use the template (the same columns as Export CSV). Each row is logged as received. A row with a serial number is one item tracked by its serial; a row without is counted by its quantity. Status and Project are ignored: everything arrives in storage.</p>
       <div className="flex items-center gap-2 flex-wrap">
-        <button onClick={() => downloadCSV("inventory-import-template.csv", [INVENTORY_CSV_COLUMNS])} className="flex items-center gap-1.5 h-9 px-3 rounded-xl text-[#c9d1d9] hover:text-white text-body font-bold cursor-pointer" style={G.btn}><FileDown className="w-3.5 h-3.5" /> Download template</button>
+        <button onClick={() => downloadCSV("inventory-import-template.csv", [INVENTORY_CSV_COLUMNS])} className="flex items-center gap-1.5 h-9 px-3 rounded-xl text-fg-2 hover:text-ink text-body font-bold cursor-pointer" style={G.btn}><FileDown className="w-3.5 h-3.5" /> Download template</button>
         <label className="flex items-center gap-1.5 h-9 px-3 rounded-xl text-white text-body font-bold cursor-pointer" style={{ background: "#3b82f6" }}><Upload className="w-3.5 h-3.5" /> {fileName ? "Choose another file" : "Upload CSV"}<input type="file" accept=".csv,text/csv" className="hidden" onChange={onFile} /></label>
-        {fileName && <span className="text-[#8b949e] text-meta truncate">{fileName}</span>}
+        {fileName && <span className="text-muted text-meta truncate">{fileName}</span>}
         {busy && <Loader2 className="w-4 h-4 text-blue-400 animate-spin" />}
       </div>
       {checks && (
@@ -186,10 +186,10 @@ export function ImportModal({ onClose, onImported }: { onClose: () => void; onIm
           <p className="text-body"><span className="text-emerald-400 font-bold">{okCount} ready</span>{checks.length - okCount > 0 && <span className="text-rose-400 font-bold"> · {checks.length - okCount} with errors (skipped)</span>}</p>
           <div className="rounded-xl max-h-[45vh] overflow-y-auto" style={G.subtle}>
             {checks.map((c) => (
-              <div key={c.index} className="flex items-start gap-2 px-3 py-2" style={{ borderBottom: "1px solid rgba(255,255,255,0.04)" }}>
+              <div key={c.index} className="flex items-start gap-2 px-3 py-2" style={{ borderBottom: "1px solid rgba(var(--ink),0.04)" }}>
                 {c.errors.length ? <AlertTriangle className="w-3.5 h-3.5 text-rose-400 flex-shrink-0 mt-0.5" /> : <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 flex-shrink-0 mt-0.5" />}
                 <div className="min-w-0 flex-1">
-                  <p className="text-white text-body font-bold truncate"><span className="text-[#8b949e] font-normal">Row {c.index + 2} · </span>{c.name || "(no name)"} <span className="text-[#8b949e] font-normal">{rows[c.index]?.Serial ? `· S/N ${rows[c.index].Serial}` : `· qty ${rows[c.index]?.Quantity || 0}`}</span></p>
+                  <p className="text-ink text-body font-bold truncate"><span className="text-muted font-normal">Row {c.index + 2} · </span>{c.name || "(no name)"} <span className="text-muted font-normal">{rows[c.index]?.Serial ? `· S/N ${rows[c.index].Serial}` : `· qty ${rows[c.index]?.Quantity || 0}`}</span></p>
                   {c.errors.map((e, i) => <p key={i} className="text-rose-400 text-meta">{e}</p>)}
                 </div>
               </div>
@@ -198,7 +198,7 @@ export function ImportModal({ onClose, onImported }: { onClose: () => void; onIm
         </>
       )}
       <div className="flex gap-2">
-        <button onClick={onClose} className="flex-1 h-10 rounded-xl text-[#8b949e] text-[14px] font-bold cursor-pointer" style={G.btn}>Cancel</button>
+        <button onClick={onClose} className="flex-1 h-10 rounded-xl text-muted text-[14px] font-bold cursor-pointer" style={G.btn}>Cancel</button>
         <button onClick={doImport} disabled={busy || okCount === 0} className="flex-1 h-10 rounded-xl text-white text-[14px] font-extrabold cursor-pointer disabled:opacity-40" style={{ background: "#10b981" }}>Import {okCount} row{okCount === 1 ? "" : "s"}</button>
       </div>
     </Shell>

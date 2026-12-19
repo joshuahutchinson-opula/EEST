@@ -23,7 +23,7 @@ export function OpsDashboard({ navigate }: { navigate: (p: Page) => void }) {
   return (
     <div className="px-3 md:px-5 py-3 md:py-4 max-w-[1440px] mx-auto w-full space-y-3">
       <div className="flex items-center justify-between gap-3 flex-wrap">
-        <h1 className="text-white font-extrabold text-xl md:text-2xl tracking-tight">Dashboard</h1>
+        <h1 className="text-ink font-extrabold text-xl md:text-2xl tracking-tight">Dashboard</h1>
         <div data-tour="ops-tabs"><DashTabs tabs={["sales", "projects", "support"]} value={tab} onChange={setTab} /></div>
       </div>
       {failed && <p className="text-rose-400 text-body">The dashboard couldn't load. It will try again in a minute.</p>}

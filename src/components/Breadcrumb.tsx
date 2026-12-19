@@ -14,8 +14,8 @@ export function Breadcrumb({ page, projectName }: { page: Page; projectName?: st
     <div className="flex items-center gap-1.5 text-body">
       {crumbs.map((crumb, i) => (
         <span key={i} className="flex items-center gap-1.5">
-          {i > 0 && <ChevronRight className="w-3 h-3 text-[#8b949e]" />}
-          {crumb.page ? <button className="text-[#8b949e] hover:text-white font-bold transition-colors cursor-pointer">{crumb.label}</button> : <span className="text-white font-bold">{crumb.label}</span>}
+          {i > 0 && <ChevronRight className="w-3 h-3 text-muted" />}
+          {crumb.page ? <button className="text-muted hover:text-ink font-bold transition-colors cursor-pointer">{crumb.label}</button> : <span className="text-ink font-bold">{crumb.label}</span>}
         </span>
       ))}
     </div>

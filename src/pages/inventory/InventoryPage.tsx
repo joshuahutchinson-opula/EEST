@@ -45,7 +45,7 @@ function inTab(i: InventoryItem, tab: Tab): boolean {
   return false;
 }
 
-const selectStyle = { ...G.btn, background: "#0d1117", color: "#e6edf3" };
+const selectStyle = { ...G.btn, background: "var(--color-canvas)", color: "var(--color-fg)" };
 
 export function InventoryPage({ navigate }: { navigate: (p: Page) => void }) {
   const tech = isTechRole(useRole());
@@ -148,8 +148,8 @@ export function InventoryPage({ navigate }: { navigate: (p: Page) => void }) {
   const thumb = (i: InventoryItem) => {
     const photo = itemPhoto(i);
     return (
-      <div className="w-10 h-10 rounded-lg overflow-hidden flex items-center justify-center flex-shrink-0" style={{ background: "rgba(255,255,255,0.04)" }}>
-        {photo ? <img src={fileHref(photo)} alt="" className="w-full h-full object-cover" onError={(e) => { e.currentTarget.style.display = "none"; }} /> : <Package className="w-4 h-4 text-[#8b949e]" />}
+      <div className="w-10 h-10 rounded-lg overflow-hidden flex items-center justify-center flex-shrink-0" style={{ background: "rgba(var(--ink),0.04)" }}>
+        {photo ? <img src={fileHref(photo)} alt="" className="w-full h-full object-cover" onError={(e) => { e.currentTarget.style.display = "none"; }} /> : <Package className="w-4 h-4 text-muted" />}
       </div>
     );
   };
@@ -168,15 +168,15 @@ export function InventoryPage({ navigate }: { navigate: (p: Page) => void }) {
       ? [`${i.quantityOnHand} at ${[i.locationName, i.storageSpot].filter(Boolean).join(" · ") || "storage"}`, ...(i.projects ?? []).flatMap((p) => [p.reserved ? `${p.reserved} reserved for ${p.projectName}` : "", p.installed ? `${p.installed} installed at ${p.projectName}` : ""]).filter(Boolean)].join(" · ")
       : whereLabel(i);
     return (
-      <div key={i.id} onClick={() => setOpenItemId(i.id)} className={clsx("flex items-center gap-3 pl-10 pr-3 py-2 cursor-pointer hover:bg-white/[0.03]", selected.has(i.id) && "bg-blue-500/[0.06]")} style={{ borderTop: "1px solid rgba(255,255,255,0.04)" }}>
+      <div key={i.id} onClick={() => setOpenItemId(i.id)} className={clsx("flex items-center gap-3 pl-10 pr-3 py-2 cursor-pointer hover:bg-ink/[0.03]", selected.has(i.id) && "bg-blue-500/[0.06]")} style={{ borderTop: "1px solid rgba(var(--ink),0.04)" }}>
         {checkbox([i.id], `Select ${itemTitle(i)}`)}
         <div className="min-w-0 flex-1">
-          <p className="text-[#e6edf3] text-body font-bold truncate">
+          <p className="text-fg text-body font-bold truncate">
             {counted ? (itemTitle(i) !== productTitle(i) ? itemTitle(i) : "Stock") : <span className="font-mono">{i.serialNumber || "No serial number"}</span>}
-            {!counted && i.macAddress && <span className="text-[#8b949e] font-mono font-normal"> · {i.macAddress}</span>}
+            {!counted && i.macAddress && <span className="text-muted font-mono font-normal"> · {i.macAddress}</span>}
             {" "}<DemoChip show={!!i.isDemo} />
           </p>
-          <p className="text-[#8b949e] text-meta truncate">{where}</p>
+          <p className="text-muted text-meta truncate">{where}</p>
         </div>
         {meta && badge(meta.label, meta.color, meta.bg)}
         {isLowStock(i) && badge("Low stock", "#fbbf24", "rgba(245,158,11,0.15)")}
@@ -184,8 +184,8 @@ export function InventoryPage({ navigate }: { navigate: (p: Page) => void }) {
       </div>
     );
   };
-  const menuItem = (label: React.ReactNode, onClick: () => void, className = "text-[#e6edf3]") => (
-    <button onClick={() => { setMenuOpen(false); onClick(); }} className={clsx("w-full flex items-center gap-2 text-left px-3 py-2 text-body hover:bg-white/[0.06] cursor-pointer", className)}>{label}</button>
+  const menuItem = (label: React.ReactNode, onClick: () => void, className = "text-fg") => (
+    <button onClick={() => { setMenuOpen(false); onClick(); }} className={clsx("w-full flex items-center gap-2 text-left px-3 py-2 text-body hover:bg-ink/[0.06] cursor-pointer", className)}>{label}</button>
   );
 
   return (
@@ -198,15 +198,15 @@ export function InventoryPage({ navigate }: { navigate: (p: Page) => void }) {
       {managing === "categories" && <ListManagerModal title="Categories" noun="Category" placeholder="New category" entries={categories} create={API.inventory.createCategory} update={API.inventory.updateCategory} onClose={() => setManaging(null)} onChanged={fetchAll} />}
 
       <div className="flex items-center justify-between gap-3 mb-4 md:mb-6 flex-wrap">
-        <div><h1 className="text-white font-extrabold text-2xl md:text-3xl tracking-tight">Inventory</h1><p className="text-[#8b949e] text-body mt-0.5">Materials for projects · {products.length} product{products.length === 1 ? "" : "s"}</p></div>
+        <div><h1 className="text-ink font-extrabold text-2xl md:text-3xl tracking-tight">Inventory</h1><p className="text-muted text-body mt-0.5">Materials for projects · {products.length} product{products.length === 1 ? "" : "s"}</p></div>
         <div className="flex items-center gap-2">
-          {!tech && <button onClick={() => setAdding(true)} className="flex items-center gap-1.5 h-8 px-3 rounded-xl text-[#c9d1d9] hover:text-white text-body font-bold cursor-pointer" style={G.btn}><Plus className="w-3.5 h-3.5" /> Add item</button>}
+          {!tech && <button onClick={() => setAdding(true)} className="flex items-center gap-1.5 h-8 px-3 rounded-xl text-fg-2 hover:text-ink text-body font-bold cursor-pointer" style={G.btn}><Plus className="w-3.5 h-3.5" /> Add item</button>}
           <div className="relative">
-            <button onClick={() => setMenuOpen((o) => !o)} className="flex items-center gap-1.5 h-8 px-3 rounded-xl text-[#c9d1d9] hover:text-white text-body font-bold cursor-pointer" style={G.btn}><MoreHorizontal className="w-4 h-4" /> More</button>
+            <button onClick={() => setMenuOpen((o) => !o)} className="flex items-center gap-1.5 h-8 px-3 rounded-xl text-fg-2 hover:text-ink text-body font-bold cursor-pointer" style={G.btn}><MoreHorizontal className="w-4 h-4" /> More</button>
             {menuOpen && (
               <>
                 <div className="fixed inset-0 z-40" onClick={() => setMenuOpen(false)} />
-                <div className="absolute right-0 top-full mt-1 z-50 w-56 rounded-xl overflow-hidden py-1" style={{ background: "#0d1117", border: "1px solid rgba(255,255,255,0.12)" }}>
+                <div className="absolute right-0 top-full mt-1 z-50 w-56 rounded-xl overflow-hidden py-1" style={{ background: "var(--color-canvas)", border: "1px solid rgba(var(--ink),0.12)" }}>
                   {menuItem(<><Download className="w-3.5 h-3.5" /> Export CSV</>, exportCsv)}
                   {!tech && menuItem(<><FileUp className="w-3.5 h-3.5" /> Import CSV</>, () => setImporting(true))}
                   {!tech && menuItem(<><Tags className="w-3.5 h-3.5" /> Manage lists: categories</>, () => setManaging("categories"))}
@@ -221,27 +221,27 @@ export function InventoryPage({ navigate }: { navigate: (p: Page) => void }) {
 
       {procurementMoved && !tech && (
         <div className="rounded-2xl p-4 mb-4 flex items-center justify-between gap-3 flex-wrap" style={G.card}>
-          <p className="text-[#c9d1d9] text-body"><span className="text-white font-extrabold">Procurement has moved.</span> Every order is now on the Procurement page, in the main menu.</p>
+          <p className="text-fg-2 text-body"><span className="text-ink font-extrabold">Procurement has moved.</span> Every order is now on the Procurement page, in the main menu.</p>
           <button onClick={() => navigate("procurement")} className="h-9 px-4 rounded-xl text-white text-body font-bold cursor-pointer" style={{ background: "#3b82f6" }}>Open Procurement</button>
         </div>
       )}
 
       <div data-tour="inv-tabs" className="flex gap-1 mb-3 overflow-x-auto">
-        {([{ id: "all", label: "All", color: "#e6edf3" }, ...STATUS_GROUPS] as { id: Tab; label: string; color: string }[]).map((t) => (
-          <button key={t.id} onClick={() => setTab(t.id)} className={clsx("h-9 px-3 rounded-xl text-body font-bold whitespace-nowrap cursor-pointer flex items-center gap-1.5", tab === t.id ? "text-white bg-white/[0.10]" : "text-[#8b949e] hover:text-white")}>
-            {t.label}<span className="px-1.5 rounded-md text-meta font-extrabold" style={{ color: t.color, background: "rgba(255,255,255,0.06)" }}>{tabCounts[t.id]}</span>
+        {([{ id: "all", label: "All", color: "var(--color-fg)" }, ...STATUS_GROUPS] as { id: Tab; label: string; color: string }[]).map((t) => (
+          <button key={t.id} onClick={() => setTab(t.id)} className={clsx("h-9 px-3 rounded-xl text-body font-bold whitespace-nowrap cursor-pointer flex items-center gap-1.5", tab === t.id ? "text-ink bg-ink/[0.10]" : "text-muted hover:text-ink")}>
+            {t.label}<span className="px-1.5 rounded-md text-meta font-extrabold" style={{ color: t.color, background: "rgba(var(--ink),0.06)" }}>{tabCounts[t.id]}</span>
           </button>
         ))}
       </div>
 
       <div data-tour="inv-filters" className="mb-4 space-y-2">
         <div className="flex items-center gap-2 flex-wrap">
-          <div className="relative flex-1 min-w-[180px] max-w-md"><Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[#8b949e]" /><input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search name, model, serial, MAC, part #…" className="h-9 rounded-xl pl-9 w-full text-[14px] text-[#e6edf3] focus:outline-none" style={G.input} /></div>
+          <div className="relative flex-1 min-w-[180px] max-w-md"><Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted" /><input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search name, model, serial, MAC, part #…" className="h-9 rounded-xl pl-9 w-full text-[14px] text-fg focus:outline-none" style={G.input} /></div>
           <select value={locationFilter} onChange={(e) => setLocationFilter(e.target.value)} className="h-9 rounded-xl px-2 text-body cursor-pointer" style={selectStyle} aria-label="Location">
             <option value="all">All locations</option>
             {locations.map((l) => <option key={l.id} value={l.id}>{l.name}{l.archived ? " (archived)" : ""}</option>)}
           </select>
-          <button onClick={() => setMoreFilters((o) => !o)} className={clsx("flex items-center gap-1.5 h-9 px-3 rounded-xl text-body font-bold cursor-pointer", moreFilters || extraFilters ? "text-white" : "text-[#c9d1d9]")} style={G.btn}><SlidersHorizontal className="w-3.5 h-3.5" /> More filters{extraFilters ? ` (${extraFilters})` : ""}</button>
+          <button onClick={() => setMoreFilters((o) => !o)} className={clsx("flex items-center gap-1.5 h-9 px-3 rounded-xl text-body font-bold cursor-pointer", moreFilters || extraFilters ? "text-ink" : "text-fg-2")} style={G.btn}><SlidersHorizontal className="w-3.5 h-3.5" /> More filters{extraFilters ? ` (${extraFilters})` : ""}</button>
         </div>
         {moreFilters && (
           <div className="flex items-center gap-2 flex-wrap rounded-xl p-2" style={G.subtle}>
@@ -253,9 +253,9 @@ export function InventoryPage({ navigate }: { navigate: (p: Page) => void }) {
               <option value="all">Any project</option>
               {projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
             </select>
-            <button onClick={() => setLowStockOnly((v) => !v)} className={clsx("h-8 px-3 rounded-xl text-body font-bold cursor-pointer", lowStockOnly ? "text-[#fbbf24]" : "text-[#8b949e]")} style={G.btn}>Low stock</button>
-            <button onClick={() => setWarrantyOnly((v) => !v)} className={clsx("h-8 px-3 rounded-xl text-body font-bold cursor-pointer", warrantyOnly ? "text-[#f472b6]" : "text-[#8b949e]")} style={G.btn}>Warranty ends ≤ {WARRANTY_DAYS} days</button>
-            {extraFilters > 0 && <button onClick={() => { setLowStockOnly(false); setWarrantyOnly(false); setCategoryFilter("all"); setProjectFilter("all"); }} className="h-8 px-2 text-[#8b949e] hover:text-white text-body cursor-pointer">Clear</button>}
+            <button onClick={() => setLowStockOnly((v) => !v)} className={clsx("h-8 px-3 rounded-xl text-body font-bold cursor-pointer", lowStockOnly ? "text-c-amber-400" : "text-muted")} style={G.btn}>Low stock</button>
+            <button onClick={() => setWarrantyOnly((v) => !v)} className={clsx("h-8 px-3 rounded-xl text-body font-bold cursor-pointer", warrantyOnly ? "text-c-pink-400" : "text-muted")} style={G.btn}>Warranty ends ≤ {WARRANTY_DAYS} days</button>
+            {extraFilters > 0 && <button onClick={() => { setLowStockOnly(false); setWarrantyOnly(false); setCategoryFilter("all"); setProjectFilter("all"); }} className="h-8 px-2 text-muted hover:text-ink text-body cursor-pointer">Clear</button>}
           </div>
         )}
       </div>
@@ -264,20 +264,20 @@ export function InventoryPage({ navigate }: { navigate: (p: Page) => void }) {
         <EmptyState icon={PackageOpen} title="No inventory yet" description={tech ? "Stock arrives here on its own when an order is received." : "Stock arrives here on its own when an order is received on the Procurement page."} action={tech ? undefined : { label: "Open Procurement", onClick: () => navigate("procurement") }} />
       ) : products.length === 0 ? <EmptyState icon={Search} title="Nothing matches" description="Try another tab, or adjust the search or filters." /> : (
         <div className="rounded-2xl overflow-hidden" style={G.card}>
-          <div className="flex items-center gap-2 px-3 py-2 text-[#8b949e] text-meta" style={{ borderBottom: "1px solid rgba(255,255,255,0.06)" }}>{checkbox(shownIds, "Select all shown")} Select all shown</div>
+          <div className="flex items-center gap-2 px-3 py-2 text-muted text-meta" style={{ borderBottom: "1px solid rgba(var(--ink),0.06)" }}>{checkbox(shownIds, "Select all shown")} Select all shown</div>
           {products.map((p) => {
             const open = expanded.has(p.key);
             const first = p.all.find((i) => itemPhoto(i)) ?? p.all[0];
             const counts = productCounts(p.all);
             return (
-              <div key={p.key} style={{ borderBottom: "1px solid rgba(255,255,255,0.05)" }}>
-                <div data-tour="inv-row" onClick={() => toggleProduct(p.key)} className="flex items-center gap-3 px-3 py-2.5 cursor-pointer hover:bg-white/[0.03]">
+              <div key={p.key} style={{ borderBottom: "1px solid rgba(var(--ink),0.05)" }}>
+                <div data-tour="inv-row" onClick={() => toggleProduct(p.key)} className="flex items-center gap-3 px-3 py-2.5 cursor-pointer hover:bg-ink/[0.03]">
                   {checkbox(p.shown.map((i) => i.id), `Select all ${p.title}`)}
-                  {open ? <ChevronDown className="w-4 h-4 text-[#8b949e] flex-shrink-0" /> : <ChevronRight className="w-4 h-4 text-[#8b949e] flex-shrink-0" />}
+                  {open ? <ChevronDown className="w-4 h-4 text-muted flex-shrink-0" /> : <ChevronRight className="w-4 h-4 text-muted flex-shrink-0" />}
                   {thumb(first)}
                   <div className="min-w-0 flex-1">
-                    <p className="text-white text-[14px] font-extrabold truncate">{p.title} <DemoChip show={p.all.some((i) => i.isDemo)} /></p>
-                    <p className="text-[#8b949e] text-meta truncate">{[first.category, countsInWords(counts)].filter(Boolean).join(" · ")}</p>
+                    <p className="text-ink text-[14px] font-extrabold truncate">{p.title} <DemoChip show={p.all.some((i) => i.isDemo)} /></p>
+                    <p className="text-muted text-meta truncate">{[first.category, countsInWords(counts)].filter(Boolean).join(" · ")}</p>
                   </div>
                   {p.all.some(isLowStock) && badge("Low stock", "#fbbf24", "rgba(245,158,11,0.15)")}
                   {counts.attention > 0 && <span title="Needs attention"><AlertTriangle className="w-4 h-4 text-rose-400 flex-shrink-0" /></span>}
@@ -290,12 +290,12 @@ export function InventoryPage({ navigate }: { navigate: (p: Page) => void }) {
       )}
 
       {selected.size > 0 && (
-        <div className="fixed bottom-4 inset-x-3 md:inset-x-auto md:left-1/2 md:-translate-x-1/2 z-[300] flex items-center gap-2 p-2 rounded-2xl flex-wrap" style={{ ...G.liquidGlass, background: "rgba(7,12,26,0.95)" }}>
-          <span className="text-white text-body font-bold px-2 whitespace-nowrap">{selected.size} selected</span>
+        <div className="fixed bottom-4 inset-x-3 md:inset-x-auto md:left-1/2 md:-translate-x-1/2 z-[300] flex items-center gap-2 p-2 rounded-2xl flex-wrap" style={{ ...G.liquidGlass, background: "rgba(var(--panel),0.95)" }}>
+          <span className="text-ink text-body font-bold px-2 whitespace-nowrap">{selected.size} selected</span>
           {!tech && <button onClick={() => setBatch("reserve")} className="flex items-center gap-1.5 h-9 px-3 rounded-xl text-white text-body font-extrabold cursor-pointer" style={{ background: "#8b5cf6" }}><FolderInput className="w-3.5 h-3.5" /> Assign to project</button>}
           <button onClick={() => setBatch("check_in")} className="flex items-center gap-1.5 h-9 px-3 rounded-xl text-white text-body font-extrabold cursor-pointer" style={{ background: "#10b981" }}><Undo2 className="w-3.5 h-3.5" /> Return to storage</button>
           <button onClick={() => setBatch("mark_defective")} className="flex items-center gap-1.5 h-9 px-3 rounded-xl text-white text-body font-extrabold cursor-pointer" style={{ background: "#e11d48" }}><AlertTriangle className="w-3.5 h-3.5" /> Report a problem</button>
-          <button onClick={() => setSelected(new Set())} className="w-9 h-9 rounded-xl flex items-center justify-center cursor-pointer" style={G.btn} aria-label="Clear selection"><X className="w-4 h-4 text-[#8b949e]" /></button>
+          <button onClick={() => setSelected(new Set())} className="w-9 h-9 rounded-xl flex items-center justify-center cursor-pointer" style={G.btn} aria-label="Clear selection"><X className="w-4 h-4 text-muted" /></button>
         </div>
       )}
     </div>

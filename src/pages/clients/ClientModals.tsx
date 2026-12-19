@@ -11,17 +11,17 @@ import { ClientLogoFields, logoDraftOf, logoInputOf, type LogoDraft } from "./Cl
 
 export const apiErrorText = (err: unknown, fallback: string) => (err instanceof ApiError ? (err.body as { error?: string } | null)?.error : null) || fallback;
 
-export const inputCls = "w-full h-9 rounded-xl px-3 text-[14px] text-white placeholder:text-[#8b949e] focus:outline-none";
-const labelCls = "block text-[#8b949e] text-label font-extrabold uppercase tracking-widest mb-1";
+export const inputCls = "w-full h-9 rounded-xl px-3 text-[14px] text-ink placeholder:text-muted focus:outline-none";
+const labelCls = "block text-muted text-label font-extrabold uppercase tracking-widest mb-1";
 
 export function Modal({ title, onClose, children, width = 480 }: { title: string; onClose: () => void; children: React.ReactNode; width?: number }) {
   return (
     <div className="fixed inset-0 z-[400] flex items-center justify-center p-4" onClick={onClose}>
       <div className="absolute inset-0" style={{ background: "rgba(0,0,0,0.65)", backdropFilter: "blur(8px)" }} />
-      <motion.div initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }} transition={{ type: "spring", damping: 26, stiffness: 360 }} onClick={(e) => e.stopPropagation()} className="relative z-10 w-full max-h-[90vh] overflow-y-auto rounded-2xl p-5" style={{ ...G.liquidGlass, maxWidth: width, background: "rgba(7,12,26,0.94)" }}>
+      <motion.div initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }} transition={{ type: "spring", damping: 26, stiffness: 360 }} onClick={(e) => e.stopPropagation()} className="relative z-10 w-full max-h-[90vh] overflow-y-auto rounded-2xl p-5" style={{ ...G.liquidGlass, maxWidth: width, background: "rgba(var(--panel),0.94)" }}>
         <div className="flex items-center justify-between mb-4">
-          <h3 className="text-white text-[16px] font-extrabold">{title}</h3>
-          <button onClick={onClose} className="w-8 h-8 rounded-lg flex items-center justify-center hover:bg-white/[0.08] cursor-pointer"><X className="w-4 h-4 text-[#8b949e]" /></button>
+          <h3 className="text-ink text-[16px] font-extrabold">{title}</h3>
+          <button onClick={onClose} className="w-8 h-8 rounded-lg flex items-center justify-center hover:bg-ink/[0.08] cursor-pointer"><X className="w-4 h-4 text-muted" /></button>
         </div>
         {children}
       </motion.div>
@@ -43,10 +43,10 @@ export const slaDraftError = (d: SlaDraft) => (!d.has ? null : !d.start ? "Enter
 export function SlaFields({ value, onChange }: { value: SlaDraft; onChange: (d: SlaDraft) => void }) {
   return (
     <div className="space-y-2">
-      <p className="text-white text-body font-extrabold">Does this client have a maintenance SLA?</p>
+      <p className="text-ink text-body font-extrabold">Does this client have a maintenance SLA?</p>
       <div className="flex gap-2">
         {([[false, "No"], [true, "Yes"]] as const).map(([v, label]) => (
-          <button key={label} type="button" onClick={() => onChange({ ...value, has: v })} className={clsx("h-8 px-4 rounded-lg text-body font-bold cursor-pointer", value.has === v ? "text-white" : "text-[#8b949e]")} style={value.has === v ? { background: "#3b82f6" } : G.btn}>{label}</button>
+          <button key={label} type="button" onClick={() => onChange({ ...value, has: v })} className={clsx("h-8 px-4 rounded-lg text-body font-bold cursor-pointer", value.has === v ? "text-ink" : "text-muted")} style={value.has === v ? { background: "#3b82f6" } : G.btn}>{label}</button>
         ))}
       </div>
       {value.has && (
@@ -54,13 +54,13 @@ export function SlaFields({ value, onChange }: { value: SlaDraft; onChange: (d: 
           <div><label className={labelCls}>Start *</label><input type="date" value={value.start} onChange={(e) => onChange({ ...value, start: e.target.value })} className={inputCls} style={G.input} /></div>
           <div><label className={labelCls}>End</label><input type="date" value={value.end} onChange={(e) => onChange({ ...value, end: e.target.value })} className={inputCls} style={G.input} /></div>
           <div><label className={labelCls}>Visits per year</label>
-            <select value={value.visitsPerYear} onChange={(e) => onChange({ ...value, visitsPerYear: Number(e.target.value) })} className={clsx(inputCls, "cursor-pointer")} style={{ ...G.input, background: "#0d1117" }}>
+            <select value={value.visitsPerYear} onChange={(e) => onChange({ ...value, visitsPerYear: Number(e.target.value) })} className={clsx(inputCls, "cursor-pointer")} style={{ ...G.input, background: "var(--color-canvas)" }}>
               {SLA_VISIT_OPTIONS.map(([n, label]) => <option key={n} value={n}>{label}</option>)}
             </select>
           </div>
         </div>
       )}
-      {value.has && <p className="text-[#8b949e] text-meta">Sent to CAMS, where it sets how often this client's devices are due for service. Leave End empty for an SLA with no end date.</p>}
+      {value.has && <p className="text-muted text-meta">Sent to CAMS, where it sets how often this client's devices are due for service. Leave End empty for an SLA with no end date.</p>}
     </div>
   );
 }
@@ -125,9 +125,9 @@ export function ClientFormModal({ client, onClose, onSaved }: { client?: ClientS
     <Modal title={editing ? "Edit client" : "Add client"} onClose={onClose} width={560}>
       <form onSubmit={submit} className="space-y-4">
         <div className="grid grid-cols-[1fr_120px] gap-3">{field(client?.fullNameNeeded ? "Full name *" : "Name *", name, setName, "e.g. Kingston Wharves Limited")}{field(codeRequired ? "Code *" : "Code", code, (v) => setCode(v.toUpperCase()), "e.g. KWL")}</div>
-        {codeRequired && <p className="text-[#8b949e] text-meta -mt-2">CAMS shows the client by its code (up to 10 letters or digits); the full name is shown there to E-Tech staff only.</p>}
+        {codeRequired && <p className="text-muted text-meta -mt-2">CAMS shows the client by its code (up to 10 letters or digits); the full name is shown there to E-Tech staff only.</p>}
         <div>
-          <p className="text-white text-body font-extrabold mb-2">Contacts</p>
+          <p className="text-ink text-body font-extrabold mb-2">Contacts</p>
           <div className="space-y-2">
             {contacts.map((c, i) => (
               <div key={i} className="rounded-xl p-2.5 space-y-2" style={G.subtle}>
@@ -138,7 +138,7 @@ export function ClientFormModal({ client, onClose, onSaved }: { client?: ClientS
                   <input value={c.phone || ""} onChange={(e) => setContact(i, { phone: e.target.value })} placeholder="Phone" className={inputCls} style={G.input} />
                 </div>
                 <div className="flex items-center justify-between gap-2">
-                  <label className="flex items-center gap-1.5 text-meta text-[#c9d1d9] cursor-pointer" title="Change orders sent to this client are emailed to the contacts ticked here (or to every contact with an email when none is ticked)."><input type="checkbox" checked={!!c.approver} onChange={(e) => setContact(i, { approver: e.target.checked })} /> Receives approval requests</label>
+                  <label className="flex items-center gap-1.5 text-meta text-fg-2 cursor-pointer" title="Change orders sent to this client are emailed to the contacts ticked here (or to every contact with an email when none is ticked)."><input type="checkbox" checked={!!c.approver} onChange={(e) => setContact(i, { approver: e.target.checked })} /> Receives approval requests</label>
                   <button type="button" onClick={() => setContacts(contacts.filter((_, j) => j !== i))} className="text-rose-400 text-meta cursor-pointer flex items-center gap-1"><Trash2 className="w-3 h-3" /> Remove</button>
                 </div>
               </div>
@@ -150,7 +150,7 @@ export function ClientFormModal({ client, onClose, onSaved }: { client?: ClientS
         <ClientLogoFields clientId={client?.id} value={logos} onChange={setLogos} />
         {!editing && (
           <div>
-            <p className="text-white text-body font-extrabold mb-2">Sites</p>
+            <p className="text-ink text-body font-extrabold mb-2">Sites</p>
             <div className="space-y-2">
               {sites.map((s, i) => (
                 <div key={i} className="grid grid-cols-[1fr_1fr_auto] gap-2 items-end">
@@ -167,18 +167,18 @@ export function ClientFormModal({ client, onClose, onSaved }: { client?: ClientS
         )}
         {!editing && (
           <div>
-            <label className="flex items-center gap-2 text-white text-body font-extrabold cursor-pointer"><input type="checkbox" checked={portal.on} onChange={(e) => setPortal({ ...portal, on: e.target.checked })} /> Portal users: invite the first client admin to CAMS (optional)</label>
+            <label className="flex items-center gap-2 text-ink text-body font-extrabold cursor-pointer"><input type="checkbox" checked={portal.on} onChange={(e) => setPortal({ ...portal, on: e.target.checked })} /> Portal users: invite the first client admin to CAMS (optional)</label>
             {portal.on && (
               <div className="mt-2 space-y-2">
                 <div className="grid grid-cols-2 gap-2">{field("First name *", portal.firstName, (v) => setPortal({ ...portal, firstName: v }))}{field("Last name *", portal.lastName, (v) => setPortal({ ...portal, lastName: v }))}</div>
                 {field("Email *", portal.email, (v) => setPortal({ ...portal, email: v }), "name@client.com", "email")}
-                <p className="text-[#8b949e] text-meta">The client is created in CAMS and CAMS emails them an invite to set their password. More people can be added later from Portal users.</p>
+                <p className="text-muted text-meta">The client is created in CAMS and CAMS emails them an invite to set their password. More people can be added later from Portal users.</p>
               </div>
             )}
           </div>
         )}
         <div className="flex gap-2 pt-1">
-          <button type="button" onClick={onClose} className="flex-1 h-10 rounded-xl text-[#8b949e] text-[14px] font-bold cursor-pointer" style={G.btn}>Cancel</button>
+          <button type="button" onClick={onClose} className="flex-1 h-10 rounded-xl text-muted text-[14px] font-bold cursor-pointer" style={G.btn}>Cancel</button>
           <button type="submit" disabled={!name.trim() || saving} className="flex-1 h-10 rounded-xl text-white text-[14px] font-extrabold cursor-pointer disabled:opacity-40 flex items-center justify-center gap-1.5" style={{ background: "#3b82f6" }}>{saving && <Loader2 className="w-3.5 h-3.5 animate-spin" />}{editing ? "Save" : "Add client"}</button>
         </div>
       </form>

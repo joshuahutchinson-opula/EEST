@@ -51,22 +51,22 @@ export function HandoverPackCard({ projectId }: { projectId: string }) {
         <div className="flex items-start gap-3 min-w-0">
           <div className="w-9 h-9 rounded-xl flex items-center justify-center flex-shrink-0" style={{ background: "rgba(59,130,246,0.15)" }}><Package className="w-4.5 h-4.5 text-blue-400" /></div>
           <div className="min-w-0">
-            <p className="text-white text-[15px] font-extrabold">Handover Pack{s.isDemo && <span className="ml-2 text-amber-300 text-meta font-bold">Sample (demo project)</span>}</p>
-            <p className="text-[#8b949e] text-meta">
+            <p className="text-ink text-[15px] font-extrabold">Handover Pack{s.isDemo && <span className="ml-2 text-amber-300 text-meta font-bold">Sample (demo project)</span>}</p>
+            <p className="text-muted text-meta">
               {s.building ? "Building…" : s.exists
                 ? `Built ${when(s.builtAt)} · ${s.pages} pages · PDF ${size(s.pdfBytes)} · ZIP ${size(s.zipBytes)}${s.photos ? ` · ${s.photos} photo${s.photos === 1 ? "" : "s"}` : ""}`
                 : s.isDemo ? "Demo projects get a handover pack only when you build one." : s.auto ? "Not built yet: it's built automatically within a few minutes." : "This project was complete before handover packs, so build it when you're ready."}
             </p>
             {s.exists && s.stale && !s.building && <p className="text-amber-300 text-meta">Something in it has changed{s.auto ? ": it's rebuilt automatically within a few minutes" : ""}.</p>}
             {s.error && <p className="text-rose-400 text-meta">The last build failed: {s.error}</p>}
-            {s.exists && <p className="text-[#8b949e] text-meta">{s.released ? (s.isDemo ? "Released: shown in CAMS while the client's demo switch is on." : `Released to the client in CAMS${s.emailedAt ? `; they were emailed ${when(s.emailedAt)}` : ""}.`) : "Hidden from the client."}</p>}
+            {s.exists && <p className="text-muted text-meta">{s.released ? (s.isDemo ? "Released: shown in CAMS while the client's demo switch is on." : `Released to the client in CAMS${s.emailedAt ? `; they were emailed ${when(s.emailedAt)}` : ""}.`) : "Hidden from the client."}</p>}
           </div>
         </div>
         <div className="flex items-center gap-2 flex-wrap">
           {s.exists && <button onClick={() => open("pdf")} disabled={!!busy} className={btn} style={G.btn}><Eye className="w-3.5 h-3.5" /> Preview</button>}
           {s.exists && <button onClick={() => open("zip")} disabled={!!busy} className={btn} style={G.btn}><FileArchive className="w-3.5 h-3.5" /> {busy === "zip" ? "Downloading…" : "Photos & documents (ZIP)"}</button>}
           <button onClick={build} disabled={!!busy || s.building} className={btn} style={G.btn}>{s.exists ? <RefreshCw className={`w-3.5 h-3.5 ${busy === "build" ? "animate-spin" : ""}`} /> : <Download className="w-3.5 h-3.5" />} {busy === "build" ? "Building…" : s.exists ? "Rebuild" : "Build now"}</button>
-          <label className="flex items-center gap-1.5 text-[#c9d1d9] text-body font-bold cursor-pointer" title="On: the client can download it from the project in CAMS">
+          <label className="flex items-center gap-1.5 text-fg-2 text-body font-bold cursor-pointer" title="On: the client can download it from the project in CAMS">
             <input type="checkbox" checked={s.released} disabled={busy === "release"} onChange={(e) => release(e.target.checked)} className="cursor-pointer" /> Release to client
           </label>
         </div>

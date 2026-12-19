@@ -9,6 +9,164 @@
   --text-meta: 0.75rem;  /* 12px: timestamps, hints, badges, secondary lines */
   --text-body: 0.8125rem; /* 13px: table rows and body text (14px+ stays as it is) */
   --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif, "Apple Color Emoji", "Segoe UI Emoji";
+
+  /* EEST-052 theme tokens. These are the Dark values: exactly the colours the pages used before,
+     so Dark looks the same. Light and Jet Black override them below. */
+  --color-ink: #ffffff;      /* page text that was white, and white tints (bg-ink/[0.06]) */
+  --color-fg: #e6edf3;
+  --color-fg-2: #c9d1d9;
+  --color-fg-3: #a3acb9;
+  --color-muted: #8b949e;
+  --color-faint: #6e7681;
+  --color-faint-2: #484f58;
+  --color-line: #30363d;
+  --color-canvas: #0d1117;
+  --color-surface: #161b22;
+  --color-ground: #05070d;
+  --color-c-blue-500: #3b82f6;
+  --color-c-link: #58a6ff;
+  --color-c-blue-400: #60a5fa;
+  --color-c-blue-300: #93c5fd;
+  --color-c-series-1: #338ced;
+  --color-c-series-2: #e76624;
+  --color-c-emerald-500: #10b981;
+  --color-c-emerald-400: #34d399;
+  --color-c-green-400: #4ade80;
+  --color-c-violet-500: #8b5cf6;
+  --color-c-violet-400: #a78bfa;
+  --color-c-purple-400: #c084fc;
+  --color-c-amber-400: #fbbf24;
+  --color-c-amber-500: #f59e0b;
+  --color-c-yellow-400: #facc15;
+  --color-c-yellow-500: #eab308;
+  --color-c-amber-600: #d97706;
+  --color-c-red-400: #f87171;
+  --color-c-rose-500: #f43f5e;
+  --color-c-rose-600: #e11d48;
+  --color-c-rose-400: #fb7185;
+  --color-c-rose-300: #fda4af;
+  --color-c-pink-400: #f472b6;
+  --color-c-cyan-400: #22d3ee;
+  --color-c-cyan-500: #06b6d4;
+  --color-c-teal-500: #14b8a6;
+  --color-c-teal-400: #2dd4bf;
+  --color-c-orange-500: #f97316;
+  --color-c-orange-400: #fb923c;
+  --color-c-slate-400: #94a3b8;
+  --color-c-slate-500: #64748b;
+  --color-c-slate-600: #475569;
+  --color-c-blue-tint: #1f3a5f;   /* filled procurement stage circles */
+  --color-th: #1a1f27;            /* Forecast table headings */
+  --color-th-money: #1b2433;
+}
+
+/* Colours used inside rgba() and styles. Dark (the default). */
+:root {
+  --ink: 255,255,255;        /* rgba(var(--ink),a): the white tints and borders of the glass look */
+  --panel: 7,12,26;          /* rgba(var(--panel),a): menus, popovers, modals, toasts */
+  --glass-card: rgba(255,255,255,0.055);
+  --glass-subtle: rgba(255,255,255,0.03);
+  --glass-input: rgba(255,255,255,0.06);
+  --glass-btn: rgba(255,255,255,0.07);
+  --glass-liquid: rgba(255,255,255,0.06);
+  --scheme: dark;            /* native controls: date pickers, selects, checkboxes */
+  --scroll-thumb: rgba(255, 255, 255, 0.18);
+  --scroll-thumb-hover: rgba(255, 255, 255, 0.3);
+  --canvas-rgb: 13,17,23;
+  --shadow-k: 1;             /* rgba(0,0,0,calc(a*var(--shadow-k))): shadows, softer on Light */
+}
+
+/* Light: CAMS's Light palette (page #f0f2f5, white cards, text #1a1a2e). Text and icons keep at
+   least 4.5:1 on their backgrounds, so the -200..-400 text shades become their dark counterparts. */
+html.light-theme {
+  --color-background: #f0f2f5;
+  --color-foreground: #1a1a2e;
+  --color-ink: #1a1a2e;
+  --color-fg: #1a1a2e;
+  --color-fg-2: #24292f;
+  --color-fg-3: #3d4651;
+  --color-muted: #57606a;
+  --color-faint: #636c76;
+  --color-faint-2: #8c959f;
+  --color-line: #d0d7de;
+  --color-canvas: #ffffff;
+  --color-surface: #ffffff;
+  --color-ground: #f0f2f5;
+  --color-c-blue-500: #2563eb;
+  --color-c-link: #0969da;
+  --color-c-blue-400: #1d4ed8;
+  --color-c-blue-300: #1e40af;
+  --color-c-emerald-500: #047857;
+  --color-c-emerald-400: #047857;
+  --color-c-green-400: #15803d;
+  --color-c-violet-500: #6d28d9;
+  --color-c-violet-400: #6d28d9;
+  --color-c-purple-400: #7e22ce;
+  --color-c-amber-400: #b45309;
+  --color-c-amber-500: #b45309;
+  --color-c-yellow-400: #a16207;
+  --color-c-yellow-500: #a16207;
+  --color-c-amber-600: #b45309;
+  --color-c-red-400: #b91c1c;
+  --color-c-rose-500: #be123c;
+  --color-c-rose-600: #be123c;
+  --color-c-rose-400: #be123c;
+  --color-c-rose-300: #9f1239;
+  --color-c-pink-400: #be185d;
+  --color-c-cyan-400: #0e7490;
+  --color-c-cyan-500: #0e7490;
+  --color-c-teal-500: #0f766e;
+  --color-c-teal-400: #0f766e;
+  --color-c-orange-500: #c2410c;
+  --color-c-orange-400: #c2410c;
+  --color-c-slate-400: #475569;
+  --color-c-slate-500: #475569;
+  --color-c-slate-600: #334155;
+  --color-blue-200: #1e3a8a; --color-blue-300: #1e40af; --color-blue-400: #1d4ed8;
+  --color-sky-300: #075985; --color-sky-400: #0369a1;
+  --color-cyan-300: #155e75; --color-cyan-400: #0e7490;
+  --color-teal-300: #115e59; --color-teal-400: #0f766e;
+  --color-emerald-200: #065f46; --color-emerald-300: #065f46; --color-emerald-400: #047857;
+  --color-green-300: #166534; --color-green-400: #15803d;
+  --color-amber-200: #78350f; --color-amber-300: #92400e; --color-amber-400: #b45309;
+  --color-yellow-200: #713f12; --color-yellow-300: #854d0e; --color-yellow-400: #a16207;
+  --color-orange-300: #9a3412; --color-orange-400: #c2410c;
+  --color-red-300: #991b1b; --color-red-400: #b91c1c;
+  --color-rose-200: #881337; --color-rose-300: #9f1239; --color-rose-400: #be123c;
+  --color-pink-300: #9d174d; --color-pink-400: #be185d;
+  --color-violet-300: #5b21b6; --color-violet-400: #6d28d9;
+  --color-purple-300: #6b21a8; --color-purple-400: #7e22ce;
+  --color-slate-300: #334155; --color-slate-400: #475569; --color-slate-500: #475569;
+  --ink: 26,26,46;
+  --panel: 255,255,255;
+  --glass-card: rgba(255,255,255,0.85);
+  --glass-subtle: rgba(255,255,255,0.6);
+  --glass-input: #ffffff;
+  --glass-btn: rgba(255,255,255,0.9);
+  --glass-liquid: rgba(255,255,255,0.85);
+  --scheme: light;
+  --scroll-thumb: rgba(0, 0, 0, 0.25);
+  --scroll-thumb-hover: rgba(0, 0, 0, 0.4);
+  --canvas-rgb: 255,255,255;
+  --shadow-k: 0.25;
+  --color-c-blue-tint: #dbeafe;
+  --color-th: #eef0f3;
+  --color-th-money: #e6edf8;
+}
+
+/* Jet Black: CAMS's Jet Black (pure black page and surfaces); text and accents as Dark. */
+html.jet-black-theme {
+  --color-background: #000000;
+  --color-ground: #000000;
+  --color-canvas: #0a0a0a;
+  --color-surface: #0a0a0c;
+  --panel: 0,0,0;
+  --glass-card: rgba(255,255,255,0.04);
+  --glass-subtle: rgba(255,255,255,0.025);
+  --glass-input: rgba(255,255,255,0.05);
+  --glass-btn: rgba(255,255,255,0.06);
+  --glass-liquid: rgba(255,255,255,0.05);
+  --canvas-rgb: 10,10,10;
 }
 
 html, body, #root {
@@ -22,13 +180,13 @@ body {
   margin: 0;
 }
 
-/* Scrollbars (F33): thin, dark and rounded, shown only while the scrolling area is hovered. */
+/* Scrollbars (F33): thin and rounded, shown only while the scrolling area is hovered. Colours follow the theme (EEST-052). */
 * {
   scrollbar-width: thin;
   scrollbar-color: transparent transparent;
 }
 *:hover {
-  scrollbar-color: rgba(255, 255, 255, 0.18) transparent;
+  scrollbar-color: var(--scroll-thumb) transparent;
 }
 ::-webkit-scrollbar {
   width: 8px;
@@ -43,8 +201,8 @@ body {
   border-radius: 999px;
 }
 *:hover::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.18);
+  background: var(--scroll-thumb);
 }
 *:hover::-webkit-scrollbar-thumb:hover {
-  background: rgba(255, 255, 255, 0.3);
+  background: var(--scroll-thumb-hover);
 }

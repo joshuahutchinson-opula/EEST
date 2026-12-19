@@ -50,8 +50,8 @@ export function AsBuiltModal({ deviceName, value, onSave, onClose, camsKind, cam
   const [doorDetail, setDoorDetail] = useState({ doorSwing: firstDoor?.doorSwing ?? "", accessType: firstDoor?.accessType ?? "", antiPassback: firstDoor?.antiPassback ?? "" });
   const detailKeys: (keyof CamsDetails)[] = !camsDetails ? [] : camsKind === "camera" ? CAMERA_FIELDS.map((f) => f.key) : camsKind === "door" ? ["reader", "lockType", "controllerType"] : [];
   const [details, setDetails] = useState<Partial<CamsDetails>>(() => Object.fromEntries(detailKeys.map((k) => [k, camsDetails?.[k] ?? ""])));
-  const input = "mt-1 w-full h-9 rounded-lg px-3 text-body text-white";
-  const selectStyle = { ...G.input, background: "#0d1117", colorScheme: "dark" as const };
+  const input = "mt-1 w-full h-9 rounded-lg px-3 text-body text-ink";
+  const selectStyle = { ...G.input, background: "var(--color-canvas)", colorScheme: "var(--scheme)" };
   const chosen = part === "controller" ? doorNames : typed.trim() ? [typed.trim()] : [];
   // The door's details when this part has exactly one door; picking a known door shows its details.
   const pickDoor = (name: string) => {
@@ -76,44 +76,44 @@ export function AsBuiltModal({ deviceName, value, onSave, onClose, camsKind, cam
       <div className="absolute inset-0" style={{ background: "rgba(0,0,0,0.65)", backdropFilter: "blur(8px)" }} />
       <motion.div initial={{ opacity: 0, scale: 0.93 }} animate={{ opacity: 1, scale: 1 }} onClick={(e) => e.stopPropagation()} className="relative z-10 w-full max-w-[460px] max-h-[90vh] overflow-y-auto rounded-2xl p-6 space-y-3" style={G.liquidGlass}>
         <div className="flex items-center justify-between">
-          <div><h3 className="text-white text-[16px] font-extrabold">As-built details</h3><p className="text-[#8b949e] text-meta">{deviceName}</p></div>
-          <button onClick={onClose} className="w-8 h-8 rounded-xl flex items-center justify-center hover:bg-white/[0.08] cursor-pointer"><X className="w-4 h-4 text-[#8b949e]" /></button>
+          <div><h3 className="text-ink text-[16px] font-extrabold">As-built details</h3><p className="text-muted text-meta">{deviceName}</p></div>
+          <button onClick={onClose} className="w-8 h-8 rounded-xl flex items-center justify-center hover:bg-ink/[0.08] cursor-pointer"><X className="w-4 h-4 text-muted" /></button>
         </div>
         {FIELDS.map((f) => (
-          <label key={f.key} className="block text-[#8b949e] text-meta font-bold">{f.label}
-            <input type={f.type || "text"} value={draft[f.key] ?? ""} placeholder={f.placeholder} onChange={(e) => setDraft({ ...draft, [f.key]: e.target.value })} className={input} style={{ ...G.input, colorScheme: "dark" }} />
+          <label key={f.key} className="block text-muted text-meta font-bold">{f.label}
+            <input type={f.type || "text"} value={draft[f.key] ?? ""} placeholder={f.placeholder} onChange={(e) => setDraft({ ...draft, [f.key]: e.target.value })} className={input} style={{ ...G.input, colorScheme: "var(--scheme)" }} />
           </label>
         ))}
         {isDoorPart && (
           <div className="space-y-2 pt-1">
-            <p className="text-white text-body font-bold">Door <span className="text-[#8b949e] text-meta font-normal">(fills in the door's record in CAMS)</span></p>
-            <label className="block text-[#8b949e] text-meta font-bold">This device is the door's
+            <p className="text-ink text-body font-bold">Door <span className="text-muted text-meta font-normal">(fills in the door's record in CAMS)</span></p>
+            <label className="block text-muted text-meta font-bold">This device is the door's
               <select value={part} onChange={(e) => changePart(e.target.value as DoorPart)} className={`${input} cursor-pointer`} style={selectStyle}>
                 {PARTS.map((p) => <option key={p.value} value={p.value}>{p.label}</option>)}
               </select>
             </label>
             {part === "controller" ? (
               <div className="space-y-1.5">
-                <p className="text-[#8b949e] text-meta font-bold">Doors it serves</p>
+                <p className="text-muted text-meta font-bold">Doors it serves</p>
                 <div className="flex flex-wrap gap-1.5">
                   {[...new Set([...(zoneDoors || []).map((x) => x.name), ...doorNames])].map((n) => {
                     const on = doorNames.some((x) => x.toLowerCase() === n.toLowerCase());
-                    return <button key={n} type="button" onClick={() => toggleDoor(n)} aria-pressed={on} className="h-7 px-2.5 rounded-lg text-meta font-bold cursor-pointer" style={on ? { background: "#3b82f6", color: "#fff" } : { ...G.btn, color: "#8b949e" }}>{n}</button>;
+                    return <button key={n} type="button" onClick={() => toggleDoor(n)} aria-pressed={on} className="h-7 px-2.5 rounded-lg text-meta font-bold cursor-pointer" style={on ? { background: "#3b82f6", color: "#fff" } : { ...G.btn, color: "var(--color-muted)" }}>{n}</button>;
                   })}
                 </div>
                 <div className="flex gap-2">
                   <input value={typed} onChange={(e) => setTyped(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); addTypedDoor(); } }} placeholder="New door, e.g. Server room" className={input} style={G.input} />
-                  <button type="button" onClick={addTypedDoor} className="mt-1 h-9 px-3 rounded-lg text-meta font-bold text-white cursor-pointer" style={G.btn}>Add</button>
+                  <button type="button" onClick={addTypedDoor} className="mt-1 h-9 px-3 rounded-lg text-meta font-bold text-ink cursor-pointer" style={G.btn}>Add</button>
                 </div>
               </div>
             ) : (
-              <label className="block text-[#8b949e] text-meta font-bold">Door
+              <label className="block text-muted text-meta font-bold">Door
                 <input list="asbuilt-zone-doors" value={typed} onChange={(e) => pickDoor(e.target.value)} placeholder="Pick a door at this site or type a new one" className={input} style={G.input} />
                 <datalist id="asbuilt-zone-doors">{(zoneDoors || []).map((x) => <option key={x.id} value={x.name} />)}</datalist>
               </label>
             )}
             {camsDetails && partDetail && (
-              <label className="block text-[#8b949e] text-meta font-bold">{partDetail.label}
+              <label className="block text-muted text-meta font-bold">{partDetail.label}
                 {partDetail.options
                   ? <select value={details[partDetail.key] ?? ""} onChange={(e) => setDetails({ ...details, [partDetail.key]: e.target.value })} className={`${input} cursor-pointer`} style={selectStyle}><option value="">Not set</option>{partDetail.options.map((o) => <option key={o} value={o}>{o}</option>)}</select>
                   : <input value={details[partDetail.key] ?? ""} onChange={(e) => setDetails({ ...details, [partDetail.key]: e.target.value })} placeholder="Defaults to its catalog model" className={input} style={G.input} />}
@@ -121,27 +121,27 @@ export function AsBuiltModal({ deviceName, value, onSave, onClose, camsKind, cam
             )}
             {chosen.length === 1 && (
               <div className="grid grid-cols-2 gap-x-3 gap-y-2">
-                <label className="block text-[#8b949e] text-meta font-bold">Door swing
+                <label className="block text-muted text-meta font-bold">Door swing
                   <select value={doorDetail.doorSwing} onChange={(e) => setDoorDetail({ ...doorDetail, doorSwing: e.target.value })} className={`${input} cursor-pointer`} style={selectStyle}><option value="">Not set</option>{SWINGS.map((o) => <option key={o} value={o}>{o}</option>)}</select>
                 </label>
-                <label className="block text-[#8b949e] text-meta font-bold">Access type
+                <label className="block text-muted text-meta font-bold">Access type
                   <select value={doorDetail.accessType} onChange={(e) => setDoorDetail({ ...doorDetail, accessType: e.target.value })} className={`${input} cursor-pointer`} style={selectStyle}><option value="">Not set</option>{ACCESS_TYPES.map((o) => <option key={o} value={o}>{o}</option>)}</select>
                 </label>
-                <label className="block text-[#8b949e] text-meta font-bold col-span-2">Anti-passback
+                <label className="block text-muted text-meta font-bold col-span-2">Anti-passback
                   <input value={doorDetail.antiPassback} onChange={(e) => setDoorDetail({ ...doorDetail, antiPassback: e.target.value })} className={input} style={G.input} />
                 </label>
               </div>
             )}
           </div>
         )}
-        {camsKind === "camera" && camsDetails && <p className="text-white text-body font-bold pt-1">Camera login for CAMS <span className="text-[#8b949e] text-meta font-normal">(E-Tech staff only: admins and techs, never clients or contractors)</span></p>}
+        {camsKind === "camera" && camsDetails && <p className="text-ink text-body font-bold pt-1">Camera login for CAMS <span className="text-muted text-meta font-normal">(E-Tech staff only: admins and techs, never clients or contractors)</span></p>}
         {camsKind === "camera" && camsDetails && CAMERA_FIELDS.map((f) => (
-          <label key={f.key} className="block text-[#8b949e] text-meta font-bold">{f.label}
+          <label key={f.key} className="block text-muted text-meta font-bold">{f.label}
             <input type={f.type || "text"} autoComplete="off" value={details[f.key] ?? ""} onChange={(e) => setDetails({ ...details, [f.key]: e.target.value })} className={input} style={G.input} />
           </label>
         ))}
         <div className="flex gap-2 pt-1">
-          <button onClick={onClose} className="flex-1 h-10 rounded-xl text-[#8b949e] text-[14px] font-bold cursor-pointer" style={G.btn}>Cancel</button>
+          <button onClick={onClose} className="flex-1 h-10 rounded-xl text-muted text-[14px] font-bold cursor-pointer" style={G.btn}>Cancel</button>
           <button onClick={save} className="flex-1 h-10 rounded-xl text-white text-[14px] font-extrabold cursor-pointer" style={{ background: "#3b82f6" }}>Save</button>
         </div>
       </motion.div>

@@ -225,24 +225,24 @@ export function Dashboard({ navigate }: { navigate: (p: Page) => void }) {
       {showNewProject && <NewProjectModal prefill={prefill} onClose={() => { setShowNewProject(false); setPrefill(null); }} onAdd={async (p) => { setProjects((prev) => [p, ...prev]); try { await API.projects.create(p); } catch { toast.error("Failed to create project"); fetchProjects(); } }} pipelineType={pipelineType} />}
       {progressAnim && (
         <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -20 }} className="fixed bottom-6 left-1/2 -translate-x-1/2 z-[250] px-5 py-3 rounded-2xl flex items-center gap-3" style={{ background: "rgba(16,185,129,0.95)", backdropFilter: "blur(20px)", boxShadow: "0 8px 32px rgba(16,185,129,0.4)" }}>
-          <CheckCircle2 className="w-5 h-5 text-white" />
-          <span className="text-white text-[15px] font-extrabold">Project advanced to {columns.find((c) => c.id === progressAnim.stage)?.label}</span>
+          <CheckCircle2 className="w-5 h-5 text-ink" />
+          <span className="text-ink text-[15px] font-extrabold">Project advanced to {columns.find((c) => c.id === progressAnim.stage)?.label}</span>
         </motion.div>
       )}
-      <div className="px-3 md:px-5 pt-4 md:pt-6 pb-4 md:pb-5 flex-shrink-0" style={{ borderBottom: "1px solid rgba(255,255,255,0.06)" }}>
+      <div className="px-3 md:px-5 pt-4 md:pt-6 pb-4 md:pb-5 flex-shrink-0" style={{ borderBottom: "1px solid rgba(var(--ink),0.06)" }}>
         <div className="flex items-center justify-between mb-4 md:mb-5">
           <div>
             <div className="flex items-center gap-3 mb-1">
-              <h1 className="text-white font-extrabold text-2xl md:text-3xl tracking-tight">{showForecast ? "Sales Forecast" : pipelineType === "sales" ? "Sales Pipeline" : "Project Pipeline"}</h1>
+              <h1 className="text-ink font-extrabold text-2xl md:text-3xl tracking-tight">{showForecast ? "Sales Forecast" : pipelineType === "sales" ? "Sales Pipeline" : "Project Pipeline"}</h1>
               {!tech && (
-                <div data-tour="db-pipeline-toggle" className="flex items-center h-7 rounded-xl overflow-hidden" style={{ background: "rgba(255,255,255,0.05)", border: "1px solid rgba(255,255,255,0.10)" }}>
-                  <button onClick={() => { setPipelineType("sales"); setForecastOpen(false); }} className={clsx("h-full px-3 text-meta font-extrabold cursor-pointer", !showForecast && pipelineType === "sales" ? "text-white" : "text-[#8b949e]")} style={!showForecast && pipelineType === "sales" ? { background: "#3b82f6" } : undefined}>Sales</button>
-                  {role === "admin" && <button onClick={() => setForecastOpen(true)} className={clsx("h-full px-3 text-meta font-extrabold cursor-pointer", showForecast ? "text-white" : "text-[#8b949e]")} style={showForecast ? { background: "#0069B8" } : undefined}>Forecast</button>}
-                  <button onClick={() => { setPipelineType("project"); setForecastOpen(false); }} className={clsx("h-full px-3 text-meta font-extrabold cursor-pointer", !showForecast && pipelineType === "project" ? "text-white" : "text-[#8b949e]")} style={!showForecast && pipelineType === "project" ? { background: "#8b5cf6" } : undefined}>Projects</button>
+                <div data-tour="db-pipeline-toggle" className="flex items-center h-7 rounded-xl overflow-hidden" style={{ background: "rgba(var(--ink),0.05)", border: "1px solid rgba(var(--ink),0.10)" }}>
+                  <button onClick={() => { setPipelineType("sales"); setForecastOpen(false); }} className={clsx("h-full px-3 text-meta font-extrabold cursor-pointer", !showForecast && pipelineType === "sales" ? "text-ink" : "text-muted")} style={!showForecast && pipelineType === "sales" ? { background: "#3b82f6" } : undefined}>Sales</button>
+                  {role === "admin" && <button onClick={() => setForecastOpen(true)} className={clsx("h-full px-3 text-meta font-extrabold cursor-pointer", showForecast ? "text-ink" : "text-muted")} style={showForecast ? { background: "#0069B8" } : undefined}>Forecast</button>}
+                  <button onClick={() => { setPipelineType("project"); setForecastOpen(false); }} className={clsx("h-full px-3 text-meta font-extrabold cursor-pointer", !showForecast && pipelineType === "project" ? "text-ink" : "text-muted")} style={!showForecast && pipelineType === "project" ? { background: "#8b5cf6" } : undefined}>Projects</button>
                 </div>
               )}
             </div>
-            <p className="text-[#8b949e] text-body md:text-[15px] mt-0.5">{showForecast ? "The Lead Data sheet, kept in step with the Sales pipeline" : `${pipelineProjects.length} projects`}</p>
+            <p className="text-muted text-body md:text-[15px] mt-0.5">{showForecast ? "The Lead Data sheet, kept in step with the Sales pipeline" : `${pipelineProjects.length} projects`}</p>
           </div>
           {!showForecast && <div className="flex items-center gap-2">
           <button data-tour="db-new-project" onClick={() => setShowNewProject(true)} className="flex items-center gap-1.5 h-8 px-3 md:px-4 rounded-xl text-white text-body md:text-[14px] font-extrabold cursor-pointer min-h-[44px]" style={{ background: "#3b82f6", boxShadow: "0 4px 16px rgba(59,130,246,0.35)" }}><Plus className="w-3.5 h-3.5" /> {pipelineType === "sales" ? "New Deal" : "New Project"}</button>
@@ -252,8 +252,8 @@ export function Dashboard({ navigate }: { navigate: (p: Page) => void }) {
           <div data-tour="db-stats" className="grid grid-cols-2 md:grid-cols-4 gap-2 md:gap-3">
             {[{ label: "Active Pipeline", value: pipeline, icon: TrendingUp },{ label: "Win Rate", value: winRate, icon: Star, isPct: true },{ label: "In Negotiation", value: negoValue, icon: BarChart3 },{ label: "Avg Deal Size", value: avgDeal, icon: DollarSign }].map((stat, i) => (
               <div key={stat.label} className="rounded-2xl p-3 md:p-4" style={G.card}>
-                <div className="flex items-center justify-between mb-2"><span className="text-[#8b949e] text-label md:text-[14px] font-black uppercase tracking-[0.08em]">{stat.label}</span><div className="w-7 h-7 md:w-8 md:h-8 rounded-xl flex items-center justify-center" style={{ background: `${STAT_COLORS[i]}18` }}><stat.icon className="w-3 h-3 md:w-3.5 md:h-3.5" style={{ color: STAT_COLORS[i] }} /></div></div>
-                <p className="text-white text-[1.6rem] md:text-[2.2rem] font-black tracking-tight leading-none">{stat.isPct ? `${stat.value}%` : fmt(stat.value as number | null, true)}</p>
+                <div className="flex items-center justify-between mb-2"><span className="text-muted text-label md:text-[14px] font-black uppercase tracking-[0.08em]">{stat.label}</span><div className="w-7 h-7 md:w-8 md:h-8 rounded-xl flex items-center justify-center" style={{ background: `${STAT_COLORS[i]}18` }}><stat.icon className="w-3 h-3 md:w-3.5 md:h-3.5" style={{ color: STAT_COLORS[i] }} /></div></div>
+                <p className="text-ink text-[1.6rem] md:text-[2.2rem] font-black tracking-tight leading-none">{stat.isPct ? `${stat.value}%` : fmt(stat.value as number | null, true)}</p>
               </div>
             ))}
           </div>
@@ -261,8 +261,8 @@ export function Dashboard({ navigate }: { navigate: (p: Page) => void }) {
           <div data-tour="db-stats" className="grid grid-cols-2 md:grid-cols-4 gap-2 md:gap-3">
             {[{ label: "Active Projects", value: activeProjects, icon: Activity },{ label: "In Installation", value: inInstallation, icon: Wrench },{ label: "Overdue", value: overdueProjects, icon: AlertTriangle },{ label: "Support tasks closed (30 days)", value: supportTasksClosed, icon: CheckCircle2 }].map((stat, i) => (
               <div key={stat.label} className="rounded-2xl p-3 md:p-4" style={G.card}>
-                <div className="flex items-center justify-between mb-2"><span className="text-[#8b949e] text-label md:text-[14px] font-black uppercase tracking-[0.08em]">{stat.label}</span><div className="w-7 h-7 md:w-8 md:h-8 rounded-xl flex items-center justify-center" style={{ background: `${STAT_COLORS[i]}18` }}><stat.icon className="w-3 h-3 md:w-3.5 md:h-3.5" style={{ color: STAT_COLORS[i] }} /></div></div>
-                <p className="text-white text-[1.6rem] md:text-[2.2rem] font-black tracking-tight leading-none">{stat.value}</p>
+                <div className="flex items-center justify-between mb-2"><span className="text-muted text-label md:text-[14px] font-black uppercase tracking-[0.08em]">{stat.label}</span><div className="w-7 h-7 md:w-8 md:h-8 rounded-xl flex items-center justify-center" style={{ background: `${STAT_COLORS[i]}18` }}><stat.icon className="w-3 h-3 md:w-3.5 md:h-3.5" style={{ color: STAT_COLORS[i] }} /></div></div>
+                <p className="text-ink text-[1.6rem] md:text-[2.2rem] font-black tracking-tight leading-none">{stat.value}</p>
               </div>
             ))}
           </div>
@@ -270,17 +270,17 @@ export function Dashboard({ navigate }: { navigate: (p: Page) => void }) {
       </div>
       {showForecast ? <ForecastTab /> : <>
       <div className="px-3 md:px-5 pt-4 flex items-center gap-2 flex-wrap">
-        <div data-tour="db-search" className="relative"><Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3 h-3 text-[#8b949e]" /><input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search name, client, location…" className="h-8 rounded-xl pl-7 pr-3 text-body text-[#e6edf3] focus:outline-none w-48 md:w-60" style={G.input} /></div>
+        <div data-tour="db-search" className="relative"><Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3 h-3 text-muted" /><input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search name, client, location…" className="h-8 rounded-xl pl-7 pr-3 text-body text-fg focus:outline-none w-48 md:w-60" style={G.input} /></div>
         {stageFilter !== "all" && <button onClick={() => setStageFilter("all")} className="h-7 px-3 rounded-full text-meta font-bold text-amber-300 cursor-pointer" style={{ background: "rgba(245,158,11,0.14)" }} title="Show every stage">{(pipelineType === "sales" ? COLUMNS : PROJECT_COLUMNS).find((c) => c.id === stageFilter)?.label ?? stageFilter} ×</button>}
         {idFilter && <button onClick={() => setIdFilter(null)} className="h-7 px-3 rounded-full text-meta font-bold text-amber-300 cursor-pointer" style={{ background: "rgba(245,158,11,0.14)" }} title="Show every deal">{idFilter.label} ×</button>}
-        {(searchTerm || idFilter || stageFilter !== "all") && <span className="text-[#8b949e] text-body">{boardProjects.length} match</span>}
+        {(searchTerm || idFilter || stageFilter !== "all") && <span className="text-muted text-body">{boardProjects.length} match</span>}
       </div>
       {pipelineProjects.length === 0 ? (
         <EmptyState icon={Layers} title="No projects yet" description={`Create your first ${pipelineType === "sales" ? "sales" : "project"} pipeline item.`} action={{ label: pipelineType === "sales" ? "New Deal" : "New Project", onClick: () => setShowNewProject(true) }} />
       ) : (
         <div className="px-3 md:px-5 py-4 md:py-5">
           {scrollThumb.widthPct < 100 && (
-            <div ref={scrollTrackRef} onPointerDown={handleTrackPointerDown} className="relative h-2.5 mb-3 rounded-full" style={{ background: "rgba(255,255,255,0.04)", backdropFilter: "blur(12px)", border: "1px solid rgba(255,255,255,0.08)" }}>
+            <div ref={scrollTrackRef} onPointerDown={handleTrackPointerDown} className="relative h-2.5 mb-3 rounded-full" style={{ background: "rgba(var(--ink),0.04)", backdropFilter: "blur(12px)", border: "1px solid rgba(var(--ink),0.08)" }}>
               <div
                 onPointerDown={handleThumbPointerDown}
                 onPointerMove={handleThumbPointerMove}
@@ -290,9 +290,9 @@ export function Dashboard({ navigate }: { navigate: (p: Page) => void }) {
                 style={{
                   width: `${scrollThumb.widthPct}%`,
                   left: `${scrollThumb.leftPct}%`,
-                  background: scrollThumbActive ? "rgba(255,255,255,0.35)" : "rgba(255,255,255,0.22)",
+                  background: scrollThumbActive ? "rgba(var(--ink),0.35)" : "rgba(var(--ink),0.22)",
                   backdropFilter: "blur(12px) saturate(180%)",
-                  border: "1px solid rgba(255,255,255,0.30)",
+                  border: "1px solid rgba(var(--ink),0.30)",
                   boxShadow: scrollThumbActive ? "0 4px 16px rgba(0,0,0,0.35), inset 0 1px 0 rgba(255,255,255,0.35)" : "inset 0 1px 0 rgba(255,255,255,0.25)",
                 }}
               />

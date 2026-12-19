@@ -13,10 +13,10 @@ import { apiErrorText, inputCls, Modal } from "./ClientModals";
 // every change goes to CAMS straight away and every list is read live from CAMS, so changes made in
 // CAMS (a client admin adding a teammate) show here too. Admins only (the server checks).
 
-const labelCls = "block text-[#8b949e] text-label font-extrabold uppercase tracking-widest mb-1";
+const labelCls = "block text-muted text-label font-extrabold uppercase tracking-widest mb-1";
 const roleLabel = (r: CamsPortalRole) => (r === "client_admin" ? "Client admin" : "Client user");
 const personName = (p: { first_name: string | null; last_name: string | null }) => [p.first_name, p.last_name].map((s) => (s || "").trim()).filter(Boolean).join(" ");
-const statusCls = (s: string) => (s === "active" ? "bg-emerald-500/15 text-emerald-300" : s === "disabled" ? "bg-rose-500/15 text-rose-300" : "bg-white/[0.08] text-[#8b949e]");
+const statusCls = (s: string) => (s === "active" ? "bg-emerald-500/15 text-emerald-300" : s === "disabled" ? "bg-rose-500/15 text-rose-300" : "bg-ink/[0.08] text-muted");
 const statusLabel = (s: string) => (s === "active" ? "Active" : s === "disabled" ? "Disabled" : "Pending");
 
 export interface InviteDraft { firstName: string; lastName: string; email: string; role: CamsPortalRole; zoneIds: number[] }
@@ -38,10 +38,10 @@ export function InviteFields({ value, onChange, zones, roleFixed }: { value: Inv
           <label className={labelCls}>Role</label>
           <div className="flex gap-2">
             {(["client_admin", "client_user"] as const).map((r) => (
-              <button key={r} type="button" onClick={() => onChange({ ...value, role: r })} className={clsx("h-8 px-3 rounded-lg text-body font-bold cursor-pointer", value.role === r ? "text-white" : "text-[#8b949e]")} style={value.role === r ? { background: "#3b82f6" } : G.btn}>{roleLabel(r)}</button>
+              <button key={r} type="button" onClick={() => onChange({ ...value, role: r })} className={clsx("h-8 px-3 rounded-lg text-body font-bold cursor-pointer", value.role === r ? "text-ink" : "text-muted")} style={value.role === r ? { background: "#3b82f6" } : G.btn}>{roleLabel(r)}</button>
             ))}
           </div>
-          <p className="text-[#8b949e] text-meta mt-1">{value.role === "client_admin" ? "Sees all of the client's sites and manages their own team in CAMS." : "Sees only the sites you pick."}</p>
+          <p className="text-muted text-meta mt-1">{value.role === "client_admin" ? "Sees all of the client's sites and manages their own team in CAMS." : "Sees only the sites you pick."}</p>
         </div>
       )}
       {value.role === "client_user" && zones && <ZonePicker zones={zones} value={value.zoneIds} onChange={(zoneIds) => onChange({ ...value, zoneIds })} />}
@@ -53,10 +53,10 @@ function ZonePicker({ zones, value, onChange }: { zones: { id: number; name: str
   return (
     <div>
       <label className={labelCls}>Sites they can see</label>
-      {zones.length === 0 ? <p className="text-[#8b949e] text-meta">This client has no sites in CAMS yet.</p> : (
+      {zones.length === 0 ? <p className="text-muted text-meta">This client has no sites in CAMS yet.</p> : (
         <div className="max-h-44 overflow-y-auto rounded-xl p-2 space-y-1" style={G.input}>
           {zones.map((z) => (
-            <label key={z.id} className="flex items-center gap-2 text-body text-white cursor-pointer">
+            <label key={z.id} className="flex items-center gap-2 text-body text-ink cursor-pointer">
               <input type="checkbox" checked={value.includes(z.id)} onChange={(e) => onChange(e.target.checked ? [...value, z.id] : value.filter((id) => id !== z.id))} />
               {z.name}
             </label>
@@ -70,7 +70,7 @@ function ZonePicker({ zones, value, onChange }: { zones: { id: number; name: str
 function SaveRow({ onCancel, onSave, saving, label, disabled }: { onCancel: () => void; onSave: () => void; saving: boolean; label: string; disabled?: boolean }) {
   return (
     <div className="flex gap-2 pt-2">
-      <button type="button" onClick={onCancel} className="flex-1 h-10 rounded-xl text-[#8b949e] text-[14px] font-bold cursor-pointer" style={G.btn}>Cancel</button>
+      <button type="button" onClick={onCancel} className="flex-1 h-10 rounded-xl text-muted text-[14px] font-bold cursor-pointer" style={G.btn}>Cancel</button>
       <button type="button" onClick={onSave} disabled={saving || disabled} className="flex-1 h-10 rounded-xl text-white text-[14px] font-extrabold cursor-pointer disabled:opacity-40 flex items-center justify-center gap-1.5" style={{ background: "#3b82f6" }}>{saving && <Loader2 className="w-3.5 h-3.5 animate-spin" />}{label}</button>
     </div>
   );
@@ -110,12 +110,12 @@ function RowMenu({ items }: { items: { icon: typeof Power; label: string; act: (
   const [open, setOpen] = useState(false);
   return (
     <div className="relative">
-      <button onClick={() => setOpen((o) => !o)} className="h-7 w-7 rounded-lg flex items-center justify-center cursor-pointer hover:bg-white/[0.08]" aria-label="More actions"><MoreHorizontal className="w-4 h-4 text-[#8b949e]" /></button>
+      <button onClick={() => setOpen((o) => !o)} className="h-7 w-7 rounded-lg flex items-center justify-center cursor-pointer hover:bg-ink/[0.08]" aria-label="More actions"><MoreHorizontal className="w-4 h-4 text-muted" /></button>
       {open && (<>
         <div className="fixed inset-0 z-40" onClick={() => setOpen(false)} />
-        <div className="absolute right-0 top-8 z-50 min-w-[190px] rounded-xl p-1" style={{ ...G.panel, background: "rgba(7,12,26,0.97)" }}>
+        <div className="absolute right-0 top-8 z-50 min-w-[190px] rounded-xl p-1" style={{ ...G.panel, background: "rgba(var(--panel),0.97)" }}>
           {items.map((it) => (
-            <button key={it.label} onClick={() => { setOpen(false); it.act(); }} className="w-full flex items-center gap-2 px-3 h-8 rounded-lg text-body text-[#c9d1d9] hover:bg-white/[0.06] cursor-pointer text-left"><it.icon className="w-3.5 h-3.5" /> {it.label}</button>
+            <button key={it.label} onClick={() => { setOpen(false); it.act(); }} className="w-full flex items-center gap-2 px-3 h-8 rounded-lg text-body text-fg-2 hover:bg-ink/[0.06] cursor-pointer text-left"><it.icon className="w-3.5 h-3.5" /> {it.label}</button>
           ))}
         </div>
       </>)}
@@ -125,7 +125,7 @@ function RowMenu({ items }: { items: { icon: typeof Power; label: string; act: (
 
 const PersonCell = ({ p }: { p: { first_name: string | null; last_name: string | null; email: string } }) => {
   const n = personName(p);
-  return <div className="min-w-0">{n && <p className="text-white text-body font-bold truncate">{n}</p>}<p className={clsx("truncate", n ? "text-[#8b949e] text-meta" : "text-white text-body font-bold")}>{p.email}</p></div>;
+  return <div className="min-w-0">{n && <p className="text-ink text-body font-bold truncate">{n}</p>}<p className={clsx("truncate", n ? "text-muted text-meta" : "text-ink text-body font-bold")}>{p.email}</p></div>;
 };
 
 // A client's page › Portal users.
@@ -153,8 +153,8 @@ export function ClientPortalUsers({ clientId, clientName, linked, onLink }: { cl
   if (!linked) {
     return (
       <div className="rounded-2xl p-5" style={G.card}>
-        <p className="text-white text-[15px] font-extrabold mb-1">Portal users</p>
-        <p className="text-[#8b949e] text-body">Link to CAMS first. {clientName}'s portal users live in CAMS. <button onClick={onLink} className="text-blue-400 font-bold cursor-pointer">Link</button></p>
+        <p className="text-ink text-[15px] font-extrabold mb-1">Portal users</p>
+        <p className="text-muted text-body">Link to CAMS first. {clientName}'s portal users live in CAMS. <button onClick={onLink} className="text-blue-400 font-bold cursor-pointer">Link</button></p>
       </div>
     );
   }
@@ -190,7 +190,7 @@ export function ClientPortalUsers({ clientId, clientName, linked, onLink }: { cl
       {inviting && (
         <Modal title={`Invite to ${clientName}'s CAMS portal`} onClose={() => setInviting(false)}>
           <InviteFields value={draft} onChange={setDraft} zones={data?.zones} />
-          <p className="text-[#8b949e] text-meta mt-3">CAMS emails them an invite to set their password.</p>
+          <p className="text-muted text-meta mt-3">CAMS emails them an invite to set their password.</p>
           <SaveRow onCancel={() => setInviting(false)} onSave={sendInvite} saving={saving} label="Send invite" />
         </Modal>
       )}
@@ -211,22 +211,22 @@ export function ClientPortalUsers({ clientId, clientName, linked, onLink }: { cl
       )}
 
       <div className="rounded-2xl overflow-hidden" style={G.card}>
-        <div className="flex items-center justify-between gap-2 px-5 py-3" style={{ borderBottom: "1px solid rgba(255,255,255,0.06)" }}>
-          <p className="text-white text-[15px] font-extrabold">CAMS portal users</p>
+        <div className="flex items-center justify-between gap-2 px-5 py-3" style={{ borderBottom: "1px solid rgba(var(--ink),0.06)" }}>
+          <p className="text-ink text-[15px] font-extrabold">CAMS portal users</p>
           <button onClick={() => { setDraft(blankInvite()); setInviting(true); }} disabled={!data} className="h-8 px-3 rounded-lg text-white text-body font-bold cursor-pointer flex items-center gap-1.5 disabled:opacity-40" style={{ background: "#3b82f6" }}><MailPlus className="w-3.5 h-3.5" /> Invite</button>
         </div>
-        {error ? <p className="text-amber-300 text-body p-5">{error}</p> : !data ? <p className="text-[#8b949e] text-body p-5 flex items-center gap-2"><Loader2 className="w-4 h-4 animate-spin" /> Loading from CAMS…</p>
-          : data.users.length === 0 ? <p className="text-[#8b949e] text-body p-5">No one has portal access yet. Invite the client's main contact as a client admin.</p>
+        {error ? <p className="text-amber-300 text-body p-5">{error}</p> : !data ? <p className="text-muted text-body p-5 flex items-center gap-2"><Loader2 className="w-4 h-4 animate-spin" /> Loading from CAMS…</p>
+          : data.users.length === 0 ? <p className="text-muted text-body p-5">No one has portal access yet. Invite the client's main contact as a client admin.</p>
           : data.users.map((u) => (
-            <div key={u.id} className="flex items-center gap-3 px-5 py-3 flex-wrap md:flex-nowrap" style={{ borderBottom: "1px solid rgba(255,255,255,0.04)" }}>
+            <div key={u.id} className="flex items-center gap-3 px-5 py-3 flex-wrap md:flex-nowrap" style={{ borderBottom: "1px solid rgba(var(--ink),0.04)" }}>
               <div className="flex-1 min-w-[180px]"><PersonCell p={u} /></div>
-              <div className="text-meta text-[#c9d1d9] w-28">{roleLabel(u.role)}</div>
-              <div className="text-meta text-[#8b949e] w-40 truncate" title={u.zones.join(", ")}>{u.role === "client_admin" ? "All sites" : u.zones.length ? u.zones.join(", ") : "No sites"}</div>
+              <div className="text-meta text-fg-2 w-28">{roleLabel(u.role)}</div>
+              <div className="text-meta text-muted w-40 truncate" title={u.zones.join(", ")}>{u.role === "client_admin" ? "All sites" : u.zones.length ? u.zones.join(", ") : "No sites"}</div>
               <span className={clsx("text-meta font-extrabold px-2 py-0.5 rounded-full", statusCls(u.status))}>{statusLabel(u.status)}</span>
-              <div className="text-meta text-[#8b949e] w-36">Added {fmtDateFull(u.created_at)}<br />Walkthrough: {u.onboarded_at ? "done" : "not yet"}</div>
+              <div className="text-meta text-muted w-36">Added {fmtDateFull(u.created_at)}<br />Walkthrough: {u.onboarded_at ? "done" : "not yet"}</div>
               <div className="flex items-center gap-1 ml-auto">
-                {u.role === "client_user" && <button onClick={() => { setZonesFor(u); setZoneIds(u.zones.map((n) => data.zones.find((z) => z.name === n)?.id).filter((id): id is number => id != null)); }} className="h-7 px-2 rounded-lg text-meta font-bold text-[#c9d1d9] cursor-pointer flex items-center gap-1" style={G.btn}><MapPin className="w-3 h-3" /> Sites</button>}
-                <button onClick={() => { setNameFor(u); setName({ first: u.first_name ?? "", last: u.last_name ?? "" }); }} className="h-7 px-2 rounded-lg text-meta font-bold text-[#c9d1d9] cursor-pointer flex items-center gap-1" style={G.btn}><Pencil className="w-3 h-3" /> Name</button>
+                {u.role === "client_user" && <button onClick={() => { setZonesFor(u); setZoneIds(u.zones.map((n) => data.zones.find((z) => z.name === n)?.id).filter((id): id is number => id != null)); }} className="h-7 px-2 rounded-lg text-meta font-bold text-fg-2 cursor-pointer flex items-center gap-1" style={G.btn}><MapPin className="w-3 h-3" /> Sites</button>}
+                <button onClick={() => { setNameFor(u); setName({ first: u.first_name ?? "", last: u.last_name ?? "" }); }} className="h-7 px-2 rounded-lg text-meta font-bold text-fg-2 cursor-pointer flex items-center gap-1" style={G.btn}><Pencil className="w-3 h-3" /> Name</button>
                 <RowMenu items={userMenu(u)} />
               </div>
             </div>
@@ -235,13 +235,13 @@ export function ClientPortalUsers({ clientId, clientName, linked, onLink }: { cl
 
       {data && data.invites.length > 0 && (
         <div className="rounded-2xl overflow-hidden" style={G.card}>
-          <p className="px-5 py-3 text-white text-[15px] font-extrabold" style={{ borderBottom: "1px solid rgba(255,255,255,0.06)" }}>Pending invites</p>
+          <p className="px-5 py-3 text-ink text-[15px] font-extrabold" style={{ borderBottom: "1px solid rgba(var(--ink),0.06)" }}>Pending invites</p>
           {data.invites.map((i) => (
-            <div key={i.id} className="flex items-center gap-3 px-5 py-3" style={{ borderBottom: "1px solid rgba(255,255,255,0.04)" }}>
+            <div key={i.id} className="flex items-center gap-3 px-5 py-3" style={{ borderBottom: "1px solid rgba(var(--ink),0.04)" }}>
               <div className="flex-1 min-w-0"><PersonCell p={i} /></div>
-              <div className="text-meta text-[#c9d1d9] w-28">{roleLabel(i.role)}</div>
-              <div className="text-meta text-[#8b949e] w-40 truncate">{i.role === "client_user" ? (i.zones.length ? i.zones.join(", ") : "No sites") : ""}</div>
-              <div className="text-meta text-[#8b949e] w-36">Expires {fmtDateFull(i.expires_at)}</div>
+              <div className="text-meta text-fg-2 w-28">{roleLabel(i.role)}</div>
+              <div className="text-meta text-muted w-40 truncate">{i.role === "client_user" ? (i.zones.length ? i.zones.join(", ") : "No sites") : ""}</div>
+              <div className="text-meta text-muted w-36">Expires {fmtDateFull(i.expires_at)}</div>
               <RowMenu items={inviteMenu(i)} />
             </div>
           ))}

@@ -16,26 +16,26 @@ export function DevicePickerModal({ devices, fmt, onPick, onClose }: { devices: 
     <div className="fixed inset-0 z-[400] flex items-center justify-center p-4" onClick={onClose}>
       <div className="absolute inset-0" style={{ background: "rgba(0,0,0,0.65)", backdropFilter: "blur(8px)" }} />
       <motion.div initial={{ opacity: 0, scale: 0.93 }} animate={{ opacity: 1, scale: 1 }} transition={{ type: "spring", damping: 26, stiffness: 360 }} onClick={(e) => e.stopPropagation()} className="relative z-10 w-full max-w-[560px] max-h-[75vh] flex flex-col rounded-2xl" style={G.liquidGlass}>
-        <div className="flex items-center justify-between px-5 py-4" style={{ borderBottom: "1px solid rgba(255,255,255,0.07)" }}>
-          <h3 className="text-white text-[16px] font-extrabold">Add from Device Library</h3>
-          <button onClick={onClose} className="w-8 h-8 rounded-xl flex items-center justify-center hover:bg-white/[0.08] cursor-pointer"><X className="w-4 h-4 text-[#8b949e]" /></button>
+        <div className="flex items-center justify-between px-5 py-4" style={{ borderBottom: "1px solid rgba(var(--ink),0.07)" }}>
+          <h3 className="text-ink text-[16px] font-extrabold">Add from Device Library</h3>
+          <button onClick={onClose} className="w-8 h-8 rounded-xl flex items-center justify-center hover:bg-ink/[0.08] cursor-pointer"><X className="w-4 h-4 text-muted" /></button>
         </div>
         <div className="px-5 py-3">
           <div className="flex items-center gap-2 h-9 px-3 rounded-xl" style={G.input}>
-            <Search className="w-3.5 h-3.5 text-[#8b949e]" />
-            <input autoFocus value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search manufacturer, model or SKU" className="flex-1 bg-transparent text-white text-body focus:outline-none" />
+            <Search className="w-3.5 h-3.5 text-muted" />
+            <input autoFocus value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search manufacturer, model or SKU" className="flex-1 bg-transparent text-ink text-body focus:outline-none" />
           </div>
         </div>
         <div className="flex-1 overflow-y-auto px-3 pb-3">
           {filtered.length === 0 ? (
-            <p className="text-[#8b949e] text-body text-center py-6">No matching devices</p>
+            <p className="text-muted text-body text-center py-6">No matching devices</p>
           ) : filtered.map((d) => (
-            <button key={d.id} onClick={() => onPick(d)} className="w-full flex items-center justify-between gap-3 px-3 py-2.5 rounded-xl text-left hover:bg-white/[0.05] cursor-pointer">
+            <button key={d.id} onClick={() => onPick(d)} className="w-full flex items-center justify-between gap-3 px-3 py-2.5 rounded-xl text-left hover:bg-ink/[0.05] cursor-pointer">
               <div className="min-w-0">
-                <p className="text-white text-body font-bold truncate">{d.manufacturer} {d.model}</p>
-                <p className="text-[#8b949e] text-meta truncate">{d.category}{d.sku ? ` · ${d.sku}` : ""}</p>
+                <p className="text-ink text-body font-bold truncate">{d.manufacturer} {d.model}</p>
+                <p className="text-muted text-meta truncate">{d.category}{d.sku ? ` · ${d.sku}` : ""}</p>
               </div>
-              <span className="text-[#8b949e] text-body font-extrabold flex-shrink-0">{d.price ? fmt(d.price) : "No price"}</span>
+              <span className="text-muted text-body font-extrabold flex-shrink-0">{d.price ? fmt(d.price) : "No price"}</span>
             </button>
           ))}
         </div>

@@ -11,8 +11,8 @@ type Draft = Record<string, string>;
 const FIELD_KEYS = ["name", "deviceId", "categoryId", "partNumber", "sizeSpec", "compatibleWith", "supplier", "notes", "lowStockLevel", "serialNumber", "macAddress",
   "purchaseDate", "warrantyExpiry", "purchaseCost", "locationId", "storageSpot"] as const;
 
-const inputCls = "mt-1 w-full h-9 rounded-lg px-3 text-body text-white";
-const labelCls = "block text-[#8b949e] text-meta font-bold";
+const inputCls = "mt-1 w-full h-9 rounded-lg px-3 text-body text-ink";
+const labelCls = "block text-muted text-meta font-bold";
 
 // Add or edit (admin only) an item. EEST-009: no tracked-vs-counted choice. When adding, entering
 // serial numbers tracks each one; leaving them empty counts the item by quantity.
@@ -88,7 +88,7 @@ export function ItemFormModal({ item, locations, categories, onClose, onSaved }:
 
   const field = (key: string, label: string, opts: { type?: string; placeholder?: string } = {}) => (
     <label className={labelCls}>{label}
-      <input type={opts.type || "text"} value={draft[key]} placeholder={opts.placeholder} onChange={(e) => set(key, e.target.value)} className={inputCls} style={{ ...G.input, colorScheme: "dark" }} />
+      <input type={opts.type || "text"} value={draft[key]} placeholder={opts.placeholder} onChange={(e) => set(key, e.target.value)} className={inputCls} style={{ ...G.input, colorScheme: "var(--scheme)" }} />
     </label>
   );
 
@@ -97,26 +97,26 @@ export function ItemFormModal({ item, locations, categories, onClose, onSaved }:
       <div className="absolute inset-0" style={{ background: "rgba(0,0,0,0.65)", backdropFilter: "blur(8px)" }} />
       <motion.div initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }} onClick={(e) => e.stopPropagation()} className="relative z-10 w-full max-w-[620px] max-h-[90vh] overflow-y-auto rounded-2xl p-6 space-y-4" style={G.liquidGlass}>
         <div className="flex items-center justify-between">
-          <div><h3 className="text-white text-[17px] font-extrabold">{item ? "Edit item" : "Add item"}</h3><p className="text-[#8b949e] text-meta">{item ? (unit ? "Tracked by its serial number." : "Counted by quantity.") : "Enter serial numbers to track each one, or just a quantity to count it. Received orders add stock on their own."}</p></div>
-          <button onClick={onClose} className="w-8 h-8 rounded-xl flex items-center justify-center hover:bg-white/[0.08] cursor-pointer"><X className="w-4 h-4 text-[#8b949e]" /></button>
+          <div><h3 className="text-ink text-[17px] font-extrabold">{item ? "Edit item" : "Add item"}</h3><p className="text-muted text-meta">{item ? (unit ? "Tracked by its serial number." : "Counted by quantity.") : "Enter serial numbers to track each one, or just a quantity to count it. Received orders add stock on their own."}</p></div>
+          <button onClick={onClose} className="w-8 h-8 rounded-xl flex items-center justify-center hover:bg-ink/[0.08] cursor-pointer"><X className="w-4 h-4 text-muted" /></button>
         </div>
 
         {(
           <div className={labelCls}>Device Library model (optional)
             {linked ? (
               <div className="mt-1 flex items-center justify-between h-9 rounded-lg px-3" style={G.input}>
-                <span className="text-white text-body truncate">{linked.manufacturer} {linked.model}</span>
-                <button onClick={() => set("deviceId", "")} className="text-[#8b949e] hover:text-white text-meta cursor-pointer">Unlink</button>
+                <span className="text-ink text-body truncate">{linked.manufacturer} {linked.model}</span>
+                <button onClick={() => set("deviceId", "")} className="text-muted hover:text-ink text-meta cursor-pointer">Unlink</button>
               </div>
             ) : draft.deviceId ? (
-              <div className="mt-1 flex items-center justify-between h-9 rounded-lg px-3" style={G.input}><span className="text-[#8b949e] text-body">{item?.manufacturer} {item?.model}</span><button onClick={() => set("deviceId", "")} className="text-[#8b949e] hover:text-white text-meta cursor-pointer">Unlink</button></div>
+              <div className="mt-1 flex items-center justify-between h-9 rounded-lg px-3" style={G.input}><span className="text-muted text-body">{item?.manufacturer} {item?.model}</span><button onClick={() => set("deviceId", "")} className="text-muted hover:text-ink text-meta cursor-pointer">Unlink</button></div>
             ) : (
               <div className="relative">
                 <input value={deviceSearch} onChange={(e) => setDeviceSearch(e.target.value)} placeholder="Search model or SKU…" className={inputCls} style={G.input} />
                 {deviceMatches.length > 0 && (
-                  <div className="absolute z-10 left-0 right-0 mt-1 rounded-lg overflow-hidden" style={{ background: "#0d1117", border: "1px solid rgba(255,255,255,0.12)" }}>
+                  <div className="absolute z-10 left-0 right-0 mt-1 rounded-lg overflow-hidden" style={{ background: "var(--color-canvas)", border: "1px solid rgba(var(--ink),0.12)" }}>
                     {deviceMatches.map((d) => (
-                      <button key={d.id} onClick={() => { set("deviceId", d.id); setDeviceSearch(""); }} className="w-full text-left px-3 py-2 text-body text-[#e6edf3] hover:bg-white/[0.06] cursor-pointer">{d.manufacturer} {d.model} <span className="text-[#8b949e] text-meta">{d.sku}</span></button>
+                      <button key={d.id} onClick={() => { set("deviceId", d.id); setDeviceSearch(""); }} className="w-full text-left px-3 py-2 text-body text-fg hover:bg-ink/[0.06] cursor-pointer">{d.manufacturer} {d.model} <span className="text-muted text-meta">{d.sku}</span></button>
                     ))}
                   </div>
                 )}
@@ -129,7 +129,7 @@ export function ItemFormModal({ item, locations, categories, onClose, onSaved }:
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           {field("name", "Name (defaults to make + model)", { placeholder: "e.g. Pendant mount, white" })}
           <label className={labelCls}>Category
-            <select value={draft.categoryId} onChange={(e) => set("categoryId", e.target.value)} className={`${inputCls} cursor-pointer`} style={{ ...G.input, background: "#0d1117" }}>
+            <select value={draft.categoryId} onChange={(e) => set("categoryId", e.target.value)} className={`${inputCls} cursor-pointer`} style={{ ...G.input, background: "var(--color-canvas)" }}>
               <option value="">None</option>
               {activeCategories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
             </select>
@@ -149,7 +149,7 @@ export function ItemFormModal({ item, locations, categories, onClose, onSaved }:
             </label>
           )}
           <label className={labelCls}>Location
-            <select value={draft.locationId} onChange={(e) => set("locationId", e.target.value)} className={`${inputCls} cursor-pointer`} style={{ ...G.input, background: "#0d1117" }}>
+            <select value={draft.locationId} onChange={(e) => set("locationId", e.target.value)} className={`${inputCls} cursor-pointer`} style={{ ...G.input, background: "var(--color-canvas)" }}>
               {!item && <option value="">{defaultLocation}</option>}
               {activeLocations.filter((l) => item || !l.isDefault).map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
             </select>
@@ -159,26 +159,26 @@ export function ItemFormModal({ item, locations, categories, onClose, onSaved }:
 
         {!item && (
           <label className={labelCls}>Serial numbers (optional), one per line{serialLines.length > 0 ? ` (${serialLines.length} item${serialLines.length === 1 ? "" : "s"})` : ""}
-            <textarea value={serialsText} onChange={(e) => { setSerialsText(e.target.value); setDuplicates([]); }} rows={6} placeholder={"Scan or type, one per line\nSN12345\nSN12346, AA:BB:CC:DD:EE:FF"} className="mt-1 w-full rounded-lg px-3 py-2 text-body text-white font-mono" style={G.input} />
+            <textarea value={serialsText} onChange={(e) => { setSerialsText(e.target.value); setDuplicates([]); }} rows={6} placeholder={"Scan or type, one per line\nSN12345\nSN12346, AA:BB:CC:DD:EE:FF"} className="mt-1 w-full rounded-lg px-3 py-2 text-body text-ink font-mono" style={G.input} />
             <span className="block mt-1 font-normal text-meta">Each line is one item with the same model, supplier, dates, cost and location. Add a MAC after a comma. Leave empty to count by quantity.</span>
             {duplicates.length > 0 && <span className="block mt-1 text-rose-400 text-meta font-bold">Duplicate serials: {duplicates.join(", ")}</span>}
           </label>
         )}
 
         <label className={labelCls}>Notes
-          <textarea value={draft.notes} onChange={(e) => set("notes", e.target.value)} rows={3} className="mt-1 w-full rounded-lg px-3 py-2 text-body text-white" style={G.input} />
+          <textarea value={draft.notes} onChange={(e) => set("notes", e.target.value)} rows={3} className="mt-1 w-full rounded-lg px-3 py-2 text-body text-ink" style={G.input} />
         </label>
 
         <div>
           <p className={labelCls}>Photos</p>
           <div className="mt-1 flex items-center gap-2 flex-wrap">
             {photos.map((p, i) => (
-              <div key={p + i} className="relative w-16 h-16 rounded-lg overflow-hidden" style={{ border: "1px solid rgba(255,255,255,0.12)" }}>
+              <div key={p + i} className="relative w-16 h-16 rounded-lg overflow-hidden" style={{ border: "1px solid rgba(var(--ink),0.12)" }}>
                 <img src={fileHref(p)} alt="" className="w-full h-full object-cover" />
-                <button onClick={() => setPhotos((ps) => ps.filter((_, j) => j !== i))} className="absolute top-0.5 right-0.5 w-5 h-5 rounded-md flex items-center justify-center cursor-pointer" style={{ background: "rgba(0,0,0,0.6)" }}><X className="w-3 h-3 text-white" /></button>
+                <button onClick={() => setPhotos((ps) => ps.filter((_, j) => j !== i))} className="absolute top-0.5 right-0.5 w-5 h-5 rounded-md flex items-center justify-center cursor-pointer" style={{ background: "rgba(0,0,0,0.6)" }}><X className="w-3 h-3 text-ink" /></button>
               </div>
             ))}
-            <label className="w-16 h-16 rounded-lg flex flex-col items-center justify-center gap-0.5 text-[#8b949e] hover:text-white text-meta font-bold cursor-pointer" style={G.btn}>
+            <label className="w-16 h-16 rounded-lg flex flex-col items-center justify-center gap-0.5 text-muted hover:text-ink text-meta font-bold cursor-pointer" style={G.btn}>
               {uploading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Upload className="w-4 h-4" />}{uploading ? "" : "Add"}
               <input type="file" accept="image/*" multiple className="hidden" onChange={uploadPhotos} disabled={uploading} />
             </label>
@@ -186,7 +186,7 @@ export function ItemFormModal({ item, locations, categories, onClose, onSaved }:
         </div>
 
         <div className="flex gap-2 pt-1">
-          <button onClick={onClose} className="flex-1 h-10 rounded-xl text-[#8b949e] text-[14px] font-bold cursor-pointer" style={G.btn}>Cancel</button>
+          <button onClick={onClose} className="flex-1 h-10 rounded-xl text-muted text-[14px] font-bold cursor-pointer" style={G.btn}>Cancel</button>
           <button onClick={save} disabled={saving || uploading} className="flex-1 h-10 rounded-xl text-white text-[14px] font-extrabold cursor-pointer disabled:opacity-50" style={{ background: "#3b82f6" }}>{saving ? "Saving…" : item ? "Save" : "Add"}</button>
         </div>
       </motion.div>

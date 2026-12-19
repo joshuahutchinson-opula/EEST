@@ -24,9 +24,9 @@ type Mode = "inventory" | "library" | "manual";
 const DEFAULT_SYSTEM: Record<AssetCategory, SystemType> = { camera: "VSS", "access-control": "EAC", "network-hardware": "VSS", "cable-wire": "VSS", intercom: "Intercom", software: "VSS", other: "VSS" };
 const ACCESS_TYPES: AccessControlType[] = ["Biometric", "Card Reader", "Push/Request Button", "Key Override", "Lock", "Buzzer"];
 const CABLE_TYPES: CableSpec["cableType"][] = ["CAT-6", "CAT-6A", "Fiber-SM", "Fiber-MM", "Coax-RG59", "Power-18AWG", "Power-14AWG", "Speaker-Wire", "Other"];
-const selectStyle = { ...G.input, background: "#0d1117", color: "#e6edf3" };
-const label = "text-[#a3acb9] text-meta font-bold block mb-1";
-const field = "w-full h-9 rounded-xl px-3 text-body text-white focus:outline-none";
+const selectStyle = { ...G.input, background: "var(--color-canvas)", color: "var(--color-fg)" };
+const label = "text-fg-3 text-meta font-bold block mb-1";
+const field = "w-full h-9 rounded-xl px-3 text-body text-ink focus:outline-none";
 const assetCategoryOf = (d: CatalogDevice): AssetCategory => ((DEVICE_CATEGORIES as Record<string, { assetCategory: AssetCategory }>)[d.category]?.assetCategory) || "other";
 
 export interface AddAssetResult { assets: ProjectAsset[]; warnings: string[]; keepOpen: boolean }
@@ -142,14 +142,14 @@ export function AddAssetModal({ projectId, tech, devices, zones, otherSites = []
   };
 
   const ModeButton = ({ m, icon: Icon, title, desc }: { m: Mode; icon: typeof Boxes; title: string; desc: string }) => (
-    <button onClick={() => { setMode(m); setPicked({}); setSearch(""); }} className="w-full flex items-center gap-3 p-4 rounded-xl text-left cursor-pointer hover:bg-white/[0.05] min-h-[64px]" style={G.subtle}>
+    <button onClick={() => { setMode(m); setPicked({}); setSearch(""); }} className="w-full flex items-center gap-3 p-4 rounded-xl text-left cursor-pointer hover:bg-ink/[0.05] min-h-[64px]" style={G.subtle}>
       <div className="w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0" style={{ background: "rgba(59,130,246,0.15)" }}><Icon className="w-5 h-5 text-blue-400" /></div>
-      <div className="flex-1 min-w-0"><p className="text-white text-[15px] font-extrabold">{title}</p><p className="text-[#a3acb9] text-body">{desc}</p></div>
-      <ChevronRight className="w-4 h-4 text-[#a3acb9]" />
+      <div className="flex-1 min-w-0"><p className="text-ink text-[15px] font-extrabold">{title}</p><p className="text-fg-3 text-body">{desc}</p></div>
+      <ChevronRight className="w-4 h-4 text-fg-3" />
     </button>
   );
   const Qty = ({ value, onChange, max }: { value: number; onChange: (n: number) => void; max?: number }) => (
-    <input type="number" min={0} max={max} value={value || ""} placeholder="0" onChange={(e) => onChange(parseInt(e.target.value) || 0)} onClick={(e) => e.stopPropagation()} className="w-16 h-8 rounded-lg px-2 text-body text-white text-center" style={G.input} aria-label="Quantity" />
+    <input type="number" min={0} max={max} value={value || ""} placeholder="0" onChange={(e) => onChange(parseInt(e.target.value) || 0)} onClick={(e) => e.stopPropagation()} className="w-16 h-8 rounded-lg px-2 text-body text-ink text-center" style={G.input} aria-label="Quantity" />
   );
 
   const title = editing ? "Edit asset" : mode === "inventory" ? "From Inventory" : mode === "library" ? "From the Device Library" : mode === "manual" ? "Manual" : "Add asset";
@@ -158,9 +158,9 @@ export function AddAssetModal({ projectId, tech, devices, zones, otherSites = []
       <div className="absolute inset-0" style={{ background: "rgba(0,0,0,0.65)", backdropFilter: "blur(8px)" }} />
       <div onClick={(e) => e.stopPropagation()} className="relative z-10 w-full max-w-[600px] max-h-[88vh] overflow-y-auto rounded-2xl p-5 md:p-6 space-y-3" style={G.liquidGlass}>
         <div className="flex items-center gap-2">
-          {mode && !editing && <button onClick={() => setMode(null)} className="w-8 h-8 rounded-xl flex items-center justify-center hover:bg-white/[0.08] cursor-pointer" aria-label="Back"><ArrowLeft className="w-4 h-4 text-[#a3acb9]" /></button>}
-          <h3 className="text-white text-[17px] font-extrabold flex-1">{title}</h3>
-          <button onClick={onClose} className="w-8 h-8 rounded-xl flex items-center justify-center hover:bg-white/[0.08] cursor-pointer" aria-label="Close"><X className="w-4 h-4 text-[#a3acb9]" /></button>
+          {mode && !editing && <button onClick={() => setMode(null)} className="w-8 h-8 rounded-xl flex items-center justify-center hover:bg-ink/[0.08] cursor-pointer" aria-label="Back"><ArrowLeft className="w-4 h-4 text-fg-3" /></button>}
+          <h3 className="text-ink text-[17px] font-extrabold flex-1">{title}</h3>
+          <button onClick={onClose} className="w-8 h-8 rounded-xl flex items-center justify-center hover:bg-ink/[0.08] cursor-pointer" aria-label="Close"><X className="w-4 h-4 text-fg-3" /></button>
         </div>
 
         {!mode && (
@@ -173,14 +173,14 @@ export function AddAssetModal({ projectId, tech, devices, zones, otherSites = []
 
         {mode === "inventory" && (
           <div data-tour="aam-pick" className="space-y-2">
-            <div className="relative"><Search className="w-3.5 h-3.5 text-[#8b949e] absolute left-3 top-1/2 -translate-y-1/2" /><input autoFocus value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search stock by name, model or location" className={clsx(field, "pl-8")} style={G.input} /></div>
+            <div className="relative"><Search className="w-3.5 h-3.5 text-muted absolute left-3 top-1/2 -translate-y-1/2" /><input autoFocus value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search stock by name, model or location" className={clsx(field, "pl-8")} style={G.input} /></div>
             {stock === null ? <div className="flex justify-center py-6"><Loader2 className="w-5 h-5 text-blue-400 animate-spin" /></div>
-              : stockShown.length === 0 ? <p className="text-[#a3acb9] text-body py-4 text-center">{stock.length ? "Nothing matches." : "Nothing in storage right now. Add it from the Device Library to order it."}</p>
+              : stockShown.length === 0 ? <p className="text-fg-3 text-body py-4 text-center">{stock.length ? "Nothing matches." : "Nothing in storage right now. Add it from the Device Library to order it."}</p>
               : <div className="space-y-1 max-h-[300px] overflow-y-auto pr-1">{stockShown.map((g) => (
                 <div key={g.key} className="flex items-center gap-3 px-3 py-2 rounded-xl" style={picked[g.key] ? { background: "rgba(59,130,246,0.10)", border: "1px solid rgba(59,130,246,0.3)" } : G.subtle}>
                   <div className="flex-1 min-w-0">
-                    <p className="text-white text-body font-bold truncate">{g.name}</p>
-                    <p className="text-[#a3acb9] text-meta truncate">{g.available} available{g.reservedHere ? ` (${g.reservedHere} already reserved here)` : ""}{g.locations ? ` · ${g.locations}` : ""}{g.kind === "bulk" ? " · bulk" : ""}{g.unitCost != null ? ` · ${fmtCents(g.unitCost)} ea` : ""}</p>
+                    <p className="text-ink text-body font-bold truncate">{g.name}</p>
+                    <p className="text-fg-3 text-meta truncate">{g.available} available{g.reservedHere ? ` (${g.reservedHere} already reserved here)` : ""}{g.locations ? ` · ${g.locations}` : ""}{g.kind === "bulk" ? " · bulk" : ""}{g.unitCost != null ? ` · ${fmtCents(g.unitCost)} ea` : ""}</p>
                   </div>
                   <Qty value={picked[g.key] || 0} max={g.available} onChange={(n) => { if (n > g.available) toast.error(`Only ${g.available} available`); setPick(g.key, n, g.available); }} />
                 </div>
@@ -190,23 +190,23 @@ export function AddAssetModal({ projectId, tech, devices, zones, otherSites = []
 
         {mode === "library" && (
           <div data-tour="aam-pick" className="space-y-2">
-            <div className="relative"><Search className="w-3.5 h-3.5 text-[#8b949e] absolute left-3 top-1/2 -translate-y-1/2" /><input autoFocus value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search by manufacturer, model, name or category" className={clsx(field, "pl-8")} style={G.input} /></div>
+            <div className="relative"><Search className="w-3.5 h-3.5 text-muted absolute left-3 top-1/2 -translate-y-1/2" /><input autoFocus value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search by manufacturer, model, name or category" className={clsx(field, "pl-8")} style={G.input} /></div>
             <div className="space-y-1 max-h-[300px] overflow-y-auto pr-1">{libraryShown.map((d) => (
               <div key={d.id} className="flex items-center gap-3 px-3 py-2 rounded-xl" style={picked[d.id] ? { background: "rgba(59,130,246,0.10)", border: "1px solid rgba(59,130,246,0.3)" } : G.subtle}>
                 <div className="flex-1 min-w-0">
-                  <p className="text-white text-body font-bold truncate">{d.manufacturer} {d.model}</p>
-                  <p className="text-[#a3acb9] text-meta truncate">{ASSET_CATEGORY_LABELS[assetCategoryOf(d)]}{!tech && d.price ? ` · ${fmtCents(d.price)}` : ""}</p>
+                  <p className="text-ink text-body font-bold truncate">{d.manufacturer} {d.model}</p>
+                  <p className="text-fg-3 text-meta truncate">{ASSET_CATEGORY_LABELS[assetCategoryOf(d)]}{!tech && d.price ? ` · ${fmtCents(d.price)}` : ""}</p>
                 </div>
                 <Qty value={picked[d.id] || 0} onChange={(n) => setPick(d.id, n)} />
               </div>
-            ))}{libraryShown.length === 0 && <p className="text-[#a3acb9] text-body py-4 text-center">Nothing matches. Use Manual for anything not in the Device Library.</p>}</div>
-            <p className="text-[#a3acb9] text-meta">Category, system{tech ? "" : " and unit price"} come from each device; you can change them on the asset afterwards.</p>
+            ))}{libraryShown.length === 0 && <p className="text-fg-3 text-body py-4 text-center">Nothing matches. Use Manual for anything not in the Device Library.</p>}</div>
+            <p className="text-fg-3 text-meta">Category, system{tech ? "" : " and unit price"} come from each device; you can change them on the asset afterwards.</p>
           </div>
         )}
 
         {mode === "manual" && (
           <div data-tour="aam-pick" className="space-y-3">
-            {editDevice ? <p className="text-white text-[14px] font-bold">{editDevice.manufacturer} {editDevice.model}</p>
+            {editDevice ? <p className="text-ink text-[14px] font-bold">{editDevice.manufacturer} {editDevice.model}</p>
               : category !== "cable-wire" && <div><label className={label}>Description</label><input autoFocus={!editing} value={description} onChange={(e) => setDescription(e.target.value)} placeholder="e.g. 42U wall-mount rack" className={field} style={G.input} /></div>}
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
               <div><label className={label}>Quantity</label><input type="number" min={1} value={quantity} onChange={(e) => setQuantity(e.target.value)} className={field} style={G.input} /></div>
@@ -222,8 +222,8 @@ export function AddAssetModal({ projectId, tech, devices, zones, otherSites = []
                 <div><label className={label}>Run description</label><input value={runDescription} onChange={(e) => setRunDescription(e.target.value)} placeholder="e.g. Camera 3 to IDF closet" className={field} style={G.input} /></div>
               </div>
             )}
-            {!editing && !tech && category !== "cable-wire" && <label className="flex items-center gap-2 text-body text-[#c9d1d9] cursor-pointer"><input type="checkbox" checked={saveToLibrary} onChange={(e) => setSaveToLibrary(e.target.checked)} /> Save to Device Library for next time</label>}
-            {editing && (editing.linkedQuantity ?? 0) > 0 && <p className="text-[#a3acb9] text-meta">{editing.linkedQuantity} reserved from Inventory for this asset.</p>}
+            {!editing && !tech && category !== "cable-wire" && <label className="flex items-center gap-2 text-body text-fg-2 cursor-pointer"><input type="checkbox" checked={saveToLibrary} onChange={(e) => setSaveToLibrary(e.target.checked)} /> Save to Device Library for next time</label>}
+            {editing && (editing.linkedQuantity ?? 0) > 0 && <p className="text-fg-3 text-meta">{editing.linkedQuantity} reserved from Inventory for this asset.</p>}
           </div>
         )}
 
@@ -255,21 +255,21 @@ export function AddAssetModal({ projectId, tech, devices, zones, otherSites = []
               </div>
             )}
             <div data-tour="aam-more">
-              <button onClick={() => setMoreOpen((v) => !v)} className="flex items-center gap-1 text-body font-bold text-[#a3acb9] hover:text-white cursor-pointer">{moreOpen ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />} More details</button>
+              <button onClick={() => setMoreOpen((v) => !v)} className="flex items-center gap-1 text-body font-bold text-fg-3 hover:text-ink cursor-pointer">{moreOpen ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />} More details</button>
               {moreOpen && (
                 <div className="mt-2 space-y-3">
                   {(mode !== "manual" || category === "access-control") && <div><label className={label}>Access-control type{mode !== "manual" ? " (for access-control devices)" : ""}</label><select value={accessType} onChange={(e) => setAccessType(e.target.value as AccessControlType)} className={field} style={selectStyle}>{ACCESS_TYPES.map((t) => <option key={t} value={t}>{t}</option>)}</select></div>}
                   <div><label className={label}>Purpose</label><input value={purpose} onChange={(e) => setPurpose(e.target.value)} placeholder="e.g. LPR capture at vehicle entry" className={field} style={G.input} /></div>
-                  <div><label className={label}>Notes</label><textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={2} className="w-full rounded-xl px-3 py-2 text-body text-white focus:outline-none resize-none" style={G.input} /></div>
+                  <div><label className={label}>Notes</label><textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={2} className="w-full rounded-xl px-3 py-2 text-body text-ink focus:outline-none resize-none" style={G.input} /></div>
                 </div>
               )}
             </div>
 
             {confirmRelease && editing && (
               <div className="rounded-xl p-3 space-y-2" style={{ background: "rgba(245,158,11,0.10)", border: "1px solid rgba(245,158,11,0.3)" }}>
-                <p className="text-white text-body font-bold">Return the reserved stock to storage?</p>
-                <p className="text-[#c9d1d9] text-meta">{(editing.linkedQuantity ?? 0) - (parseInt(quantity) || 1)} reserved from Inventory for this asset is no longer needed.</p>
-                <div className="flex gap-3 text-body text-[#c9d1d9]">
+                <p className="text-ink text-body font-bold">Return the reserved stock to storage?</p>
+                <p className="text-fg-2 text-meta">{(editing.linkedQuantity ?? 0) - (parseInt(quantity) || 1)} reserved from Inventory for this asset is no longer needed.</p>
+                <div className="flex gap-3 text-body text-fg-2">
                   <label className="flex items-center gap-1.5 cursor-pointer"><input type="radio" checked={releaseChoice} onChange={() => setReleaseChoice(true)} /> Yes, back to storage</label>
                   <label className="flex items-center gap-1.5 cursor-pointer"><input type="radio" checked={!releaseChoice} onChange={() => setReleaseChoice(false)} /> No, keep it reserved for the project</label>
                 </div>
@@ -277,9 +277,9 @@ export function AddAssetModal({ projectId, tech, devices, zones, otherSites = []
             )}
 
             <div className="flex gap-2 pt-1 flex-wrap">
-              <button onClick={onClose} className="h-10 px-4 rounded-xl text-[#a3acb9] text-[14px] font-bold cursor-pointer" style={G.btn}>Cancel</button>
+              <button onClick={onClose} className="h-10 px-4 rounded-xl text-fg-3 text-[14px] font-bold cursor-pointer" style={G.btn}>Cancel</button>
               <div className="flex-1" />
-              {!editing && <button onClick={() => submit(true)} disabled={saving} className="h-10 px-4 rounded-xl text-white text-[14px] font-bold cursor-pointer disabled:opacity-50" style={G.btn}>Add and add another</button>}
+              {!editing && <button onClick={() => submit(true)} disabled={saving} className="h-10 px-4 rounded-xl text-ink text-[14px] font-bold cursor-pointer disabled:opacity-50" style={G.btn}>Add and add another</button>}
               <button onClick={() => submit(false)} disabled={saving} className="h-10 px-5 rounded-xl text-white text-[14px] font-extrabold cursor-pointer disabled:opacity-50" style={{ background: "#3b82f6" }}>{saving ? "Saving…" : editing ? "Save" : mode === "manual" ? "Add" : `Add${pickedCount ? ` ${pickedCount}` : ""}`}</button>
             </div>
           </>

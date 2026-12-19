@@ -23,6 +23,7 @@ import { Dashboard } from "./pages/pipeline/Dashboard";
 import { ProjectDetail } from "./pages/project-detail/ProjectDetail";
 import { PortalApp, PortalMoved } from "./portal/PortalApp";
 import { Workbook } from "./pages/workbook/Workbook";
+import { applyPersonTheme, clearTheme, useTheme } from "./lib/theme";
 import type { CatalogDevice, CurrencyCtx, Page, Quote, QuoteCtx, QuoteLineItem, Role, SessionUserInfo } from "./types";
 
 // EEST-030: the pages a technician can open.
@@ -38,7 +39,7 @@ export default function App() {
   // and /portal on the staff address opens it too. The retired share links say access has moved.
   const path = window.location.pathname;
   if (/^\/portal\/(project|subcontractor)\//.test(path)) return <PortalMoved />;
-  if ((PORTAL_HOST && window.location.host === PORTAL_HOST) || path === "/portal" || path.startsWith("/portal/")) return <PortalApp />;
+  if ((PORTAL_HOST && window.location.host === PORTAL_HOST) || path === "/portal" || path.startsWith("/portal/")) { clearTheme(); return <PortalApp />; }
 
   // Completes the Microsoft OAuth redirect: the server hands the session token back
   // in the URL fragment (never sent to a server on the next request) rather than a
@@ -95,6 +96,9 @@ export function AuthenticatedApp() {
   const [role, setRole] = useState<Role>("admin");
   const [workbookEnabled, setWorkbookEnabled] = useState(false);
   const [sessionUser, setSessionUser] = useState<SessionUserInfo>({ name: "", email: "" });
+  // EEST-052: once we know who this is, their own theme on this device.
+  useEffect(() => { applyPersonTheme(sessionUser.email); }, [sessionUser.email]);
+  const theme = useTheme();
   const tutorialState = useTutorialState();
 
   useEffect(() => {
@@ -202,7 +206,7 @@ export function AuthenticatedApp() {
       <QuoteContext.Provider value={quoteCtx}>
       <TutorialContext.Provider value={tutorialState}>
         <div className="min-h-screen bg-background">
-          <Toaster position="bottom-right" theme="dark" toastOptions={{ style: { background: "rgba(7,12,26,0.95)", border: "1px solid rgba(255,255,255,0.12)", color: "#e6edf3", backdropFilter: "blur(20px)" } }} />
+          <Toaster position="bottom-right" theme={theme === "light" ? "light" : "dark"} toastOptions={{ style: { background: "rgba(var(--panel),0.95)", border: "1px solid rgba(var(--ink),0.12)", color: "var(--color-fg)", backdropFilter: "blur(20px)" } }} />
           <AppTopbar page={page} navigate={navigate} breadcrumb={breadcrumb} />
           <div className="pt-14">
             {sessionUser.canSwitchView && isTechRole(role) && <ViewAsBanner />}
@@ -227,8 +231,8 @@ export function AuthenticatedApp() {
             <div className="absolute inset-0" style={{ background: "rgba(0,0,0,0.8)", backdropFilter: "blur(12px)" }} />
             <motion.div initial={{ opacity: 0, scale: 0.93 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.93 }} transition={{ type: "spring", damping: 26, stiffness: 360 }} onClick={(e) => e.stopPropagation()} className="relative z-10 w-full max-w-[500px] rounded-3xl p-8 text-center" style={G.liquidGlass}>
               <div className="w-16 h-16 rounded-2xl flex items-center justify-center mx-auto mb-5" style={{ background: "rgba(59,130,246,0.15)", border: "1px solid rgba(59,130,246,0.25)" }}><Zap className="w-8 h-8 text-blue-400" /></div>
-              <h2 className="text-white text-[1.4rem] font-extrabold mb-2">Welcome to E-Tech Operations Center</h2>
-              <p className="text-[#8b949e] text-[14px] mb-6">Your full-lifecycle security project platform. Take a 30-second guided tour to see where everything lives.</p>
+              <h2 className="text-ink text-[1.4rem] font-extrabold mb-2">Welcome to E-Tech Operations Center</h2>
+              <p className="text-muted text-[14px] mb-6">Your full-lifecycle security project platform. Take a 30-second guided tour to see where everything lives.</p>
               <div className="space-y-3 mb-6 text-left">
                 {[
                   ...(isTechRole(role) ? [{ icon: Sparkles, label: "My Tasks", desc: "Your home page: every task assigned to you across projects, including CAMS service requests", color: "#f59e0b" },
@@ -237,14 +241,14 @@ export function AuthenticatedApp() {
                   { icon: Layers, label: "Installation", desc: "Follow every active install device by device, with assignees, as-built details and photos", color: "#8b5cf6" },
                   ...(canWorkbook ? [{ icon: FileText, label: "Workbook", desc: "Price each quote version — Asset List, Cost & Margin, BOM and Synthesis", color: "#10b981" }] : []),
                 ].map(item => (
-                  <div key={item.label} className="flex items-start gap-3 p-3 rounded-xl" style={{ background: "rgba(255,255,255,0.03)" }}>
+                  <div key={item.label} className="flex items-start gap-3 p-3 rounded-xl" style={{ background: "rgba(var(--ink),0.03)" }}>
                     <div className="w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0" style={{ background: `${item.color}20` }}><item.icon className="w-4 h-4" style={{ color: item.color }} /></div>
-                    <div><p className="text-white text-[14px] font-bold">{item.label}</p><p className="text-[#8b949e] text-meta">{item.desc}</p></div>
+                    <div><p className="text-ink text-[14px] font-bold">{item.label}</p><p className="text-muted text-meta">{item.desc}</p></div>
                   </div>
                 ))}
               </div>
               <div className="flex gap-2">
-                <button onClick={() => { setShowOnboarding(false); localStorage.setItem(onboardingKey, "true"); }} className="h-11 px-4 rounded-xl text-[#8b949e] hover:text-white text-[14px] font-bold cursor-pointer" style={G.btn}>Skip</button>
+                <button onClick={() => { setShowOnboarding(false); localStorage.setItem(onboardingKey, "true"); }} className="h-11 px-4 rounded-xl text-muted hover:text-ink text-[14px] font-bold cursor-pointer" style={G.btn}>Skip</button>
                 <button onClick={() => { setShowOnboarding(false); localStorage.setItem(onboardingKey, "true"); tutorialState.replay({ key: "app-intro", steps: appIntroSteps(canWorkbook, isTechRole(role)) }); }} className="flex-1 h-11 rounded-xl text-white text-[15px] font-extrabold cursor-pointer flex items-center justify-center gap-2" style={{ background: "#3b82f6", boxShadow: "0 4px 20px rgba(59,130,246,0.4)" }}><Sparkles className="w-4 h-4" /> Start Tour</button>
               </div>
             </motion.div>

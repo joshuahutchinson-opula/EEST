@@ -526,30 +526,30 @@ export function Workbook({ navigate }: { navigate: (p: Page) => void }) {
       {labourCategoryId && selectedQuote?.categories.find(c => c.id === labourCategoryId) && <LabourCalculatorModal category={selectedQuote.categories.find(c => c.id === labourCategoryId)!} fmt={fmt} onClose={() => setLabourCategoryId(null)} onSave={(rows) => applyLabour(labourCategoryId, rows)} />}
       {pickerCategoryId && <DevicePickerModal devices={storeDevices} fmt={fmt} onClose={() => setPickerCategoryId(null)} onPick={(d) => addLineItemFromDevice(pickerCategoryId, d)} />}
       {pendingDelete && <ConfirmDialog open={true} title="Delete line item" message={`Delete "${pendingDelete.item.description || "this line item"}" from the quote?`} onCancel={() => setPendingDelete(null)} onConfirm={confirmDeleteLineItem} />}
-      <div className="px-4 md:px-6 py-3 flex flex-col md:flex-row md:items-center justify-between flex-shrink-0 gap-2" style={{ borderBottom: "1px solid rgba(255,255,255,0.07)" }}>
+      <div className="px-4 md:px-6 py-3 flex flex-col md:flex-row md:items-center justify-between flex-shrink-0 gap-2" style={{ borderBottom: "1px solid rgba(var(--ink),0.07)" }}>
         <div>
-          <h1 className="text-white font-extrabold text-2xl md:text-3xl tracking-tight">Workbook</h1>
+          <h1 className="text-ink font-extrabold text-2xl md:text-3xl tracking-tight">Workbook</h1>
           <div className="flex items-center gap-2 mt-1 flex-wrap">
-            <button onClick={() => setShowProjectSelect(true)} className="flex items-center gap-1.5 text-[#8b949e] hover:text-white text-body font-bold cursor-pointer" style={{ ...G.btn, padding: "4px 10px", borderRadius: "8px" }}><Building2 className="w-3 h-3" />{selectedProject ? selectedProject.name : "Select project"}<ChevronDown className="w-3 h-3" /></button>
+            <button onClick={() => setShowProjectSelect(true)} className="flex items-center gap-1.5 text-muted hover:text-ink text-body font-bold cursor-pointer" style={{ ...G.btn, padding: "4px 10px", borderRadius: "8px" }}><Building2 className="w-3 h-3" />{selectedProject ? selectedProject.name : "Select project"}<ChevronDown className="w-3 h-3" /></button>
             {selectedQuote && (
-              <select value={selectedQuoteId} onChange={e => setSelectedQuoteId(e.target.value)} className="h-7 rounded-lg px-2 text-meta font-extrabold cursor-pointer" style={{ ...G.input, background: "#0d1117", color: "#e6edf3" }} title="Quote version">
-                {projectQuotes.map(q => <option key={q.id} value={q.id} style={{ background: "#0d1117", color: "#e6edf3" }}>{q.refNumber} · Rev {q.revision ?? 1}{q.sharedWithClient ? " · shared" : ""}</option>)}
+              <select value={selectedQuoteId} onChange={e => setSelectedQuoteId(e.target.value)} className="h-7 rounded-lg px-2 text-meta font-extrabold cursor-pointer" style={{ ...G.input, background: "var(--color-canvas)", color: "var(--color-fg)" }} title="Quote version">
+                {projectQuotes.map(q => <option key={q.id} value={q.id} style={{ background: "var(--color-canvas)", color: "var(--color-fg)" }}>{q.refNumber} · Rev {q.revision ?? 1}{q.sharedWithClient ? " · shared" : ""}</option>)}
               </select>
             )}
-            {selectedQuote && <button onClick={toggleShared} className={clsx("flex items-center gap-1 h-7 px-2.5 rounded-lg text-meta font-extrabold cursor-pointer", selectedQuote.sharedWithClient ? "text-emerald-400" : "text-[#8b949e] hover:text-white")} style={G.btn} title={selectedQuote.sharedWithClient ? "The client share link shows this version. Click to stop sharing it." : "Show this version on the client share link (instead of any other version)"}>{selectedQuote.sharedWithClient ? <CheckCircle2 className="w-3 h-3" /> : <Share2 className="w-3 h-3" />}{selectedQuote.sharedWithClient ? "Shared with client" : "Share with client"}</button>}
-            {selectedQuote && <button onClick={createVersion} className="h-7 px-2.5 rounded-lg text-meta font-extrabold text-white cursor-pointer" style={G.btn} title="Copy this version into a new revision">New version</button>}
-            {saveStatus === "saving" && <span className="text-meta text-[#8b949e] flex items-center gap-1"><Loader2 className="w-3 h-3 animate-spin" /> Saving…</span>}
+            {selectedQuote && <button onClick={toggleShared} className={clsx("flex items-center gap-1 h-7 px-2.5 rounded-lg text-meta font-extrabold cursor-pointer", selectedQuote.sharedWithClient ? "text-emerald-400" : "text-muted hover:text-ink")} style={G.btn} title={selectedQuote.sharedWithClient ? "The client share link shows this version. Click to stop sharing it." : "Show this version on the client share link (instead of any other version)"}>{selectedQuote.sharedWithClient ? <CheckCircle2 className="w-3 h-3" /> : <Share2 className="w-3 h-3" />}{selectedQuote.sharedWithClient ? "Shared with client" : "Share with client"}</button>}
+            {selectedQuote && <button onClick={createVersion} className="h-7 px-2.5 rounded-lg text-meta font-extrabold text-ink cursor-pointer" style={G.btn} title="Copy this version into a new revision">New version</button>}
+            {saveStatus === "saving" && <span className="text-meta text-muted flex items-center gap-1"><Loader2 className="w-3 h-3 animate-spin" /> Saving…</span>}
             {saveStatus === "saved" && <span className="text-meta text-emerald-400 flex items-center gap-1"><CheckCircle2 className="w-3 h-3" /> Saved</span>}
           </div>
         </div>
         <div className="flex items-center gap-2 flex-wrap">
-          <button onClick={() => { API.workbook.getAudit(selectedProjectId).then(setWorkbookAudit).catch(() => {}); setShowAuditModal(true); }} className="flex items-center gap-1.5 h-9 md:h-7 px-3 rounded-lg text-[#8b949e] hover:text-white text-meta font-extrabold cursor-pointer" style={G.btn}><History className="w-3 h-3" /> History</button>
+          <button onClick={() => { API.workbook.getAudit(selectedProjectId).then(setWorkbookAudit).catch(() => {}); setShowAuditModal(true); }} className="flex items-center gap-1.5 h-9 md:h-7 px-3 rounded-lg text-muted hover:text-ink text-meta font-extrabold cursor-pointer" style={G.btn}><History className="w-3 h-3" /> History</button>
           <div className="relative">
-            <button onClick={() => setShowExportMenu(v => !v)} className="flex items-center gap-1.5 h-9 md:h-7 px-3 rounded-lg text-[#8b949e] hover:text-white text-meta font-extrabold cursor-pointer" style={G.btn} title="Export this quote version"><FileDown className="w-3 h-3" /> Export <ChevronDown className="w-3 h-3" /></button>
+            <button onClick={() => setShowExportMenu(v => !v)} className="flex items-center gap-1.5 h-9 md:h-7 px-3 rounded-lg text-muted hover:text-ink text-meta font-extrabold cursor-pointer" style={G.btn} title="Export this quote version"><FileDown className="w-3 h-3" /> Export <ChevronDown className="w-3 h-3" /></button>
             {showExportMenu && (
               <div className="absolute right-0 top-full mt-2 z-50 w-60 rounded-xl p-1.5" style={G.liquidGlass}>
-                <button onClick={() => exportCurrent("xlsx")} className="w-full text-left px-3 py-2 rounded-lg hover:bg-white/[0.06] cursor-pointer"><p className="text-white text-body font-bold">Workbook (.xlsx)</p><p className="text-[#8b949e] text-meta">Asset List, Cost & Margin, BOM and Synthesis (internal)</p></button>
-                <button onClick={() => exportCurrent("quickbooks")} className="w-full text-left px-3 py-2 rounded-lg hover:bg-white/[0.06] cursor-pointer"><p className="text-white text-body font-bold">Export for QuickBooks (.csv)</p><p className="text-[#8b949e] text-meta">This version as a QuickBooks invoice import</p></button>
+                <button onClick={() => exportCurrent("xlsx")} className="w-full text-left px-3 py-2 rounded-lg hover:bg-ink/[0.06] cursor-pointer"><p className="text-ink text-body font-bold">Workbook (.xlsx)</p><p className="text-muted text-meta">Asset List, Cost & Margin, BOM and Synthesis (internal)</p></button>
+                <button onClick={() => exportCurrent("quickbooks")} className="w-full text-left px-3 py-2 rounded-lg hover:bg-ink/[0.06] cursor-pointer"><p className="text-ink text-body font-bold">Export for QuickBooks (.csv)</p><p className="text-muted text-meta">This version as a QuickBooks invoice import</p></button>
               </div>
             )}
           </div>
@@ -561,11 +561,11 @@ export function Workbook({ navigate }: { navigate: (p: Page) => void }) {
               </button>
               {showPricingIssues && (
                 <div className="absolute right-0 top-full mt-2 z-50 w-64 rounded-xl p-3 space-y-2" style={G.liquidGlass}>
-                  <p className="text-white text-body font-extrabold">Pricing check</p>
-                  <p className="text-[#8b949e] text-meta">{pricingIssues.unpriced} item(s) with $0 cost or 0% markup</p>
-                  <p className="text-[#8b949e] text-meta">{pricingIssues.lowMargin} item(s) below the minimum margin</p>
-                  <label className="flex items-center justify-between gap-2 text-[#8b949e] text-meta">Minimum margin
-                    <span className="flex items-center gap-1"><input type="number" min={0} max={100} value={minMarginDraft} onChange={e => setMinMarginDraft(e.target.value)} onBlur={saveMinMargin} onKeyDown={e => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }} title="Shared by the whole team" className="w-16 h-7 rounded-lg px-2 text-meta text-white text-right" style={G.input} />%</span>
+                  <p className="text-ink text-body font-extrabold">Pricing check</p>
+                  <p className="text-muted text-meta">{pricingIssues.unpriced} item(s) with $0 cost or 0% markup</p>
+                  <p className="text-muted text-meta">{pricingIssues.lowMargin} item(s) below the minimum margin</p>
+                  <label className="flex items-center justify-between gap-2 text-muted text-meta">Minimum margin
+                    <span className="flex items-center gap-1"><input type="number" min={0} max={100} value={minMarginDraft} onChange={e => setMinMarginDraft(e.target.value)} onBlur={saveMinMargin} onKeyDown={e => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }} title="Shared by the whole team" className="w-16 h-7 rounded-lg px-2 text-meta text-ink text-right" style={G.input} />%</span>
                   </label>
                 </div>
               )}
@@ -583,15 +583,15 @@ export function Workbook({ navigate }: { navigate: (p: Page) => void }) {
           <div className="px-4 md:px-6 pt-3 flex-shrink-0">
             <SummaryBar totalCost={workbookTotals.totalCost} totalSell={workbookTotals.totalSell} blendedMargin={workbookTotals.blendedMargin} fmt={fmt} />
           </div>
-          <div role="tablist" className="flex items-center gap-1 px-4 py-2 overflow-x-auto flex-shrink-0" style={{ borderBottom: "1px solid rgba(255,255,255,0.06)", scrollbarWidth: "none" }}>
+          <div role="tablist" className="flex items-center gap-1 px-4 py-2 overflow-x-auto flex-shrink-0" style={{ borderBottom: "1px solid rgba(var(--ink),0.06)", scrollbarWidth: "none" }}>
             {wbTabs.map((tab) => (
-              <button key={tab.id} role="tab" aria-selected={activeTab === tab.id} onClick={() => setActiveTab(tab.id)} className={clsx("h-8 px-3 rounded-lg text-body font-bold whitespace-nowrap cursor-pointer", activeTab === tab.id ? "text-white" : "text-[#8b949e] hover:text-white")} style={activeTab === tab.id ? { background: "rgba(59,130,246,0.20)", border: "1px solid rgba(59,130,246,0.30)" } : undefined}>
+              <button key={tab.id} role="tab" aria-selected={activeTab === tab.id} onClick={() => setActiveTab(tab.id)} className={clsx("h-8 px-3 rounded-lg text-body font-bold whitespace-nowrap cursor-pointer", activeTab === tab.id ? "text-ink" : "text-muted hover:text-ink")} style={activeTab === tab.id ? { background: "rgba(59,130,246,0.20)", border: "1px solid rgba(59,130,246,0.30)" } : undefined}>
                 {tab.label}
               </button>
             ))}
           </div>
-          <p className="px-4 md:px-6 pt-2.5 pb-1 text-[#8b949e] text-meta md:text-body flex-shrink-0">{wbTabs[activeTabIndex]?.description}</p>
-          <div className="flex-1 overflow-y-auto px-3 md:px-5 py-4 space-y-4" style={{ scrollbarWidth: "thin", scrollbarColor: "rgba(255,255,255,0.08) transparent" }}>
+          <p className="px-4 md:px-6 pt-2.5 pb-1 text-muted text-meta md:text-body flex-shrink-0">{wbTabs[activeTabIndex]?.description}</p>
+          <div className="flex-1 overflow-y-auto px-3 md:px-5 py-4 space-y-4" style={{ scrollbarWidth: "thin", scrollbarColor: "rgba(var(--ink),0.08) transparent" }}>
             {activeTab === "asset-list" && <AssetListTab quoteCategories={quoteCategories} fmt={fmt} systemFilter={systemFilters["asset-list"]} onSystemFilterChange={setTabFilter("asset-list")} exportName={selectedProject?.name || "workbook"} />}
             {activeTab === "cost-margin" && <CostMarginTab quoteCategories={quoteCategories} fmt={fmt} onLineItemUpdate={updateQuoteLineItem} onAddLineItem={addLineItem} onAddFromLibrary={setPickerCategoryId} onOpenLabour={setLabourCategoryId} onDeleteLineItem={requestDeleteLineItem} onReorderLineItems={reorderLineItems} onResetCost={handleResetCost} priceDeviation={priceDeviation} fieldSaveStatus={fieldSaveStatus} systemFilter={systemFilters["cost-margin"]} onSystemFilterChange={setTabFilter("cost-margin")} />}
             {activeTab === "bom" && <BomTab quoteCategories={quoteCategories} synthesisOverrides={synthesisOverrides} fmt={fmt} onLineItemUpdate={updateQuoteLineItem} onAddLineItem={addLineItem} onAddFromLibrary={setPickerCategoryId} onOpenLabour={setLabourCategoryId} onDeleteLineItem={requestDeleteLineItem} onReorderLineItems={reorderLineItems} onBomEditWithOverride={handleBomEditWithOverride} fieldSaveStatus={fieldSaveStatus} systemFilter={systemFilters["bom"]} onSystemFilterChange={setTabFilter("bom")} />}

@@ -257,14 +257,14 @@ export function TaskPlanner({ projectId }: { projectId: string }) {
       {closing && <ClosingNotesDialog srCode={closing.task.cams?.srCode} onCancel={() => setClosing(null)} onComplete={(notes) => { const t = closing.task; setClosing(null); changeStatus(t, "complete", notes); }} />}
       {deletingBucket && (
         <div className="fixed inset-0 z-[80] flex items-center justify-center p-4" style={{ background: "rgba(0,0,0,0.6)" }} onClick={() => setDeletingBucket(null)}>
-          <div className="w-full max-w-sm rounded-2xl p-4 space-y-3" style={{ ...G.card, background: "#161b22" }} onClick={(e) => e.stopPropagation()}>
-            <p className="text-white font-bold text-[15px]">Delete "{plan.buckets.find((b) => b.id === deletingBucket.id)?.name}"</p>
-            <p className="text-[#8b949e] text-meta">Its tasks move to:</p>
+          <div className="w-full max-w-sm rounded-2xl p-4 space-y-3" style={{ ...G.card, background: "var(--color-surface)" }} onClick={(e) => e.stopPropagation()}>
+            <p className="text-ink font-bold text-[15px]">Delete "{plan.buckets.find((b) => b.id === deletingBucket.id)?.name}"</p>
+            <p className="text-muted text-meta">Its tasks move to:</p>
             <select value={deletingBucket.moveTo} onChange={(e) => setDeletingBucket({ ...deletingBucket, moveTo: e.target.value })} className={clsx(selectCls, "w-full")} style={selectStyle}>
               {plan.buckets.filter((b) => b.id !== deletingBucket.id).map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
             </select>
             <div className="flex justify-end gap-2">
-              <button onClick={() => setDeletingBucket(null)} className="h-8 px-3 rounded-lg text-meta font-bold cursor-pointer text-[#e6edf3]" style={G.btn}>Cancel</button>
+              <button onClick={() => setDeletingBucket(null)} className="h-8 px-3 rounded-lg text-meta font-bold cursor-pointer text-fg" style={G.btn}>Cancel</button>
               <button onClick={deleteBucket} className="h-8 px-3 rounded-lg text-meta font-extrabold text-white cursor-pointer" style={{ background: "#e11d48" }}>Delete bucket</button>
             </div>
           </div>
@@ -274,19 +274,19 @@ export function TaskPlanner({ projectId }: { projectId: string }) {
       <div className="flex items-center gap-2 flex-wrap">
         <div className="flex items-center gap-1">
           {([["board", "Board", Columns3], ["grid", "Grid", LayoutGrid], ["schedule", "Schedule", CalendarDays]] as const).map(([v, label, Icon]) => (
-            <button key={v} onClick={() => setView(v)} className={clsx("h-9 px-3 rounded-lg text-[14px] font-bold cursor-pointer flex items-center gap-1", view === v ? "text-white" : "text-[#8b949e]")} style={view === v ? { background: "rgba(255,255,255,0.10)" } : G.btn}><Icon className="w-3.5 h-3.5" /> {label}</button>
+            <button key={v} onClick={() => setView(v)} className={clsx("h-9 px-3 rounded-lg text-[14px] font-bold cursor-pointer flex items-center gap-1", view === v ? "text-ink" : "text-muted")} style={view === v ? { background: "rgba(var(--ink),0.10)" } : G.btn}><Icon className="w-3.5 h-3.5" /> {label}</button>
           ))}
         </div>
         {view === "board" && (
-          <label className="flex items-center gap-1.5 text-[14px] text-[#8b949e]">Group by
+          <label className="flex items-center gap-1.5 text-[14px] text-muted">Group by
             <select value={groupBy} onChange={(e) => setGroupBy(e.target.value as GroupBy)} className="h-9 rounded-lg px-2 text-[14px] cursor-pointer" style={selectStyle}>
               {(Object.keys(GROUP_LABEL) as GroupBy[]).map((g) => <option key={g} value={g}>{GROUP_LABEL[g]}</option>)}
             </select>
           </label>
         )}
         <span className="flex-1" />
-        <input value={filters.q} onChange={(e) => setFilters({ ...filters, q: e.target.value })} placeholder="Filter by keyword" className="h-9 w-48 rounded-lg px-3 text-[14px] text-[#e6edf3] focus:outline-none" style={G.input} />
-        <button onClick={() => setShowFilters(!showFilters)} className={clsx("h-9 px-3 rounded-lg text-[14px] font-bold cursor-pointer flex items-center gap-1", filterCount ? "text-white" : "text-[#e6edf3]")} style={filterCount ? { background: "rgba(59,130,246,0.25)" } : G.btn}><Filter className="w-3.5 h-3.5" /> Filter{filterCount ? ` (${filterCount})` : ""}</button>
+        <input value={filters.q} onChange={(e) => setFilters({ ...filters, q: e.target.value })} placeholder="Filter by keyword" className="h-9 w-48 rounded-lg px-3 text-[14px] text-fg focus:outline-none" style={G.input} />
+        <button onClick={() => setShowFilters(!showFilters)} className={clsx("h-9 px-3 rounded-lg text-[14px] font-bold cursor-pointer flex items-center gap-1", filterCount ? "text-ink" : "text-fg")} style={filterCount ? { background: "rgba(59,130,246,0.25)" } : G.btn}><Filter className="w-3.5 h-3.5" /> Filter{filterCount ? ` (${filterCount})` : ""}</button>
         <button onClick={() => { setView("board"); setQuickAdd(groups[0]?.key ?? null); }} className="flex items-center gap-1 h-9 px-3 rounded-lg text-[14px] font-bold text-white cursor-pointer" style={{ background: "#3b82f6" }}><Plus className="w-3.5 h-3.5" /> Add task <span className="text-[14px] text-blue-200 ml-1">(T)</span></button>
       </div>
 
@@ -304,21 +304,21 @@ export function TaskPlanner({ projectId }: { projectId: string }) {
           <select value={filters.bucket} onChange={(e) => setFilters({ ...filters, bucket: e.target.value })} className={selectCls} style={selectStyle}>
             <option value="">Any bucket</option>{plan.buckets.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
           </select>
-          {filterCount > 0 && <button onClick={() => setFilters(NO_FILTERS)} className="text-meta text-[#58a6ff] hover:underline cursor-pointer">Clear filters</button>}
-          <span className="text-meta text-[#8b949e]">{visible.length} of {tasks.length - hidden.size} tasks</span>
+          {filterCount > 0 && <button onClick={() => setFilters(NO_FILTERS)} className="text-meta text-c-link hover:underline cursor-pointer">Clear filters</button>}
+          <span className="text-meta text-muted">{visible.length} of {tasks.length - hidden.size} tasks</span>
         </div>
       )}
 
       {selected.size > 0 && (
         <div className="flex items-center gap-2 flex-wrap rounded-xl px-3 py-2 sticky top-16 z-20" style={{ ...G.panel }}>
-          <span className="text-white text-meta font-bold">{selected.size} selected</span>
+          <span className="text-ink text-meta font-bold">{selected.size} selected</span>
           <select value="" onChange={(e) => e.target.value && bulk("bucket", e.target.value)} className={selectCls} style={selectStyle}><option value="">Move to bucket</option>{plan.buckets.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select>
           <select value="" onChange={(e) => e.target.value && bulk("assign", e.target.value === NONE ? [] : [e.target.value])} className={selectCls} style={selectStyle}><option value="">Assign to</option><option value={NONE}>Nobody</option>{TEAM_ALPHABETICAL.map((m) => <option key={m.name} value={m.name}>{m.name}</option>)}</select>
-          <label className="flex items-center gap-1 text-meta text-[#8b949e]">Due<input type="date" onChange={(e) => bulk("due", e.target.value || null)} className={selectCls} style={{ ...selectStyle, colorScheme: "dark" }} /></label>
+          <label className="flex items-center gap-1 text-meta text-muted">Due<input type="date" onChange={(e) => bulk("due", e.target.value || null)} className={selectCls} style={{ ...selectStyle, colorScheme: "var(--scheme)" }} /></label>
           <select value="" onChange={(e) => e.target.value && bulk("priority", e.target.value)} className={selectCls} style={selectStyle}><option value="">Set priority</option>{PRIORITY.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}</select>
           <button onClick={() => bulk("complete")} className="h-7 px-2.5 rounded-lg text-meta font-bold text-white cursor-pointer" style={{ background: "#10b981" }}>Complete</button>
           <button onClick={() => bulk("delete")} className="h-7 px-2.5 rounded-lg text-meta font-bold text-white cursor-pointer" style={{ background: "#e11d48" }}>Delete</button>
-          <button onClick={() => setSelected(new Set())} className="text-meta text-[#58a6ff] hover:underline cursor-pointer">Clear</button>
+          <button onClick={() => setSelected(new Set())} className="text-meta text-c-link hover:underline cursor-pointer">Clear</button>
         </div>
       )}
 
@@ -334,23 +334,23 @@ export function TaskPlanner({ projectId }: { projectId: string }) {
                 <div className="flex items-center gap-1.5 px-1 h-8">
                   {g.color && <span className="w-2 h-2 rounded-full" style={{ background: g.color }} />}
                   {bucket && renaming === g.key
-                    ? <input autoFocus defaultValue={g.label} onBlur={(e) => renameBucket(g.key, e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); if (e.key === "Escape") setRenaming(null); }} className="flex-1 h-7 rounded px-1.5 text-[16px] font-bold text-white focus:outline-none" style={G.input} />
-                    : <span onDoubleClick={() => bucket && setRenaming(g.key)} className="flex-1 truncate text-white text-[16px] font-bold">{g.label}</span>}
-                  <span className="text-[16px] font-bold text-[#8b949e]">{g.tasks.length}</span>
+                    ? <input autoFocus defaultValue={g.label} onBlur={(e) => renameBucket(g.key, e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); if (e.key === "Escape") setRenaming(null); }} className="flex-1 h-7 rounded px-1.5 text-[16px] font-bold text-ink focus:outline-none" style={G.input} />
+                    : <span onDoubleClick={() => bucket && setRenaming(g.key)} className="flex-1 truncate text-ink text-[16px] font-bold">{g.label}</span>}
+                  <span className="text-[16px] font-bold text-muted">{g.tasks.length}</span>
                   {bucket && (
                     <>
-                      <button title="Rename" onClick={() => setRenaming(g.key)} className="cursor-pointer"><Pencil className="w-3 h-3 text-[#8b949e] hover:text-white" /></button>
-                      {gi > 0 && <button title="Move left" onClick={() => moveBucket(g.key, -1)} className="cursor-pointer"><ChevronLeft className="w-3.5 h-3.5 text-[#8b949e] hover:text-white" /></button>}
-                      {gi < groups.length - 1 && <button title="Move right" onClick={() => moveBucket(g.key, 1)} className="cursor-pointer"><ChevronRight className="w-3.5 h-3.5 text-[#8b949e] hover:text-white" /></button>}
-                      {groups.length > 1 && <button title="Delete bucket" onClick={() => setDeletingBucket({ id: g.key, moveTo: groups.find((x) => x.key !== g.key)!.key })} className="cursor-pointer"><Trash2 className="w-3 h-3 text-[#8b949e] hover:text-rose-400" /></button>}
+                      <button title="Rename" onClick={() => setRenaming(g.key)} className="cursor-pointer"><Pencil className="w-3 h-3 text-muted hover:text-ink" /></button>
+                      {gi > 0 && <button title="Move left" onClick={() => moveBucket(g.key, -1)} className="cursor-pointer"><ChevronLeft className="w-3.5 h-3.5 text-muted hover:text-ink" /></button>}
+                      {gi < groups.length - 1 && <button title="Move right" onClick={() => moveBucket(g.key, 1)} className="cursor-pointer"><ChevronRight className="w-3.5 h-3.5 text-muted hover:text-ink" /></button>}
+                      {groups.length > 1 && <button title="Delete bucket" onClick={() => setDeletingBucket({ id: g.key, moveTo: groups.find((x) => x.key !== g.key)!.key })} className="cursor-pointer"><Trash2 className="w-3 h-3 text-muted hover:text-rose-400" /></button>}
                     </>
                   )}
                 </div>
                 {!(groupBy === "due" && (g.key === "Overdue" || g.key === "Completed")) && (quickAdd === g.key ? (
                   <input autoFocus value={quickTitle} onChange={(e) => setQuickTitle(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") createIn(g.key); if (e.key === "Escape") { setQuickAdd(null); setQuickTitle(""); } }} onBlur={() => { if (!quickTitle.trim()) setQuickAdd(null); }}
-                    placeholder="Type a title, then Enter" className="w-full h-8 rounded-lg px-2.5 text-body text-[#e6edf3] focus:outline-none" style={G.input} />
+                    placeholder="Type a title, then Enter" className="w-full h-8 rounded-lg px-2.5 text-body text-fg focus:outline-none" style={G.input} />
                 ) : (
-                  <button onClick={() => { setQuickAdd(g.key); setQuickTitle(""); }} className="w-full h-7 rounded-lg text-meta font-bold text-[#8b949e] hover:text-white cursor-pointer flex items-center justify-center gap-1" style={G.btn}><Plus className="w-3 h-3" /> Add task</button>
+                  <button onClick={() => { setQuickAdd(g.key); setQuickTitle(""); }} className="w-full h-7 rounded-lg text-meta font-bold text-muted hover:text-ink cursor-pointer flex items-center justify-center gap-1" style={G.btn}><Plus className="w-3 h-3" /> Add task</button>
                 ))}
                 {open.map((t) => card(t, g.key))}
                 {done.length > 0 && <CompletedSection count={done.length}>{done.map((t) => card(t, g.key))}</CompletedSection>}
@@ -359,7 +359,7 @@ export function TaskPlanner({ projectId }: { projectId: string }) {
           })}
           {groupBy === "bucket" && (
             <div className="w-[300px] flex-shrink-0 rounded-xl p-3" style={G.subtle}>
-              <input value={newBucket} onChange={(e) => setNewBucket(e.target.value)} onKeyDown={(e) => e.key === "Enter" && addBucket()} placeholder="+ Add new bucket" className="w-full h-8 rounded-lg px-2.5 text-body text-[#e6edf3] focus:outline-none" style={G.input} />
+              <input value={newBucket} onChange={(e) => setNewBucket(e.target.value)} onKeyDown={(e) => e.key === "Enter" && addBucket()} placeholder="+ Add new bucket" className="w-full h-8 rounded-lg px-2.5 text-body text-fg focus:outline-none" style={G.input} />
             </div>
           )}
         </div>
@@ -371,7 +371,7 @@ export function TaskPlanner({ projectId }: { projectId: string }) {
         const shift = old && nd && t.startDate ? Math.round((nd.getTime() - old.getTime()) / 86_400_000) : 0;
         patch(t, { dueDate: due, ...(shift && t.startDate ? { startDate: ymd(addDays(localDay(t.startDate)!, shift)) } : {}) });
       }} />}
-      {visible.length === 0 && view !== "board" && <p className="text-center py-6 text-[#8b949e] text-body">{tasks.length ? "No tasks match the filters" : "No tasks yet"}</p>}
+      {visible.length === 0 && view !== "board" && <p className="text-center py-6 text-muted text-body">{tasks.length ? "No tasks match the filters" : "No tasks yet"}</p>}
 
       {open && (
         <TaskDetailsPanel projectId={projectId} task={open} plan={plan} subcontractors={subcontractors}
@@ -386,7 +386,7 @@ function CompletedSection({ count, children }: { count: number; children: React.
   const [open, setOpen] = useState(false);
   return (
     <div>
-      <button onClick={() => setOpen(!open)} className="text-meta text-[#8b949e] hover:text-white font-bold cursor-pointer px-1">{open ? "▾" : "▸"} Completed ({count})</button>
+      <button onClick={() => setOpen(!open)} className="text-meta text-muted hover:text-ink font-bold cursor-pointer px-1">{open ? "▾" : "▸"} Completed ({count})</button>
       {open && <div className="space-y-1.5 mt-1.5">{children}</div>}
     </div>
   );
@@ -405,30 +405,30 @@ function TaskCard({ task, subcontractors, selected, selecting, onSelect, onOpen,
   return (
     <div id={`task-${task.id}`} draggable={draggable} onDragStart={(e) => { e.dataTransfer.effectAllowed = "move"; onDragStart?.(); }} onDragEnd={onDragEnd}
       onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.stopPropagation(); onDropBefore?.(); }}
-      onClick={onOpen} className={clsx("rounded-[10px] p-3 space-y-2 cursor-pointer group hover:bg-white/[0.04]", dragging && "opacity-40", selected && "ring-1 ring-blue-400")} style={G.card}>
-      {preview && (isImage ? <img src={preview.url} alt="" className="w-full max-h-40 object-cover rounded" /> : <p className="text-[13px] text-[#58a6ff] truncate flex items-center gap-1"><Paperclip className="w-3.5 h-3.5" />{preview.name}</p>)}
+      onClick={onOpen} className={clsx("rounded-[10px] p-3 space-y-2 cursor-pointer group hover:bg-ink/[0.04]", dragging && "opacity-40", selected && "ring-1 ring-blue-400")} style={G.card}>
+      {preview && (isImage ? <img src={preview.url} alt="" className="w-full max-h-40 object-cover rounded" /> : <p className="text-[13px] text-c-link truncate flex items-center gap-1"><Paperclip className="w-3.5 h-3.5" />{preview.name}</p>)}
       <div className="flex items-start gap-2">
         <input type="checkbox" checked={selected} onClick={(e) => e.stopPropagation()} onChange={onSelect} title="Select" className={clsx("mt-1 cursor-pointer", !selecting && !selected && "opacity-0 group-hover:opacity-100")} />
-        <button title={task.status === "complete" ? "Mark not complete" : "Complete"} onClick={(e) => { e.stopPropagation(); onStatus(task.status === "complete" ? "todo" : "complete"); }} className={clsx("mt-0.5 w-4 h-4 rounded-full border-2 flex items-center justify-center flex-shrink-0 cursor-pointer", task.status === "complete" ? "bg-emerald-500 border-emerald-500" : "border-[#484f58] hover:border-white/50")}>{task.status === "complete" && <CheckCircle2 className="w-2.5 h-2.5 text-white" />}</button>
-        <p className={clsx("flex-1 min-w-0 text-[15px] font-semibold break-words line-clamp-3", task.status === "complete" ? "text-[#8b949e] line-through" : "text-white")}>{task.title}</p>
+        <button title={task.status === "complete" ? "Mark not complete" : "Complete"} onClick={(e) => { e.stopPropagation(); onStatus(task.status === "complete" ? "todo" : "complete"); }} className={clsx("mt-0.5 w-4 h-4 rounded-full border-2 flex items-center justify-center flex-shrink-0 cursor-pointer", task.status === "complete" ? "bg-emerald-500 border-emerald-500" : "border-faint-2 hover:border-ink/50")}>{task.status === "complete" && <CheckCircle2 className="w-2.5 h-2.5 text-ink" />}</button>
+        <p className={clsx("flex-1 min-w-0 text-[15px] font-semibold break-words line-clamp-3", task.status === "complete" ? "text-muted line-through" : "text-ink")}>{task.title}</p>
       </div>
       {task.checklist?.items && task.checklist.items.length > 0 && (
         <div className="space-y-0.5 pl-6" onClick={(e) => e.stopPropagation()}>
-          {task.checklist.items.map((c) => <label key={c.id} className="flex items-center gap-1.5 text-[13px] cursor-pointer"><input type="checkbox" className="w-4 h-4 flex-shrink-0" checked={c.done} onChange={(e) => onTick(c.id, e.target.checked)} /><span className={c.done ? "text-[#8b949e] line-through" : "text-[#e6edf3]"}>{c.text}</span></label>)}
+          {task.checklist.items.map((c) => <label key={c.id} className="flex items-center gap-1.5 text-[13px] cursor-pointer"><input type="checkbox" className="w-4 h-4 flex-shrink-0" checked={c.done} onChange={(e) => onTick(c.id, e.target.checked)} /><span className={c.done ? "text-muted line-through" : "text-fg"}>{c.text}</span></label>)}
         </div>
       )}
       <div className="flex items-center gap-2 flex-wrap text-[13px] pl-6">
         {(task.priority === "urgent" || task.priority === "high") && <span className="font-extrabold" style={{ color: pr.color }}>{pr.label}</span>}
-        {task.dueDate && <span className={overdue ? "text-rose-400 font-bold" : "text-[#8b949e]"}>{task.startDate ? `${fmtDay(task.startDate)} – ` : ""}{fmtDay(task.dueDate)}</span>}
-        {task.repeat && <Repeat className="w-3.5 h-3.5 text-[#8b949e]" />}
-        {task.checklist && task.checklist.total > 0 && <span className={clsx("flex items-center gap-0.5", task.checklist.done === task.checklist.total ? "text-emerald-400" : "text-[#8b949e]")}><ListChecks className="w-3.5 h-3.5" />{task.checklist.done}/{task.checklist.total}</span>}
-        {!!task.attachmentCount && <span className="flex items-center gap-0.5 text-[#8b949e]"><Paperclip className="w-3.5 h-3.5" />{task.attachmentCount}</span>}
-        {!!task.commentCount && <span className="flex items-center gap-0.5 text-[#8b949e]"><MessageSquare className="w-3.5 h-3.5" />{task.commentCount}</span>}
+        {task.dueDate && <span className={overdue ? "text-rose-400 font-bold" : "text-muted"}>{task.startDate ? `${fmtDay(task.startDate)} – ` : ""}{fmtDay(task.dueDate)}</span>}
+        {task.repeat && <Repeat className="w-3.5 h-3.5 text-muted" />}
+        {task.checklist && task.checklist.total > 0 && <span className={clsx("flex items-center gap-0.5", task.checklist.done === task.checklist.total ? "text-emerald-400" : "text-muted")}><ListChecks className="w-3.5 h-3.5" />{task.checklist.done}/{task.checklist.total}</span>}
+        {!!task.attachmentCount && <span className="flex items-center gap-0.5 text-muted"><Paperclip className="w-3.5 h-3.5" />{task.attachmentCount}</span>}
+        {!!task.commentCount && <span className="flex items-center gap-0.5 text-muted"><MessageSquare className="w-3.5 h-3.5" />{task.commentCount}</span>}
         {task.cams && <span className="flex items-center gap-0.5 font-bold" style={{ color: "#22d3ee" }}><LifeBuoy className="w-3.5 h-3.5" />CAMS {task.cams.srCode || `#${task.cams.requestId}`}</span>}
         {task.maintenance && <span className="flex items-center gap-0.5 font-bold text-amber-300"><Wrench className="w-3.5 h-3.5" />{task.maintenance.serviced}/{task.maintenance.total}</span>}
         {sub && <span className="flex items-center gap-0.5 font-bold" style={{ color: "#a78bfa" }}><Users className="w-3.5 h-3.5" />{sub.name}</span>}
         <span className="flex-1" />
-        {names.length > 0 && <span className="flex items-center"><Avatars names={names.slice(0, 3)} size={24} />{names.length > 3 && <span className="text-[13px] text-[#8b949e] pl-1.5">+{names.length - 3}</span>}</span>}
+        {names.length > 0 && <span className="flex items-center"><Avatars names={names.slice(0, 3)} size={24} />{names.length > 3 && <span className="text-[13px] text-muted pl-1.5">+{names.length - 3}</span>}</span>}
       </div>
     </div>
   );
@@ -460,8 +460,8 @@ function GridView({ tasks, plan, selected, setSelected, onOpen, onStatus }: { ta
   return (
     <div className="overflow-x-auto rounded-xl" style={G.subtle}>
       <table className="w-full text-[14px]">
-        <thead className="text-[#8b949e]">
-          <tr className="h-11" style={{ borderBottom: "1px solid rgba(255,255,255,0.08)" }}>
+        <thead className="text-muted">
+          <tr className="h-11" style={{ borderBottom: "1px solid rgba(var(--ink),0.08)" }}>
             <th className="px-2 w-6"><input type="checkbox" checked={all} onChange={() => setSelected(all ? new Set() : new Set(rows.map((t) => t.id)))} /></th>
             {head("title", "Task")}{head("bucket", "Bucket")}{head("progress", "Progress")}{head("priority", "Priority")}{head("assignee", "Assigned to")}{head("start", "Start")}{head("due", "Due")}
           </tr>
@@ -470,20 +470,20 @@ function GridView({ tasks, plan, selected, setSelected, onOpen, onStatus }: { ta
           {rows.map((t) => {
             const pr = priorityOf(t.priority);
             return (
-              <tr key={t.id} onClick={() => onOpen(t.id)} className="h-11 cursor-pointer hover:bg-white/[0.03]" style={{ borderBottom: "1px solid rgba(255,255,255,0.04)" }}>
+              <tr key={t.id} onClick={() => onOpen(t.id)} className="h-11 cursor-pointer hover:bg-ink/[0.03]" style={{ borderBottom: "1px solid rgba(var(--ink),0.04)" }}>
                 <td className="px-2" onClick={(e) => e.stopPropagation()}><input type="checkbox" checked={selected.has(t.id)} onChange={() => { const n = new Set(selected); if (n.has(t.id)) n.delete(t.id); else n.add(t.id); setSelected(n); }} /></td>
                 <td className="px-2 py-1.5 min-w-[360px]">
                   <span className="flex items-center gap-2">
-                    <button onClick={(e) => { e.stopPropagation(); onStatus(t, t.status === "complete" ? "todo" : "complete"); }} className={clsx("w-4 h-4 rounded-full border-2 flex-shrink-0 cursor-pointer flex items-center justify-center", t.status === "complete" ? "bg-emerald-500 border-emerald-500" : "border-[#484f58]")}>{t.status === "complete" && <CheckCircle2 className="w-2.5 h-2.5 text-white" />}</button>
-                    <span className={clsx("font-bold", t.status === "complete" ? "text-[#8b949e] line-through" : "text-white")}>{t.title}</span>
+                    <button onClick={(e) => { e.stopPropagation(); onStatus(t, t.status === "complete" ? "todo" : "complete"); }} className={clsx("w-4 h-4 rounded-full border-2 flex-shrink-0 cursor-pointer flex items-center justify-center", t.status === "complete" ? "bg-emerald-500 border-emerald-500" : "border-faint-2")}>{t.status === "complete" && <CheckCircle2 className="w-2.5 h-2.5 text-ink" />}</button>
+                    <span className={clsx("font-bold", t.status === "complete" ? "text-muted line-through" : "text-ink")}>{t.title}</span>
                   </span>
                 </td>
-                <td className="px-2 text-[#e6edf3] whitespace-nowrap">{bucketName(t)}</td>
-                <td className="px-2 text-[#e6edf3] whitespace-nowrap">{progressLabel(t.status)}</td>
+                <td className="px-2 text-fg whitespace-nowrap">{bucketName(t)}</td>
+                <td className="px-2 text-fg whitespace-nowrap">{progressLabel(t.status)}</td>
                 <td className="px-2 font-bold whitespace-nowrap" style={{ color: pr.color }}>{pr.label}</td>
-                <td className="px-2 text-[#e6edf3]">{namesOf(t).join(", ")}</td>
-                <td className="px-2 text-[#8b949e] whitespace-nowrap">{t.startDate ? fmtDay(t.startDate) : ""}</td>
-                <td className={clsx("px-2 whitespace-nowrap", isOverdue(t) ? "text-rose-400 font-bold" : "text-[#8b949e]")}>{t.dueDate ? fmtDay(t.dueDate) : ""}</td>
+                <td className="px-2 text-fg">{namesOf(t).join(", ")}</td>
+                <td className="px-2 text-muted whitespace-nowrap">{t.startDate ? fmtDay(t.startDate) : ""}</td>
+                <td className={clsx("px-2 whitespace-nowrap", isOverdue(t) ? "text-rose-400 font-bold" : "text-muted")}>{t.dueDate ? fmtDay(t.dueDate) : ""}</td>
               </tr>
             );
           })}
@@ -516,29 +516,29 @@ function ScheduleView({ tasks, onOpen, onMove }: { tasks: Task[]; onOpen: (id: s
     <div className="flex gap-3 items-start">
       <div className="flex-1 min-w-0 space-y-2">
         <div className="flex items-center gap-2">
-          <button onClick={() => step(-1)} className="w-7 h-7 rounded-lg flex items-center justify-center cursor-pointer" style={G.btn}><ChevronLeft className="w-3.5 h-3.5 text-[#e6edf3]" /></button>
-          <button onClick={() => setCursor(new Date())} className="h-7 px-2.5 rounded-lg text-meta font-bold text-[#e6edf3] cursor-pointer" style={G.btn}>Today</button>
-          <button onClick={() => step(1)} className="w-7 h-7 rounded-lg flex items-center justify-center cursor-pointer" style={G.btn}><ChevronRight className="w-3.5 h-3.5 text-[#e6edf3]" /></button>
-          <span className="text-white text-body font-extrabold">{mode === "month" ? cursor.toLocaleDateString("en-US", { month: "long", year: "numeric" }) : `Week of ${fmtDay(ymd(start))}`}</span>
+          <button onClick={() => step(-1)} className="w-7 h-7 rounded-lg flex items-center justify-center cursor-pointer" style={G.btn}><ChevronLeft className="w-3.5 h-3.5 text-fg" /></button>
+          <button onClick={() => setCursor(new Date())} className="h-7 px-2.5 rounded-lg text-meta font-bold text-fg cursor-pointer" style={G.btn}>Today</button>
+          <button onClick={() => step(1)} className="w-7 h-7 rounded-lg flex items-center justify-center cursor-pointer" style={G.btn}><ChevronRight className="w-3.5 h-3.5 text-fg" /></button>
+          <span className="text-ink text-body font-extrabold">{mode === "month" ? cursor.toLocaleDateString("en-US", { month: "long", year: "numeric" }) : `Week of ${fmtDay(ymd(start))}`}</span>
           <span className="flex-1" />
-          {(["month", "week"] as const).map((m) => <button key={m} onClick={() => setMode(m)} className={clsx("h-7 px-2.5 rounded-lg text-meta font-bold cursor-pointer", mode === m ? "text-white" : "text-[#8b949e]")} style={mode === m ? { background: "rgba(255,255,255,0.10)" } : G.btn}>{m === "month" ? "Month" : "Week"}</button>)}
+          {(["month", "week"] as const).map((m) => <button key={m} onClick={() => setMode(m)} className={clsx("h-7 px-2.5 rounded-lg text-meta font-bold cursor-pointer", mode === m ? "text-ink" : "text-muted")} style={mode === m ? { background: "rgba(var(--ink),0.10)" } : G.btn}>{m === "month" ? "Month" : "Week"}</button>)}
         </div>
         <div className="grid grid-cols-7 gap-1">
-          {["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((d) => <div key={d} className="text-meta text-[#8b949e] font-bold px-1">{d}</div>)}
+          {["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((d) => <div key={d} className="text-meta text-muted font-bold px-1">{d}</div>)}
           {days.map((d) => {
             const day = ymd(d); const items = on(day); const other = mode === "month" && d.getMonth() !== cursor.getMonth();
             return (
               <div key={day} onDragOver={(e) => e.preventDefault()} onDrop={() => dropOn(day)} className={clsx("rounded-lg p-1 space-y-0.5 overflow-y-auto", mode === "month" ? "h-32" : "h-64", other && "opacity-40")} style={{ ...G.subtle, ...(day === today ? { border: "1px solid rgba(59,130,246,0.6)" } : {}) }}>
-                <p className={clsx("text-[11px] font-bold", day === today ? "text-blue-300" : "text-[#8b949e]")}>{d.getDate()}</p>
+                <p className={clsx("text-[11px] font-bold", day === today ? "text-blue-300" : "text-muted")}>{d.getDate()}</p>
                 {items.map(chip)}
               </div>
             );
           })}
         </div>
-        <p className="text-meta text-[#8b949e]">Drag a task to another day to change its due date.</p>
+        <p className="text-meta text-muted">Drag a task to another day to change its due date.</p>
       </div>
       <div className="w-48 flex-shrink-0 rounded-xl p-2 space-y-1" style={G.subtle}>
-        <p className="text-meta text-[#8b949e] font-bold">No date ({undated.length})</p>
+        <p className="text-meta text-muted font-bold">No date ({undated.length})</p>
         {undated.map(chip)}
       </div>
     </div>

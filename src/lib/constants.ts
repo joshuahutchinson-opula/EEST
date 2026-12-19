@@ -14,13 +14,14 @@ export const CALENDAR_TEAMS = {
 } as const;
 export type CalendarTeam = keyof typeof CALENDAR_TEAMS;
 
+// EEST-052: the glass surfaces follow the theme (src/index.css); Dark keeps the values these had.
 export const G = {
-  card: { background: "rgba(255,255,255,0.055)", backdropFilter: "blur(24px) saturate(160%)", WebkitBackdropFilter: "blur(24px) saturate(160%)", border: "1px solid rgba(255,255,255,0.11)", boxShadow: "0 4px 24px rgba(0,0,0,0.45), inset 0 1px 0 rgba(255,255,255,0.09)" } as React.CSSProperties,
-  panel: { background: "rgba(7,12,26,0.72)", backdropFilter: "blur(40px) saturate(180%)", WebkitBackdropFilter: "blur(40px) saturate(180%)", border: "1px solid rgba(255,255,255,0.10)", boxShadow: "0 8px 40px rgba(0,0,0,0.6), inset 0 1px 0 rgba(255,255,255,0.08)" } as React.CSSProperties,
-  subtle: { background: "rgba(255,255,255,0.03)", backdropFilter: "blur(20px)", WebkitBackdropFilter: "blur(20px)", border: "1px solid rgba(255,255,255,0.07)", boxShadow: "inset 0 1px 0 rgba(255,255,255,0.05)" } as React.CSSProperties,
-  input: { background: "rgba(255,255,255,0.06)", backdropFilter: "blur(12px)", WebkitBackdropFilter: "blur(12px)", border: "1px solid rgba(255,255,255,0.10)", boxShadow: "inset 0 1px 0 rgba(255,255,255,0.05), inset 0 -1px 0 rgba(0,0,0,0.2)" } as React.CSSProperties,
-  btn: { background: "rgba(255,255,255,0.07)", backdropFilter: "blur(12px)", WebkitBackdropFilter: "blur(12px)", border: "1px solid rgba(255,255,255,0.13)", boxShadow: "inset 0 1px 0 rgba(255,255,255,0.08)" } as React.CSSProperties,
-  liquidGlass: { background: "rgba(255,255,255,0.06)", backdropFilter: "blur(28px) saturate(180%)", WebkitBackdropFilter: "blur(28px) saturate(180%)", border: "1px solid rgba(255,255,255,0.14)", boxShadow: "0 8px 32px rgba(0,0,0,0.4), inset 0 1px 0 rgba(255,255,255,0.10)", borderRadius: "16px" } as React.CSSProperties,
+  card: { background: "var(--glass-card)", backdropFilter: "blur(24px) saturate(160%)", WebkitBackdropFilter: "blur(24px) saturate(160%)", border: "1px solid rgba(var(--ink),0.11)", boxShadow: "0 4px 24px rgba(0,0,0,calc(0.45*var(--shadow-k))), inset 0 1px 0 rgba(255,255,255,0.09)" } as React.CSSProperties,
+  panel: { background: "rgba(var(--panel),0.72)", backdropFilter: "blur(40px) saturate(180%)", WebkitBackdropFilter: "blur(40px) saturate(180%)", border: "1px solid rgba(var(--ink),0.10)", boxShadow: "0 8px 40px rgba(0,0,0,calc(0.6*var(--shadow-k))), inset 0 1px 0 rgba(255,255,255,0.08)" } as React.CSSProperties,
+  subtle: { background: "var(--glass-subtle)", backdropFilter: "blur(20px)", WebkitBackdropFilter: "blur(20px)", border: "1px solid rgba(var(--ink),0.07)", boxShadow: "inset 0 1px 0 rgba(255,255,255,0.05)" } as React.CSSProperties,
+  input: { background: "var(--glass-input)", backdropFilter: "blur(12px)", WebkitBackdropFilter: "blur(12px)", border: "1px solid rgba(var(--ink),0.10)", boxShadow: "inset 0 1px 0 rgba(255,255,255,0.05), inset 0 -1px 0 rgba(0,0,0,calc(0.2*var(--shadow-k)))" } as React.CSSProperties,
+  btn: { background: "var(--glass-btn)", backdropFilter: "blur(12px)", WebkitBackdropFilter: "blur(12px)", border: "1px solid rgba(var(--ink),0.13)", boxShadow: "inset 0 1px 0 rgba(255,255,255,0.08)" } as React.CSSProperties,
+  liquidGlass: { background: "var(--glass-liquid)", backdropFilter: "blur(28px) saturate(180%)", WebkitBackdropFilter: "blur(28px) saturate(180%)", border: "1px solid rgba(var(--ink),0.14)", boxShadow: "0 8px 32px rgba(0,0,0,calc(0.4*var(--shadow-k))), inset 0 1px 0 rgba(255,255,255,0.10)", borderRadius: "16px" } as React.CSSProperties,
 };
 
 export const SYSTEM_DISPLAY: Record<WorkbookSystem, { label: string; short: string; tint: string }> = {
@@ -57,6 +58,6 @@ export const LEAD_SOURCE_STYLES: Record<LeadSource, { bg: string; text: string }
 };
 // A lead source's chip colours; free-text sources (e.g. a person, from the sales forecast) are grey.
 export const leadSourceStyle = (source: string | undefined) =>
-  source ? (LEAD_SOURCE_STYLES as Record<string, { bg: string; text: string }>)[source] ?? { bg: "rgba(139,148,158,0.15)", text: "#8b949e" } : null;
+  source ? (LEAD_SOURCE_STYLES as Record<string, { bg: string; text: string }>)[source] ?? { bg: "rgba(139,148,158,0.15)", text: "var(--color-muted)" } : null;
 
 export const ASSET_CATEGORY_LABELS: Record<AssetCategory, string> = { camera: "Camera", "access-control": "Access Control", "network-hardware": "Network Hardware", "cable-wire": "Cable / Wire", intercom: "Intercom", software: "Software", other: "Other" };

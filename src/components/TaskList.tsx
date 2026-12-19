@@ -31,11 +31,11 @@ export function CamsMessages({ projectId, task }: { projectId: string; task: Tas
         <div className="mt-1.5 rounded-lg p-2 space-y-1.5" style={G.subtle}>
           {!items ? <Skeleton className="h-4 w-40" /> : items.map((m) => (
             <div key={m.id}>
-              <p className="text-[#e6edf3] whitespace-pre-wrap break-words">{m.comment}</p>
-              <p className="text-[#8b949e]">{[m.author, m.at ? new Date(m.at).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }) : null].filter(Boolean).join(" · ")}</p>
+              <p className="text-fg whitespace-pre-wrap break-words">{m.comment}</p>
+              <p className="text-muted">{[m.author, m.at ? new Date(m.at).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }) : null].filter(Boolean).join(" · ")}</p>
             </div>
           ))}
-          {task.cams?.url && <a href={task.cams.url} target="_blank" rel="noreferrer" className="text-[#58a6ff] hover:underline flex items-center gap-0.5">Reply in CAMS <ExternalLink className="w-2.5 h-2.5" /></a>}
+          {task.cams?.url && <a href={task.cams.url} target="_blank" rel="noreferrer" className="text-c-link hover:underline flex items-center gap-0.5">Reply in CAMS <ExternalLink className="w-2.5 h-2.5" /></a>}
         </div>
       )}
     </div>
@@ -55,11 +55,11 @@ export function CamsBadge({ task, admin, onRetry }: { task: Task; admin: boolean
   return (
     <span className="flex items-center gap-2 flex-wrap text-meta" onClick={(e) => e.stopPropagation()}>
       <span className="font-bold px-1.5 py-0.5 rounded flex items-center gap-1" style={{ background: "rgba(6,182,212,0.15)", color: "#22d3ee" }}><LifeBuoy className="w-2.5 h-2.5" /> CAMS {c.srCode || `#${c.requestId}`}</span>
-      {c.requester && <span className="text-[#8b949e]">from {c.requester}</span>}
-      {c.url && <a href={c.url} target="_blank" rel="noreferrer" className="text-[#58a6ff] hover:underline flex items-center gap-0.5">Open in CAMS <ExternalLink className="w-2.5 h-2.5" /></a>}
+      {c.requester && <span className="text-muted">from {c.requester}</span>}
+      {c.url && <a href={c.url} target="_blank" rel="noreferrer" className="text-c-link hover:underline flex items-center gap-0.5">Open in CAMS <ExternalLink className="w-2.5 h-2.5" /></a>}
       {camsHold && <span className="font-bold" style={{ color: camsHold.color }}>{camsHold.text}</span>}
       {sync && <span className="font-bold" style={{ color: sync.color }} title={c.syncError || undefined}>{sync.text}</span>}
-      {admin && c.syncStatus === "failed" && <button onClick={onRetry} className="text-[#58a6ff] hover:underline cursor-pointer">Retry now</button>}
+      {admin && c.syncStatus === "failed" && <button onClick={onRetry} className="text-c-link hover:underline cursor-pointer">Retry now</button>}
     </span>
   );
 }
@@ -88,24 +88,24 @@ export function MaintenanceChecklist({ projectId, task, onChanged }: { projectId
       {m.clientAnswer && (
         <p className="mt-1 font-bold" style={{ color: m.clientAnswer.status === "confirmed" ? "#34d399" : "#fbbf24" }}>
           {m.clientAnswer.status === "confirmed" ? `Client confirmed this date (${m.clientAnswer.by}, via CAMS)` : `Client asked for ${m.clientAnswer.date ? fmtDay(m.clientAnswer.date) : "another date"} (${m.clientAnswer.by}, via CAMS)`}
-          {m.clientAnswer.note && <span className="font-normal text-[#8b949e]"> · {m.clientAnswer.note}</span>}
+          {m.clientAnswer.note && <span className="font-normal text-muted"> · {m.clientAnswer.note}</span>}
         </p>
       )}
       {open && (
         <div className="mt-1.5 rounded-lg p-2 space-y-1" style={G.subtle}>
-          {!items ? <Skeleton className="h-4 w-40" /> : items.length === 0 ? <p className="text-[#8b949e]">No devices on this visit.</p> : (
+          {!items ? <Skeleton className="h-4 w-40" /> : items.length === 0 ? <p className="text-muted">No devices on this visit.</p> : (
             <>
               {items.map((it) => (
                 <label key={it.id} className="flex items-center gap-2 cursor-pointer">
                   <input type="checkbox" disabled={busy} checked={!!it.servicedAt} onChange={(e) => tick([it.id], e.target.checked)} className="cursor-pointer" />
-                  <span className={it.servicedAt ? "text-[#8b949e] line-through" : "text-[#e6edf3]"}>{it.name}</span>
-                  <span className="text-[#8b949e]">{[it.type, it.zone].filter(Boolean).join(" · ")}</span>
-                  {!it.servicedAt && it.dueDate && <span className="text-[#8b949e]">due {fmtDay(it.dueDate)}</span>}
-                  {it.servicedAt && <span className="text-[#8b949e]">by {it.servicedBy}{it.syncedToCams ? " · updated in CAMS" : " · updating CAMS…"}</span>}
+                  <span className={it.servicedAt ? "text-muted line-through" : "text-fg"}>{it.name}</span>
+                  <span className="text-muted">{[it.type, it.zone].filter(Boolean).join(" · ")}</span>
+                  {!it.servicedAt && it.dueDate && <span className="text-muted">due {fmtDay(it.dueDate)}</span>}
+                  {it.servicedAt && <span className="text-muted">by {it.servicedBy}{it.syncedToCams ? " · updated in CAMS" : " · updating CAMS…"}</span>}
                 </label>
               ))}
               {items.some((it) => !it.servicedAt) && (
-                <button disabled={busy} onClick={() => tick(items.filter((it) => !it.servicedAt).map((it) => it.id), true)} className="text-[#58a6ff] hover:underline cursor-pointer">Mark all serviced</button>
+                <button disabled={busy} onClick={() => tick(items.filter((it) => !it.servicedAt).map((it) => it.id), true)} className="text-c-link hover:underline cursor-pointer">Mark all serviced</button>
               )}
             </>
           )}
@@ -193,12 +193,12 @@ export function TaskList({ projectId }: { projectId: string }) {
     <div className="space-y-3">
       {closing && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4" style={{ background: "rgba(0,0,0,0.6)" }} onClick={() => setClosing(null)}>
-          <div className="w-full max-w-md rounded-2xl p-4 space-y-3" style={{ ...G.card, background: "#161b22" }} onClick={(e) => e.stopPropagation()}>
-            <p className="text-white font-bold text-[15px]">Complete and close {closing.cams?.srCode || "the request"} in CAMS</p>
-            <p className="text-[#8b949e] text-meta">CAMS marks the request Resolved with your name and these notes, and emails the client as usual.</p>
-            <textarea autoFocus value={closingNotes} onChange={(e) => setClosingNotes(e.target.value)} placeholder="What was done (optional)" rows={3} className="w-full rounded-lg px-2.5 py-2 text-body text-[#e6edf3] resize-none focus:outline-none" style={G.input} />
+          <div className="w-full max-w-md rounded-2xl p-4 space-y-3" style={{ ...G.card, background: "var(--color-surface)" }} onClick={(e) => e.stopPropagation()}>
+            <p className="text-ink font-bold text-[15px]">Complete and close {closing.cams?.srCode || "the request"} in CAMS</p>
+            <p className="text-muted text-meta">CAMS marks the request Resolved with your name and these notes, and emails the client as usual.</p>
+            <textarea autoFocus value={closingNotes} onChange={(e) => setClosingNotes(e.target.value)} placeholder="What was done (optional)" rows={3} className="w-full rounded-lg px-2.5 py-2 text-body text-fg resize-none focus:outline-none" style={G.input} />
             <div className="flex justify-end gap-2">
-              <button onClick={() => setClosing(null)} className="h-8 px-3 rounded-lg text-meta font-bold cursor-pointer text-[#e6edf3]" style={G.btn}>Cancel</button>
+              <button onClick={() => setClosing(null)} className="h-8 px-3 rounded-lg text-meta font-bold cursor-pointer text-fg" style={G.btn}>Cancel</button>
               <button onClick={() => { const t = closing; setClosing(null); handleStatusChange(t.id, "complete", closingNotes); }} className="h-8 px-3 rounded-lg text-meta font-extrabold text-white cursor-pointer" style={{ background: "#10b981" }}>Complete</button>
             </div>
           </div>
@@ -208,58 +208,58 @@ export function TaskList({ projectId }: { projectId: string }) {
       <div className="flex items-center justify-between gap-2 flex-wrap">
         <div className="flex items-center gap-1">
           {(["all","todo","in-progress","review","complete"] as const).map(s => (
-            <button key={s} onClick={() => setStatusFilter(s)} className={clsx("h-7 px-2.5 rounded-lg text-meta font-bold cursor-pointer", statusFilter === s ? "text-white" : "text-[#8b949e]")} style={statusFilter === s ? { background: "rgba(255,255,255,0.10)" } : G.btn}>{s === "all" ? "All" : s === "in-progress" ? "In Progress" : s.charAt(0).toUpperCase() + s.slice(1)}</button>
+            <button key={s} onClick={() => setStatusFilter(s)} className={clsx("h-7 px-2.5 rounded-lg text-meta font-bold cursor-pointer", statusFilter === s ? "text-ink" : "text-muted")} style={statusFilter === s ? { background: "rgba(var(--ink),0.10)" } : G.btn}>{s === "all" ? "All" : s === "in-progress" ? "In Progress" : s.charAt(0).toUpperCase() + s.slice(1)}</button>
           ))}
         </div>
         <button onClick={() => setShowNew(!showNew)} className="flex items-center gap-1 h-7 px-2.5 rounded-lg text-meta font-bold text-white cursor-pointer" style={{ background: "#3b82f6" }}><Plus className="w-3 h-3" /> Add Task <span className="text-meta text-blue-200 ml-1">(T)</span></button>
       </div>
       {showNew && (
         <motion.div initial={{ opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} className="rounded-xl p-3 space-y-2" style={G.card}>
-          <input value={newTitle} onChange={(e) => setNewTitle(e.target.value)} placeholder="Task title..." className="w-full h-8 rounded-lg px-2.5 text-body text-[#e6edf3] focus:outline-none" style={G.input} />
-          <textarea value={newDescription} onChange={(e) => setNewDescription(e.target.value)} placeholder="Description (optional)" rows={2} className="w-full rounded-lg px-2.5 py-2 text-body text-[#e6edf3] focus:outline-none resize-none" style={G.input} />
+          <input value={newTitle} onChange={(e) => setNewTitle(e.target.value)} placeholder="Task title..." className="w-full h-8 rounded-lg px-2.5 text-body text-fg focus:outline-none" style={G.input} />
+          <textarea value={newDescription} onChange={(e) => setNewDescription(e.target.value)} placeholder="Description (optional)" rows={2} className="w-full rounded-lg px-2.5 py-2 text-body text-fg focus:outline-none resize-none" style={G.input} />
           <div className="flex gap-2 flex-wrap">
-            <select value={newAssignee} onChange={(e) => setNewAssignee(e.target.value)} className="h-7 rounded-lg px-2 text-meta cursor-pointer" style={{ ...G.input, background: "#0d1117", color: "#e6edf3" }}>
+            <select value={newAssignee} onChange={(e) => setNewAssignee(e.target.value)} className="h-7 rounded-lg px-2 text-meta cursor-pointer" style={{ ...G.input, background: "var(--color-canvas)", color: "var(--color-fg)" }}>
               <option value="">Assignee</option>
-              {TEAM_ALPHABETICAL.map(t => <option key={t.name} value={t.name} style={{ background: "#0d1117", color: "#e6edf3" }}>● {t.name}</option>)}
+              {TEAM_ALPHABETICAL.map(t => <option key={t.name} value={t.name} style={{ background: "var(--color-canvas)", color: "var(--color-fg)" }}>● {t.name}</option>)}
             </select>
-            <select value={newSubcontractorId} onChange={(e) => setNewSubcontractorId(e.target.value)} className="h-7 rounded-lg px-2 text-meta cursor-pointer" style={{ ...G.input, background: "#0d1117", color: "#e6edf3" }}>
+            <select value={newSubcontractorId} onChange={(e) => setNewSubcontractorId(e.target.value)} className="h-7 rounded-lg px-2 text-meta cursor-pointer" style={{ ...G.input, background: "var(--color-canvas)", color: "var(--color-fg)" }}>
               <option value="">Subcontractor</option>
-              {subcontractors.map(s => <option key={s.id} value={s.id} style={{ background: "#0d1117", color: "#e6edf3" }}>{s.name}{s.trade ? ` (${s.trade})` : ""}</option>)}
+              {subcontractors.map(s => <option key={s.id} value={s.id} style={{ background: "var(--color-canvas)", color: "var(--color-fg)" }}>{s.name}{s.trade ? ` (${s.trade})` : ""}</option>)}
             </select>
-            <select value={newPriority} onChange={(e) => setNewPriority(e.target.value as TaskPriority)} className="h-7 rounded-lg px-2 text-meta cursor-pointer" style={{ ...G.input, background: "#0d1117", color: "#e6edf3" }}>
-              <option value="low" style={{ background: "#0d1117", color: "#94a3b8" }}>● Low</option>
-              <option value="medium" style={{ background: "#0d1117", color: "#fbbf24" }}>● Medium</option>
-              <option value="high" style={{ background: "#0d1117", color: "#f87171" }}>● High</option>
+            <select value={newPriority} onChange={(e) => setNewPriority(e.target.value as TaskPriority)} className="h-7 rounded-lg px-2 text-meta cursor-pointer" style={{ ...G.input, background: "var(--color-canvas)", color: "var(--color-fg)" }}>
+              <option value="low" style={{ background: "var(--color-canvas)", color: "#94a3b8" }}>● Low</option>
+              <option value="medium" style={{ background: "var(--color-canvas)", color: "#fbbf24" }}>● Medium</option>
+              <option value="high" style={{ background: "var(--color-canvas)", color: "#f87171" }}>● High</option>
             </select>
-            <input type="date" value={newDueDate} onChange={(e) => setNewDueDate(e.target.value)} className="h-7 rounded-lg px-2 text-meta" style={{ ...G.input, colorScheme: "dark", background: "#0d1117", color: "#e6edf3" }} />
+            <input type="date" value={newDueDate} onChange={(e) => setNewDueDate(e.target.value)} className="h-7 rounded-lg px-2 text-meta" style={{ ...G.input, colorScheme: "var(--scheme)", background: "var(--color-canvas)", color: "var(--color-fg)" }} />
             <button onClick={handleCreate} className="h-7 px-3 rounded-lg text-meta font-extrabold text-white cursor-pointer" style={{ background: "#10b981" }}>Save</button>
           </div>
         </motion.div>
       )}
       {editingTask && (
         <motion.div initial={{ opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} className="rounded-xl p-3 space-y-2" style={{ ...G.card, border: "1px solid rgba(59,130,246,0.35)" }}>
-          <input value={editingTask.title} onChange={(e) => setEditingTask({ ...editingTask, title: e.target.value })} className="w-full h-8 rounded-lg px-2.5 text-body text-[#e6edf3]" style={G.input} />
-          <textarea value={editingTask.description || ""} onChange={(e) => setEditingTask({ ...editingTask, description: e.target.value })} rows={2} className="w-full rounded-lg px-2.5 py-2 text-body text-[#e6edf3] resize-none" style={G.input} />
+          <input value={editingTask.title} onChange={(e) => setEditingTask({ ...editingTask, title: e.target.value })} className="w-full h-8 rounded-lg px-2.5 text-body text-fg" style={G.input} />
+          <textarea value={editingTask.description || ""} onChange={(e) => setEditingTask({ ...editingTask, description: e.target.value })} rows={2} className="w-full rounded-lg px-2.5 py-2 text-body text-fg resize-none" style={G.input} />
           <div className="flex gap-2 flex-wrap">
-            <select value={editingTask.assignee || ""} onChange={(e) => setEditingTask({ ...editingTask, assignee: e.target.value })} className="h-7 rounded-lg px-2 text-meta cursor-pointer" style={{ ...G.input, background: "#0d1117", color: "#e6edf3" }}>
+            <select value={editingTask.assignee || ""} onChange={(e) => setEditingTask({ ...editingTask, assignee: e.target.value })} className="h-7 rounded-lg px-2 text-meta cursor-pointer" style={{ ...G.input, background: "var(--color-canvas)", color: "var(--color-fg)" }}>
               <option value="">Assignee</option>
-              {TEAM_ALPHABETICAL.map(t => <option key={t.name} value={t.name} style={{ background: "#0d1117", color: "#e6edf3" }}>{t.name}</option>)}
+              {TEAM_ALPHABETICAL.map(t => <option key={t.name} value={t.name} style={{ background: "var(--color-canvas)", color: "var(--color-fg)" }}>{t.name}</option>)}
             </select>
-            <select value={editingTask.subcontractorId || ""} onChange={(e) => setEditingTask({ ...editingTask, subcontractorId: e.target.value || undefined })} className="h-7 rounded-lg px-2 text-meta cursor-pointer" style={{ ...G.input, background: "#0d1117", color: "#e6edf3" }}>
+            <select value={editingTask.subcontractorId || ""} onChange={(e) => setEditingTask({ ...editingTask, subcontractorId: e.target.value || undefined })} className="h-7 rounded-lg px-2 text-meta cursor-pointer" style={{ ...G.input, background: "var(--color-canvas)", color: "var(--color-fg)" }}>
               <option value="">Subcontractor</option>
-              {subcontractors.map(s => <option key={s.id} value={s.id} style={{ background: "#0d1117", color: "#e6edf3" }}>{s.name}{s.trade ? ` (${s.trade})` : ""}</option>)}
+              {subcontractors.map(s => <option key={s.id} value={s.id} style={{ background: "var(--color-canvas)", color: "var(--color-fg)" }}>{s.name}{s.trade ? ` (${s.trade})` : ""}</option>)}
             </select>
-            <select value={editingTask.priority} onChange={(e) => setEditingTask({ ...editingTask, priority: e.target.value as TaskPriority })} className="h-7 rounded-lg px-2 text-meta cursor-pointer" style={{ ...G.input, background: "#0d1117", color: "#e6edf3" }}>
+            <select value={editingTask.priority} onChange={(e) => setEditingTask({ ...editingTask, priority: e.target.value as TaskPriority })} className="h-7 rounded-lg px-2 text-meta cursor-pointer" style={{ ...G.input, background: "var(--color-canvas)", color: "var(--color-fg)" }}>
               <option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option>
             </select>
-            <input type="date" value={editingTask.dueDate?.split("T")[0] || ""} onChange={(e) => setEditingTask({ ...editingTask, dueDate: e.target.value })} className="h-7 rounded-lg px-2 text-meta" style={{ ...G.input, colorScheme: "dark", background: "#0d1117", color: "#e6edf3" }} />
+            <input type="date" value={editingTask.dueDate?.split("T")[0] || ""} onChange={(e) => setEditingTask({ ...editingTask, dueDate: e.target.value })} className="h-7 rounded-lg px-2 text-meta" style={{ ...G.input, colorScheme: "var(--scheme)", background: "var(--color-canvas)", color: "var(--color-fg)" }} />
             <button onClick={handleEditSave} className="h-7 px-3 rounded-lg text-meta font-extrabold text-white cursor-pointer" style={{ background: "#10b981" }}>Update</button>
             <button onClick={() => setEditingTask(null)} className="h-7 px-3 rounded-lg text-meta font-bold cursor-pointer" style={G.btn}>Cancel</button>
           </div>
         </motion.div>
       )}
       {filteredTasks.length === 0 ? (
-        <div className="text-center py-6"><p className="text-[#8b949e] text-body">{statusFilter === "all" ? "No tasks yet" : `No ${statusFilter} tasks`}</p></div>
+        <div className="text-center py-6"><p className="text-muted text-body">{statusFilter === "all" ? "No tasks yet" : `No ${statusFilter} tasks`}</p></div>
       ) : (
         <div className="space-y-1.5">
           <AnimatePresence mode="popLayout">
@@ -267,22 +267,22 @@ export function TaskList({ projectId }: { projectId: string }) {
               const assignee = TEAM.find(t => t.name === task.assignee);
               const subcontractor = subcontractors.find(s => s.id === task.subcontractorId);
               return (
-                <motion.div key={task.id} id={`task-${task.id}`} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, x: -20 }} onClick={() => setEditingTask(task)} className="flex items-center gap-3 px-3 py-2.5 rounded-xl group hover:bg-white/[0.03] cursor-pointer" style={G.subtle}>
-                  <button onClick={(e) => { e.stopPropagation(); handleStatusChange(task.id, task.status === "complete" ? "todo" : task.status === "todo" ? "in-progress" : task.status === "in-progress" ? "review" : "complete"); }} className={clsx("w-5 h-5 rounded-full border-2 flex items-center justify-center flex-shrink-0 cursor-pointer", task.status === "complete" ? "bg-emerald-500 border-emerald-500" : "border-[#484f58] hover:border-white/50")}>{task.status === "complete" && <CheckCircle2 className="w-3 h-3 text-white" />}</button>
+                <motion.div key={task.id} id={`task-${task.id}`} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, x: -20 }} onClick={() => setEditingTask(task)} className="flex items-center gap-3 px-3 py-2.5 rounded-xl group hover:bg-ink/[0.03] cursor-pointer" style={G.subtle}>
+                  <button onClick={(e) => { e.stopPropagation(); handleStatusChange(task.id, task.status === "complete" ? "todo" : task.status === "todo" ? "in-progress" : task.status === "in-progress" ? "review" : "complete"); }} className={clsx("w-5 h-5 rounded-full border-2 flex items-center justify-center flex-shrink-0 cursor-pointer", task.status === "complete" ? "bg-emerald-500 border-emerald-500" : "border-faint-2 hover:border-ink/50")}>{task.status === "complete" && <CheckCircle2 className="w-3 h-3 text-ink" />}</button>
                   <div className="flex-1 min-w-0">
-                    <p className={clsx("text-body font-bold", task.status === "complete" ? "text-[#8b949e] line-through" : "text-white")}>{task.title}</p>
-                    {task.description && <p className="text-[#8b949e] text-meta mt-0.5 truncate">{task.description}</p>}
+                    <p className={clsx("text-body font-bold", task.status === "complete" ? "text-muted line-through" : "text-ink")}>{task.title}</p>
+                    {task.description && <p className="text-muted text-meta mt-0.5 truncate">{task.description}</p>}
                     <div className="flex items-center gap-2 mt-1">
-                      {assignee && <span className="text-[#8b949e] text-meta flex items-center gap-1"><div className="w-3.5 h-3.5 rounded-full flex items-center justify-center text-[9px] font-extrabold text-white" style={{ background: assignee.color }}>{assignee.initials}</div><span className="text-[#e6edf3]">{assignee.name}</span></span>}
+                      {assignee && <span className="text-muted text-meta flex items-center gap-1"><div className="w-3.5 h-3.5 rounded-full flex items-center justify-center text-[9px] font-extrabold text-white" style={{ background: assignee.color }}>{assignee.initials}</div><span className="text-fg">{assignee.name}</span></span>}
                       {subcontractor && <span className="text-meta font-bold px-1.5 py-0.5 rounded flex items-center gap-1" style={{ background: "rgba(139,92,246,0.15)", color: "#a78bfa" }}><Users className="w-2.5 h-2.5" /> {subcontractor.name}</span>}
                       <span className="text-meta font-extrabold" style={{ color: priorityColors[task.priority] }}>{task.priority}</span>
-                      {task.dueDate && <span className="text-[#8b949e] text-meta">{fmtDay(task.dueDate)}</span>}
+                      {task.dueDate && <span className="text-muted text-meta">{fmtDay(task.dueDate)}</span>}
                     </div>
                     {task.cams && <div className="mt-1"><CamsBadge task={task} admin={admin} onRetry={() => retryCams(task.id)} /></div>}
                     {task.cams && <div className="mt-1"><CamsMessages projectId={projectId} task={task} /></div>}
                     {task.maintenance && <div className="mt-1"><MaintenanceChecklist projectId={projectId} task={task} onChanged={(serviced, total) => setTasks((ts) => ts.map((t) => t.id === task.id ? { ...t, maintenance: { ...t.maintenance, serviced, total } } : t))} /></div>}
                   </div>
-                  <button onClick={(e) => { e.stopPropagation(); copyLink(taskPath(projectId, task.id)); }} title="Copy a link to this task" className="opacity-0 group-hover:opacity-100 w-6 h-6 rounded-lg hover:bg-white/[0.06] flex items-center justify-center cursor-pointer"><Link2 className="w-3 h-3 text-[#8b949e]" /></button>
+                  <button onClick={(e) => { e.stopPropagation(); copyLink(taskPath(projectId, task.id)); }} title="Copy a link to this task" className="opacity-0 group-hover:opacity-100 w-6 h-6 rounded-lg hover:bg-ink/[0.06] flex items-center justify-center cursor-pointer"><Link2 className="w-3 h-3 text-muted" /></button>
                   <button onClick={(e) => { e.stopPropagation(); setConfirmDelete(task.id); }} className="opacity-0 group-hover:opacity-100 w-6 h-6 rounded-lg hover:bg-rose-500/10 flex items-center justify-center cursor-pointer"><Trash2 className="w-3 h-3 text-rose-400" /></button>
                 </motion.div>
               );

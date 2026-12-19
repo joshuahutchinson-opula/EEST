@@ -19,9 +19,9 @@ import type { CatalogDevice, InventoryLocation, PoStage, Project, PurchaseOrder,
 
 export const orderProjectLabel = (o: PurchaseOrder) => o.projectId ? (o.projectName || "Project") : "Stock (no project)";
 
-export const STAGE_COLOR: Record<PoStage, string> = { ordered: "#8b949e", shipped: "#3b82f6", arrived_jamaica: "#8b5cf6", received: "#10b981", on_site: "#14b8a6" };
-const selectStyle = { ...G.input, background: "#0d1117", color: "#e6edf3" };
-const fieldCls = "mt-1 w-full h-9 rounded-lg px-3 text-body text-white";
+export const STAGE_COLOR: Record<PoStage, string> = { ordered: "var(--color-muted)", shipped: "#3b82f6", arrived_jamaica: "#8b5cf6", received: "#10b981", on_site: "#14b8a6" };
+const selectStyle = { ...G.input, background: "var(--color-canvas)", color: "var(--color-fg)" };
+const fieldCls = "mt-1 w-full h-9 rounded-lg px-3 text-body text-ink";
 
 export function Overlay({ children, onClose, wide }: { children: React.ReactNode; onClose: () => void; wide?: boolean }) {
   return (
@@ -49,14 +49,14 @@ export function ReceiveInto({ orderId, onLocation, onlyItemId }: { orderId: stri
   return (
     <div className="space-y-2">
       {locations.length > 0 && (
-        <label className="block text-[#a3acb9] text-meta font-bold">Receive into
+        <label className="block text-fg-3 text-meta font-bold">Receive into
           <select value={location} onChange={(e) => { setLocation(e.target.value); onLocation(e.target.value); }} className={fieldCls} style={selectStyle}>{locations.map((l) => <option key={l.id} value={l.id}>{l.name}{l.isDefault ? " (default)" : ""}</option>)}</select>
         </label>
       )}
-      {preview === null ? <p className="text-[#a3acb9] text-meta">Checking the items…</p> : lines.length > 0 && (
+      {preview === null ? <p className="text-fg-3 text-meta">Checking the items…</p> : lines.length > 0 && (
         <div className="rounded-lg p-2.5 space-y-1" style={G.subtle}>
           {lines.map((l) => (
-            <p key={l.itemId} className="text-meta text-[#c9d1d9]">{l.quantity} × {l.description} <span className="text-[#a3acb9]">→ {l.kind === "unit" ? `${l.quantity} tracked unit${l.quantity === 1 ? "" : "s"}${l.deviceName ? ` of ${l.deviceName}` : ""}` : l.match ? <>adds to <span className="text-white font-bold">{l.match.name}</span></> : <span className="text-amber-300 font-bold">new item</span>}</span></p>
+            <p key={l.itemId} className="text-meta text-fg-2">{l.quantity} × {l.description} <span className="text-fg-3">→ {l.kind === "unit" ? `${l.quantity} tracked unit${l.quantity === 1 ? "" : "s"}${l.deviceName ? ` of ${l.deviceName}` : ""}` : l.match ? <>adds to <span className="text-ink font-bold">{l.match.name}</span></> : <span className="text-amber-300 font-bold">new item</span>}</span></p>
           ))}
         </div>
       )}
@@ -82,8 +82,8 @@ export function StageModal({ order, admin, onClose, onSaved }: { order: Purchase
   };
   return (
     <Overlay onClose={onClose}>
-      <div className="flex items-center justify-between"><h3 className="text-white text-[16px] font-extrabold">Log a stage</h3><button onClick={onClose} className="w-8 h-8 rounded-xl flex items-center justify-center hover:bg-white/[0.08] cursor-pointer"><X className="w-4 h-4 text-[#8b949e]" /></button></div>
-      <label className="block text-[#8b949e] text-meta font-bold">Stage
+      <div className="flex items-center justify-between"><h3 className="text-ink text-[16px] font-extrabold">Log a stage</h3><button onClick={onClose} className="w-8 h-8 rounded-xl flex items-center justify-center hover:bg-ink/[0.08] cursor-pointer"><X className="w-4 h-4 text-muted" /></button></div>
+      <label className="block text-muted text-meta font-bold">Stage
         <select value={stage} onChange={(e) => setStage(e.target.value as PoStage)} className={fieldCls} style={selectStyle}>{choices.map((s) => <option key={s} value={s}>{PO_STAGE_LABELS[s]}{stageIndex(s) < stageIndex(order.stage) ? " (correction)" : ""}</option>)}</select>
       </label>
       {back && <p className="text-amber-400 text-meta">This moves the order back from {PO_STAGE_LABELS[order.stage]}. Stock already received stays in inventory.</p>}
@@ -91,11 +91,11 @@ export function StageModal({ order, admin, onClose, onSaved }: { order: Purchase
         <p className="text-emerald-400 text-meta">{order.items.some((i) => i.receivedAt) ? "The items not yet received" : "The items"} go into inventory, {order.projectId ? `reserved to ${order.projectName}` : "as available stock"}.</p>
         <ReceiveInto orderId={order.id} onLocation={setReceiveAt} />
       </>}
-      <label className="block text-[#8b949e] text-meta font-bold">Date and time<input type="datetime-local" value={when} onChange={(e) => setWhen(e.target.value)} className={fieldCls} style={{ ...G.input, colorScheme: "dark" }} /></label>
-      <label className="block text-[#8b949e] text-meta font-bold">Location<input value={location} onChange={(e) => setLocation(e.target.value)} placeholder="e.g. Miami, Kingston Wharves" className={fieldCls} style={G.input} /></label>
-      <label className="block text-[#8b949e] text-meta font-bold">Note<textarea value={note} onChange={(e) => setNote(e.target.value)} rows={2} className="mt-1 w-full rounded-lg px-3 py-2 text-body text-white" style={G.input} /></label>
+      <label className="block text-muted text-meta font-bold">Date and time<input type="datetime-local" value={when} onChange={(e) => setWhen(e.target.value)} className={fieldCls} style={{ ...G.input, colorScheme: "var(--scheme)" }} /></label>
+      <label className="block text-muted text-meta font-bold">Location<input value={location} onChange={(e) => setLocation(e.target.value)} placeholder="e.g. Miami, Kingston Wharves" className={fieldCls} style={G.input} /></label>
+      <label className="block text-muted text-meta font-bold">Note<textarea value={note} onChange={(e) => setNote(e.target.value)} rows={2} className="mt-1 w-full rounded-lg px-3 py-2 text-body text-ink" style={G.input} /></label>
       <div className="flex gap-2 pt-1">
-        <button onClick={onClose} className="flex-1 h-10 rounded-xl text-[#8b949e] text-[14px] font-bold cursor-pointer" style={G.btn}>Cancel</button>
+        <button onClick={onClose} className="flex-1 h-10 rounded-xl text-muted text-[14px] font-bold cursor-pointer" style={G.btn}>Cancel</button>
         <button onClick={save} disabled={saving || !choices.length} className="flex-1 h-10 rounded-xl text-white text-[14px] font-extrabold cursor-pointer disabled:opacity-50" style={{ background: "#3b82f6" }}>Log {PO_STAGE_LABELS[stage]}</button>
       </div>
     </Overlay>
@@ -218,27 +218,27 @@ export function OrderFormModal({ projectId, order, onClose, onSaved, pickProject
     return readKeys.has(k as ReadKey) ? readRing : {};
   };
   const input = (k: keyof PurchaseOrderInput, label: string, props: React.InputHTMLAttributes<HTMLInputElement> = {}) => (
-    <label className="block text-[#8b949e] text-meta font-bold">{label}
-      <input value={(f[k] as string | number | null | undefined) ?? ""} onChange={(e) => set(k, props.type === "number" ? numOrNull(e.target.value) : e.target.value)} className={fieldCls} style={{ ...G.input, colorScheme: "dark", ...ring(k) }} {...props} />
+    <label className="block text-muted text-meta font-bold">{label}
+      <input value={(f[k] as string | number | null | undefined) ?? ""} onChange={(e) => set(k, props.type === "number" ? numOrNull(e.target.value) : e.target.value)} className={fieldCls} style={{ ...G.input, colorScheme: "var(--scheme)", ...ring(k) }} {...props} />
     </label>
   );
   const lineTotal = items.reduce((s, l) => s + (Number(l.quantity) || 0) * (Number(l.unitCost) || 0), 0) + (Number(f.shippingCost) || 0) + (Number(f.otherCosts) || 0);
   return (
     <Overlay onClose={onClose} wide>
-      <div className="flex items-center justify-between"><h3 className="text-white text-[16px] font-extrabold">{order ? "Edit order" : changeOrder ? `New order for change order: ${changeOrder.title}` : "New order"}</h3><button onClick={onClose} className="w-8 h-8 rounded-xl flex items-center justify-center hover:bg-white/[0.08] cursor-pointer"><X className="w-4 h-4 text-[#8b949e]" /></button></div>
+      <div className="flex items-center justify-between"><h3 className="text-ink text-[16px] font-extrabold">{order ? "Edit order" : changeOrder ? `New order for change order: ${changeOrder.title}` : "New order"}</h3><button onClick={onClose} className="w-8 h-8 rounded-xl flex items-center justify-center hover:bg-ink/[0.08] cursor-pointer"><X className="w-4 h-4 text-muted" /></button></div>
       {!order && (
         <div data-tour="proc-attach" className="space-y-2">
-          <div onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); addFiles(Array.from(e.dataTransfer.files)); }} onClick={() => !reading && fileRef.current?.click()} className="rounded-xl px-4 py-3 text-center cursor-pointer border border-dashed border-white/20 hover:border-blue-400/60">
-            {reading ? <p className="text-[#c9d1d9] text-body flex items-center justify-center gap-2"><Loader2 className="w-4 h-4 animate-spin" /> Reading the file…</p> : <>
-              <p className="text-white text-body font-bold flex items-center justify-center gap-1.5"><Upload className="w-4 h-4 text-[#8b949e]" /> Attach files</p>
-              <p className="text-[#8b949e] text-meta">Optional. Drop a QuickBooks PO or a supplier's quote or confirmation to fill in the order; any other papers are attached too.</p>
+          <div onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); addFiles(Array.from(e.dataTransfer.files)); }} onClick={() => !reading && fileRef.current?.click()} className="rounded-xl px-4 py-3 text-center cursor-pointer border border-dashed border-ink/20 hover:border-blue-400/60">
+            {reading ? <p className="text-fg-2 text-body flex items-center justify-center gap-2"><Loader2 className="w-4 h-4 animate-spin" /> Reading the file…</p> : <>
+              <p className="text-ink text-body font-bold flex items-center justify-center gap-1.5"><Upload className="w-4 h-4 text-muted" /> Attach files</p>
+              <p className="text-muted text-meta">Optional. Drop a QuickBooks PO or a supplier's quote or confirmation to fill in the order; any other papers are attached too.</p>
             </>}
           </div>
           <input ref={fileRef} type="file" multiple accept={ACCEPT} className="hidden" onChange={(e) => { addFiles(Array.from(e.target.files ?? [])); e.target.value = ""; }} />
           {files.map((x) => (
             <div key={`${x.file.name}-${x.file.size}-${x.file.lastModified}`} className="flex items-center gap-2 text-body">
               <FileText className="w-3.5 h-3.5 text-blue-400 flex-shrink-0" />
-              <span className="flex-1 min-w-0 truncate text-[#c9d1d9]">{x.file.name}{readFrom === x.file && <span className="text-blue-300 font-bold"> · read into this order</span>}</span>
+              <span className="flex-1 min-w-0 truncate text-fg-2">{x.file.name}{readFrom === x.file && <span className="text-blue-300 font-bold"> · read into this order</span>}</span>
               <select value={x.docType} onChange={(e) => { const t = e.target.value as OrderDocType | ""; setFiles((p) => p.map((y) => (y.file === x.file ? { ...y, docType: t } : y))); if (readFrom === x.file && t) readFile(x.file, t); }} className="h-7 rounded-lg px-1 text-meta cursor-pointer max-w-[150px]" style={selectStyle} aria-label="File type">
                 <option value="">Suggest the type</option>{(Object.keys(DOC_TYPE_LABELS) as OrderDocType[]).map((t) => <option key={t} value={t}>{DOC_TYPE_LABELS[t]}</option>)}
               </select>
@@ -246,7 +246,7 @@ export function OrderFormModal({ projectId, order, onClose, onSaved, pickProject
               <button onClick={() => removeFile(x.file)} className="w-7 h-7 rounded-lg flex items-center justify-center hover:bg-rose-500/10 cursor-pointer" aria-label="Remove file"><Trash2 className="w-3 h-3 text-rose-400" /></button>
             </div>
           ))}
-          {readRes && <p className="text-[#8b949e] text-meta">Filled from {readRes.filename} ({DOC_TYPE_LABELS[readRes.docType]}): fields read from it are outlined blue, anything it didn't show is outlined amber. Check everything before saving.</p>}
+          {readRes && <p className="text-muted text-meta">Filled from {readRes.filename} ({DOC_TYPE_LABELS[readRes.docType]}): fields read from it are outlined blue, anything it didn't show is outlined amber. Check everything before saving.</p>}
           {readRes?.unreadable && <p className="text-amber-300 text-meta flex items-start gap-1.5"><AlertTriangle className="w-3.5 h-3.5 mt-0.5 flex-shrink-0" />{readRes.unreadable}</p>}
           {readRes?.duplicate && (
             <div className="rounded-lg p-2.5 flex items-center gap-2 flex-wrap" style={{ background: "rgba(245,158,11,0.10)", border: "1px solid rgba(245,158,11,0.35)" }}>
@@ -258,7 +258,7 @@ export function OrderFormModal({ projectId, order, onClose, onSaved, pickProject
         </div>
       )}
       {pickProject && !order && (
-        <label className="block text-[#a3acb9] text-meta font-bold">Project
+        <label className="block text-fg-3 text-meta font-bold">Project
           <select value={chosenProject} onChange={(e) => setChosenProject(e.target.value)} className={fieldCls} style={selectStyle}>
             <option value="">Stock (no project)</option>
             {projects.map((p) => <option key={p.id} value={p.id}>{p.name} · {p.client}</option>)}
@@ -268,7 +268,7 @@ export function OrderFormModal({ projectId, order, onClose, onSaved, pickProject
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         {input("supplier", "Supplier", { placeholder: "e.g. ADI Global" })}
         {input("poNumber", "PO number")}
-        <label className="block text-[#8b949e] text-meta font-bold">Carrier
+        <label className="block text-muted text-meta font-bold">Carrier
           <select value={f.carrier ?? ""} onChange={(e) => set("carrier", e.target.value)} className={fieldCls} style={{ ...selectStyle, ...ring("carrier") }}><option value="">—</option>{CARRIERS.map((c) => <option key={c} value={c}>{c}</option>)}</select>
         </label>
         {input("trackingNumber", "Tracking number")}
@@ -279,32 +279,32 @@ export function OrderFormModal({ projectId, order, onClose, onSaved, pickProject
         {input("otherCosts", "Duties and other costs (US$)", { type: "number", min: 0, step: "0.01" })}
       </div>
       <div>
-        <p className="text-[#8b949e] text-meta font-bold mb-1">Items{itemsLocked && " (already in inventory, so they can't change)"}</p>
+        <p className="text-muted text-meta font-bold mb-1">Items{itemsLocked && " (already in inventory, so they can't change)"}</p>
         <div className="space-y-2">
           {items.map((it, n) => (
             <div key={n} className="space-y-1">
               <div className="grid grid-cols-[1fr_70px_100px_32px] gap-2 items-start">
                 <div className="space-y-1">
-                  <input disabled={itemsLocked} value={it.description} onChange={(e) => setItem(n, { description: e.target.value })} placeholder="Description" className="w-full h-9 rounded-lg px-3 text-body text-white disabled:opacity-60" style={{ ...G.input, ...(it.fromFile && !it.description ? warnRing : {}) }} />
+                  <input disabled={itemsLocked} value={it.description} onChange={(e) => setItem(n, { description: e.target.value })} placeholder="Description" className="w-full h-9 rounded-lg px-3 text-body text-ink disabled:opacity-60" style={{ ...G.input, ...(it.fromFile && !it.description ? warnRing : {}) }} />
                   <select disabled={itemsLocked} value={it.deviceId ?? ""} onChange={(e) => { const d = devices.find((x) => x.id === e.target.value); setItem(n, { deviceId: e.target.value || undefined, ...(d && !it.description ? { description: `${d.manufacturer} ${d.model}` } : {}) }); }} className="w-full h-8 rounded-lg px-2 text-meta disabled:opacity-60" style={selectStyle}>
                     <option value="">No Device Library model (bulk stock)</option>{devices.map((d) => <option key={d.id} value={d.id}>{d.manufacturer} {d.model} (tracked units)</option>)}
                   </select>
                 </div>
-                <input disabled={itemsLocked} type="number" min={1} value={it.quantity ?? ""} onChange={(e) => setItem(n, { quantity: Number(e.target.value) })} title="Quantity" className="h-9 rounded-lg px-2 text-body text-white disabled:opacity-60" style={{ ...G.input, ...(it.fromFile && (it.quantity === null || it.quantity === undefined) ? warnRing : {}) }} />
-                <input disabled={itemsLocked} type="number" min={0} step="0.01" value={it.unitCost ?? ""} onChange={(e) => setItem(n, { unitCost: numOrNull(e.target.value) })} placeholder="Unit US$" title="Unit cost (US$)" className="h-9 rounded-lg px-2 text-body text-white disabled:opacity-60" style={{ ...G.input, ...(it.fromFile && (it.unitCost === null || it.unitCost === undefined) ? warnRing : {}) }} />
-                <button disabled={itemsLocked || items.length === 1} onClick={() => setItems((p) => p.filter((_, i) => i !== n))} className="h-9 rounded-lg flex items-center justify-center cursor-pointer disabled:opacity-30" style={G.btn} aria-label="Remove item"><Trash2 className="w-3.5 h-3.5 text-[#8b949e]" /></button>
+                <input disabled={itemsLocked} type="number" min={1} value={it.quantity ?? ""} onChange={(e) => setItem(n, { quantity: Number(e.target.value) })} title="Quantity" className="h-9 rounded-lg px-2 text-body text-ink disabled:opacity-60" style={{ ...G.input, ...(it.fromFile && (it.quantity === null || it.quantity === undefined) ? warnRing : {}) }} />
+                <input disabled={itemsLocked} type="number" min={0} step="0.01" value={it.unitCost ?? ""} onChange={(e) => setItem(n, { unitCost: numOrNull(e.target.value) })} placeholder="Unit US$" title="Unit cost (US$)" className="h-9 rounded-lg px-2 text-body text-ink disabled:opacity-60" style={{ ...G.input, ...(it.fromFile && (it.unitCost === null || it.unitCost === undefined) ? warnRing : {}) }} />
+                <button disabled={itemsLocked || items.length === 1} onClick={() => setItems((p) => p.filter((_, i) => i !== n))} className="h-9 rounded-lg flex items-center justify-center cursor-pointer disabled:opacity-30" style={G.btn} aria-label="Remove item"><Trash2 className="w-3.5 h-3.5 text-muted" /></button>
               </div>
-              {it.fromFile && <p className="text-meta flex items-center gap-2">{it.partNumber && <span className="text-[#8b949e]">Part no. {it.partNumber}</span>}{it.deviceId ? <span className="text-emerald-300 font-bold">In library</span> : <button onClick={() => setLibraryFor(libraryFor === n ? null : n)} className="text-blue-300 font-bold cursor-pointer">Not in library: add it</button>}</p>}
+              {it.fromFile && <p className="text-meta flex items-center gap-2">{it.partNumber && <span className="text-muted">Part no. {it.partNumber}</span>}{it.deviceId ? <span className="text-emerald-300 font-bold">In library</span> : <button onClick={() => setLibraryFor(libraryFor === n ? null : n)} className="text-blue-300 font-bold cursor-pointer">Not in library: add it</button>}</p>}
               {libraryFor === n && <AddToLibrary line={{ partNumber: it.partNumber ?? "", description: it.description }} onCancel={() => setLibraryFor(null)} onAdd={(d) => addToLibrary(n, d)} />}
             </div>
           ))}
         </div>
-        {!itemsLocked && <button onClick={() => setItems((p) => [...p, { description: "", quantity: 1, unitCost: null }])} className="mt-2 flex items-center gap-1 h-8 px-3 rounded-lg text-[#c9d1d9] text-meta font-bold cursor-pointer" style={G.btn}><Plus className="w-3 h-3" /> Item</button>}
+        {!itemsLocked && <button onClick={() => setItems((p) => [...p, { description: "", quantity: 1, unitCost: null }])} className="mt-2 flex items-center gap-1 h-8 px-3 rounded-lg text-fg-2 text-meta font-bold cursor-pointer" style={G.btn}><Plus className="w-3 h-3" /> Item</button>}
       </div>
-      {readRes && <p className="text-[#c9d1d9] text-body">Total of the lines, shipping and other costs: <span className="text-white font-bold">US${lineTotal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>{readRes.read.total !== null && <span className={Math.abs(readRes.read.total - lineTotal) > 0.01 ? "text-amber-300" : "text-[#8b949e]"}> · the file's total: US${Number(readRes.read.total).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>}</p>}
-      <label className="block text-[#8b949e] text-meta font-bold">Notes<textarea value={f.notes ?? ""} onChange={(e) => set("notes", e.target.value)} rows={2} className="mt-1 w-full rounded-lg px-3 py-2 text-body text-white" style={G.input} /></label>
+      {readRes && <p className="text-fg-2 text-body">Total of the lines, shipping and other costs: <span className="text-ink font-bold">US${lineTotal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>{readRes.read.total !== null && <span className={Math.abs(readRes.read.total - lineTotal) > 0.01 ? "text-amber-300" : "text-muted"}> · the file's total: US${Number(readRes.read.total).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>}</p>}
+      <label className="block text-muted text-meta font-bold">Notes<textarea value={f.notes ?? ""} onChange={(e) => set("notes", e.target.value)} rows={2} className="mt-1 w-full rounded-lg px-3 py-2 text-body text-ink" style={G.input} /></label>
       <div className="flex gap-2 pt-1">
-        <button onClick={onClose} className="flex-1 h-10 rounded-xl text-[#8b949e] text-[14px] font-bold cursor-pointer" style={G.btn}>Cancel</button>
+        <button onClick={onClose} className="flex-1 h-10 rounded-xl text-muted text-[14px] font-bold cursor-pointer" style={G.btn}>Cancel</button>
         <button onClick={save} disabled={saving || reading} className="flex-1 h-10 rounded-xl text-white text-[14px] font-extrabold cursor-pointer disabled:opacity-50" style={{ background: "#3b82f6" }}>{order ? "Save" : "Add order"}</button>
       </div>
     </Overlay>
@@ -329,13 +329,13 @@ export function OrderCard({ order, showProject, onChanged, onDeleted }: { order:
       <div className="flex items-start justify-between gap-3 flex-wrap">
         <div className="min-w-0">
           <div className="flex items-center gap-2 flex-wrap">
-            <Truck className="w-4 h-4 text-[#8b949e]" />
-            <span className="text-white text-[15px] font-extrabold">{order.supplier || "Supplier not set"}</span>
-            {order.poNumber && <span className="text-[#8b949e] text-body">PO {order.poNumber}</span>}
+            <Truck className="w-4 h-4 text-muted" />
+            <span className="text-ink text-[15px] font-extrabold">{order.supplier || "Supplier not set"}</span>
+            {order.poNumber && <span className="text-muted text-body">PO {order.poNumber}</span>}
             {order.late && <span className="flex items-center gap-1 px-2 h-5 rounded-full text-meta font-extrabold text-white" style={{ background: "#f43f5e" }}><AlertTriangle className="w-3 h-3" /> Late</span>}
           </div>
-          {showProject && <p className="text-[#8b949e] text-meta mt-0.5">{order.projectId ? `${order.projectName} · ${order.client}` : "Stock (no project)"}</p>}
-          <p className="text-meta mt-1" style={{ color: order.late ? "#fb7185" : "#8b949e" }}>
+          {showProject && <p className="text-muted text-meta mt-0.5">{order.projectId ? `${order.projectName} · ${order.client}` : "Stock (no project)"}</p>}
+          <p className="text-meta mt-1" style={{ color: order.late ? "#fb7185" : "var(--color-muted)" }}>
             {order.orderedDate && <>Ordered {fmtDay(order.orderedDate, { year: true })} · </>}
             {order.expectedArrival ? <>ETA {fmtDay(order.expectedArrival, { year: true })}</> : "No ETA"}
             {order.carrier && <> · {order.carrier}</>}
@@ -345,10 +345,10 @@ export function OrderCard({ order, showProject, onChanged, onDeleted }: { order:
           </p>
         </div>
         <div className="flex items-center gap-1.5">
-          {admin && order.total !== undefined && <span className="text-white text-[14px] font-extrabold mr-1">{fmtCents(order.total)}</span>}
+          {admin && order.total !== undefined && <span className="text-ink text-[14px] font-extrabold mr-1">{fmtCents(order.total)}</span>}
           {canLog && <button onClick={() => setLogging(true)} className="h-8 px-3 rounded-xl text-white text-meta font-extrabold cursor-pointer" style={{ background: "#3b82f6" }}>Log stage</button>}
-          {admin && <button onClick={() => setEditing(true)} className="w-8 h-8 rounded-xl flex items-center justify-center cursor-pointer" style={G.btn} aria-label="Edit order"><Pencil className="w-3.5 h-3.5 text-[#8b949e]" /></button>}
-          {admin && <button onClick={() => setDeleting(true)} className="w-8 h-8 rounded-xl flex items-center justify-center cursor-pointer" style={G.btn} aria-label="Delete order"><Trash2 className="w-3.5 h-3.5 text-[#8b949e]" /></button>}
+          {admin && <button onClick={() => setEditing(true)} className="w-8 h-8 rounded-xl flex items-center justify-center cursor-pointer" style={G.btn} aria-label="Edit order"><Pencil className="w-3.5 h-3.5 text-muted" /></button>}
+          {admin && <button onClick={() => setDeleting(true)} className="w-8 h-8 rounded-xl flex items-center justify-center cursor-pointer" style={G.btn} aria-label="Delete order"><Trash2 className="w-3.5 h-3.5 text-muted" /></button>}
         </div>
       </div>
 
@@ -356,33 +356,33 @@ export function OrderCard({ order, showProject, onChanged, onDeleted }: { order:
       <div className="mt-4 grid grid-cols-5 gap-1">
         {PO_STAGES.map((s, i) => (
           <div key={s}>
-            <div className="h-1.5 rounded-full" style={{ background: i <= at ? (order.late ? "#f43f5e" : STAGE_COLOR[order.stage]) : "rgba(255,255,255,0.08)" }} />
-            <p className={clsx("text-meta mt-1 truncate", i === at ? "text-white font-bold" : "text-[#8b949e]")}>{PO_STAGE_LABELS[s]}</p>
+            <div className="h-1.5 rounded-full" style={{ background: i <= at ? (order.late ? "#f43f5e" : STAGE_COLOR[order.stage]) : "rgba(var(--ink),0.08)" }} />
+            <p className={clsx("text-meta mt-1 truncate", i === at ? "text-ink font-bold" : "text-muted")}>{PO_STAGE_LABELS[s]}</p>
           </div>
         ))}
       </div>
 
-      <div className="mt-3 text-body text-[#c9d1d9] space-y-0.5">
+      <div className="mt-3 text-body text-fg-2 space-y-0.5">
         {order.items.map((it) => (
           <div key={it.id} className="flex items-center justify-between gap-2">
-            <span className="truncate">{it.quantity} × {it.description}{it.deviceName && it.deviceName !== it.description && <span className="text-[#8b949e]"> ({it.deviceName})</span>}{it.receivedAt && <span className="text-emerald-400 text-meta"> · in inventory</span>}</span>
-            {admin && it.unitCost != null && <span className="text-[#8b949e] whitespace-nowrap">{fmtCents(it.unitCost)} ea</span>}
+            <span className="truncate">{it.quantity} × {it.description}{it.deviceName && it.deviceName !== it.description && <span className="text-muted"> ({it.deviceName})</span>}{it.receivedAt && <span className="text-emerald-400 text-meta"> · in inventory</span>}</span>
+            {admin && it.unitCost != null && <span className="text-muted whitespace-nowrap">{fmtCents(it.unitCost)} ea</span>}
           </div>
         ))}
         {admin && (order.shippingCost != null || order.otherCosts != null) && (
-          <p className="text-[#8b949e] text-meta pt-1">{order.shippingCost != null && <>Shipping {fmtCents(order.shippingCost)}</>}{order.shippingCost != null && order.otherCosts != null && " · "}{order.otherCosts != null && <>Duties/other {fmtCents(order.otherCosts)}</>}</p>
+          <p className="text-muted text-meta pt-1">{order.shippingCost != null && <>Shipping {fmtCents(order.shippingCost)}</>}{order.shippingCost != null && order.otherCosts != null && " · "}{order.otherCosts != null && <>Duties/other {fmtCents(order.otherCosts)}</>}</p>
         )}
-        {order.notes && <p className="text-[#8b949e] text-meta pt-1 whitespace-pre-line">{order.notes}</p>}
+        {order.notes && <p className="text-muted text-meta pt-1 whitespace-pre-line">{order.notes}</p>}
       </div>
 
       <button onClick={() => setShowTimeline((v) => !v)} className="mt-3 text-meta font-bold text-blue-400 cursor-pointer">{showTimeline ? "Hide timeline" : `Timeline (${order.events.length})`}</button>
       {showTimeline && (
-        <ol className="mt-2 ml-1 border-l pl-4 space-y-2" style={{ borderColor: "rgba(255,255,255,0.12)" }}>
+        <ol className="mt-2 ml-1 border-l pl-4 space-y-2" style={{ borderColor: "rgba(var(--ink),0.12)" }}>
           {[...order.events].reverse().map((e) => (
             <li key={e.id} className="relative">
               <span className="absolute -left-[21px] top-1 w-2.5 h-2.5 rounded-full" style={{ background: STAGE_COLOR[e.stage] }} />
-              <p className="text-white text-body font-bold">{PO_STAGE_LABELS[e.stage]} <span className="text-[#8b949e] font-normal">· {new Date(e.occurredAt).toLocaleString("en-US", { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" })}</span></p>
-              <p className="text-[#8b949e] text-meta">{e.location && <><MapPin className="inline w-3 h-3" /> {e.location} · </>}{e.loggedBy || "Unknown"}{e.note && <> · {e.note}</>}</p>
+              <p className="text-ink text-body font-bold">{PO_STAGE_LABELS[e.stage]} <span className="text-muted font-normal">· {new Date(e.occurredAt).toLocaleString("en-US", { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" })}</span></p>
+              <p className="text-muted text-meta">{e.location && <><MapPin className="inline w-3 h-3" /> {e.location} · </>}{e.loggedBy || "Unknown"}{e.note && <> · {e.note}</>}</p>
             </li>
           ))}
         </ol>

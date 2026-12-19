@@ -22,7 +22,7 @@ export const STATUS_META: Record<InstallStatus, { label: string; color: string; 
   complete: { label: "Complete", color: "text-emerald-400", bg: "bg-emerald-500/12", icon: CheckCircle2 },
   "in-progress": { label: "In Progress", color: "text-blue-400", bg: "bg-blue-500/12", icon: STATUS_BUTTONS[1].icon },
   failed: { label: "Failed", color: "text-rose-400", bg: "bg-rose-500/12", icon: AlertTriangle },
-  pending: { label: "Pending", color: "text-[#8b949e]", bg: "bg-white/[0.04]", icon: STATUS_BUTTONS[0].icon },
+  pending: { label: "Pending", color: "text-muted", bg: "bg-ink/[0.04]", icon: STATUS_BUTTONS[0].icon },
 };
 
 export const INSTALL_TRACKER_STEPS: TutorialStep[] = [
@@ -62,7 +62,7 @@ const countsOf = (devices: InstallDevice[]) => {
 const pctOf = (devices: InstallDevice[]) => (devices.length ? Math.round((devices.filter((d) => d.status === "complete").length / devices.length) * 100) : 0);
 
 function Bar({ pct, className }: { pct: number; className?: string }) {
-  return <div className={clsx("relative rounded-full overflow-hidden", className)} style={{ background: "rgba(255,255,255,0.07)" }}><div className="absolute left-0 top-0 h-full bg-gradient-to-r from-blue-600 to-emerald-500 rounded-full" style={{ width: `${pct}%` }} /></div>;
+  return <div className={clsx("relative rounded-full overflow-hidden", className)} style={{ background: "rgba(var(--ink),0.07)" }}><div className="absolute left-0 top-0 h-full bg-gradient-to-r from-blue-600 to-emerald-500 rounded-full" style={{ width: `${pct}%` }} /></div>;
 }
 
 export function InstallTracker({ navigate: _navigate }: { navigate: (p: Page) => void }) {
@@ -320,7 +320,7 @@ export function InstallTracker({ navigate: _navigate }: { navigate: (p: Page) =>
   const panelDevice = panelZone?.devices.find((d) => d.id === panelFor?.deviceId);
   const panelProject = panelZone ? projects.find((p) => p.id === panelZone.projectId) : undefined;
   const selectCls = "h-10 rounded-xl px-2 text-body font-bold cursor-pointer min-w-0";
-  const selectStyle = (on: boolean) => ({ ...G.input, background: "#0d1117", color: on ? "#e6edf3" : "#8b949e" });
+  const selectStyle = (on: boolean) => ({ ...G.input, background: "var(--color-canvas)", color: on ? "var(--color-fg)" : "var(--color-muted)" });
 
   return (
     <div className={clsx("px-3 md:px-5 py-4 md:py-6 max-w-[1600px] mx-auto w-full", selectedCount > 0 && "pb-28")}>
@@ -338,20 +338,20 @@ export function InstallTracker({ navigate: _navigate }: { navigate: (p: Page) =>
           onPhoto={(e) => handleDevicePhotoUpload(panelProject.id, panelZone.id, panelDevice.id, e)} onRemove={() => setRemoveFor({ zoneId: panelZone.id, device: panelDevice })} onClose={() => setPanelFor(null)} />
       )}
       <div className="mb-4 md:mb-6 flex items-center justify-between">
-        <div><h1 className="text-white font-extrabold text-2xl md:text-3xl tracking-tight">Installation</h1><p className="text-[#8b949e] text-body mt-0.5">{projects.length} project{projects.length === 1 ? "" : "s"} · {total} devices across {new Set(listedZones.map((z) => z.siteId || z.id)).size} sites</p></div>
+        <div><h1 className="text-ink font-extrabold text-2xl md:text-3xl tracking-tight">Installation</h1><p className="text-muted text-body mt-0.5">{projects.length} project{projects.length === 1 ? "" : "s"} · {total} devices across {new Set(listedZones.map((z) => z.siteId || z.id)).size} sites</p></div>
       </div>
       {projects.length === 0 ? <EmptyState icon={CheckSquare} title="No active installs" description="Projects in the Installation and Commissioning stages will appear here." /> : (
         <>
           <div data-tour="it-progress" className="rounded-2xl p-4 md:p-5 mb-4" style={G.card}>
             <div className="flex flex-col md:flex-row md:items-center justify-between mb-4 gap-3">
-              <div><p className="text-white text-[1.8rem] md:text-[2.2rem] font-extrabold">{pct}%</p><p className="text-[#8b949e] text-meta">{totals.complete} of {total} complete</p></div>
+              <div><p className="text-ink text-[1.8rem] md:text-[2.2rem] font-extrabold">{pct}%</p><p className="text-muted text-meta">{totals.complete} of {total} complete</p></div>
               <div className={clsx("grid gap-3", anyFailed ? "grid-cols-4" : "grid-cols-3")}>
                 {[
                   { label: "Complete", count: totals.complete, color: "text-emerald-400" },
                   { label: "In progress", count: totals["in-progress"], color: "text-blue-400" },
-                  { label: "Not started", count: totals.pending, color: "text-[#8b949e]" },
+                  { label: "Not started", count: totals.pending, color: "text-muted" },
                   ...(anyFailed ? [{ label: "Failed", count: totals.failed, color: "text-rose-400" }] : []),
-                ].map((s) => (<div key={s.label}><p className={clsx("text-[1.3rem] font-extrabold", s.color)}>{s.count}</p><p className="text-[#8b949e] text-meta">{s.label}</p></div>))}
+                ].map((s) => (<div key={s.label}><p className={clsx("text-[1.3rem] font-extrabold", s.color)}>{s.count}</p><p className="text-muted text-meta">{s.label}</p></div>))}
               </div>
             </div>
             <Bar pct={pct} className="w-full h-3" />
@@ -360,9 +360,9 @@ export function InstallTracker({ navigate: _navigate }: { navigate: (p: Page) =>
           {/* One toolbar: search, project, site, status, assignee and reset (EEST-047). */}
           <div data-tour="it-filter" className="flex flex-wrap items-center gap-2 mb-4">
             <div className="relative flex-1 min-w-[220px]">
-              <Search className="w-4 h-4 text-[#8b949e] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none z-10" />
-              <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search name, model, serial or IP" className="w-full h-10 rounded-xl pl-9 pr-9 text-body text-white" style={G.input} aria-label="Search devices" />
-              {query && <button onClick={() => setQuery("")} className="absolute right-0 top-0 z-10 w-10 h-10 flex items-center justify-center text-[#8b949e] hover:text-white cursor-pointer" aria-label="Clear search"><X className="w-4 h-4" /></button>}
+              <Search className="w-4 h-4 text-muted absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none z-10" />
+              <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search name, model, serial or IP" className="w-full h-10 rounded-xl pl-9 pr-9 text-body text-ink" style={G.input} aria-label="Search devices" />
+              {query && <button onClick={() => setQuery("")} className="absolute right-0 top-0 z-10 w-10 h-10 flex items-center justify-center text-muted hover:text-ink cursor-pointer" aria-label="Clear search"><X className="w-4 h-4" /></button>}
             </div>
             <select value={view.project} onChange={(e) => patchView({ project: e.target.value, site: "" })} className={clsx(selectCls, "max-w-[220px]")} style={selectStyle(!!view.project)} aria-label="Project">
               <option value="">All projects</option>
@@ -384,12 +384,12 @@ export function InstallTracker({ navigate: _navigate }: { navigate: (p: Page) =>
               <option value={NOBODY}>Unassigned</option>
               {TEAM_ALPHABETICAL.map((t) => <option key={t.name} value={t.name}>{t.name}</option>)}
             </select>
-            {anyFilter && <button onClick={resetFilters} className="h-10 px-3 rounded-xl text-body font-bold text-[#c9d1d9] hover:text-white cursor-pointer flex items-center gap-1.5" style={G.btn}><RotateCcw className="w-4 h-4" /> Reset</button>}
+            {anyFilter && <button onClick={resetFilters} className="h-10 px-3 rounded-xl text-body font-bold text-fg-2 hover:text-ink cursor-pointer flex items-center gap-1.5" style={G.btn}><RotateCcw className="w-4 h-4" /> Reset</button>}
           </div>
 
           {visibleProjects.length === 0 ? (
             <div className="rounded-2xl p-8 text-center" style={G.card}>
-              <p className="text-white text-body font-bold">No devices match these filters.</p>
+              <p className="text-ink text-body font-bold">No devices match these filters.</p>
               <button onClick={resetFilters} className="mt-3 h-10 px-4 rounded-xl text-body font-bold text-blue-400 cursor-pointer" style={G.btn}>Reset filters</button>
             </div>
           ) : (
@@ -399,7 +399,7 @@ export function InstallTracker({ navigate: _navigate }: { navigate: (p: Page) =>
               if (stageProjects.length === 0) return null;
               return (
               <div key={stage.id}>
-              <h2 className="text-[#8b949e] text-label font-extrabold uppercase tracking-widest mb-2">{stage.label} <span className="normal-case tracking-normal font-semibold">· {stageProjects.length} project{stageProjects.length === 1 ? "" : "s"}</span></h2>
+              <h2 className="text-muted text-label font-extrabold uppercase tracking-widest mb-2">{stage.label} <span className="normal-case tracking-normal font-semibold">· {stageProjects.length} project{stageProjects.length === 1 ? "" : "s"}</span></h2>
               <div className="space-y-3">
             {stageProjects.map((project) => {
               const projectZones = zones.filter((z) => z.projectId === project.id);
@@ -415,25 +415,25 @@ export function InstallTracker({ navigate: _navigate }: { navigate: (p: Page) =>
                 <div key={project.id} data-tour="it-project-row" className="rounded-2xl overflow-hidden" style={G.card}>
                   <div className="w-full flex items-center gap-2 md:gap-3 px-3 md:px-4 py-2">
                     <button onClick={() => toggleProject(project.id)} className="flex-1 min-w-0 flex items-center gap-3 cursor-pointer min-h-[52px] text-left" aria-expanded={isOpen}>
-                      {isOpen ? <ChevronDown className="w-4 h-4 text-[#8b949e] flex-shrink-0" /> : <ChevronRight className="w-4 h-4 text-[#8b949e] flex-shrink-0" />}
+                      {isOpen ? <ChevronDown className="w-4 h-4 text-muted flex-shrink-0" /> : <ChevronRight className="w-4 h-4 text-muted flex-shrink-0" />}
                       <div className="flex-1 min-w-0">
-                        <p className="text-white text-[14px] font-extrabold truncate">{project.name}{clientCode && <span className="ml-2 text-label font-extrabold px-1.5 py-0.5 rounded-md text-[#c9d1d9] align-middle" style={{ background: "rgba(255,255,255,0.08)" }}>{clientCode}</span>}</p>
-                        <p className="text-[#8b949e] text-meta truncate">{c.pending} not started · {c["in-progress"]} in progress · {c.complete} complete{c.failed ? ` · ${c.failed} failed` : ""}</p>
+                        <p className="text-ink text-[14px] font-extrabold truncate">{project.name}{clientCode && <span className="ml-2 text-label font-extrabold px-1.5 py-0.5 rounded-md text-fg-2 align-middle" style={{ background: "rgba(var(--ink),0.08)" }}>{clientCode}</span>}</p>
+                        <p className="text-muted text-meta truncate">{c.pending} not started · {c["in-progress"]} in progress · {c.complete} complete{c.failed ? ` · ${c.failed} failed` : ""}</p>
                         {openConstraints.length > 0 && <p className="text-amber-300 text-meta font-bold truncate">Waiting on: {openConstraints.map((k) => k.title).join(" · ")}</p>}
                       </div>
-                      <div className="hidden sm:flex items-center gap-2 flex-shrink-0 w-40"><Bar pct={ppct} className="flex-1 h-2" /><span className="text-white text-meta font-extrabold w-9 text-right">{ppct}%</span></div>
+                      <div className="hidden sm:flex items-center gap-2 flex-shrink-0 w-40"><Bar pct={ppct} className="flex-1 h-2" /><span className="text-ink text-meta font-extrabold w-9 text-right">{ppct}%</span></div>
                     </button>
                     <button onClick={() => setConstraintsOpen((o) => (o.includes(project.id) ? o.filter((x) => x !== project.id) : [...o, project.id]))} aria-expanded={showConstraints}
-                      className={clsx("flex items-center gap-1.5 h-10 px-3 rounded-xl text-meta font-extrabold cursor-pointer flex-shrink-0", openConstraints.length ? "text-amber-300" : "text-[#c9d1d9] hover:text-white")}
+                      className={clsx("flex items-center gap-1.5 h-10 px-3 rounded-xl text-meta font-extrabold cursor-pointer flex-shrink-0", openConstraints.length ? "text-amber-300" : "text-fg-2 hover:text-ink")}
                       style={openConstraints.length ? { background: "rgba(245,158,11,0.12)", border: "1px solid rgba(245,158,11,0.35)" } : G.btn}
                       title={openConstraints.length ? openConstraints.map((k) => k.title).join("\n") : "Constraints: what this project is waiting on"}>
                       <AlertTriangle className="w-3.5 h-3.5" /><span className="hidden md:inline">{openConstraints.length ? `${openConstraints.length} constraint${openConstraints.length === 1 ? "" : "s"}` : "Constraints"}</span>{openConstraints.length > 0 && <span className="md:hidden">{openConstraints.length}</span>}
                     </button>
-                    {camsConfigured && <button onClick={() => setCamsProject(project)} className="flex items-center gap-1.5 h-10 px-3 rounded-xl text-meta font-extrabold text-[#c9d1d9] hover:text-white cursor-pointer flex-shrink-0" style={G.btn} title="Send this project's completed devices to CAMS"><CloudUpload className="w-4 h-4" /><span className="hidden md:inline">Send to CAMS</span></button>}
+                    {camsConfigured && <button onClick={() => setCamsProject(project)} className="flex items-center gap-1.5 h-10 px-3 rounded-xl text-meta font-extrabold text-fg-2 hover:text-ink cursor-pointer flex-shrink-0" style={G.btn} title="Send this project's completed devices to CAMS"><CloudUpload className="w-4 h-4" /><span className="hidden md:inline">Send to CAMS</span></button>}
                   </div>
                   {showConstraints && <ConstraintsPanel compact projectId={project.id} onChanged={loadConstraints} />}
-                  {isOpen && <div className="sm:hidden px-4 pb-2 flex items-center gap-2"><Bar pct={ppct} className="flex-1 h-2" /><span className="text-white text-meta font-extrabold">{ppct}%</span></div>}
-                  {isOpen && projectZones.length === 0 && <p className="px-4 py-3 text-[#8b949e] text-meta" style={{ borderTop: "1px solid rgba(255,255,255,0.06)" }}>No sites or devices on this project yet. Add them from the project's Assets.</p>}
+                  {isOpen && <div className="sm:hidden px-4 pb-2 flex items-center gap-2"><Bar pct={ppct} className="flex-1 h-2" /><span className="text-ink text-meta font-extrabold">{ppct}%</span></div>}
+                  {isOpen && projectZones.length === 0 && <p className="px-4 py-3 text-muted text-meta" style={{ borderTop: "1px solid rgba(var(--ink),0.06)" }}>No sites or devices on this project yet. Add them from the project's Assets.</p>}
                   {isOpen && projectZones.map((zone) => {
                     const zoneDevices = zone.devices.filter((d) => matches(zone, d));
                     if (deviceFiltered && zoneDevices.length === 0) return null;
@@ -446,36 +446,36 @@ export function InstallTracker({ navigate: _navigate }: { navigate: (p: Page) =>
                     const label = siteLabel(zone);
                     return (
                       <div key={zone.id}>
-                        <div className="flex items-center gap-1 pr-3" style={{ borderTop: "1px solid rgba(255,255,255,0.06)", background: "rgba(255,255,255,0.02)" }}>
+                        <div className="flex items-center gap-1 pr-3" style={{ borderTop: "1px solid rgba(var(--ink),0.06)", background: "rgba(var(--ink),0.02)" }}>
                           <label className="w-10 h-10 flex items-center justify-center cursor-pointer flex-shrink-0 ml-1" title={`Select every device shown in ${label}`}>
                             <input type="checkbox" checked={ticked} disabled={zoneDevices.length === 0} onChange={() => setSelected((s) => { const n = { ...s }; for (const d of zoneDevices) { if (ticked) delete n[d.id]; else n[d.id] = zone.id; } return n; })} className="w-4 h-4 cursor-pointer" />
                           </label>
                           <button onClick={() => toggleSite(k)} className="flex-1 min-w-0 flex items-center gap-2 min-h-[44px] cursor-pointer text-left" aria-expanded={siteOpen}>
-                            {siteOpen ? <ChevronDown className="w-3.5 h-3.5 text-[#8b949e] flex-shrink-0" /> : <ChevronRight className="w-3.5 h-3.5 text-[#8b949e] flex-shrink-0" />}
-                            <span className="flex-1 min-w-0 truncate text-[#c9d1d9] text-label font-extrabold uppercase tracking-widest">{label} <span className="text-[#8b949e] normal-case tracking-normal font-semibold">· {zc.complete} of {zone.devices.length} complete</span></span>
-                            <span className="hidden sm:flex items-center gap-2 w-28 flex-shrink-0"><Bar pct={zpct} className="flex-1 h-1.5" /><span className="text-[#c9d1d9] text-label font-extrabold w-8 text-right">{zpct}%</span></span>
+                            {siteOpen ? <ChevronDown className="w-3.5 h-3.5 text-muted flex-shrink-0" /> : <ChevronRight className="w-3.5 h-3.5 text-muted flex-shrink-0" />}
+                            <span className="flex-1 min-w-0 truncate text-fg-2 text-label font-extrabold uppercase tracking-widest">{label} <span className="text-muted normal-case tracking-normal font-semibold">· {zc.complete} of {zone.devices.length} complete</span></span>
+                            <span className="hidden sm:flex items-center gap-2 w-28 flex-shrink-0"><Bar pct={zpct} className="flex-1 h-1.5" /><span className="text-fg-2 text-label font-extrabold w-8 text-right">{zpct}%</span></span>
                           </button>
                         </div>
                         {siteOpen && (
                           <>
-                            {zone.devices.length === 0 && <p className="px-4 py-3 text-[#8b949e] text-meta" style={{ borderTop: "1px solid rgba(255,255,255,0.04)" }}>No devices at this site.</p>}
-                            {allDone && !deviceFiltered && <p className="px-4 py-2 text-emerald-400 text-meta font-bold flex items-center gap-1.5" style={{ borderTop: "1px solid rgba(255,255,255,0.04)" }}><CheckCircle2 className="w-3.5 h-3.5" /> All devices in {label} are complete</p>}
+                            {zone.devices.length === 0 && <p className="px-4 py-3 text-muted text-meta" style={{ borderTop: "1px solid rgba(var(--ink),0.04)" }}>No devices at this site.</p>}
+                            {allDone && !deviceFiltered && <p className="px-4 py-2 text-emerald-400 text-meta font-bold flex items-center gap-1.5" style={{ borderTop: "1px solid rgba(var(--ink),0.04)" }}><CheckCircle2 className="w-3.5 h-3.5" /> All devices in {label} are complete</p>}
                             {zoneDevices.map((device) => {
                               const TypeIcon = typeIcons[device.type] ?? Camera;
                               const inCams = !!(device.camsSentAt || commItemFor(project.id, device.id)?.camsSentAt);
                               const sub = [TYPE_LABEL[device.type] ?? device.type, device.model].filter(Boolean).join(" · ");
                               return (
                                 <div key={device.id} id={`device-${device.id}`} data-tour="it-device-row" onClick={() => setPanelFor({ zoneId: zone.id, deviceId: device.id })}
-                                  className="flex items-center gap-2 pr-2 md:pr-3 min-h-[52px] cursor-pointer hover:bg-white/[0.03]"
-                                  style={{ borderTop: "1px solid rgba(255,255,255,0.04)", ...(device.id === focusDevice ? { background: "rgba(59,130,246,0.12)" } : selected[device.id] ? { background: "rgba(59,130,246,0.07)" } : {}) }}>
+                                  className="flex items-center gap-2 pr-2 md:pr-3 min-h-[52px] cursor-pointer hover:bg-ink/[0.03]"
+                                  style={{ borderTop: "1px solid rgba(var(--ink),0.04)", ...(device.id === focusDevice ? { background: "rgba(59,130,246,0.12)" } : selected[device.id] ? { background: "rgba(59,130,246,0.07)" } : {}) }}>
                                   <label className="w-10 h-10 flex items-center justify-center cursor-pointer flex-shrink-0 ml-1" onClick={(e) => e.stopPropagation()} title="Select">
                                     <input type="checkbox" checked={!!selected[device.id]} onChange={() => toggleSelected(zone.id, device.id)} className="w-4 h-4 cursor-pointer" />
                                   </label>
-                                  <div className="w-8 h-8 rounded-xl hidden sm:flex items-center justify-center flex-shrink-0" style={{ background: "rgba(255,255,255,0.04)" }}><TypeIcon className="w-3.5 h-3.5 text-[#8b949e]" /></div>
-                                  <p className="flex-1 min-w-0 truncate text-body"><span className="text-white font-bold">{device.name}</span>{sub && <span className="text-[#8b949e] hidden sm:inline"> · {sub}</span>}</p>
+                                  <div className="w-8 h-8 rounded-xl hidden sm:flex items-center justify-center flex-shrink-0" style={{ background: "rgba(var(--ink),0.04)" }}><TypeIcon className="w-3.5 h-3.5 text-muted" /></div>
+                                  <p className="flex-1 min-w-0 truncate text-body"><span className="text-ink font-bold">{device.name}</span>{sub && <span className="text-muted hidden sm:inline"> · {sub}</span>}</p>
                                   {blockedBy.has(device.id) && device.status !== "complete" && <span className="max-w-[9rem] md:max-w-[14rem] truncate text-label font-extrabold px-1.5 py-0.5 rounded-full bg-amber-500/15 text-amber-300 flex-shrink-0" title={blockedBy.get(device.id)!.join("\n")}>Blocked: {blockedBy.get(device.id)![0]}</span>}
                                   {device.status === "failed" && <span className="text-label font-extrabold px-1.5 py-0.5 rounded-full bg-rose-500/15 text-rose-300 flex-shrink-0">Failed</span>}
-                                  <span className={clsx("hidden lg:block w-36 truncate text-meta flex-shrink-0", device.assignee ? "text-[#c9d1d9]" : "text-[#8b949e]")} title="Assigned to">{device.assignee || "Unassigned"}</span>
+                                  <span className={clsx("hidden lg:block w-36 truncate text-meta flex-shrink-0", device.assignee ? "text-fg-2" : "text-muted")} title="Assigned to">{device.assignee || "Unassigned"}</span>
                                   <span className={clsx("w-2.5 h-2.5 rounded-full flex-shrink-0", inCams ? "bg-sky-400" : "bg-transparent")} title={inCams ? "In CAMS" : undefined} aria-label={inCams ? "In CAMS" : undefined} />
                                   <StatusButtons value={device.status} onChange={(s) => updateStatus(zone.id, device, s)} />
                                 </div>
@@ -506,10 +506,10 @@ export function InstallTracker({ navigate: _navigate }: { navigate: (p: Page) =>
       {/* Bulk bar: the ticked devices' status or assignee, all at once. */}
       {selectedCount > 0 && (
         <div className="fixed bottom-3 left-1/2 -translate-x-1/2 z-40 w-[calc(100%-1.5rem)] max-w-[860px] rounded-2xl px-3 py-2 flex flex-wrap items-center gap-2" style={G.panel} role="region" aria-label="Bulk actions">
-          <span className="text-white text-body font-extrabold px-1">{selectedCount} selected</span>
+          <span className="text-ink text-body font-extrabold px-1">{selectedCount} selected</span>
           <div className="flex items-center gap-1">
             {STATUS_BUTTONS.map((b) => (
-              <button key={b.id} disabled={bulkBusy} onClick={() => runBulk({ status: b.id })} className="h-10 px-2 sm:px-3 rounded-xl text-meta font-extrabold text-[#e6edf3] whitespace-nowrap cursor-pointer flex items-center gap-1 sm:gap-1.5 disabled:opacity-50" style={G.btn}><b.icon className="w-4 h-4 flex-shrink-0" /> {b.label}</button>
+              <button key={b.id} disabled={bulkBusy} onClick={() => runBulk({ status: b.id })} className="h-10 px-2 sm:px-3 rounded-xl text-meta font-extrabold text-fg whitespace-nowrap cursor-pointer flex items-center gap-1 sm:gap-1.5 disabled:opacity-50" style={G.btn}><b.icon className="w-4 h-4 flex-shrink-0" /> {b.label}</button>
             ))}
           </div>
           <select value="" disabled={bulkBusy} onChange={(e) => { if (e.target.value) runBulk({ assignee: e.target.value === NOBODY ? "" : e.target.value }); }} className={clsx(selectCls, "flex-1 min-w-[150px]")} style={selectStyle(false)} aria-label="Assign selected devices">
@@ -517,7 +517,7 @@ export function InstallTracker({ navigate: _navigate }: { navigate: (p: Page) =>
             <option value={NOBODY}>Unassigned</option>
             {TEAM_ALPHABETICAL.map((t) => <option key={t.name} value={t.name}>{t.name}</option>)}
           </select>
-          <button onClick={() => setSelected({})} className="h-10 px-3 rounded-xl text-meta font-bold text-[#8b949e] hover:text-white cursor-pointer flex items-center gap-1" style={G.btn}><X className="w-4 h-4" /> Clear</button>
+          <button onClick={() => setSelected({})} className="h-10 px-3 rounded-xl text-meta font-bold text-muted hover:text-ink cursor-pointer flex items-center gap-1" style={G.btn}><X className="w-4 h-4" /> Clear</button>
         </div>
       )}
     </div>

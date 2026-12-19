@@ -68,7 +68,7 @@ async function fromPng(original: string): Promise<Upload> {
   return hasTransparency(pixels) ? { original } : { original, pixels };
 }
 
-const PREVIEW_BG = { light: "#ffffff", dark: "#0d1117" } as const;
+const PREVIEW_BG = { light: "#ffffff", dark: "var(--color-canvas)" } as const;
 
 // INT-15: Before and After on a light and a dark background, a switch (on), and for images a
 // Less/More slider. A photo or gradient background is left alone, with a note.
@@ -87,8 +87,8 @@ function BackgroundDialog({ label, upload, onUse, onClose }: { label: string; up
   const failed = cleaned === null;
   const use = on && cleaned ? cleaned : upload.original;
   const tile = (src: string | null | undefined, theme: "light" | "dark") => (
-    <div className="h-24 rounded-lg flex items-center justify-center p-2" style={{ background: PREVIEW_BG[theme], border: "1px solid rgba(255,255,255,0.08)" }}>
-      {src ? <img src={src} alt="" className="max-w-full max-h-full object-contain" /> : <span className="text-[#8b949e] text-meta">Working…</span>}
+    <div className="h-24 rounded-lg flex items-center justify-center p-2" style={{ background: PREVIEW_BG[theme], border: "1px solid rgba(var(--ink),0.08)" }}>
+      {src ? <img src={src} alt="" className="max-w-full max-h-full object-contain" /> : <span className="text-muted text-meta">Working…</span>}
     </div>
   );
   return createPortal(
@@ -96,25 +96,25 @@ function BackgroundDialog({ label, upload, onUse, onClose }: { label: string; up
       <div className="absolute inset-0" style={{ background: "rgba(0,0,0,0.65)", backdropFilter: "blur(8px)" }} />
       <div onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-label="Remove background" className="relative z-10 w-full max-w-[560px] max-h-[90vh] overflow-y-auto rounded-2xl p-6 space-y-3" style={G.liquidGlass}>
         <div className="flex items-center justify-between">
-          <div><h3 className="text-white text-[16px] font-extrabold">Remove background</h3><p className="text-[#8b949e] text-meta">{label}</p></div>
-          <button type="button" onClick={onClose} aria-label="Close" className="w-8 h-8 rounded-xl flex items-center justify-center hover:bg-white/[0.08] cursor-pointer"><X className="w-4 h-4 text-[#8b949e]" /></button>
+          <div><h3 className="text-ink text-[16px] font-extrabold">Remove background</h3><p className="text-muted text-meta">{label}</p></div>
+          <button type="button" onClick={onClose} aria-label="Close" className="w-8 h-8 rounded-xl flex items-center justify-center hover:bg-ink/[0.08] cursor-pointer"><X className="w-4 h-4 text-muted" /></button>
         </div>
         {failed && <p className="rounded-lg px-3 py-2 text-amber-300 text-meta" style={{ background: "rgba(245,158,11,0.1)", border: "1px solid rgba(245,158,11,0.25)" }}>Couldn't remove this background automatically. The original is kept.</p>}
         <div className="grid grid-cols-2 gap-2">
-          <p className="text-[#8b949e] text-label font-extrabold uppercase tracking-widest">Before</p>
-          <p className="text-[#8b949e] text-label font-extrabold uppercase tracking-widest">After</p>
+          <p className="text-muted text-label font-extrabold uppercase tracking-widest">Before</p>
+          <p className="text-muted text-label font-extrabold uppercase tracking-widest">After</p>
           {tile(upload.original, "light")}{tile(on && !failed ? cleaned : upload.original, "light")}
           {tile(upload.original, "dark")}{tile(on && !failed ? cleaned : upload.original, "dark")}
         </div>
         <div className="flex items-center justify-between gap-3 flex-wrap">
           <button type="button" role="switch" aria-checked={on && !failed} disabled={failed} onClick={() => setOn(!on)} className="flex items-center gap-2 cursor-pointer disabled:cursor-not-allowed disabled:opacity-50">
-            <span className="w-9 h-5 rounded-full relative transition-colors" style={{ background: on && !failed ? "#3b82f6" : "rgba(255,255,255,0.15)" }}>
+            <span className="w-9 h-5 rounded-full relative transition-colors" style={{ background: on && !failed ? "#3b82f6" : "rgba(var(--ink),0.15)" }}>
               <span className="absolute top-0.5 w-4 h-4 rounded-full bg-white transition-all" style={{ left: on && !failed ? 18 : 2 }} />
             </span>
-            <span className="text-white text-meta font-bold">Remove background</span>
+            <span className="text-ink text-meta font-bold">Remove background</span>
           </button>
           {upload.pixels && !failed && (
-            <label className="flex items-center gap-2 text-[#8b949e] text-meta">
+            <label className="flex items-center gap-2 text-muted text-meta">
               Less
               <input type="range" min={0} max={100} value={strength} disabled={!on || failed} onChange={(e) => setStrength(Number(e.target.value))} aria-label="How much of the background to remove" className="w-36 cursor-pointer" />
               More
@@ -122,7 +122,7 @@ function BackgroundDialog({ label, upload, onUse, onClose }: { label: string; up
           )}
         </div>
         <div className="flex justify-end gap-2 pt-1">
-          <button type="button" onClick={onClose} className="h-9 px-4 rounded-xl text-[#c9d1d9] text-meta font-bold cursor-pointer" style={G.subtle}>Cancel</button>
+          <button type="button" onClick={onClose} className="h-9 px-4 rounded-xl text-fg-2 text-meta font-bold cursor-pointer" style={G.subtle}>Cancel</button>
           <button type="button" disabled={on && cleaned === undefined} onClick={() => onUse(use, use === upload.original ? null : upload.original)} className="h-9 px-4 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-meta font-bold cursor-pointer disabled:opacity-50">{use === upload.original ? "Use original" : "Use this logo"}</button>
         </div>
       </div>
@@ -152,15 +152,15 @@ function FileSlot({ label, value, hasOriginal, onChange, onUseOriginal }: { labe
   return (
     <div className="rounded-xl p-2 flex items-center gap-2" style={G.subtle}>
       <div className="w-16 h-10 rounded-lg flex items-center justify-center overflow-hidden flex-shrink-0" style={{ background: "repeating-conic-gradient(#2a2f37 0% 25%, #1c2027 0% 50%) 50% / 10px 10px" }}>
-        {value ? <img src={value} alt="" className="max-w-full max-h-full object-contain" /> : <span className="text-[#8b949e] text-meta">None</span>}
+        {value ? <img src={value} alt="" className="max-w-full max-h-full object-contain" /> : <span className="text-muted text-meta">None</span>}
       </div>
       <div className="min-w-0 flex-1">
-        <p className="text-white text-meta font-bold truncate">{label}</p>
+        <p className="text-ink text-meta font-bold truncate">{label}</p>
         <div className="flex items-center gap-x-2 flex-wrap">
           <button type="button" onClick={() => ref.current?.click()} className="text-blue-400 text-meta font-bold cursor-pointer flex items-center gap-1"><Upload className="w-3 h-3" /> {value ? "Replace" : "Upload"}</button>
           {value && <button type="button" onClick={() => onChange(null)} className="text-rose-400 text-meta cursor-pointer flex items-center gap-1"><Trash2 className="w-3 h-3" /> Remove</button>}
-          {value && hasOriginal && <button type="button" onClick={onUseOriginal} title="Switch back to the file as it was uploaded" className="text-[#c9d1d9] text-meta cursor-pointer flex items-center gap-1"><RotateCcw className="w-3 h-3" /> Use original</button>}
-          {value && !hasOriginal && <button type="button" onClick={removeExisting} className="text-[#c9d1d9] text-meta cursor-pointer flex items-center gap-1"><Eraser className="w-3 h-3" /> Remove background</button>}
+          {value && hasOriginal && <button type="button" onClick={onUseOriginal} title="Switch back to the file as it was uploaded" className="text-fg-2 text-meta cursor-pointer flex items-center gap-1"><RotateCcw className="w-3 h-3" /> Use original</button>}
+          {value && !hasOriginal && <button type="button" onClick={removeExisting} className="text-fg-2 text-meta cursor-pointer flex items-center gap-1"><Eraser className="w-3 h-3" /> Remove background</button>}
         </div>
       </div>
       <input ref={ref} type="file" accept="image/png,image/jpeg,image/svg+xml,image/webp" className="hidden" onChange={(e) => pick(e.target.files?.[0])} />
@@ -176,7 +176,7 @@ function ModePicker({ theme, value, hasDark, onChange }: { theme: "light" | "dar
   const needsColour = value.mode === "recolour" || value.mode === "backing";
   return (
     <div className="flex items-center gap-1.5">
-      <select value={value.mode} onChange={(e) => { const mode = e.target.value as LogoMode; onChange(mode === "recolour" || mode === "backing" ? { mode, color: value.color || "#ffffff" } : { mode }); }} className="h-7 rounded-lg px-1.5 text-white text-meta cursor-pointer" style={{ ...G.input, background: "#0d1117" }}>
+      <select value={value.mode} onChange={(e) => { const mode = e.target.value as LogoMode; onChange(mode === "recolour" || mode === "backing" ? { mode, color: value.color || "#ffffff" } : { mode }); }} className="h-7 rounded-lg px-1.5 text-ink text-meta cursor-pointer" style={{ ...G.input, background: "var(--color-canvas)" }}>
         {modes.map((m) => <option key={m} value={m}>{MODE_LABELS[m]}</option>)}
       </select>
       {needsColour && <input type="color" value={value.color || "#ffffff"} onChange={(e) => onChange({ ...value, color: e.target.value })} className="w-7 h-7 rounded cursor-pointer bg-transparent" title={value.mode === "recolour" ? "Logo colour" : "Backing colour"} />}
@@ -212,8 +212,8 @@ export function ClientLogoFields({ clientId, value, onChange }: { clientId?: str
           const choice = logoChoice(value.display, kind, theme, !!dark);
           return (
             <div key={theme} className="rounded-xl p-2 space-y-1.5" style={G.subtle}>
-              <div className="flex items-center justify-between gap-1"><span className="text-[#8b949e] text-label font-extrabold uppercase tracking-widest">{label}, {theme} theme</span></div>
-              <div className="h-12 rounded-lg flex items-center justify-center px-2" style={{ background: theme === "light" ? "#ffffff" : "#0d1117", border: "1px solid rgba(255,255,255,0.08)" }}>
+              <div className="flex items-center justify-between gap-1"><span className="text-muted text-label font-extrabold uppercase tracking-widest">{label}, {theme} theme</span></div>
+              <div className="h-12 rounded-lg flex items-center justify-center px-2" style={{ background: theme === "light" ? "#ffffff" : "var(--color-canvas)", border: "1px solid rgba(var(--ink),0.08)" }}>
                 <LogoView src={src} darkSrc={dark} choice={choice} height={h} maxWidth={180} />
               </div>
               <ModePicker theme={theme} value={choice} hasDark={!!dark} onChange={(c) => setChoice(kind, theme, c)} />
@@ -225,8 +225,8 @@ export function ClientLogoFields({ clientId, value, onChange }: { clientId?: str
   };
   return (
     <div>
-      <p className="text-white text-body font-extrabold mb-1">Logos</p>
-      <p className="text-[#8b949e] text-meta mb-2">PNG, JPEG, SVG or WebP, saved as PNG up to 400 KB. A plain background is removed when you upload (you can keep the original). The dark versions are optional. These are shared with the client's CAMS portal.</p>
+      <p className="text-ink text-body font-extrabold mb-1">Logos</p>
+      <p className="text-muted text-meta mb-2">PNG, JPEG, SVG or WebP, saved as PNG up to 400 KB. A plain background is removed when you upload (you can keep the original). The dark versions are optional. These are shared with the client's CAMS portal.</p>
       <div className="grid grid-cols-2 gap-2 mb-2">
         {slot("full", "Full logo")}
         {slot("fullDark", "Full logo (dark theme)")}

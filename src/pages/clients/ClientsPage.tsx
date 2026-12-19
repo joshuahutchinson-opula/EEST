@@ -117,9 +117,9 @@ export function ClientsPage({ navigate }: { navigate: (p: Page) => void }) {
 
   const btn = "flex items-center gap-1.5 h-8 px-3 rounded-lg text-body font-bold cursor-pointer";
   const menuBox = "absolute right-0 top-full mt-1 z-50 w-56 rounded-xl overflow-hidden py-1";
-  const menuStyle = { background: "#0d1117", border: "1px solid rgba(255,255,255,0.12)" };
+  const menuStyle = { background: "var(--color-canvas)", border: "1px solid rgba(var(--ink),0.12)" };
   const menuItem = (label: React.ReactNode, onClick: () => void, close: () => void) => (
-    <button onClick={() => { close(); onClick(); }} className="w-full flex items-center gap-2 text-left px-3 py-2 text-body text-[#c9d1d9] hover:bg-white/[0.06] cursor-pointer">{label}</button>
+    <button onClick={() => { close(); onClick(); }} className="w-full flex items-center gap-2 text-left px-3 py-2 text-body text-fg-2 hover:bg-ink/[0.06] cursor-pointer">{label}</button>
   );
   const s = detail?.summary;
   const cards = s ? [
@@ -135,7 +135,7 @@ export function ClientsPage({ navigate }: { navigate: (p: Page) => void }) {
   const viewToggle = !tech && (
     <div className="flex h-8 rounded-xl overflow-hidden w-fit" style={G.btn}>
       {(["clients", "contractors", "cams"] as const).map((v) => (
-        <button key={v} onClick={() => setView(v)} className={clsx("px-3 text-body font-bold cursor-pointer flex items-center gap-1.5", view === v ? "text-white bg-white/[0.10]" : "text-[#8b949e]")}>
+        <button key={v} onClick={() => setView(v)} className={clsx("px-3 text-body font-bold cursor-pointer flex items-center gap-1.5", view === v ? "text-ink bg-ink/[0.10]" : "text-muted")}>
           {v === "clients" ? "Clients" : v === "contractors" ? "Contractors" : "CAMS"}
           {v === "cams" && unmatched > 0 && <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-amber-500/25 text-amber-300 text-meta font-extrabold flex items-center justify-center" title="Unmatched CAMS requests">{unmatched}</span>}
         </button>
@@ -161,12 +161,12 @@ export function ClientsPage({ navigate }: { navigate: (p: Page) => void }) {
       <div className="space-y-3 lg:flex lg:flex-col lg:min-h-0" data-tour="clients-list">
         {viewToggle}
         <div className="flex items-center justify-between">
-          <h1 className="text-white font-extrabold text-2xl md:text-3xl tracking-tight">Clients</h1>
+          <h1 className="text-ink font-extrabold text-2xl md:text-3xl tracking-tight">Clients</h1>
           <div className="flex items-center gap-2">
             {!tech && <button onClick={() => setForm("add")} className="flex items-center gap-1 h-8 px-3 rounded-xl text-white text-body font-bold cursor-pointer" style={{ background: "#3b82f6" }}><Plus className="w-3.5 h-3.5" /> Add client</button>}
             {!tech && (
               <div className="relative">
-                <button onClick={() => setListMenu((o) => !o)} className="flex items-center h-8 px-2 rounded-xl text-[#c9d1d9] hover:text-white cursor-pointer" style={G.btn} aria-label="More"><MoreHorizontal className="w-4 h-4" /></button>
+                <button onClick={() => setListMenu((o) => !o)} className="flex items-center h-8 px-2 rounded-xl text-fg-2 hover:text-ink cursor-pointer" style={G.btn} aria-label="More"><MoreHorizontal className="w-4 h-4" /></button>
                 {listMenu && (<>
                   <div className="fixed inset-0 z-40" onClick={() => setListMenu(false)} />
                   <div className={menuBox} style={menuStyle}>
@@ -177,32 +177,32 @@ export function ClientsPage({ navigate }: { navigate: (p: Page) => void }) {
             )}
           </div>
         </div>
-        <div className="flex items-center gap-2 h-9 px-3 rounded-xl" style={G.input}><Search className="w-3.5 h-3.5 text-[#8b949e]" /><input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search by name or code" className="flex-1 bg-transparent text-white text-body focus:outline-none" /></div>
+        <div className="flex items-center gap-2 h-9 px-3 rounded-xl" style={G.input}><Search className="w-3.5 h-3.5 text-muted" /><input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search by name or code" className="flex-1 bg-transparent text-ink text-body focus:outline-none" /></div>
         <div className="flex items-center gap-3 flex-wrap text-meta">
-          <label className="flex items-center gap-1.5 text-[#c9d1d9] cursor-pointer"><input type="checkbox" checked={activeOnly} onChange={(e) => setActiveOnly(e.target.checked)} /> Active only</label>
-          <label className="flex items-center gap-1.5 text-[#8b949e]">Sort
-            <select value={sort} onChange={(e) => setSort(e.target.value as SortKey)} className="h-7 rounded-lg px-1.5 text-white text-meta cursor-pointer" style={{ ...G.input, background: "#0d1117" }}>
+          <label className="flex items-center gap-1.5 text-fg-2 cursor-pointer"><input type="checkbox" checked={activeOnly} onChange={(e) => setActiveOnly(e.target.checked)} /> Active only</label>
+          <label className="flex items-center gap-1.5 text-muted">Sort
+            <select value={sort} onChange={(e) => setSort(e.target.value as SortKey)} className="h-7 rounded-lg px-1.5 text-ink text-meta cursor-pointer" style={{ ...G.input, background: "var(--color-canvas)" }}>
               <option value="name">Name</option>
               <option value="activity">Last activity</option>
               {!tech && <option value="value">Open value</option>}
             </select>
           </label>
-          {showArchived && <span className="text-[#8b949e]">Showing archived</span>}
+          {showArchived && <span className="text-muted">Showing archived</span>}
         </div>
         <div className="rounded-2xl overflow-hidden lg:flex-1 lg:min-h-0 lg:overflow-y-auto" style={G.card}>
           {loading ? <div className="p-3 space-y-2">{[1, 2, 3].map((i) => <Skeleton key={i} className="h-12 rounded-xl" />)}</div>
-            : shown.length === 0 ? <p className="text-[#8b949e] text-body p-4 text-center">{activeOnly ? "No active clients. Untick Active only to see all." : "No clients"}</p>
+            : shown.length === 0 ? <p className="text-muted text-body p-4 text-center">{activeOnly ? "No active clients. Untick Active only to see all." : "No clients"}</p>
             : shown.map((c) => (
-              <button key={c.id} onClick={() => setSelectedId(c.id)} className={clsx("w-full px-4 py-2.5 text-left cursor-pointer hover:bg-white/[0.04]", selectedId === c.id && "bg-white/[0.06]")} style={{ borderBottom: "1px solid rgba(255,255,255,0.04)" }}>
+              <button key={c.id} onClick={() => setSelectedId(c.id)} className={clsx("w-full px-4 py-2.5 text-left cursor-pointer hover:bg-ink/[0.04]", selectedId === c.id && "bg-ink/[0.06]")} style={{ borderBottom: "1px solid rgba(var(--ink),0.04)" }}>
                 <div className="flex items-center justify-between gap-2">
-                  <span className={clsx("text-[14px] font-bold truncate flex items-center gap-2 min-w-0", c.archived ? "text-[#8b949e]" : "text-white")}><ClientLogo clientId={c.id} kind="icon" height={20} maxWidth={40} /><span className="truncate">{clientLabel(c)}{c.archived && <span className="font-normal"> · archived</span>}</span></span>
+                  <span className={clsx("text-[14px] font-bold truncate flex items-center gap-2 min-w-0", c.archived ? "text-muted" : "text-ink")}><ClientLogo clientId={c.id} kind="icon" height={20} maxWidth={40} /><span className="truncate">{clientLabel(c)}{c.archived && <span className="font-normal"> · archived</span>}</span></span>
                   <span className="flex items-center gap-1.5 flex-shrink-0">
                     <DemoChip show={!!c.isDemo} />
                     {c.camsLinked && <span className="text-meta font-bold px-1.5 rounded-full bg-cyan-500/15 text-cyan-300" title="Linked to CAMS">CAMS</span>}
                     {c.maintenanceSla && <span className="text-meta font-bold px-1.5 rounded-full bg-emerald-500/15 text-emerald-300" title="On a maintenance SLA">SLA</span>}
                   </span>
                 </div>
-                <div className="flex items-center gap-1.5 text-[#8b949e] text-meta min-w-0">
+                <div className="flex items-center gap-1.5 text-muted text-meta min-w-0">
                   <span className="flex-shrink-0">{c.activeProjects} active</span>
                   <span>·</span>
                   <span className="flex-shrink-0">{c.lastActivity ? fmtDateFull(c.lastActivity) : "No activity"}</span>
@@ -220,27 +220,27 @@ export function ClientsPage({ navigate }: { navigate: (p: Page) => void }) {
           <div className="space-y-4">
             <div data-tour="client-header" className="flex flex-col md:flex-row md:items-start justify-between gap-3">
               <div className="min-w-0">
-                <h2 className="text-white text-[1.5rem] font-extrabold flex items-center gap-2 flex-wrap"><ClientLogo clientId={detail.id} kind="full" height={32} maxWidth={180} />{clientLabel(detail)}<DemoChip show={!!detail.isDemo} />{detail.archived && <span className="text-meta font-extrabold px-2 py-0.5 rounded-full bg-white/[0.08] text-[#8b949e]">ARCHIVED</span>}</h2>
+                <h2 className="text-ink text-[1.5rem] font-extrabold flex items-center gap-2 flex-wrap"><ClientLogo clientId={detail.id} kind="full" height={32} maxWidth={180} />{clientLabel(detail)}<DemoChip show={!!detail.isDemo} />{detail.archived && <span className="text-meta font-extrabold px-2 py-0.5 rounded-full bg-ink/[0.08] text-muted">ARCHIVED</span>}</h2>
                 {!tech && (
                   <div className="flex items-center gap-3 flex-wrap mt-1 text-meta">
                     {detail.camsLinked
                       ? <span className="flex items-center gap-1 text-cyan-300 font-bold"><Link2 className="w-3.5 h-3.5" /> Linked to CAMS</span>
-                      : <span className="flex items-center gap-1 text-[#8b949e]"><Link2 className="w-3.5 h-3.5" /> Not linked: <button onClick={() => setView("cams")} className="text-blue-400 font-bold cursor-pointer">Link</button></span>}
+                      : <span className="flex items-center gap-1 text-muted"><Link2 className="w-3.5 h-3.5" /> Not linked: <button onClick={() => setView("cams")} className="text-blue-400 font-bold cursor-pointer">Link</button></span>}
                     {/* INT-9: created in CAMS with only its code; or linked with no code (CAMS keeps its old name). */}
                     {detail.fullNameNeeded && <button onClick={() => setForm("edit")} className="flex items-center gap-1 text-amber-300 font-bold cursor-pointer hover:underline"><AlertTriangle className="w-3.5 h-3.5" /> Add the full name</button>}
                     {detail.camsLinked && !detail.code && <button onClick={() => setForm("edit")} className="flex items-center gap-1 text-amber-300 font-bold cursor-pointer hover:underline"><AlertTriangle className="w-3.5 h-3.5" /> Needs a code for CAMS</button>}
                     {/* EEST-048: read-only; the SLA is set in Edit client. Nothing when there's none. */}
-                    {slaSummary(detail) && <span className={clsx("font-bold", detail.sla?.running ? "text-emerald-300" : "text-[#c9d1d9]")} title="On a running maintenance SLA, CAMS Service Due books maintenance visits for this client at its visits per year. Otherwise it makes a sales lead.">{slaSummary(detail)}</span>}
+                    {slaSummary(detail) && <span className={clsx("font-bold", detail.sla?.running ? "text-emerald-300" : "text-fg-2")} title="On a running maintenance SLA, CAMS Service Due books maintenance visits for this client at its visits per year. Otherwise it makes a sales lead.">{slaSummary(detail)}</span>}
                   </div>
                 )}
               </div>
               <div className="flex items-center gap-2 flex-wrap">
                 {!tech && <button onClick={() => newProject("sales")} className={clsx(btn, "text-white")} style={{ background: "#3b82f6" }}><Briefcase className="w-3.5 h-3.5" /> New deal</button>}
-                <button onClick={() => newProject("project")} className={clsx(btn, "text-white")} style={tech ? { background: "#3b82f6" } : G.btn}><Plus className="w-3.5 h-3.5" /> New project</button>
-                {!tech && <button onClick={() => setForm("edit")} className={clsx(btn, "text-white")} style={G.btn}><Pencil className="w-3.5 h-3.5" /> Edit</button>}
+                <button onClick={() => newProject("project")} className={clsx(btn, "text-ink")} style={tech ? { background: "#3b82f6" } : G.btn}><Plus className="w-3.5 h-3.5" /> New project</button>
+                {!tech && <button onClick={() => setForm("edit")} className={clsx(btn, "text-ink")} style={G.btn}><Pencil className="w-3.5 h-3.5" /> Edit</button>}
                 {!tech && (
                   <div className="relative">
-                    <button onClick={() => setClientMenu((o) => !o)} className={clsx(btn, "text-[#c9d1d9]")} style={G.btn}><MoreHorizontal className="w-4 h-4" /> More</button>
+                    <button onClick={() => setClientMenu((o) => !o)} className={clsx(btn, "text-fg-2")} style={G.btn}><MoreHorizontal className="w-4 h-4" /> More</button>
                     {clientMenu && (<>
                       <div className="fixed inset-0 z-40" onClick={() => setClientMenu(false)} />
                       <div className={menuBox} style={menuStyle}>
@@ -251,20 +251,20 @@ export function ClientsPage({ navigate }: { navigate: (p: Page) => void }) {
                 )}
               </div>
             </div>
-            {selectedSiteId && <p className="text-[#8b949e] text-meta -mt-2">New deal / New project will use the site <b className="text-white">{detail.siteRecords.find((x) => x.id === selectedSiteId)?.name}</b>.</p>}
+            {selectedSiteId && <p className="text-muted text-meta -mt-2">New deal / New project will use the site <b className="text-ink">{detail.siteRecords.find((x) => x.id === selectedSiteId)?.name}</b>.</p>}
 
             <div className={clsx("grid grid-cols-2 gap-2 md:gap-3", tech ? "md:grid-cols-3" : "md:grid-cols-5")}>
               {cards.map((c) => (
                 <div key={c.label} className="rounded-2xl p-3 md:p-4" style={G.card}>
-                  <div className="flex items-center justify-between mb-2"><span className="text-[#8b949e] text-label font-extrabold uppercase">{c.label}</span><div className="w-6 h-6 rounded-lg flex items-center justify-center" style={{ background: `${c.color}18` }}><c.icon className="w-3 h-3" style={{ color: c.color }} /></div></div>
-                  <p className="text-white text-xl md:text-2xl font-extrabold">{c.value}</p>
+                  <div className="flex items-center justify-between mb-2"><span className="text-muted text-label font-extrabold uppercase">{c.label}</span><div className="w-6 h-6 rounded-lg flex items-center justify-center" style={{ background: `${c.color}18` }}><c.icon className="w-3 h-3" style={{ color: c.color }} /></div></div>
+                  <p className="text-ink text-xl md:text-2xl font-extrabold">{c.value}</p>
                 </div>
               ))}
             </div>
 
-            <div data-tour="client-tabs" className="flex gap-1" style={{ borderBottom: "1px solid rgba(255,255,255,0.08)" }}>
+            <div data-tour="client-tabs" className="flex gap-1" style={{ borderBottom: "1px solid rgba(var(--ink),0.08)" }}>
               {TABS.map((t) => (
-                <button key={t.id} onClick={() => setTab(t.id)} className={clsx("px-3 h-9 text-body font-bold cursor-pointer -mb-px", tab === t.id ? "text-white border-b-2 border-blue-500" : "text-[#8b949e] hover:text-white")}>{t.label}</button>
+                <button key={t.id} onClick={() => setTab(t.id)} className={clsx("px-3 h-9 text-body font-bold cursor-pointer -mb-px", tab === t.id ? "text-ink border-b-2 border-blue-500" : "text-muted hover:text-ink")}>{t.label}</button>
               ))}
             </div>
 
@@ -272,10 +272,10 @@ export function ClientsPage({ navigate }: { navigate: (p: Page) => void }) {
               <div className={clsx("grid gap-4", !tech && "md:grid-cols-2")}>
                 {!tech && (
                   <div className="rounded-2xl p-4 md:p-5" style={G.card}>
-                    <p className="text-white text-[15px] font-extrabold mb-3 flex items-center gap-1.5"><Users className="w-4 h-4 text-[#8b949e]" /> Contacts</p>
-                    {detail.contacts.length === 0 ? <p className="text-[#8b949e] text-body">No contacts. Use Edit to add one.</p> : detail.contacts.map((c, i) => (
+                    <p className="text-ink text-[15px] font-extrabold mb-3 flex items-center gap-1.5"><Users className="w-4 h-4 text-muted" /> Contacts</p>
+                    {detail.contacts.length === 0 ? <p className="text-muted text-body">No contacts. Use Edit to add one.</p> : detail.contacts.map((c, i) => (
                       <div key={i} className="mb-2">
-                        <p className="text-white text-body font-bold flex items-center gap-2 flex-wrap">{c.name}{c.title ? <span className="text-[#8b949e] font-normal"> · {c.title}</span> : null}{c.approver && <span className="text-meta font-bold px-1.5 rounded-full bg-blue-500/15 text-blue-300">Receives approval requests</span>}</p>
+                        <p className="text-ink text-body font-bold flex items-center gap-2 flex-wrap">{c.name}{c.title ? <span className="text-muted font-normal"> · {c.title}</span> : null}{c.approver && <span className="text-meta font-bold px-1.5 rounded-full bg-blue-500/15 text-blue-300">Receives approval requests</span>}</p>
                         <ContactLinks email={c.email} phone={c.phone} />
                       </div>
                     ))}
@@ -287,19 +287,19 @@ export function ClientsPage({ navigate }: { navigate: (p: Page) => void }) {
 
             {tab === "projects" && (
               <div className="rounded-2xl overflow-hidden" style={G.card}>
-                {detail.projects.length === 0 ? <p className="text-[#8b949e] text-body p-5">No projects yet.</p> : detail.projects.map((p) => {
+                {detail.projects.length === 0 ? <p className="text-muted text-body p-5">No projects yet.</p> : detail.projects.map((p) => {
                   const badge = p.pipelineType === "project" ? projectStageBadge(p.projectStage || "planning") : stageBadge(p.stage);
                   const site = detail.siteRecords.find((x) => x.id === p.siteId);
                   return (
-                    <button key={p.id} onClick={() => openProject(p.id)} className="w-full flex items-center justify-between gap-3 px-5 py-3 text-left cursor-pointer hover:bg-white/[0.04]" style={{ borderBottom: "1px solid rgba(255,255,255,0.04)" }}>
+                    <button key={p.id} onClick={() => openProject(p.id)} className="w-full flex items-center justify-between gap-3 px-5 py-3 text-left cursor-pointer hover:bg-ink/[0.04]" style={{ borderBottom: "1px solid rgba(var(--ink),0.04)" }}>
                       <div className="min-w-0">
-                        <p className="text-white text-[14px] font-bold truncate flex items-center gap-2">{p.name}<DemoChip show={!!p.isDemo} /></p>
-                        <p className="text-[#8b949e] text-meta truncate">{p.pipelineType === "project" ? "Projects" : "Sales"}{site ? ` · ${site.name}` : p.location ? ` · ${p.location}` : ""}{p.assigneeName ? ` · ${p.assigneeName}` : ""}</p>
+                        <p className="text-ink text-[14px] font-bold truncate flex items-center gap-2">{p.name}<DemoChip show={!!p.isDemo} /></p>
+                        <p className="text-muted text-meta truncate">{p.pipelineType === "project" ? "Projects" : "Sales"}{site ? ` · ${site.name}` : p.location ? ` · ${p.location}` : ""}{p.assigneeName ? ` · ${p.assigneeName}` : ""}</p>
                       </div>
                       <div className="flex items-center gap-2 flex-shrink-0">
-                        {!tech && p.value != null && p.value > 0 && <span className="text-[#8b949e] text-meta font-bold">{fmt(p.value)}</span>}
+                        {!tech && p.value != null && p.value > 0 && <span className="text-muted text-meta font-bold">{fmt(p.value)}</span>}
                         <span className={clsx("text-meta font-extrabold px-2 py-0.5 rounded-full", badge.cls)}>{badge.label}</span>
-                        <ChevronRight className="w-3.5 h-3.5 text-[#8b949e]" />
+                        <ChevronRight className="w-3.5 h-3.5 text-muted" />
                       </div>
                     </button>
                   );
@@ -311,15 +311,15 @@ export function ClientsPage({ navigate }: { navigate: (p: Page) => void }) {
 
             {tab === "activity" && (
               <div className="rounded-2xl overflow-hidden" style={G.card}>
-                <p className="px-5 py-3 text-white text-[15px] font-extrabold flex items-center gap-1.5" style={{ borderBottom: "1px solid rgba(255,255,255,0.06)" }}><Activity className="w-4 h-4 text-[#8b949e]" /> Recent activity</p>
-                {detail.activity.length === 0 ? <p className="text-[#8b949e] text-body p-5">No activity yet.</p> : detail.activity.map((a) => (
-                  <button key={`${a.kind}-${a.id}`} onClick={() => openProject(a.projectId)} className="w-full flex items-start gap-3 px-5 py-2.5 text-left cursor-pointer hover:bg-white/[0.04]" style={{ borderBottom: "1px solid rgba(255,255,255,0.04)" }}>
+                <p className="px-5 py-3 text-ink text-[15px] font-extrabold flex items-center gap-1.5" style={{ borderBottom: "1px solid rgba(var(--ink),0.06)" }}><Activity className="w-4 h-4 text-muted" /> Recent activity</p>
+                {detail.activity.length === 0 ? <p className="text-muted text-body p-5">No activity yet.</p> : detail.activity.map((a) => (
+                  <button key={`${a.kind}-${a.id}`} onClick={() => openProject(a.projectId)} className="w-full flex items-start gap-3 px-5 py-2.5 text-left cursor-pointer hover:bg-ink/[0.04]" style={{ borderBottom: "1px solid rgba(var(--ink),0.04)" }}>
                     {a.kind === "task" ? <CheckCircle2 className="w-4 h-4 text-emerald-400 flex-shrink-0 mt-0.5" /> : <History className="w-4 h-4 text-blue-400 flex-shrink-0 mt-0.5" />}
                     <div className="min-w-0 flex-1">
-                      <p className="text-white text-body font-bold truncate">{a.title}{a.details && <span className="text-[#8b949e] font-normal"> · {a.details}</span>}</p>
-                      <p className="text-[#8b949e] text-meta truncate"><span className="text-blue-300">{a.projectName}</span>{a.user ? ` · ${a.user}` : ""}</p>
+                      <p className="text-ink text-body font-bold truncate">{a.title}{a.details && <span className="text-muted font-normal"> · {a.details}</span>}</p>
+                      <p className="text-muted text-meta truncate"><span className="text-blue-300">{a.projectName}</span>{a.user ? ` · ${a.user}` : ""}</p>
                     </div>
-                    <span className="text-[#8b949e] text-meta flex-shrink-0">{fmtDateFull(a.at)}</span>
+                    <span className="text-muted text-meta flex-shrink-0">{fmtDateFull(a.at)}</span>
                   </button>
                 ))}
               </div>

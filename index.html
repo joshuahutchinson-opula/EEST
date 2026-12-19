@@ -12,6 +12,19 @@
     <meta name="theme-color" content="#070c1a" />
     <meta name="description" content="Operations Center — E-Tech Systems Security Project Management" />
     <title>Operations Center</title>
+    <script>
+      // EEST-052: the last theme chosen on this device, before the page draws (no flash of the wrong
+      // theme). The contractor portal keeps its own look.
+      (function () {
+        try {
+          var p = location.pathname, portalHost = "";
+          try { portalHost = new URL("%VITE_PORTAL_URL%").host; } catch (e) {}
+          if (p === "/portal" || p.indexOf("/portal/") === 0 || (portalHost && location.host === portalHost)) return;
+          var t = localStorage.getItem("eest_theme_last");
+          if (t === "light" || t === "jet-black") document.documentElement.classList.add(t + "-theme");
+        } catch (e) {}
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>

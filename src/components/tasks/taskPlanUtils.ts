@@ -71,4 +71,4 @@ export function dueForGroup(g: DueGroup): string | null | undefined {
 export const memberOf = (name: string) => TEAM.find((t) => t.name === name);
 
 export const selectCls = "h-7 rounded-lg px-2 text-meta cursor-pointer";
-export const selectStyle = { ...G.input, background: "#0d1117", color: "#e6edf3" } as React.CSSProperties;
+export const selectStyle = { ...G.input, background: "var(--color-canvas)", color: "var(--color-fg)" } as React.CSSProperties;

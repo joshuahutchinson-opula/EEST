@@ -77,7 +77,7 @@ export function CommissioningControls({ ctl, projectId, item }: { ctl: Commissio
         </label>
         {item.camsSentAt && <span className="text-label font-extrabold px-1.5 py-0.5 rounded-full bg-sky-500/15 text-sky-300" title="Sent with Send to CAMS; press it again to send changed details">In CAMS</span>}
       </div>
-      {item.photos && item.photos.length > 0 && <div className="flex gap-2 flex-wrap">{item.photos.map((p, i) => <img key={i} src={fileHref(p)} alt="" title="Commissioning photo" className="w-12 h-12 rounded-lg object-cover" style={{ border: "1px solid rgba(255,255,255,0.10)" }} />)}</div>}
+      {item.photos && item.photos.length > 0 && <div className="flex gap-2 flex-wrap">{item.photos.map((p, i) => <img key={i} src={fileHref(p)} alt="" title="Commissioning photo" className="w-12 h-12 rounded-lg object-cover" style={{ border: "1px solid rgba(var(--ink),0.10)" }} />)}</div>}
     </div>
   );
 }
@@ -89,21 +89,21 @@ export function HandAddedDevices({ ctl, projectId, items, onAsBuilt }: { ctl: Co
   const [location, setLocation] = useState("");
   return (
     <div>
-      <div className="flex items-center gap-2 px-4 py-2" style={{ borderTop: "1px solid rgba(255,255,255,0.06)", background: "rgba(255,255,255,0.02)" }}>
-        <span className="flex-1 text-[#c9d1d9] text-label font-extrabold uppercase tracking-widest">Added by hand <span className="text-[#8b949e] normal-case tracking-normal font-semibold">· {items.length} device{items.length === 1 ? "" : "s"}</span></span>
-        <button onClick={() => setAdding(!adding)} className="flex items-center gap-1 h-7 px-2.5 rounded-lg text-meta font-bold text-[#e6edf3] cursor-pointer" style={G.btn}><Plus className="w-3 h-3" /> Add device</button>
+      <div className="flex items-center gap-2 px-4 py-2" style={{ borderTop: "1px solid rgba(var(--ink),0.06)", background: "rgba(var(--ink),0.02)" }}>
+        <span className="flex-1 text-fg-2 text-label font-extrabold uppercase tracking-widest">Added by hand <span className="text-muted normal-case tracking-normal font-semibold">· {items.length} device{items.length === 1 ? "" : "s"}</span></span>
+        <button onClick={() => setAdding(!adding)} className="flex items-center gap-1 h-7 px-2.5 rounded-lg text-meta font-bold text-fg cursor-pointer" style={G.btn}><Plus className="w-3 h-3" /> Add device</button>
       </div>
       {adding && (
-        <div className="px-4 py-3 flex flex-wrap gap-2" style={{ borderTop: "1px solid rgba(255,255,255,0.04)" }}>
-          <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Device name" className="flex-1 min-w-[160px] h-8 rounded-lg px-2 text-body text-white" style={G.input} />
-          <input value={location} onChange={(e) => setLocation(e.target.value)} placeholder="Location" className="flex-1 min-w-[140px] h-8 rounded-lg px-2 text-body text-white" style={G.input} />
+        <div className="px-4 py-3 flex flex-wrap gap-2" style={{ borderTop: "1px solid rgba(var(--ink),0.04)" }}>
+          <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Device name" className="flex-1 min-w-[160px] h-8 rounded-lg px-2 text-body text-ink" style={G.input} />
+          <input value={location} onChange={(e) => setLocation(e.target.value)} placeholder="Location" className="flex-1 min-w-[140px] h-8 rounded-lg px-2 text-body text-ink" style={G.input} />
           <button onClick={async () => { if (!name.trim()) return; if (await ctl.add(projectId, name.trim(), location.trim())) { setName(""); setLocation(""); setAdding(false); } }} className="h-8 px-3 rounded-lg text-white text-body font-extrabold cursor-pointer" style={{ background: "#10b981" }}>Save</button>
         </div>
       )}
       {items.map((item) => (
-        <div key={item.id} className="px-4 py-3 space-y-2" style={{ borderTop: "1px solid rgba(255,255,255,0.04)" }}>
+        <div key={item.id} className="px-4 py-3 space-y-2" style={{ borderTop: "1px solid rgba(var(--ink),0.04)" }}>
           <div className="flex items-center gap-2">
-            <div className="flex-1 min-w-0"><p className="text-white text-body font-bold truncate">{item.deviceName}</p>{item.location && <p className="text-[#8b949e] text-meta">{item.location}</p>}</div>
+            <div className="flex-1 min-w-0"><p className="text-ink text-body font-bold truncate">{item.deviceName}</p>{item.location && <p className="text-muted text-meta">{item.location}</p>}</div>
             {item.asBuilt && <button onClick={() => onAsBuilt(item)} className="text-meta text-violet-400 cursor-pointer">{item.asBuilt.serialNumber ? `S/N ${item.asBuilt.serialNumber}` : "As-built details"}</button>}
           </div>
           <CommissioningControls ctl={ctl} projectId={projectId} item={item} />

@@ -72,22 +72,22 @@ export function CamsSendModal({ projectId, projectName, onClose, onSent }: { pro
       <div className="absolute inset-0" style={{ background: "rgba(0,0,0,0.65)", backdropFilter: "blur(8px)" }} />
       <motion.div initial={{ opacity: 0, scale: 0.93 }} animate={{ opacity: 1, scale: 1 }} onClick={(e) => e.stopPropagation()} className="relative z-10 w-full max-w-[560px] max-h-[90vh] overflow-y-auto rounded-2xl p-6 space-y-4" style={G.liquidGlass}>
         <div className="flex items-center justify-between">
-          <div><h3 className="text-white text-[16px] font-extrabold">Send to CAMS</h3><p className="text-[#8b949e] text-meta">{projectName}</p></div>
-          <button onClick={onClose} className="w-8 h-8 rounded-xl flex items-center justify-center hover:bg-white/[0.08] cursor-pointer"><X className="w-4 h-4 text-[#8b949e]" /></button>
+          <div><h3 className="text-ink text-[16px] font-extrabold">Send to CAMS</h3><p className="text-muted text-meta">{projectName}</p></div>
+          <button onClick={onClose} className="w-8 h-8 rounded-xl flex items-center justify-center hover:bg-ink/[0.08] cursor-pointer"><X className="w-4 h-4 text-muted" /></button>
         </div>
 
-        {loading ? <div className="flex items-center gap-2 text-[#8b949e] text-body"><Loader2 className="w-4 h-4 animate-spin" /> Connecting to CAMS…</div> : result ? (
+        {loading ? <div className="flex items-center gap-2 text-muted text-body"><Loader2 className="w-4 h-4 animate-spin" /> Connecting to CAMS…</div> : result ? (
           <div className="space-y-2">
-            <p className="text-white text-[14px] font-extrabold">Sent {result.total} device{result.total === 1 ? "" : "s"} to CAMS{result.created !== undefined ? ` (${result.created} new, ${result.updated ?? 0} updated)` : ""}</p>
-            {(Object.keys(TYPE_LABEL) as CamsImportType[]).filter((t) => result.imported[t] !== undefined).map((t) => <p key={t} className="text-[#8b949e] text-body">{TYPE_LABEL[t]}: {result.imported[t]}</p>)}
-            {result.createdZones.length > 0 && <p className="text-[#8b949e] text-meta">New sites in CAMS: {result.createdZones.join(", ")}</p>}
+            <p className="text-ink text-[14px] font-extrabold">Sent {result.total} device{result.total === 1 ? "" : "s"} to CAMS{result.created !== undefined ? ` (${result.created} new, ${result.updated ?? 0} updated)` : ""}</p>
+            {(Object.keys(TYPE_LABEL) as CamsImportType[]).filter((t) => result.imported[t] !== undefined).map((t) => <p key={t} className="text-muted text-body">{TYPE_LABEL[t]}: {result.imported[t]}</p>)}
+            {result.createdZones.length > 0 && <p className="text-muted text-meta">New sites in CAMS: {result.createdZones.join(", ")}</p>}
             {result.errors.map((e) => <p key={e.type} className="text-rose-400 text-body">{TYPE_LABEL[e.type]}: {e.error}</p>)}
             <button onClick={onClose} className="w-full h-10 rounded-xl text-white text-[14px] font-extrabold cursor-pointer" style={{ background: "#3b82f6" }}>Done</button>
           </div>
         ) : (
           <>
-            <label className="block text-[#8b949e] text-meta font-bold">CAMS client
-              <select value={clientId ?? ""} onChange={(e) => setClientId(e.target.value ? Number(e.target.value) : null)} className="mt-1 w-full h-9 rounded-lg px-2 text-body cursor-pointer" style={{ ...G.input, background: "#0d1117", color: "#e6edf3" }}>
+            <label className="block text-muted text-meta font-bold">CAMS client
+              <select value={clientId ?? ""} onChange={(e) => setClientId(e.target.value ? Number(e.target.value) : null)} className="mt-1 w-full h-9 rounded-lg px-2 text-body cursor-pointer" style={{ ...G.input, background: "var(--color-canvas)", color: "var(--color-fg)" }}>
                 <option value="">Select a client…</option>
                 {(clients || []).map((c) => <option key={c.id} value={c.id}>{c.fullName ? `${c.name} · ${c.fullName}` : c.name}</option>)}
               </select>
@@ -97,35 +97,35 @@ export function CamsSendModal({ projectId, projectName, onClose, onSent }: { pro
               <>
                 {sendable.length > 0 && (
                   <div className="space-y-1">
-                    <p className="text-[#8b949e] text-meta font-bold">Each device goes to its site in CAMS</p>
+                    <p className="text-muted text-meta font-bold">Each device goes to its site in CAMS</p>
                     {sendable.map((z) => (
-                      <p key={z.id} className="text-white text-body font-bold truncate">{z.name} <span className="text-[#8b949e] font-normal">· {z.devices.length} device{z.devices.length === 1 ? "" : "s"}</span></p>
+                      <p key={z.id} className="text-ink text-body font-bold truncate">{z.name} <span className="text-muted font-normal">· {z.devices.length} device{z.devices.length === 1 ? "" : "s"}</span></p>
                     ))}
                   </div>
                 )}
 
                 <div className="rounded-xl p-3 space-y-1.5" style={G.subtle}>
-                  <p className="text-white text-body font-extrabold">Preview</p>
-                  {preview.total === 0 ? <p className="text-[#8b949e] text-meta">Nothing to send.</p> : (Object.keys(TYPE_LABEL) as CamsImportType[]).filter((t) => preview.counts[t]).map((t) => <p key={t} className="text-[#c9d1d9] text-meta">{TYPE_LABEL[t]}: {preview.counts[t]}</p>)}
-                  {preview.alreadySent > 0 && <p className="text-[#8b949e] text-meta">{preview.alreadySent} already sent — skipped</p>}
-                  {preview.notComplete > 0 && <p className="text-[#8b949e] text-meta">{preview.notComplete} not complete yet — skipped</p>}
+                  <p className="text-ink text-body font-extrabold">Preview</p>
+                  {preview.total === 0 ? <p className="text-muted text-meta">Nothing to send.</p> : (Object.keys(TYPE_LABEL) as CamsImportType[]).filter((t) => preview.counts[t]).map((t) => <p key={t} className="text-fg-2 text-meta">{TYPE_LABEL[t]}: {preview.counts[t]}</p>)}
+                  {preview.alreadySent > 0 && <p className="text-muted text-meta">{preview.alreadySent} already sent — skipped</p>}
+                  {preview.notComplete > 0 && <p className="text-muted text-meta">{preview.notComplete} not complete yet — skipped</p>}
                   {preview.skipped.length > 0 && (
                     <div className="pt-1">
-                      <p className="text-[#8b949e] text-meta font-bold">Skipped ({preview.skipped.length})</p>
-                      {preview.skipped.map((s, i) => <p key={i} className="text-[#8b949e] text-meta">{s.name} — {s.reason}</p>)}
+                      <p className="text-muted text-meta font-bold">Skipped ({preview.skipped.length})</p>
+                      {preview.skipped.map((s, i) => <p key={i} className="text-muted text-meta">{s.name} — {s.reason}</p>)}
                     </div>
                   )}
                 </div>
 
-                <label className="flex items-start gap-2 text-meta text-[#c9d1d9] cursor-pointer">
+                <label className="flex items-start gap-2 text-meta text-fg-2 cursor-pointer">
                   <input type="checkbox" checked={resendAll} onChange={(e) => setResendAll(e.target.checked)} className="mt-0.5" />
-                  <span>Resend all{resendAll && <span className="flex items-center gap-1 text-[#8b949e] mt-1">Devices already in CAMS are updated in place, never added twice.</span>}</span>
+                  <span>Resend all{resendAll && <span className="flex items-center gap-1 text-muted mt-1">Devices already in CAMS are updated in place, never added twice.</span>}</span>
                 </label>
               </>
             )}
 
             <div className="flex gap-2 pt-1">
-              <button onClick={onClose} className="flex-1 h-10 rounded-xl text-[#8b949e] text-[14px] font-bold cursor-pointer" style={G.btn}>Cancel</button>
+              <button onClick={onClose} className="flex-1 h-10 rounded-xl text-muted text-[14px] font-bold cursor-pointer" style={G.btn}>Cancel</button>
               <button onClick={send} disabled={!clientId || preview.total === 0 || sending} className="flex-1 h-10 rounded-xl text-white text-[14px] font-extrabold cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed flex items-center justify-center gap-1.5" style={{ background: "#3b82f6" }}>
                 {sending ? <Loader2 className="w-4 h-4 animate-spin" /> : <CloudUpload className="w-4 h-4" />} Send {preview.total || ""}
               </button>

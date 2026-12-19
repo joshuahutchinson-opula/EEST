@@ -42,33 +42,33 @@ export function GlobalSearch({ navigate }: { navigate: (p: Page) => void }) {
   };
 
   const total = results.projects.length + results.clients.length + results.devices.length + results.serials.length + (results.units?.length ?? 0);
-  const row = "w-full flex items-center gap-2.5 px-3 py-2 text-left rounded-lg hover:bg-white/[0.06] cursor-pointer";
-  const group = (label: string) => <p className="px-3 pt-2 pb-1 text-[#8b949e] text-label font-extrabold uppercase tracking-widest">{label}</p>;
+  const row = "w-full flex items-center gap-2.5 px-3 py-2 text-left rounded-lg hover:bg-ink/[0.06] cursor-pointer";
+  const group = (label: string) => <p className="px-3 pt-2 pb-1 text-muted text-label font-extrabold uppercase tracking-widest">{label}</p>;
 
   return (
     <div ref={boxRef} className="relative hidden md:block">
-      <div className="flex items-center gap-1.5 h-8 w-[200px] lg:w-[240px] px-2.5 rounded-xl" style={{ background: "rgba(255,255,255,0.06)", border: "1px solid rgba(255,255,255,0.10)" }}>
-        {loading ? <Loader2 className="w-3.5 h-3.5 text-[#8b949e] animate-spin" /> : <Search className="w-3.5 h-3.5 text-[#8b949e]" />}
-        <input value={q} onChange={(e) => { setQ(e.target.value); setOpen(true); }} onFocus={() => setOpen(true)} onKeyDown={(e) => { if (e.key === "Escape") { setOpen(false); (e.target as HTMLInputElement).blur(); } }} placeholder="Search projects, clients, serials…" className="flex-1 min-w-0 bg-transparent text-white text-body focus:outline-none" />
-        {q && <button onClick={() => setQ("")} className="cursor-pointer"><X className="w-3 h-3 text-[#8b949e]" /></button>}
+      <div className="flex items-center gap-1.5 h-8 w-[200px] lg:w-[240px] px-2.5 rounded-xl" style={{ background: "rgba(var(--ink),0.06)", border: "1px solid rgba(var(--ink),0.10)" }}>
+        {loading ? <Loader2 className="w-3.5 h-3.5 text-muted animate-spin" /> : <Search className="w-3.5 h-3.5 text-muted" />}
+        <input value={q} onChange={(e) => { setQ(e.target.value); setOpen(true); }} onFocus={() => setOpen(true)} onKeyDown={(e) => { if (e.key === "Escape") { setOpen(false); (e.target as HTMLInputElement).blur(); } }} placeholder="Search projects, clients, serials…" className="flex-1 min-w-0 bg-transparent text-ink text-body focus:outline-none" />
+        {q && <button onClick={() => setQ("")} className="cursor-pointer"><X className="w-3 h-3 text-muted" /></button>}
       </div>
       {open && q.trim().length >= 2 && (
-        <div className="absolute right-0 top-full mt-2 w-[360px] max-h-[70vh] overflow-y-auto rounded-xl p-1.5 z-[70]" style={{ background: "rgba(13,17,23,0.98)", border: "1px solid rgba(255,255,255,0.10)", boxShadow: "0 16px 48px rgba(0,0,0,0.6)" }}>
-          {!loading && total === 0 && <p className="text-[#8b949e] text-body px-3 py-3">No matches</p>}
+        <div className="absolute right-0 top-full mt-2 w-[360px] max-h-[70vh] overflow-y-auto rounded-xl p-1.5 z-[70]" style={{ background: "rgba(var(--canvas-rgb),0.98)", border: "1px solid rgba(var(--ink),0.10)", boxShadow: "0 16px 48px rgba(0,0,0,calc(0.6*var(--shadow-k)))" }}>
+          {!loading && total === 0 && <p className="text-muted text-body px-3 py-3">No matches</p>}
           {results.projects.length > 0 && <>{group("Projects")}{results.projects.map((p) => (
-            <button key={p.id} onClick={() => go("project-detail", "active_project_id", p.id)} className={row}><FolderKanban className="w-3.5 h-3.5 text-blue-400 flex-shrink-0" /><span className="min-w-0"><span className="block text-white text-body font-bold truncate">{p.name}</span><span className="block text-[#8b949e] text-meta truncate">{p.client} · {p.pipelineType === "project" ? "Projects" : "Sales"}</span></span></button>
+            <button key={p.id} onClick={() => go("project-detail", "active_project_id", p.id)} className={row}><FolderKanban className="w-3.5 h-3.5 text-blue-400 flex-shrink-0" /><span className="min-w-0"><span className="block text-ink text-body font-bold truncate">{p.name}</span><span className="block text-muted text-meta truncate">{p.client} · {p.pipelineType === "project" ? "Projects" : "Sales"}</span></span></button>
           ))}</>}
           {results.clients.length > 0 && <>{group("Clients")}{results.clients.map((c) => (
-            <button key={c.id} onClick={() => go("clients", "active_client_id", c.id)} className={row}><Building2 className="w-3.5 h-3.5 text-emerald-400 flex-shrink-0" /><span className="min-w-0"><span className="block text-white text-body font-bold truncate">{clientLabel(c)}</span><span className="block text-[#8b949e] text-meta">{c.projectCount} project{c.projectCount === 1 ? "" : "s"}</span></span></button>
+            <button key={c.id} onClick={() => go("clients", "active_client_id", c.id)} className={row}><Building2 className="w-3.5 h-3.5 text-emerald-400 flex-shrink-0" /><span className="min-w-0"><span className="block text-ink text-body font-bold truncate">{clientLabel(c)}</span><span className="block text-muted text-meta">{c.projectCount} project{c.projectCount === 1 ? "" : "s"}</span></span></button>
           ))}</>}
           {results.serials.length > 0 && <>{group("Serial / MAC")}{results.serials.map((s) => (
-            <button key={s.id} onClick={() => go("project-detail", "active_project_id", s.projectId)} className={row}><Hash className="w-3.5 h-3.5 text-violet-400 flex-shrink-0" /><span className="min-w-0"><span className="block text-white text-body font-bold truncate">{s.serialNumber || s.macAddress}</span><span className="block text-[#8b949e] text-meta truncate">{s.deviceName} · {s.projectName}</span></span></button>
+            <button key={s.id} onClick={() => go("project-detail", "active_project_id", s.projectId)} className={row}><Hash className="w-3.5 h-3.5 text-violet-400 flex-shrink-0" /><span className="min-w-0"><span className="block text-ink text-body font-bold truncate">{s.serialNumber || s.macAddress}</span><span className="block text-muted text-meta truncate">{s.deviceName} · {s.projectName}</span></span></button>
           ))}</>}
           {(results.units?.length ?? 0) > 0 && <>{group("Inventory units")}{results.units.map((u) => (
-            <button key={u.id} onClick={() => go("inventory", "active_inventory_item_id", u.id)} className={row}><Package className="w-3.5 h-3.5 text-emerald-400 flex-shrink-0" /><span className="min-w-0"><span className="block text-white text-body font-bold truncate">{u.serialNumber || u.macAddress}</span><span className="block text-[#8b949e] text-meta truncate">{u.name} · {u.status.replace(/_/g, " ")}</span></span></button>
+            <button key={u.id} onClick={() => go("inventory", "active_inventory_item_id", u.id)} className={row}><Package className="w-3.5 h-3.5 text-emerald-400 flex-shrink-0" /><span className="min-w-0"><span className="block text-ink text-body font-bold truncate">{u.serialNumber || u.macAddress}</span><span className="block text-muted text-meta truncate">{u.name} · {u.status.replace(/_/g, " ")}</span></span></button>
           ))}</>}
           {results.devices.length > 0 && <>{group("Device Library")}{results.devices.map((d) => (
-            <button key={d.id} onClick={() => go("device-library", "device_library_search", d.name)} className={row}><Cpu className="w-3.5 h-3.5 text-amber-400 flex-shrink-0" /><span className="min-w-0"><span className="block text-white text-body font-bold truncate">{d.name}</span><span className="block text-[#8b949e] text-meta truncate">{d.category}{d.sku ? ` · ${d.sku}` : ""}</span></span></button>
+            <button key={d.id} onClick={() => go("device-library", "device_library_search", d.name)} className={row}><Cpu className="w-3.5 h-3.5 text-amber-400 flex-shrink-0" /><span className="min-w-0"><span className="block text-ink text-body font-bold truncate">{d.name}</span><span className="block text-muted text-meta truncate">{d.category}{d.sku ? ` · ${d.sku}` : ""}</span></span></button>
           ))}</>}
         </div>
       )}

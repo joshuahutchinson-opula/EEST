@@ -17,8 +17,8 @@ import type { ContractorCompany, ContractorContact, ContractorProjectWork, Porta
 // Review access list for people who had access through their company's email domain.
 
 const errText = (e: unknown, fallback: string) => (e instanceof ApiError ? (e.body as { error?: string } | null)?.error : null) || fallback;
-const input = "h-8 rounded-lg px-2 text-body text-white";
-const label = "block text-[#8b949e] text-meta font-bold";
+const input = "h-8 rounded-lg px-2 text-body text-ink";
+const label = "block text-muted text-meta font-bold";
 const DAY = 86_400_000;
 
 export const CONTRACTORS_STEPS: TutorialStep[] = [
@@ -56,23 +56,23 @@ function PortalPeople({ id, onChange }: { id: string; onChange: () => void }) {
   };
   return (
     <div className="space-y-2">
-      <p className="text-white text-body font-extrabold">People who can sign in</p>
-      <p className="text-[#8b949e] text-meta">Named people only. They see just the projects this company has devices or tasks on, with their own devices, tasks and paperwork, never prices.{data.emailDomains.length ? ` Invite addresses at ${data.emailDomains.join(", ")}.` : ""}</p>
+      <p className="text-ink text-body font-extrabold">People who can sign in</p>
+      <p className="text-muted text-meta">Named people only. They see just the projects this company has devices or tasks on, with their own devices, tasks and paperwork, never prices.{data.emailDomains.length ? ` Invite addresses at ${data.emailDomains.join(", ")}.` : ""}</p>
       <div className="space-y-1.5">
-        {data.users.length === 0 ? <p className="text-[#8b949e] text-body">No one invited yet.</p> : data.users.map((u) => (
-          <div key={u.id} className="flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg" style={{ background: "rgba(255,255,255,0.03)" }}>
+        {data.users.length === 0 ? <p className="text-muted text-body">No one invited yet.</p> : data.users.map((u) => (
+          <div key={u.id} className="flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg" style={{ background: "rgba(var(--ink),0.03)" }}>
             <div className="min-w-0">
-              <p className={clsx("text-body font-bold truncate flex items-center gap-1.5", u.active ? "text-white" : "text-[#8b949e] line-through")}>
-                {u.name || u.email}{u.name && <span className="text-[#8b949e] font-normal"> · {u.email}</span>}
+              <p className={clsx("text-body font-bold truncate flex items-center gap-1.5", u.active ? "text-ink" : "text-muted line-through")}>
+                {u.name || u.email}{u.name && <span className="text-muted font-normal"> · {u.email}</span>}
                 {u.isMainContact && <span className="text-meta font-bold text-amber-300 no-underline">Main contact</span>}
                 {u.needsAccessReview && <span className="text-meta font-bold text-rose-300">To review</span>}
               </p>
-              <p className="text-[#8b949e] text-meta">{u.lastLogin ? `Last signed in ${fmtDateFull(u.lastLogin)}` : u.invitedAt ? `Invited ${fmtDateFull(u.invitedAt)}${u.invitedBy ? ` by ${u.invitedBy}` : ""}, not signed in yet` : ""}{u.phone && <> · Mobile {u.phone}</>}</p>
+              <p className="text-muted text-meta">{u.lastLogin ? `Last signed in ${fmtDateFull(u.lastLogin)}` : u.invitedAt ? `Invited ${fmtDateFull(u.invitedAt)}${u.invitedBy ? ` by ${u.invitedBy}` : ""}, not signed in yet` : ""}{u.phone && <> · Mobile {u.phone}</>}</p>
               {u.outsideApprovedAt && <p className="text-amber-200 text-meta">Approved outside address{u.outsideApprovedBy ? ` · by ${u.outsideApprovedBy}` : ""} on {fmtDateFull(u.outsideApprovedAt)}</p>}
             </div>
             <div className="flex items-center gap-1 flex-shrink-0">
               {u.active && !u.isMainContact && <button onClick={() => update(u.id, { isMainContact: true }, `${u.name || u.email} is now the main contact`)} title="Make main contact" className="w-7 h-7 rounded-lg flex items-center justify-center cursor-pointer" style={G.btn}><Star className="w-3.5 h-3.5 text-amber-300" /></button>}
-              {u.active && !u.lastLogin && <button onClick={() => resend(u.id)} title="Send the invite again" className="w-7 h-7 rounded-lg flex items-center justify-center cursor-pointer" style={G.btn}><Mail className="w-3.5 h-3.5 text-[#8b949e]" /></button>}
+              {u.active && !u.lastLogin && <button onClick={() => resend(u.id)} title="Send the invite again" className="w-7 h-7 rounded-lg flex items-center justify-center cursor-pointer" style={G.btn}><Mail className="w-3.5 h-3.5 text-muted" /></button>}
               <button onClick={() => { const again = !u.active && outsideOf(u.email); if (again && !window.confirm(`${u.email} isn't at the company's email domain. Approve this exact address again?`)) return; update(u.id, again ? { active: true, allowOutside: true } : { active: !u.active }, u.active ? "Deactivated: signed out and can't sign in" : "Reactivated"); }} title={u.active ? "Deactivate (signs them out now)" : "Reactivate"} className="w-7 h-7 rounded-lg flex items-center justify-center cursor-pointer" style={G.btn}>{u.active ? <UserX className="w-3.5 h-3.5 text-rose-400" /> : <UserCheck className="w-3.5 h-3.5 text-emerald-400" />}</button>
             </div>
           </div>
@@ -140,21 +140,21 @@ function AddContractorDialog({ onAdded, onClose }: { onAdded: (id: string) => vo
   };
   return (
     <Overlay onClose={onClose} wide>
-      <p className="text-white text-[17px] font-extrabold">Add a contractor</p>
+      <p className="text-ink text-[17px] font-extrabold">Add a contractor</p>
       <div className="grid grid-cols-1 md:grid-cols-[1fr_210px] gap-4">
         <div className="space-y-4">
           <section className="space-y-2">
-            <p className="text-white text-body font-extrabold">1. Company</p>
+            <p className="text-ink text-body font-extrabold">1. Company</p>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
               <label className={label}>Company name<input value={name} onChange={(e) => setName(e.target.value)} className={clsx(input, "w-full mt-1")} style={G.input} autoFocus /></label>
               <label className={label}>Trade<input value={trade} onChange={(e) => setTrade(e.target.value)} placeholder="e.g. Electrical, Cabling" className={clsx(input, "w-full mt-1")} style={G.input} /></label>
             </div>
             <label className={label}>Company email domain(s)<input value={domains} onChange={(e) => setDomains(e.target.value)} placeholder="e.g. acmeelectrical.com" className={clsx(input, "w-full mt-1")} style={G.input} /></label>
             {publicDomain ? <p className="text-rose-300 text-meta">{publicDomain} is a public email service, so it can't be a company domain. Leave it out and tick "Allow this exact address" for the person instead.</p>
-              : <p className="text-[#8b949e] text-meta">People at these domains can be invited. Public services like gmail.com can't be a company domain.</p>}
+              : <p className="text-muted text-meta">People at these domains can be invited. Public services like gmail.com can't be a company domain.</p>}
           </section>
           <section className="space-y-2">
-            <p className="text-white text-body font-extrabold">2. People to invite</p>
+            <p className="text-ink text-body font-extrabold">2. People to invite</p>
             {people.map((p, i) => (
               <div key={i} className="space-y-1">
                 <div className="grid grid-cols-[1fr_1fr_auto] gap-1.5">
@@ -168,23 +168,23 @@ function AddContractorDialog({ onAdded, onClose }: { onAdded: (id: string) => vo
               </div>
             ))}
             <button onClick={() => setPeople((ps) => [...ps, { name: "", email: "", allowOutside: false }])} className="text-meta font-bold text-blue-400 cursor-pointer flex items-center gap-1"><Plus className="w-3 h-3" /> Add another person</button>
-            <p className="text-[#8b949e] text-meta">The first person is the company's main contact: they can add and remove colleagues at the company's domain.</p>
+            <p className="text-muted text-meta">The first person is the company's main contact: they can add and remove colleagues at the company's domain.</p>
           </section>
           <section className="space-y-2">
-            <p className="text-white text-body font-extrabold">3. Projects <span className="text-[#8b949e] font-normal">(optional, can be done later)</span></p>
+            <p className="text-ink text-body font-extrabold">3. Projects <span className="text-muted font-normal">(optional, can be done later)</span></p>
             <AddToProjectPicker companyName={name.trim()} companyId={null} value={work} onChange={setWork} projects={projects} />
-            <p className="text-[#8b949e] text-meta">The devices and tasks picked here are theirs from their first sign-in. More can be assigned on the project later, as today.</p>
+            <p className="text-muted text-meta">The devices and tasks picked here are theirs from their first sign-in. More can be assigned on the project later, as today.</p>
           </section>
         </div>
-        <aside className="rounded-xl p-3 space-y-3 text-meta h-fit" style={{ background: "rgba(255,255,255,0.03)", border: "1px solid rgba(255,255,255,0.06)" }}>
-          <div><p className="text-emerald-300 font-extrabold mb-1">They will see</p><ul className="text-[#c9d1d9] space-y-0.5 list-disc pl-4"><li>Their projects</li><li>Their devices, by site</li><li>Their tasks</li><li>Paperwork they upload</li><li>The E-Tech lead's name</li></ul></div>
-          <div><p className="text-rose-300 font-extrabold mb-1">They never see</p><ul className="text-[#c9d1d9] space-y-0.5 list-disc pl-4"><li>Prices, costs or any money</li><li>Client contacts</li><li>Other contractors</li><li>Camera logins</li><li>Projects they aren't on</li></ul></div>
-          <div><p className="text-white font-extrabold mb-1">Signing in</p><p className="text-[#c9d1d9]">No password: each time, we email them a 6-digit code that works for 10 minutes. They can stay signed in for 30 days on their own device.</p></div>
+        <aside className="rounded-xl p-3 space-y-3 text-meta h-fit" style={{ background: "rgba(var(--ink),0.03)", border: "1px solid rgba(var(--ink),0.06)" }}>
+          <div><p className="text-emerald-300 font-extrabold mb-1">They will see</p><ul className="text-fg-2 space-y-0.5 list-disc pl-4"><li>Their projects</li><li>Their devices, by site</li><li>Their tasks</li><li>Paperwork they upload</li><li>The E-Tech lead's name</li></ul></div>
+          <div><p className="text-rose-300 font-extrabold mb-1">They never see</p><ul className="text-fg-2 space-y-0.5 list-disc pl-4"><li>Prices, costs or any money</li><li>Client contacts</li><li>Other contractors</li><li>Camera logins</li><li>Projects they aren't on</li></ul></div>
+          <div><p className="text-ink font-extrabold mb-1">Signing in</p><p className="text-fg-2">No password: each time, we email them a 6-digit code that works for 10 minutes. They can stay signed in for 30 days on their own device.</p></div>
         </aside>
       </div>
       <div className="flex flex-wrap items-center gap-2 pt-1">
         <button onClick={save} disabled={busy || !ready} className="h-9 px-4 rounded-lg text-white text-body font-bold cursor-pointer disabled:opacity-40 flex items-center gap-1" style={{ background: "#10b981" }}>{busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Mail className="w-3.5 h-3.5" />} Add and email invite</button>
-        <button onClick={onClose} className="h-9 px-3 rounded-lg text-body font-bold text-[#8b949e] cursor-pointer" style={G.btn}>Cancel</button>
+        <button onClick={onClose} className="h-9 px-3 rounded-lg text-body font-bold text-muted cursor-pointer" style={G.btn}>Cancel</button>
       </div>
     </Overlay>
   );
@@ -205,14 +205,14 @@ function CompanyDetails({ c, onSaved }: { c: ContractorCompany; onSaved: () => v
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
         <label className={label}>Company name<input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} className={clsx(input, "w-full mt-1")} style={G.input} /></label>
         <label className={label}>Trade<input value={f.trade} onChange={(e) => setF({ ...f, trade: e.target.value })} className={clsx(input, "w-full mt-1")} style={G.input} /></label>
-        <div className={label}>Main contact<p className="text-white text-body font-normal mt-1.5">{c.contactName || "—"}{c.contactEmail && <span className="text-[#8b949e]"> · {c.contactEmail}</span>}</p></div>
+        <div className={label}>Main contact<p className="text-ink text-body font-normal mt-1.5">{c.contactName || "—"}{c.contactEmail && <span className="text-muted"> · {c.contactEmail}</span>}</p></div>
         <label className={label}>Main contact's phone<input value={f.contactPhone} onChange={(e) => setF({ ...f, contactPhone: e.target.value })} className={clsx(input, "w-full mt-1")} style={G.input} /></label>
         <label className={label}>Insurance certificate expires<input type="date" value={f.insuranceExpiry} onChange={(e) => setF({ ...f, insuranceExpiry: e.target.value })} className={clsx(input, "w-full mt-1")} style={G.input} /></label>
         <label className={label} title="People at these domains can be invited; anyone else needs Allow this exact address">Company email domain(s)<input value={f.emailDomains} onChange={(e) => setF({ ...f, emailDomains: e.target.value })} placeholder="e.g. acmeelectrical.com" className={clsx(input, "w-full mt-1")} style={G.input} /></label>
       </div>
       <p className={label}>Other contacts <span className="font-normal">(records only)</span></p>
       <ContactsEditor value={f.otherContacts} onChange={(v) => setF({ ...f, otherContacts: v })} />
-      <label className={label}>Notes<textarea value={f.notes} onChange={(e) => setF({ ...f, notes: e.target.value })} rows={2} className="w-full mt-1 rounded-lg p-2 text-body text-white" style={G.input} /></label>
+      <label className={label}>Notes<textarea value={f.notes} onChange={(e) => setF({ ...f, notes: e.target.value })} rows={2} className="w-full mt-1 rounded-lg p-2 text-body text-ink" style={G.input} /></label>
       <button onClick={save} disabled={busy || !f.name.trim()} className="h-8 px-4 rounded-lg text-white text-meta font-bold cursor-pointer disabled:opacity-40" style={{ background: "#3b82f6" }}>{busy ? "Saving…" : "Save details"}</button>
     </div>
   );
@@ -250,22 +250,22 @@ export function ContractorCompaniesPanel() {
   return (
     <div className="px-3 md:px-5 py-4 md:py-6 space-y-4 max-w-4xl">
       <div className="flex flex-wrap items-end justify-between gap-3">
-        <div><h1 className="text-white font-extrabold text-2xl md:text-3xl tracking-tight">Contractors</h1>
-          <p className="text-[#8b949e] text-body mt-0.5">Companies that work on E-Tech projects. Link one on a project's Subcontractors tab and assign it devices or tasks: its people then see that work on the E-Tech portal.</p></div>
+        <div><h1 className="text-ink font-extrabold text-2xl md:text-3xl tracking-tight">Contractors</h1>
+          <p className="text-muted text-body mt-0.5">Companies that work on E-Tech projects. Link one on a project's Subcontractors tab and assign it devices or tasks: its people then see that work on the E-Tech portal.</p></div>
         {<button data-tour="contractors-add" onClick={() => setAdding(true)} className="h-9 px-4 rounded-xl text-white text-body font-extrabold cursor-pointer flex items-center gap-1.5" style={{ background: "#3b82f6" }}><Plus className="w-4 h-4" /> Add contractor</button>}
       </div>
       {workFor && <AddToProjectDialog company={workFor} onClose={() => setWorkFor(null)} onSaved={() => { setWorkFor(null); load(); }} />}
       {adding && <AddContractorDialog onClose={() => setAdding(false)} onAdded={(id) => { setAdding(false); load(); setOpen(id); }} />}
 
       <div data-tour="contractors-review" className="rounded-2xl p-4 space-y-2" style={G.card}>
-        <p className="text-white text-[15px] font-extrabold flex items-center gap-1.5"><ShieldAlert className={clsx("w-4 h-4", review.length ? "text-amber-300" : "text-[#8b949e]")} /> Review access{review.length > 0 && <span className="text-amber-300"> ({review.length})</span>}</p>
-        {review.length === 0 ? <p className="text-[#8b949e] text-meta">Nothing to review. Everyone with portal access was named by an admin or their company's main contact.</p> : (
+        <p className="text-ink text-[15px] font-extrabold flex items-center gap-1.5"><ShieldAlert className={clsx("w-4 h-4", review.length ? "text-amber-300" : "text-muted")} /> Review access{review.length > 0 && <span className="text-amber-300"> ({review.length})</span>}</p>
+        {review.length === 0 ? <p className="text-muted text-meta">Nothing to review. Everyone with portal access was named by an admin or their company's main contact.</p> : (
           <>
-            <p className="text-[#8b949e] text-meta">These people got portal access through their company's email domain, which is no longer used. They keep access until you decide.</p>
+            <p className="text-muted text-meta">These people got portal access through their company's email domain, which is no longer used. They keep access until you decide.</p>
             {review.map((u) => (
-              <div key={u.id} className="flex flex-wrap items-center justify-between gap-2 px-2.5 py-2 rounded-lg" style={{ background: "rgba(255,255,255,0.03)" }}>
-                <div className="min-w-0"><p className="text-white text-body font-bold truncate">{u.name || u.email}{u.name && <span className="text-[#8b949e] font-normal"> · {u.email}</span>}</p>
-                  <p className="text-[#8b949e] text-meta">{u.companyName} · {u.lastLogin ? `last signed in ${fmtDateFull(u.lastLogin)}` : "never signed in"}</p></div>
+              <div key={u.id} className="flex flex-wrap items-center justify-between gap-2 px-2.5 py-2 rounded-lg" style={{ background: "rgba(var(--ink),0.03)" }}>
+                <div className="min-w-0"><p className="text-ink text-body font-bold truncate">{u.name || u.email}{u.name && <span className="text-muted font-normal"> · {u.email}</span>}</p>
+                  <p className="text-muted text-meta">{u.companyName} · {u.lastLogin ? `last signed in ${fmtDateFull(u.lastLogin)}` : "never signed in"}</p></div>
                 <div className="flex gap-1.5">
                   <button onClick={() => decide(u, true)} className="h-7 px-3 rounded-lg text-meta font-bold text-white cursor-pointer" style={{ background: "#10b981" }}>Keep</button>
                   <button onClick={() => decide(u, false)} className="h-7 px-3 rounded-lg text-meta font-bold text-rose-300 cursor-pointer" style={G.btn}>Remove</button>
@@ -277,18 +277,18 @@ export function ContractorCompaniesPanel() {
       </div>
 
       <div data-tour="contractors-list" className="space-y-2">
-        {companies === null ? <p className="text-[#8b949e] text-body">Loading…</p> : companies.length === 0 ? <p className="text-[#8b949e] text-body">No contractors yet.</p> : companies.map((c) => (
+        {companies === null ? <p className="text-muted text-body">Loading…</p> : companies.length === 0 ? <p className="text-muted text-body">No contractors yet.</p> : companies.map((c) => (
           <div key={c.id} className="rounded-2xl overflow-hidden" style={G.card}>
             <div className="flex items-center justify-between gap-3 px-4 py-3">
               <button onClick={() => setOpen(open === c.id ? null : c.id)} className="min-w-0 flex-1 text-left cursor-pointer">
-                <p className={clsx("text-[14px] font-bold flex flex-wrap items-center gap-2", c.archived ? "text-[#8b949e]" : "text-white")}><HardHat className="w-4 h-4 text-[#8b949e]" />{c.name}{c.trade && <span className="text-[#8b949e] font-normal">· {c.trade}</span>}<DemoChip show={!!c.isDemo} />{c.archived && <span className="text-meta font-bold text-rose-300">Deactivated</span>}{!c.archived && insuranceBadge(c.insuranceExpiry)}{!!c.reviewCount && <span className="text-meta font-bold text-amber-300">{c.reviewCount} to review</span>}</p>
-                <p className="text-[#8b949e] text-meta truncate">{c.contactName ? `${c.contactName}${c.contactPhone ? ` · ${c.contactPhone}` : ""}` : "No main contact"} · {c.activeUsers ?? 0} {c.activeUsers === 1 ? "person" : "people"} · {(c.projects ?? []).length ? (c.projects ?? []).map((p) => p.name).join(", ") : "no projects"}</p>
+                <p className={clsx("text-[14px] font-bold flex flex-wrap items-center gap-2", c.archived ? "text-muted" : "text-ink")}><HardHat className="w-4 h-4 text-muted" />{c.name}{c.trade && <span className="text-muted font-normal">· {c.trade}</span>}<DemoChip show={!!c.isDemo} />{c.archived && <span className="text-meta font-bold text-rose-300">Deactivated</span>}{!c.archived && insuranceBadge(c.insuranceExpiry)}{!!c.reviewCount && <span className="text-meta font-bold text-amber-300">{c.reviewCount} to review</span>}</p>
+                <p className="text-muted text-meta truncate">{c.contactName ? `${c.contactName}${c.contactPhone ? ` · ${c.contactPhone}` : ""}` : "No main contact"} · {c.activeUsers ?? 0} {c.activeUsers === 1 ? "person" : "people"} · {(c.projects ?? []).length ? (c.projects ?? []).map((p) => p.name).join(", ") : "no projects"}</p>
               </button>
               <button onClick={() => setArchived(c)} title={c.archived ? "Reactivate the company" : "Deactivate: signs everyone at it out now"} className={clsx("h-7 px-3 rounded-lg text-meta font-bold cursor-pointer flex-shrink-0", c.archived ? "text-emerald-300" : "text-rose-300")} style={G.btn}>{c.archived ? "Reactivate" : "Deactivate"}</button>
             </div>
             {open === c.id && (
-              <div className="px-4 pb-4 space-y-4" style={{ borderTop: "1px solid rgba(255,255,255,0.06)" }}>
-                {!c.archived && !c.isDemo && <div className="pt-3 flex items-center justify-between gap-2 flex-wrap"><p className="text-[#8b949e] text-meta">Projects: {(c.projects ?? []).length ? (c.projects ?? []).map((p) => p.name).join(", ") : "none yet"}</p><button onClick={() => setWorkFor(c)} className="h-8 px-3 rounded-lg text-white text-meta font-extrabold cursor-pointer flex items-center gap-1" style={{ background: "#3b82f6" }}><Plus className="w-3 h-3" /> Add to a project</button></div>}
+              <div className="px-4 pb-4 space-y-4" style={{ borderTop: "1px solid rgba(var(--ink),0.06)" }}>
+                {!c.archived && !c.isDemo && <div className="pt-3 flex items-center justify-between gap-2 flex-wrap"><p className="text-muted text-meta">Projects: {(c.projects ?? []).length ? (c.projects ?? []).map((p) => p.name).join(", ") : "none yet"}</p><button onClick={() => setWorkFor(c)} className="h-8 px-3 rounded-lg text-white text-meta font-extrabold cursor-pointer flex items-center gap-1" style={{ background: "#3b82f6" }}><Plus className="w-3 h-3" /> Add to a project</button></div>}
                 <div className="pt-3"><CompanyDetails key={`${c.id}-${c.name}-${c.insuranceExpiry}`} c={c} onSaved={load} /></div>
                 <PortalPeople key={`${c.id}-${(c.emailDomains ?? []).join(",")}`} id={c.id} onChange={load} />
               </div>

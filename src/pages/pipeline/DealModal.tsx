@@ -98,7 +98,7 @@ export function DealModal({ project, column, onClose, navigate, onUpdate, onDele
   return (
     <div className="fixed inset-0 z-[200] flex items-center justify-center p-4" onClick={onClose}>
       <div className="absolute inset-0" style={{ background: "rgba(0,0,0,0.65)", backdropFilter: "blur(8px)" }} />
-      <motion.div initial={{ opacity: 0, scale: 0.93, y: 20 }} animate={{ opacity: 1, scale: 1, y: 0 }} exit={{ opacity: 0, scale: 0.93, y: 20 }} transition={{ type: "spring", damping: 26, stiffness: 360 }} onClick={(e) => e.stopPropagation()} className="relative z-10 w-full max-w-[620px] max-h-[85vh] overflow-y-auto rounded-3xl" style={{ background: "rgba(7,12,26,0.78)", backdropFilter: "blur(52px) saturate(200%)", border: "1px solid rgba(255,255,255,0.13)", boxShadow: "0 32px 80px rgba(0,0,0,0.9)" }}>
+      <motion.div initial={{ opacity: 0, scale: 0.93, y: 20 }} animate={{ opacity: 1, scale: 1, y: 0 }} exit={{ opacity: 0, scale: 0.93, y: 20 }} transition={{ type: "spring", damping: 26, stiffness: 360 }} onClick={(e) => e.stopPropagation()} className="relative z-10 w-full max-w-[620px] max-h-[85vh] overflow-y-auto rounded-3xl" style={{ background: "rgba(var(--panel),0.78)", backdropFilter: "blur(52px) saturate(200%)", border: "1px solid rgba(var(--ink),0.13)", boxShadow: "0 32px 80px rgba(0,0,0,calc(0.9*var(--shadow-k)))" }}>
         <div className="relative px-5 md:px-7 pt-5 md:pt-7 pb-3">
           <div className="flex items-start justify-between gap-4">
             <div className="flex-1 min-w-0">
@@ -113,44 +113,44 @@ export function DealModal({ project, column, onClose, navigate, onUpdate, onDele
                 )}
                 {isProjectPipeline && project.supportType && <span className="text-meta font-extrabold px-2 py-0.5 rounded-full" style={{ background: "rgba(139,92,246,0.15)", color: "#a78bfa" }}>{SUPPORT_TYPE_LABELS[project.supportType]}</span>}
               </div>
-              <h2 className="text-white text-[1.2rem] md:text-[1.3rem] font-extrabold leading-snug">{project.name}</h2>
-              <p className="text-[#8b949e] text-[14px] md:text-[15px] font-bold mt-1 flex items-center gap-1.5"><Building2 className="w-3.5 h-3.5 flex-shrink-0" />{project.client}</p>
+              <h2 className="text-ink text-[1.2rem] md:text-[1.3rem] font-extrabold leading-snug">{project.name}</h2>
+              <p className="text-muted text-[14px] md:text-[15px] font-bold mt-1 flex items-center gap-1.5"><Building2 className="w-3.5 h-3.5 flex-shrink-0" />{project.client}</p>
             </div>
             <div className="flex gap-1 flex-shrink-0">
-              <button onClick={copyProjectLink} className="w-8 h-8 rounded-xl flex items-center justify-center hover:bg-white/[0.08] cursor-pointer" style={{ border: "1px solid rgba(255,255,255,0.10)" }}><Link2 className="w-3.5 h-3.5 text-[#8b949e]" /></button>
-              <button onClick={() => setEditing(!editing)} className="w-8 h-8 rounded-xl flex items-center justify-center hover:bg-white/[0.08] cursor-pointer" style={{ border: "1px solid rgba(255,255,255,0.10)" }}><Pencil className="w-4 h-4 text-[#8b949e]" /></button>
-              <button onClick={onClose} className="w-8 h-8 rounded-xl flex items-center justify-center hover:bg-white/[0.08] cursor-pointer" style={{ border: "1px solid rgba(255,255,255,0.10)" }}><X className="w-4 h-4 text-[#8b949e]" /></button>
+              <button onClick={copyProjectLink} className="w-8 h-8 rounded-xl flex items-center justify-center hover:bg-ink/[0.08] cursor-pointer" style={{ border: "1px solid rgba(var(--ink),0.10)" }}><Link2 className="w-3.5 h-3.5 text-muted" /></button>
+              <button onClick={() => setEditing(!editing)} className="w-8 h-8 rounded-xl flex items-center justify-center hover:bg-ink/[0.08] cursor-pointer" style={{ border: "1px solid rgba(var(--ink),0.10)" }}><Pencil className="w-4 h-4 text-muted" /></button>
+              <button onClick={onClose} className="w-8 h-8 rounded-xl flex items-center justify-center hover:bg-ink/[0.08] cursor-pointer" style={{ border: "1px solid rgba(var(--ink),0.10)" }}><X className="w-4 h-4 text-muted" /></button>
             </div>
           </div>
           {editing && (
             <div className="grid grid-cols-2 gap-2 mt-3">
-              <input value={editName} onChange={(e) => setEditName(e.target.value)} placeholder="Name" className="w-full h-8 rounded-xl px-2 text-[14px] text-[#e6edf3]" style={G.input} />
-              <ClientPicker value={editClient} onPick={(name, record) => { setEditClient(name); setPickedClient(record); setAddedContacts([]); }} placeholder="Client" className="w-full h-8 rounded-xl px-2 text-[14px] text-[#e6edf3]" style={G.input} />
-              <div><input value={editLocation} onChange={(e) => setEditLocation(e.target.value)} placeholder="Location" className="w-full h-8 rounded-xl px-2 text-[14px] text-[#e6edf3]" style={G.input} />{pickedClient && pickedClient.sites.length > 0 && <div className="flex flex-wrap gap-1.5 mt-1.5">{pickedClient.sites.map((s) => <button key={s.id} type="button" onClick={() => setEditLocation(s.name)} className="h-6 px-2 rounded-lg text-meta font-bold text-[#c9d1d9] hover:text-white cursor-pointer" style={G.btn} title={s.address || "Use this client site"}>{s.name}</button>)}</div>}</div>
+              <input value={editName} onChange={(e) => setEditName(e.target.value)} placeholder="Name" className="w-full h-8 rounded-xl px-2 text-[14px] text-fg" style={G.input} />
+              <ClientPicker value={editClient} onPick={(name, record) => { setEditClient(name); setPickedClient(record); setAddedContacts([]); }} placeholder="Client" className="w-full h-8 rounded-xl px-2 text-[14px] text-fg" style={G.input} />
+              <div><input value={editLocation} onChange={(e) => setEditLocation(e.target.value)} placeholder="Location" className="w-full h-8 rounded-xl px-2 text-[14px] text-fg" style={G.input} />{pickedClient && pickedClient.sites.length > 0 && <div className="flex flex-wrap gap-1.5 mt-1.5">{pickedClient.sites.map((s) => <button key={s.id} type="button" onClick={() => setEditLocation(s.name)} className="h-6 px-2 rounded-lg text-meta font-bold text-fg-2 hover:text-ink cursor-pointer" style={G.btn} title={s.address || "Use this client site"}>{s.name}</button>)}</div>}</div>
               {!tech && pickedClient && <div className="col-span-2"><ClientContactsOffer contacts={pickedClient.contacts} existing={[...(project.contacts || []), ...addedContacts]} onAdd={(c) => setAddedContacts((prev) => [...prev, { name: c.name, title: c.title || "", email: c.email || "", phone: c.phone || "" }])} />{addedContacts.length > 0 && <p className="text-emerald-400 text-meta font-bold mt-1">Adding {addedContacts.map((c) => c.name).join(", ")} on save</p>}</div>}
-              {!isProjectPipeline && <input type="number" value={editValue} onChange={(e) => setEditValue(e.target.value)} placeholder="Value (USD)" className="w-full h-8 rounded-xl px-2 text-[14px] text-[#e6edf3]" style={G.input} />}
+              {!isProjectPipeline && <input type="number" value={editValue} onChange={(e) => setEditValue(e.target.value)} placeholder="Value (USD)" className="w-full h-8 rounded-xl px-2 text-[14px] text-fg" style={G.input} />}
               {!isProjectPipeline && !tech && <>
-                <input value={editSystemType} onChange={(e) => setEditSystemType(e.target.value)} placeholder="System type" className="w-full h-8 rounded-xl px-2 text-[14px] text-[#e6edf3]" style={G.input} />
-                <input type="number" min={0} max={100} value={editChance} onChange={(e) => setEditChance(e.target.value)} placeholder="Chance of sale (%)" className="w-full h-8 rounded-xl px-2 text-[14px] text-[#e6edf3]" style={G.input} />
-                <select value={editCloseMonth} onChange={(e) => setEditCloseMonth(e.target.value)} title="Forecast close" className="w-full h-8 rounded-xl px-2 text-[14px] cursor-pointer" style={{ ...G.input, background: "#0d1117", color: "#e6edf3" }}><option value="" style={{ background: "#0d1117" }}>Forecast close…</option>{MONTHS.map((m, i) => <option key={m} value={i + 1} style={{ background: "#0d1117" }}>{m}</option>)}</select>
-                <input type="number" value={editCloseYear} onChange={(e) => setEditCloseYear(e.target.value)} placeholder="Close year" disabled={!editCloseMonth} className="w-full h-8 rounded-xl px-2 text-[14px] text-[#e6edf3] disabled:opacity-40" style={G.input} />
+                <input value={editSystemType} onChange={(e) => setEditSystemType(e.target.value)} placeholder="System type" className="w-full h-8 rounded-xl px-2 text-[14px] text-fg" style={G.input} />
+                <input type="number" min={0} max={100} value={editChance} onChange={(e) => setEditChance(e.target.value)} placeholder="Chance of sale (%)" className="w-full h-8 rounded-xl px-2 text-[14px] text-fg" style={G.input} />
+                <select value={editCloseMonth} onChange={(e) => setEditCloseMonth(e.target.value)} title="Forecast close" className="w-full h-8 rounded-xl px-2 text-[14px] cursor-pointer" style={{ ...G.input, background: "var(--color-canvas)", color: "var(--color-fg)" }}><option value="" style={{ background: "var(--color-canvas)" }}>Forecast close…</option>{MONTHS.map((m, i) => <option key={m} value={i + 1} style={{ background: "var(--color-canvas)" }}>{m}</option>)}</select>
+                <input type="number" value={editCloseYear} onChange={(e) => setEditCloseYear(e.target.value)} placeholder="Close year" disabled={!editCloseMonth} className="w-full h-8 rounded-xl px-2 text-[14px] text-fg disabled:opacity-40" style={G.input} />
               </>}
-              <select value={editRisk} onChange={(e) => setEditRisk(e.target.value as "low"|"medium"|"high")} className="w-full h-8 rounded-xl px-2 text-[14px] cursor-pointer" style={{ ...G.input, background: "#0d1117", color: "#e6edf3" }}>{["low","medium","high"].map((r) => <option key={r} value={r} style={{ background: "#0d1117", color: "#e6edf3" }}>{r}</option>)}</select>
-              <input type="date" value={editDueDate} onChange={(e) => setEditDueDate(e.target.value)} title="Due date" className="w-full h-8 rounded-xl px-2 text-[14px]" style={{ ...G.input, colorScheme: "dark", background: "#0d1117", color: "#e6edf3" }} />
-              {isProjectPipeline && <label className="col-span-2 flex items-center gap-2 text-meta text-[#8b949e]">Installation starts <input type="date" value={editInstallStart} onChange={(e) => setEditInstallStart(e.target.value)} className="flex-1 h-8 rounded-xl px-2 text-[14px]" style={{ ...G.input, colorScheme: "dark", background: "#0d1117", color: "#e6edf3" }} /></label>}
-              {isProjectPipeline && <select value={editSupportType} onChange={(e) => setEditSupportType(e.target.value as SupportType | "")} className="w-full h-8 rounded-xl px-2 text-[14px] cursor-pointer" style={{ ...G.input, background: "#0d1117", color: "#e6edf3" }}><option value="" style={{ background: "#0d1117", color: "#e6edf3" }}>No support type</option>{SUPPORT_TYPES.map(st => <option key={st.id} value={st.id} style={{ background: "#0d1117", color: "#e6edf3" }}>{st.label}</option>)}</select>}
+              <select value={editRisk} onChange={(e) => setEditRisk(e.target.value as "low"|"medium"|"high")} className="w-full h-8 rounded-xl px-2 text-[14px] cursor-pointer" style={{ ...G.input, background: "var(--color-canvas)", color: "var(--color-fg)" }}>{["low","medium","high"].map((r) => <option key={r} value={r} style={{ background: "var(--color-canvas)", color: "var(--color-fg)" }}>{r}</option>)}</select>
+              <input type="date" value={editDueDate} onChange={(e) => setEditDueDate(e.target.value)} title="Due date" className="w-full h-8 rounded-xl px-2 text-[14px]" style={{ ...G.input, colorScheme: "var(--scheme)", background: "var(--color-canvas)", color: "var(--color-fg)" }} />
+              {isProjectPipeline && <label className="col-span-2 flex items-center gap-2 text-meta text-muted">Installation starts <input type="date" value={editInstallStart} onChange={(e) => setEditInstallStart(e.target.value)} className="flex-1 h-8 rounded-xl px-2 text-[14px]" style={{ ...G.input, colorScheme: "var(--scheme)", background: "var(--color-canvas)", color: "var(--color-fg)" }} /></label>}
+              {isProjectPipeline && <select value={editSupportType} onChange={(e) => setEditSupportType(e.target.value as SupportType | "")} className="w-full h-8 rounded-xl px-2 text-[14px] cursor-pointer" style={{ ...G.input, background: "var(--color-canvas)", color: "var(--color-fg)" }}><option value="" style={{ background: "var(--color-canvas)", color: "var(--color-fg)" }}>No support type</option>{SUPPORT_TYPES.map(st => <option key={st.id} value={st.id} style={{ background: "var(--color-canvas)", color: "var(--color-fg)" }}>{st.label}</option>)}</select>}
             </div>
           )}
           {editing && (
             <div className="mt-3 flex gap-2">
               <button onClick={handleSave} disabled={saving} className="flex-1 h-9 rounded-xl text-white text-[15px] font-extrabold cursor-pointer" style={{ background: "#10b981" }}><Save className="w-3.5 h-3.5 inline mr-1" />{saving ? "Saving…" : "Save"}</button>
-              <button onClick={() => setEditing(false)} className="flex-1 h-9 rounded-xl text-[#8b949e] text-[15px] font-bold cursor-pointer" style={G.btn}>Cancel</button>
+              <button onClick={() => setEditing(false)} className="flex-1 h-9 rounded-xl text-muted text-[15px] font-bold cursor-pointer" style={G.btn}>Cancel</button>
             </div>
           )}
         </div>
-        <div className="flex items-center gap-0.5 px-5 md:px-7 border-b overflow-x-auto" style={{ borderColor: "rgba(255,255,255,0.07)", scrollbarWidth: "none" }}>
+        <div className="flex items-center gap-0.5 px-5 md:px-7 border-b overflow-x-auto" style={{ borderColor: "rgba(var(--ink),0.07)", scrollbarWidth: "none" }}>
           {tabs.map((tab) => (
-            <button key={tab.id} onClick={() => setActiveTab(tab.id)} className={clsx("flex items-center gap-1.5 h-9 px-3 text-body font-bold border-b-2 -mb-px transition-all whitespace-nowrap cursor-pointer", activeTab === tab.id ? "border-blue-500 text-white" : "border-transparent text-[#8b949e]")}><tab.icon className="w-3 h-3" />{tab.label}</button>
+            <button key={tab.id} onClick={() => setActiveTab(tab.id)} className={clsx("flex items-center gap-1.5 h-9 px-3 text-body font-bold border-b-2 -mb-px transition-all whitespace-nowrap cursor-pointer", activeTab === tab.id ? "border-blue-500 text-ink" : "border-transparent text-muted")}><tab.icon className="w-3 h-3" />{tab.label}</button>
           ))}
         </div>
         <div className="px-5 md:px-7 py-4">
@@ -160,7 +160,7 @@ export function DealModal({ project, column, onClose, navigate, onUpdate, onDele
                 {[
                   ...(isProjectPipeline || project.value == null ? [] : [{ label: "Value", value: fmt(project.value, true), color: "#3b82f6" }]),
                   ...(isProjectPipeline || tech ? [] : [
-                    ...(project.systemType ? [{ label: "System type", value: project.systemType, color: "#e6edf3" }] : []),
+                    ...(project.systemType ? [{ label: "System type", value: project.systemType, color: "var(--color-fg)" }] : []),
                     ...(project.chanceOfSale != null ? [{ label: "Chance of sale", value: `${Math.round(project.chanceOfSale * 100)}%`, color: "#10b981" }] : []),
                     ...(project.forecastCloseMonth ? [{ label: "Forecast close", value: `${MONTHS[project.forecastCloseMonth - 1].slice(0, 3)} ${project.forecastCloseYear ?? ""}`.trim(), color: "#a78bfa" }] : []),
                   ]),
@@ -170,19 +170,19 @@ export function DealModal({ project, column, onClose, navigate, onUpdate, onDele
                   ...(isProjectPipeline && project.installStart ? [{ label: "Installation starts", value: fmtDay(project.installStart, { year: true }), color: "#22d3ee" }] : []),
                   ...(isProjectPipeline && project.installStart && project.clientAccess?.forDate === project.installStart ? [{ label: "Site access (CAMS)", value: project.clientAccess.status === "confirmed" ? "Confirmed" : "Problem", color: project.clientAccess.status === "confirmed" ? "#34d399" : "#f87171" }] : []),
                 ].map((s) => (
-                  <div key={s.label} className="rounded-2xl px-3 py-3 text-center" style={{ background: "rgba(255,255,255,0.04)", border: "1px solid rgba(255,255,255,0.08)" }}>
+                  <div key={s.label} className="rounded-2xl px-3 py-3 text-center" style={{ background: "rgba(var(--ink),0.04)", border: "1px solid rgba(var(--ink),0.08)" }}>
                     <p className="text-label font-extrabold uppercase tracking-widest mb-1" style={{ color: "rgba(139,148,158,0.85)" }}>{s.label}</p>
                     <p className="text-[1.4rem] font-extrabold tracking-tight leading-none" style={{ color: s.color }}>{s.value}</p>
                   </div>
                 ))}
               </div>
-              {project.summary && <div className="rounded-xl p-3" style={G.subtle}><p className="text-[#8b949e] text-label font-extrabold uppercase tracking-widest mb-1">Scope</p><p className="text-[#8b949e] text-body">{project.summary}</p></div>}
+              {project.summary && <div className="rounded-xl p-3" style={G.subtle}><p className="text-muted text-label font-extrabold uppercase tracking-widest mb-1">Scope</p><p className="text-muted text-body">{project.summary}</p></div>}
               <div className="space-y-2">
                 {team.map((m) => (
                   <div key={m.name} className="flex items-center gap-2">
                     <div className="w-7 h-7 rounded-lg flex items-center justify-center text-meta font-extrabold text-white" style={{ background: m.color }}>{m.initials}</div>
-                    <span className="text-white text-[14px] font-bold">{m.name}</span>
-                    <span className="text-[#8b949e] text-meta">· {m.roles.join(", ")}</span>
+                    <span className="text-ink text-[14px] font-bold">{m.name}</span>
+                    <span className="text-muted text-meta">· {m.roles.join(", ")}</span>
                   </div>
                 ))}
               </div>
@@ -194,21 +194,21 @@ export function DealModal({ project, column, onClose, navigate, onUpdate, onDele
             <div className="space-y-3">
               {project.contacts && project.contacts.length > 0 ? project.contacts.map((c, i) => (
                 <div key={i} className="space-y-1.5 rounded-xl p-3" style={G.subtle}>
-                  {c.name && <div className="flex items-center gap-2 text-[#e6edf3] text-[14px]"><Users className="w-3.5 h-3.5 text-[#8b949e]" />{c.name}{c.title && <span className="text-[#8b949e]">· {c.title}</span>}</div>}
-                  {c.email && <div className="flex items-center gap-2 text-[#e6edf3] text-[14px]"><Mail className="w-3.5 h-3.5 text-[#8b949e]" />{c.email}</div>}
-                  {c.phone && <div className="flex items-center gap-2 text-[#e6edf3] text-[14px]"><Phone className="w-3.5 h-3.5 text-[#8b949e]" />{c.phone}</div>}
+                  {c.name && <div className="flex items-center gap-2 text-fg text-[14px]"><Users className="w-3.5 h-3.5 text-muted" />{c.name}{c.title && <span className="text-muted">· {c.title}</span>}</div>}
+                  {c.email && <div className="flex items-center gap-2 text-fg text-[14px]"><Mail className="w-3.5 h-3.5 text-muted" />{c.email}</div>}
+                  {c.phone && <div className="flex items-center gap-2 text-fg text-[14px]"><Phone className="w-3.5 h-3.5 text-muted" />{c.phone}</div>}
                 </div>
-              )) : <p className="text-[#8b949e] text-[14px]">No contact info added yet.</p>}
+              )) : <p className="text-muted text-[14px]">No contact info added yet.</p>}
             </div>
           )}
-          {activeTab === "notes" && <div>{project.notes ? <p className="text-[#8b949e] text-[14px] whitespace-pre-wrap">{project.notes}</p> : <p className="text-[#8b949e] text-[14px]">No notes yet.</p>}</div>}
+          {activeTab === "notes" && <div>{project.notes ? <p className="text-muted text-[14px] whitespace-pre-wrap">{project.notes}</p> : <p className="text-muted text-[14px]">No notes yet.</p>}</div>}
           {activeTab === "workbook" && workbookEnabled && !tech && (
             <WorkbookSynthesisPreview projectId={project.id} onOpenWorkbook={() => { navigate("workbook"); onClose(); }} />
           )}
         </div>
         <div className="px-5 md:px-7 pb-7 flex gap-2.5">
           <button onClick={() => { localStorage.setItem("active_project_id", project.id); navigate("project-detail"); onClose(); }} className="flex-1 h-10 rounded-xl flex items-center justify-center gap-2 text-white text-[15px] font-extrabold cursor-pointer min-h-[44px]" style={{ background: "#3b82f6", boxShadow: "0 4px 20px rgba(59,130,246,0.4)" }}><ExternalLink className="w-3.5 h-3.5" />Open</button>
-          <button onClick={() => { localStorage.setItem("active_project_id", project.id); localStorage.setItem("pd_tab", "assets"); navigate("project-detail"); onClose(); }} className="flex-1 h-10 rounded-xl flex items-center justify-center gap-2 text-[#e6edf3] text-[15px] font-extrabold cursor-pointer min-h-[44px]" style={G.btn}><Package className="w-3.5 h-3.5 text-violet-400" />Assets</button>
+          <button onClick={() => { localStorage.setItem("active_project_id", project.id); localStorage.setItem("pd_tab", "assets"); navigate("project-detail"); onClose(); }} className="flex-1 h-10 rounded-xl flex items-center justify-center gap-2 text-fg text-[15px] font-extrabold cursor-pointer min-h-[44px]" style={G.btn}><Package className="w-3.5 h-3.5 text-violet-400" />Assets</button>
           {!tech && <button onClick={() => { onDelete(project.id); onClose(); }} className="h-10 px-3 rounded-xl text-rose-400 text-[15px] font-extrabold cursor-pointer min-h-[44px]" style={{ background: "rgba(244,63,94,0.10)", border: "1px solid rgba(244,63,94,0.20)" }}><Trash2 className="w-3.5 h-3.5" /></button>}
         </div>
       </motion.div>

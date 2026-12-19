@@ -104,17 +104,17 @@ export function MyTasksPage(_props: { navigate: (p: Page) => void }) {
   const row = (r: Row) => {
     const pr = priorityOf(r.priority);
     return (
-      <div key={`${isPrivate(r) ? "p" : "t"}:${r.id}`} onClick={() => (isPrivate(r) ? setOpenPrivate(r.id) : openProjectTask(r))} className="flex items-center gap-3 px-3 py-2 rounded-xl cursor-pointer hover:bg-white/[0.03] group" style={G.subtle}>
-        <button title={r.status === "complete" ? "Mark not complete" : "Complete"} onClick={(e) => { e.stopPropagation(); toggle(r); }} className={clsx("w-5 h-5 rounded-full border-2 flex items-center justify-center flex-shrink-0 cursor-pointer", r.status === "complete" ? "bg-emerald-500 border-emerald-500" : "border-[#484f58] hover:border-white/50")}>{r.status === "complete" && <CheckCircle2 className="w-3 h-3 text-white" />}</button>
+      <div key={`${isPrivate(r) ? "p" : "t"}:${r.id}`} onClick={() => (isPrivate(r) ? setOpenPrivate(r.id) : openProjectTask(r))} className="flex items-center gap-3 px-3 py-2 rounded-xl cursor-pointer hover:bg-ink/[0.03] group" style={G.subtle}>
+        <button title={r.status === "complete" ? "Mark not complete" : "Complete"} onClick={(e) => { e.stopPropagation(); toggle(r); }} className={clsx("w-5 h-5 rounded-full border-2 flex items-center justify-center flex-shrink-0 cursor-pointer", r.status === "complete" ? "bg-emerald-500 border-emerald-500" : "border-faint-2 hover:border-ink/50")}>{r.status === "complete" && <CheckCircle2 className="w-3 h-3 text-ink" />}</button>
         <div className="flex-1 min-w-0">
-          <p className={clsx("text-body font-bold truncate", r.status === "complete" ? "text-[#8b949e] line-through" : "text-white")}>{r.title}</p>
-          <p className="text-meta text-[#8b949e] truncate">
+          <p className={clsx("text-body font-bold truncate", r.status === "complete" ? "text-muted line-through" : "text-ink")}>{r.title}</p>
+          <p className="text-meta text-muted truncate">
             {isPrivate(r) ? <span className="inline-flex items-center gap-1"><Lock className="w-2.5 h-2.5" /> Private</span> : r.projectName}
             {!isPrivate(r) && view === "created" && r.assignees.length > 0 && ` · for ${r.assignees.join(", ")}`}
           </p>
         </div>
         {(r.priority === "urgent" || r.priority === "high") && <span className="text-meta font-extrabold" style={{ color: pr.color }}>{pr.label}</span>}
-        {r.dueDate && <span className={clsx("text-meta whitespace-nowrap", isOverdue(r) ? "text-rose-400 font-bold" : "text-[#8b949e]")}>{fmtDay(r.dueDate)}</span>}
+        {r.dueDate && <span className={clsx("text-meta whitespace-nowrap", isOverdue(r) ? "text-rose-400 font-bold" : "text-muted")}>{fmtDay(r.dueDate)}</span>}
       </div>
     );
   };
@@ -123,7 +123,7 @@ export function MyTasksPage(_props: { navigate: (p: Page) => void }) {
   return (
     <div className="px-3 md:px-5 py-4 md:py-6 max-w-[1440px] mx-auto w-full pb-24 space-y-4">
       {closing && <ClosingNotesDialog onCancel={() => setClosing(null)} onComplete={(notes) => { const r = closing; setClosing(null); toggle(r, notes); }} />}
-      <div><h1 className="text-white font-extrabold text-2xl md:text-3xl tracking-tight">My Tasks</h1><p className="text-[#8b949e] text-body mt-0.5">{data ? `${data.name} · ${open.length} open` : "Your tasks across projects"}</p></div>
+      <div><h1 className="text-ink font-extrabold text-2xl md:text-3xl tracking-tight">My Tasks</h1><p className="text-muted text-body mt-0.5">{data ? `${data.name} · ${open.length} open` : "Your tasks across projects"}</p></div>
       {data && <MyTasksHome part="top" name={data.name} mine={mine} rows={rows} home={home} filter={filter} setFilter={setFilter} onComplete={(r) => toggle(r)} onOpen={(r) => (isPrivate(r) ? setOpenPrivate(r.id) : openProjectTask(r))} />}
       {/* Two columns from lg (Today's plan and the list left, the side sections right, sticking under the
           top bar); below lg one column in the same order: Today's plan, the side sections, the list. */}
@@ -133,38 +133,38 @@ export function MyTasksPage(_props: { navigate: (p: Page) => void }) {
         <div className="min-w-0 space-y-4 lg:col-span-2 lg:col-start-1 lg:row-start-2">
         <div className="flex items-center gap-1" data-tour="mt-views">
           {([["assigned", "Assigned to me"], ["created", "Created by me"], ["important", "Important"]] as const).map(([v, label]) => (
-            <button key={v} onClick={() => setView(v)} className={clsx("h-8 px-3 rounded-lg text-meta font-bold cursor-pointer", view === v ? "text-white" : "text-[#8b949e]")} style={view === v ? { background: "rgba(255,255,255,0.10)" } : G.btn}>{label}</button>
+            <button key={v} onClick={() => setView(v)} className={clsx("h-8 px-3 rounded-lg text-meta font-bold cursor-pointer", view === v ? "text-ink" : "text-muted")} style={view === v ? { background: "rgba(var(--ink),0.10)" } : G.btn}>{label}</button>
           ))}
         </div>
         <div className="flex gap-2" data-tour="mt-add">
-          <input value={title} onChange={(e) => setTitle(e.target.value)} onKeyDown={(e) => e.key === "Enter" && addPrivate()} placeholder="Add a private to-do, then Enter" className="flex-1 h-9 rounded-lg px-3 text-body text-[#e6edf3] focus:outline-none" style={G.input} />
-          <input type="date" value={due} onChange={(e) => setDue(e.target.value)} title="Due date (optional)" className="h-9 rounded-lg px-2 text-meta" style={{ ...G.input, colorScheme: "dark", color: "#e6edf3" }} />
+          <input value={title} onChange={(e) => setTitle(e.target.value)} onKeyDown={(e) => e.key === "Enter" && addPrivate()} placeholder="Add a private to-do, then Enter" className="flex-1 h-9 rounded-lg px-3 text-body text-fg focus:outline-none" style={G.input} />
+          <input type="date" value={due} onChange={(e) => setDue(e.target.value)} title="Due date (optional)" className="h-9 rounded-lg px-2 text-meta" style={{ ...G.input, colorScheme: "var(--scheme)", color: "var(--color-fg)" }} />
           <button onClick={addPrivate} className="h-9 px-3 rounded-lg text-meta font-bold text-white cursor-pointer flex items-center gap-1" style={{ background: "#3b82f6" }}><Plus className="w-3.5 h-3.5" /> Add</button>
         </div>
         {!data ? <div className="space-y-2">{[1, 2, 3].map((i) => <Skeleton key={i} className="h-12 rounded-xl" />)}</div> : (
           <div className="space-y-4" data-tour="mt-groups">
             {filter && (
               <div className="flex items-center gap-2 text-meta">
-                <span className="text-[#c9d1d9] font-bold">Showing: {filterLabel(filter)}</span>
+                <span className="text-fg-2 font-bold">Showing: {filterLabel(filter)}</span>
                 <button onClick={() => setFilter(null)} className="text-blue-400 hover:text-blue-300 font-bold cursor-pointer">Clear</button>
               </div>
             )}
-            {filteredDone ? (filteredDone.length ? <section className="space-y-1.5">{filteredDone.map(row)}</section> : <p className="text-center py-8 text-[#8b949e] text-body">Nothing completed this week in this view.</p>) : <>
-            {filter && rows.length > 0 && open.length === 0 && <p className="text-center py-8 text-[#8b949e] text-body">Nothing matches this filter in this view.</p>}
-            {rows.length === 0 && <p className="text-center py-8 text-[#8b949e] text-body">{view === "created" ? "You haven't created any tasks in the last 14 days that are still around." : view === "important" ? "Nothing Urgent or Important. Nice." : "No tasks assigned to you."}</p>}
+            {filteredDone ? (filteredDone.length ? <section className="space-y-1.5">{filteredDone.map(row)}</section> : <p className="text-center py-8 text-muted text-body">Nothing completed this week in this view.</p>) : <>
+            {filter && rows.length > 0 && open.length === 0 && <p className="text-center py-8 text-muted text-body">Nothing matches this filter in this view.</p>}
+            {rows.length === 0 && <p className="text-center py-8 text-muted text-body">{view === "created" ? "You haven't created any tasks in the last 14 days that are still around." : view === "important" ? "Nothing Urgent or Important. Nice." : "No tasks assigned to you."}</p>}
             {DUE_GROUPS.map((g) => {
               const list = open.filter((r) => dueGroup(r.dueDate) === g).sort((a, b) => (a.dueDate || "").localeCompare(b.dueDate || "") || PRIORITY.findIndex((p) => p.id === a.priority) - PRIORITY.findIndex((p) => p.id === b.priority));
               if (!list.length) return null;
               return (
                 <section key={g} className="space-y-1.5">
-                  <h2 className={clsx("text-label font-extrabold uppercase tracking-wide", g === "Overdue" ? "text-rose-400" : "text-[#8b949e]")}>{g} · {list.length}</h2>
+                  <h2 className={clsx("text-label font-extrabold uppercase tracking-wide", g === "Overdue" ? "text-rose-400" : "text-muted")}>{g} · {list.length}</h2>
                   {list.map(row)}
                 </section>
               );
             })}
             {!filter && done.length > 0 && (
               <section className="space-y-1.5">
-                <button onClick={() => setShowDone(!showDone)} className="text-label font-extrabold uppercase tracking-wide text-[#8b949e] hover:text-white cursor-pointer">{showDone ? "▾" : "▸"} Completed in the last 14 days · {done.length}</button>
+                <button onClick={() => setShowDone(!showDone)} className="text-label font-extrabold uppercase tracking-wide text-muted hover:text-ink cursor-pointer">{showDone ? "▾" : "▸"} Completed in the last 14 days · {done.length}</button>
                 {showDone && done.map(row)}
               </section>
             )}
@@ -176,26 +176,26 @@ export function MyTasksPage(_props: { navigate: (p: Page) => void }) {
 
       {privateTask && (
         <div className="fixed inset-0 z-[60] flex justify-end" style={{ background: "rgba(0,0,0,0.45)" }} onClick={() => setOpenPrivate(null)}>
-          <div className="h-full w-full max-w-[480px] overflow-y-auto p-4 space-y-3" style={{ ...G.panel, background: "#0d1117" }} onClick={(e) => e.stopPropagation()}>
+          <div className="h-full w-full max-w-[480px] overflow-y-auto p-4 space-y-3" style={{ ...G.panel, background: "var(--color-canvas)" }} onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center gap-2">
-              <Lock className="w-3.5 h-3.5 text-[#8b949e]" /><span className="text-meta text-[#8b949e] flex-1">Private: only you see this</span>
+              <Lock className="w-3.5 h-3.5 text-muted" /><span className="text-meta text-muted flex-1">Private: only you see this</span>
               <button title="Delete" onClick={() => removePrivate(privateTask.id)} className="w-7 h-7 rounded-lg hover:bg-rose-500/10 flex items-center justify-center cursor-pointer"><Trash2 className="w-3.5 h-3.5 text-rose-400" /></button>
-              <button title="Close" onClick={() => setOpenPrivate(null)} className="w-7 h-7 rounded-lg hover:bg-white/[0.06] flex items-center justify-center cursor-pointer"><X className="w-4 h-4 text-[#8b949e]" /></button>
+              <button title="Close" onClick={() => setOpenPrivate(null)} className="w-7 h-7 rounded-lg hover:bg-ink/[0.06] flex items-center justify-center cursor-pointer"><X className="w-4 h-4 text-muted" /></button>
             </div>
-            <input key={`t${privateTask.id}`} defaultValue={privateTask.title} onBlur={(e) => e.target.value.trim() && e.target.value.trim() !== privateTask.title && setPrivate(privateTask.id, { title: e.target.value.trim() })} className="w-full h-9 rounded-lg px-2.5 text-white font-extrabold text-[16px] focus:outline-none" style={G.input} />
+            <input key={`t${privateTask.id}`} defaultValue={privateTask.title} onBlur={(e) => e.target.value.trim() && e.target.value.trim() !== privateTask.title && setPrivate(privateTask.id, { title: e.target.value.trim() })} className="w-full h-9 rounded-lg px-2.5 text-ink font-extrabold text-[16px] focus:outline-none" style={G.input} />
             <div className="grid grid-cols-3 gap-2">
-              <label className="text-meta text-[#8b949e] font-bold">Progress
+              <label className="text-meta text-muted font-bold">Progress
                 <select value={progressOf(privateTask.status)} onChange={(e) => setPrivate(privateTask.id, { status: e.target.value as TaskStatus })} className={clsx(selectCls, "w-full mt-1")} style={selectStyle}>{PROGRESS.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}</select>
               </label>
-              <label className="text-meta text-[#8b949e] font-bold">Priority
+              <label className="text-meta text-muted font-bold">Priority
                 <select value={privateTask.priority} onChange={(e) => setPrivate(privateTask.id, { priority: e.target.value as TaskPriority })} className={clsx(selectCls, "w-full mt-1")} style={selectStyle}>{PRIORITY.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}</select>
               </label>
-              <label className="text-meta text-[#8b949e] font-bold">Due date
-                <input type="date" value={privateTask.dueDate || ""} onChange={(e) => setPrivate(privateTask.id, { dueDate: e.target.value || null })} className={clsx(selectCls, "w-full mt-1")} style={{ ...selectStyle, colorScheme: "dark" }} />
+              <label className="text-meta text-muted font-bold">Due date
+                <input type="date" value={privateTask.dueDate || ""} onChange={(e) => setPrivate(privateTask.id, { dueDate: e.target.value || null })} className={clsx(selectCls, "w-full mt-1")} style={{ ...selectStyle, colorScheme: "var(--scheme)" }} />
               </label>
             </div>
-            <label className="block text-meta text-[#8b949e] font-bold">Notes
-              <textarea key={`n${privateTask.id}`} defaultValue={privateTask.description} onBlur={(e) => e.target.value !== privateTask.description && setPrivate(privateTask.id, { description: e.target.value })} rows={6} className="w-full mt-1 rounded-lg px-2.5 py-2 text-body text-[#e6edf3] focus:outline-none font-normal" style={G.input} />
+            <label className="block text-meta text-muted font-bold">Notes
+              <textarea key={`n${privateTask.id}`} defaultValue={privateTask.description} onBlur={(e) => e.target.value !== privateTask.description && setPrivate(privateTask.id, { description: e.target.value })} rows={6} className="w-full mt-1 rounded-lg px-2.5 py-2 text-body text-fg focus:outline-none font-normal" style={G.input} />
             </label>
           </div>
         </div>
