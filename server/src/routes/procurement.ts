@@ -264,7 +264,7 @@ router.get("/:id/inventory", async (req: Request, res: Response) => {
 // Procurement folder (or the company Procurement folder for a stock order). Admin only: invoices
 // and POs carry prices, which techs never see.
 // EEST-017: each file has a type (QuickBooks PO, supplier quote, … , Other) and can be read to update the order.
-const mapDoc = (d: any) => ({ id: d.id, filename: d.filename, fileUrl: signFileUrl(d.file_url), fileType: d.file_type, fileSize: d.file_size, uploadedBy: d.uploaded_by, createdAt: d.created_at, docType: isOrderDocType(d.doc_type) ? d.doc_type : "other" });
+const mapDoc = (d: any) => ({ id: d.id, filename: d.filename, fileUrl: signFileUrl(d.file_url, d.filename), fileType: d.file_type, fileSize: d.file_size, uploadedBy: d.uploaded_by, createdAt: d.created_at, docType: isOrderDocType(d.doc_type) ? d.doc_type : "other" });
 const DOC_TYPE_ORDER = `array_position(ARRAY[${ORDER_DOC_TYPES.map((t) => `'${t}'`).join(", ")}]::text[], COALESCE(doc_type, 'other'))`;
 router.get("/:id/documents", requireAdmin, async (req: Request, res: Response) => {
   try {

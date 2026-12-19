@@ -19,7 +19,7 @@ async function oneConstraint(id: string) {
 async function withFiles(rows: any[]) {
   const ids = rows.map((r) => r.id);
   const files = ids.length ? (await pool.query(`SELECT id, constraint_id, filename, file_url, uploaded_by, created_at FROM documents WHERE constraint_id = ANY($1::uuid[]) ORDER BY created_at`, [ids])).rows : [];
-  return rows.map((r) => ({ ...mapConstraint(r), files: files.filter((f) => f.constraint_id === r.id).map((f) => ({ id: f.id, filename: f.filename, url: signFileUrl(f.file_url), uploadedBy: f.uploaded_by, createdAt: f.created_at })) }));
+  return rows.map((r) => ({ ...mapConstraint(r), files: files.filter((f) => f.constraint_id === r.id).map((f) => ({ id: f.id, filename: f.filename, url: signFileUrl(f.file_url, f.filename), uploadedBy: f.uploaded_by, createdAt: f.created_at })) }));
 }
 
 // Checks and cleans the fields of a new or changed constraint against its project.

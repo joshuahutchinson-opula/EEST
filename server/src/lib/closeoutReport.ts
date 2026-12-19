@@ -6,6 +6,8 @@ import { commissioningDeviceBlocks, equipmentSections } from "./docxDocuments";
 import { Block, buildReport, preloadPhotos, reportIntro, bodyText, dataTable, totalsTable, sectionHeading } from "./reportTemplate";
 import { fmtMoney } from "./money";
 import { siteLabel } from "./installSites";
+import { projectNaming } from "./contentDisposition";
+import { buildFileName } from "./fileNames";
 
 // Internal close-out report for a finished (or commissioning) project: summary and stage
 // timeline, quoted vs final value, equipment, commissioning results with as-installed photos,
@@ -154,5 +156,6 @@ export async function buildCloseoutReport(projectId: string): Promise<{ buffer: 
     cover: { preparedFor: "E-Tech Systems (internal)", reference: wb?.quote?.refNumber, date: new Date().toLocaleDateString() },
     body,
   });
-  return { buffer, filename: `${String(project.name).replace(/\s+/g, "-")}-closeout-report.docx` };
+  const naming = await projectNaming(projectId);
+  return { buffer, filename: buildFileName({ client: naming.client, what: "Close-out report", subject: naming.project, ext: "docx" }) };
 }

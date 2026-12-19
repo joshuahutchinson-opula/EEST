@@ -320,7 +320,7 @@ router.post("/:projectId/bulk", async (req: Request, res: Response) => {
 });
 
 // ── One task's details (EEST-019) ──────────────────────────────────────────
-const mapAttachment = (a: any) => ({ id: a.id, kind: a.kind, name: a.name, url: a.kind === "file" ? signFileUrl(a.url) : a.url, fileType: a.file_type, fileSize: a.file_size, addedBy: a.added_by, createdAt: a.created_at });
+const mapAttachment = (a: any) => ({ id: a.id, kind: a.kind, name: a.name, url: a.kind === "file" ? signFileUrl(a.url, a.name) : a.url, fileType: a.file_type, fileSize: a.file_size, addedBy: a.added_by, createdAt: a.created_at });
 
 router.get("/:projectId/:id/details", async (req: Request, res: Response) => {
   try {

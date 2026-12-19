@@ -16,7 +16,7 @@ export const coFolder = (title: string) => ["Change orders", title || "Change or
 export const looksPriced = (filename: string) => /quot|estimate|pric|invoice|proposal|costing/i.test(filename);
 
 export const mapCoDoc = (d: any) => ({
-  id: d.id, filename: d.filename, fileUrl: signFileUrl(d.file_url), fileType: d.file_type, fileSize: d.file_size,
+  id: d.id, filename: d.filename, fileUrl: signFileUrl(d.file_url, d.filename), fileType: d.file_type, fileSize: d.file_size,
   uploadedBy: d.uploaded_by, createdAt: d.created_at, sharedWithClient: d.shared_with_client === true, hasPrices: d.has_prices === true,
 });
 

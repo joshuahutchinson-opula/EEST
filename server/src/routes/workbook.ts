@@ -1,4 +1,5 @@
-import { contentDisposition } from "../lib/contentDisposition";
+import { contentDisposition, projectNaming } from "../lib/contentDisposition";
+import { buildFileName } from "../lib/fileNames";
 import { Router, Request, Response } from "express";
 import pool from "../db";
 import { requireAdmin, sessionUserName } from "../lib/roles";
@@ -188,8 +189,8 @@ router.get("/:projectId/export-workbook-xlsx", async (req: Request, res: Respons
     const wb = await loadProjectWorkbook(req.params.projectId, quoteId);
     if (!wb) return res.status(404).json({ error: "Project not found" });
     const buffer = await buildFullWorkbookXlsx(wb);
-    const rev = wb.quote ? `-rev${wb.quote.revision}` : "";
-    const filename = `${(wb.project.name as string).replace(/\s+/g, "-")}${rev}-full-workbook.xlsx`;
+    const naming = await projectNaming(req.params.projectId);
+    const filename = buildFileName({ client: naming.client, what: wb.quote ? `Workbook rev ${wb.quote.revision}` : "Workbook", subject: naming.project, ext: "xlsx" });
     res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
     res.setHeader("Content-Disposition", contentDisposition(filename));
     res.send(buffer);

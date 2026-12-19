@@ -8,6 +8,7 @@ import { downloadCSV } from "../../lib/utils";
 import type { InventoryBatchAction, InventoryImportCheck, InventoryItem, ItemLocation, Project } from "../../types";
 import { itemTitle, whereLabel } from "./shared";
 import { LocationPicker, STORAGE_UNIT, locationProblem } from "./LocationPicker";
+import { buildFileName } from "../../lib/fileNames";
 
 const errMsg = (err: unknown, fallback: string) => (err instanceof ApiError ? (err.body as { error?: string } | null)?.error : null) || fallback;
 const inputCls = "mt-1 w-full h-9 rounded-lg px-3 text-body text-ink";
@@ -185,7 +186,7 @@ export function ImportModal({ onClose, onImported }: { onClose: () => void; onIm
     <Shell title="Import inventory from CSV" onClose={onClose} width={720}>
       <p className="text-muted text-body">Use the template (the same columns as Export CSV). Each row is logged as received. A row with a serial number is one item tracked by its serial; a row without is counted by its quantity. Status and Project are ignored: everything arrives in storage.</p>
       <div className="flex items-center gap-2 flex-wrap">
-        <button onClick={() => downloadCSV("inventory-import-template.csv", [INVENTORY_CSV_COLUMNS])} className="flex items-center gap-1.5 h-9 px-3 rounded-xl text-fg-2 hover:text-ink text-body font-bold cursor-pointer" style={G.btn}><FileDown className="w-3.5 h-3.5" /> Download template</button>
+        <button onClick={() => downloadCSV(buildFileName({ what: "Inventory import template", date: null, ext: "csv" }), [INVENTORY_CSV_COLUMNS])} className="flex items-center gap-1.5 h-9 px-3 rounded-xl text-fg-2 hover:text-ink text-body font-bold cursor-pointer" style={G.btn}><FileDown className="w-3.5 h-3.5" /> Download template</button>
         <label className="flex items-center gap-1.5 h-9 px-3 rounded-xl text-on-solid text-body font-bold cursor-pointer" style={{ background: "var(--color-solid-blue)" }}><Upload className="w-3.5 h-3.5" /> {fileName ? "Choose another file" : "Upload CSV"}<input type="file" accept=".csv,text/csv" className="hidden" onChange={onFile} /></label>
         {fileName && <span className="text-muted text-meta truncate">{fileName}</span>}
         {busy && <Loader2 className="w-4 h-4 text-blue-400 animate-spin" />}

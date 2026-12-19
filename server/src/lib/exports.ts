@@ -3,7 +3,9 @@ import pool from "../db";
 import { isTech, techMayAccessProject } from "./roles";
 import { demoClause } from "./demo";
 import { buildPdf, buildXlsx, PdfBlock } from "./exportFiles";
-import { PO_STAGE_LABELS, PoStage, isLate } from "./procurementMath";
+import { PO_STAGE_LABELS } from "./procurementMath";
+import { buildFileName } from "./fileNames";
+import { projectNaming } from "./contentDisposition";
 import { readStoredFile } from "./storage";
 import { projectClientLogo } from "./clientLogos";
 import { siteLabel } from "./installSites";
@@ -23,7 +25,12 @@ const label = (map: Record<string, string>, v: unknown) => map[String(v)] ?? (v 
 const today = () => new Date().toLocaleDateString("en-CA", { timeZone: "America/Jamaica" });
 const isoDay = (v: unknown) => (v ? new Date(v as string).toISOString().slice(0, 10) : "");
 const fmtDay = (v: unknown) => (v ? new Date(v as string).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }) : "");
-const safeFile = (s: string) => s.replace(/[\\/:*?"<>|]+/g, "-").replace(/\s+/g, " ").trim().slice(0, 100);
+// INT-22: "<Client code> - <What> - <Project> - <YYYY-MM-DD>.<ext>"; the same name when an export is
+// saved into the project's Documents.
+async function projectFile(projectId: string, what: string, ext: string): Promise<string> {
+  const n = await projectNaming(projectId);
+  return buildFileName({ client: n.client, what, subject: n.project, ext });
+}
 
 export class ExportError extends Error { constructor(readonly status: number, message: string) { super(message); } }
 
@@ -54,13 +61,11 @@ async function projectFor(ctx: Ctx) {
 async function zoneProgress(projectId: string) {
   return (await pool.query(
     `SELECT ${siteLabel("z")} AS name, COUNT(d.id)::int AS total,
-       COUNT(d.id) FILTER (WHERE d.status = 'complete')::int AS installed,
-       COUNT(d.id) FILTER (WHERE cc.status = 'pass')::int AS commissioned
+       COUNT(d.id) FILTER (WHERE d.status = 'complete')::int AS installed
      FROM install_zones z
      LEFT JOIN install_devices d ON d.zone_id = z.id
-     LEFT JOIN LATERAL (SELECT status FROM commissioning_checklists c WHERE c.device_id = d.id::text ORDER BY c.updated_at DESC LIMIT 1) cc ON TRUE
      WHERE z.project_id = $1 GROUP BY z.id, z.name, z.sort_order ORDER BY z.sort_order, z.name`, [projectId]
-  )).rows as { name: string; total: number; installed: number; commissioned: number }[];
+  )).rows as { name: string; total: number; installed: number }[];
 }
 
 const projectStatus: ExportDef = {
@@ -82,15 +87,15 @@ const projectStatus: ExportDef = {
     const images: Buffer[] = [], captions: string[] = [];
     for (const ph of photos) { const b = await readStoredFile(ph.file_url); if (b) { images.push(b); captions.push(`${ph.filename} · ${fmtDay(ph.created_at)}`); } }
     const total = zones.reduce((s, z) => s + z.total, 0);
-    const done = zones.reduce((s, z) => s + z.installed + z.commissioned, 0);
+    const done = zones.reduce((s, z) => s + z.installed, 0);
     const now = today();
     const blocks: PdfBlock[] = [
       { kind: "heading", text: "Overview" },
       { kind: "text", text: `Stage: ${label(PROJECT_STAGE_LABELS, p.project_stage) || label(SALES_STAGE_LABELS, p.stage)}${p.due_date ? ` · Due ${fmtDay(p.due_date)}` : ""}${p.assignee_name ? ` · Project lead ${p.assignee_name}` : ""}` },
-      { kind: "text", text: total ? `${Math.round((done / (2 * total)) * 100)}% complete across ${total} device${total === 1 ? "" : "s"} (installed and commissioned).` : "No devices on this project yet.", muted: !total },
+      { kind: "text", text: total ? `${Math.round((done / total) * 100)}% installed: ${done} of ${total} device${total === 1 ? "" : "s"}.` : "No devices on this project yet.", muted: !total },
       ...(p.summary ? [{ kind: "text" as const, text: p.summary, muted: true }] : []),
       { kind: "heading", text: "Progress by site" },
-      { kind: "bars", rows: zones.filter((z) => z.total > 0).map((z) => ({ label: z.name, pct: (z.installed + z.commissioned) / (2 * z.total), detail: `${z.installed}/${z.total} installed · ${z.commissioned} commissioned` })), empty: "No sites yet." },
+      { kind: "bars", rows: zones.filter((z) => z.total > 0).map((z) => ({ label: z.name, pct: z.installed / z.total, detail: `${z.installed}/${z.total} installed` })), empty: "No sites yet." },
       { kind: "heading", text: `Open tasks (${tasks.length})` },
       { kind: "table", empty: "No open tasks.", table: {
         columns: [{ header: "Task", width: 46 }, { header: "Assignee", width: 16 }, { header: "Status", width: 13 }, { header: "Priority", width: 11 }, { header: "Due", width: 14 }],
@@ -99,84 +104,45 @@ const projectStatus: ExportDef = {
       { kind: "heading", text: "Procurement" },
       { kind: "table", empty: "No orders.", table: {
         columns: [{ header: "Order", width: 14 }, { header: "Items", width: 42 }, { header: "Stage", width: 18 }, { header: "Expected", width: 16 }],
-        rows: orders.map((o) => [o.po_number || "—", o.items, `${label(PO_STAGE_LABELS, o.stage)}${isLate({ stage: o.stage as PoStage, expectedArrival: isoDay(o.expected_arrival) || null }, now) ? " · LATE" : ""}`, fmtDay(o.expected_arrival)]),
+        rows: orders.map((o) => [o.po_number || "—", o.items, label(PO_STAGE_LABELS, o.stage), fmtDay(o.expected_arrival)]),
       } },
       { kind: "heading", text: "Recent photos" },
       ...(images.length ? [{ kind: "images" as const, images, captions }] : [{ kind: "text" as const, text: "No photos yet.", muted: true }]),
     ];
-    return { buffer: await buildPdf({ clientLogo: await projectClientLogo(p.id), title: `${p.name} — Status report`, subtitle: [p.client, p.location].filter(Boolean), blocks }), filename: `${safeFile(p.name)} - Status report.pdf`, projectId: p.id };
+    return { buffer: await buildPdf({ clientLogo: await projectClientLogo(p.id), title: `${p.name} — Status report`, subtitle: [p.client, p.location].filter(Boolean), blocks }), filename: await projectFile(p.id, "Project status report", "pdf"), projectId: p.id };
   },
 };
 
 async function deviceRows(projectId: string) {
   return (await pool.query(
-    `SELECT ${siteLabel("z")} AS zone, d.name, d.type, d.location, d.status, d.serial_number, d.mac_address, d.ip_address, d.assignee, d.completed_at, d.notes,
-       cc.status AS commissioned, cc.updated_at AS commissioned_at, cc.notes AS commissioning_notes
+    `SELECT ${siteLabel("z")} AS zone, d.name, d.type, d.location, d.status, d.serial_number, d.mac_address, d.ip_address, d.assignee, d.completed_at, d.notes
      FROM install_devices d JOIN install_zones z ON z.id = d.zone_id
-     LEFT JOIN LATERAL (SELECT status, updated_at, notes FROM commissioning_checklists c WHERE c.device_id = d.id::text ORDER BY c.updated_at DESC LIMIT 1) cc ON TRUE
      WHERE z.project_id = $1 ORDER BY z.sort_order, z.name, d.name`, [projectId]
   )).rows;
 }
 
 const deviceList: ExportDef = {
-  key: "devices", label: "Device and install list", description: "Site, device, status, serial, installed by and date, commissioned.", format: "xlsx",
+  key: "devices", label: "Device and install list", description: "Site, device, status, serial, installed by and date.", format: "xlsx",
   async build(ctx) {
     const p = await projectFor(ctx);
     const rows = (await deviceRows(p.id)).map((d) => ({
       zone: d.zone, name: d.name, type: d.type, location: d.location, status: label(STATUS_LABELS, d.status), serial: d.serial_number, mac: d.mac_address, ip: d.ip_address,
-      installedBy: d.completed_at ? d.assignee : "", installedAt: d.completed_at, commissioned: d.commissioned ? label(STATUS_LABELS, d.commissioned) : "", commissionedAt: d.commissioned === "pass" ? d.commissioned_at : null,
+      installedBy: d.completed_at ? d.assignee : "", installedAt: d.completed_at,
     }));
     const buffer = await buildXlsx({ clientLogo: await projectClientLogo(p.id), title: `${p.name} — Devices`, subtitle: [p.client], sheets: [{ name: "Devices", rows, columns: [
       { header: "Site", key: "zone", width: 20 }, { header: "Device", key: "name", width: 26 }, { header: "Type", key: "type", width: 16 }, { header: "Location", key: "location", width: 22 },
       { header: "Status", key: "status", width: 13 }, { header: "Serial", key: "serial", width: 18 }, { header: "MAC", key: "mac", width: 18 }, { header: "IP", key: "ip", width: 15 },
       { header: "Installed by", key: "installedBy", width: 15 }, { header: "Installed", key: "installedAt", type: "date", width: 13 },
-      { header: "Commissioned", key: "commissioned", width: 14 }, { header: "Commissioned on", key: "commissionedAt", type: "date", width: 16 },
     ] }] });
-    return { buffer, filename: `${safeFile(p.name)} - Devices.xlsx`, projectId: p.id };
-  },
-};
-
-async function commissioningData(ctx: Ctx) {
-  const p = await projectFor(ctx);
-  const rows = (await pool.query(
-    `SELECT device_name, location, status, notes, updated_at FROM commissioning_checklists WHERE project_id = $1 ORDER BY device_name`, [p.id]
-  )).rows;
-  const count = (s: string) => rows.filter((r) => r.status === s).length;
-  return { p, rows, summary: `${rows.length} devices: ${count("pass")} passed, ${count("fail")} failed, ${count("pending")} pending` };
-}
-
-const commissioningXlsx: ExportDef = {
-  key: "commissioning-xlsx", label: "Commissioning results (Excel)", description: "Each device's commissioning result and notes.", format: "xlsx",
-  async build(ctx) {
-    const { p, rows, summary } = await commissioningData(ctx);
-    const buffer = await buildXlsx({ clientLogo: await projectClientLogo(p.id), title: `${p.name} — Commissioning`, subtitle: [p.client, summary], sheets: [{ name: "Commissioning", rows: rows.map((r) => ({ ...r, status: label(STATUS_LABELS, r.status) })), columns: [
-      { header: "Device", key: "device_name", width: 28 }, { header: "Location", key: "location", width: 24 }, { header: "Result", key: "status", width: 11 },
-      { header: "Notes", key: "notes", width: 50 }, { header: "Updated", key: "updated_at", type: "datetime", width: 20 },
-    ] }] });
-    return { buffer, filename: `${safeFile(p.name)} - Commissioning.xlsx`, projectId: p.id };
-  },
-};
-
-const commissioningPdf: ExportDef = {
-  key: "commissioning-pdf", label: "Commissioning results (PDF)", description: "Each device's commissioning result and notes.", format: "pdf",
-  async build(ctx) {
-    const { p, rows, summary } = await commissioningData(ctx);
-    const buffer = await buildPdf({ clientLogo: await projectClientLogo(p.id), title: `${p.name} — Commissioning results`, subtitle: [p.client, summary], blocks: [
-      { kind: "table", empty: "No commissioning checks yet.", table: {
-        columns: [{ header: "Device", width: 26 }, { header: "Location", width: 20 }, { header: "Result", width: 10, align: "center" }, { header: "Notes", width: 32 }, { header: "Updated", width: 14 }],
-        rows: rows.map((r) => [r.device_name, r.location || "", label(STATUS_LABELS, r.status).toUpperCase(), r.notes || "", fmtDay(r.updated_at)]),
-      } },
-    ] });
-    return { buffer, filename: `${safeFile(p.name)} - Commissioning.pdf`, projectId: p.id };
+    return { buffer, filename: await projectFile(p.id, "Device and install list", "xlsx"), projectId: p.id };
   },
 };
 
 // Every order on this project with its items. Supplier and costs are for admins only.
 const projectProcurement: ExportDef = {
-  key: "procurement-project", label: "Procurement", description: "This project's orders and items: stage, ETA, late orders and costs.", format: "xlsx",
+  key: "procurement-project", label: "Procurement", description: "This project's orders and items: stage, ETA and costs.", format: "xlsx",
   async build(ctx) {
     const p = await projectFor(ctx);
-    const now = today();
     const orders = (await pool.query(
       `SELECT po.id, po.po_number, po.supplier, po.stage, po.ordered_date, po.expected_arrival, po.received_at, po.carrier, po.tracking_number, po.notes,
          COALESCE(po.shipping_cost, 0) AS shipping, COALESCE(po.other_costs, 0) AS other,
@@ -184,7 +150,6 @@ const projectProcurement: ExportDef = {
        FROM purchase_orders po WHERE po.project_id = $1 ORDER BY po.expected_arrival NULLS LAST, po.created_at`, [p.id]
     )).rows.map((o) => ({
       ...o, po_number: o.po_number || "—", stage: label(PO_STAGE_LABELS, o.stage),
-      late: isLate({ stage: o.stage as PoStage, expectedArrival: isoDay(o.expected_arrival) || null }, now) ? "Late" : "",
       shipping: Number(o.shipping), other: Number(o.other), items_cost: Number(o.items_cost), total: Number(o.shipping) + Number(o.other) + Number(o.items_cost),
     }));
     const poNumber = new Map(orders.map((o) => [o.id, o.po_number]));
@@ -193,12 +158,11 @@ const projectProcurement: ExportDef = {
        WHERE po.project_id = $1 ORDER BY po.expected_arrival NULLS LAST, po.created_at, i.sort_order`, [p.id]
     )).rows.map((i) => ({ ...i, po_number: poNumber.get(i.order_id), unit_cost: i.unit_cost == null ? null : Number(i.unit_cost), line: i.unit_cost == null ? null : Number(i.unit_cost) * i.quantity }));
     const admin = !ctx.tech;
-    const late = orders.filter((o) => o.late).length;
-    const buffer = await buildXlsx({ clientLogo: await projectClientLogo(p.id), title: `${p.name} — Procurement`, subtitle: [p.client, `${orders.length} order${orders.length === 1 ? "" : "s"}, ${late} late`], sheets: [
+    const buffer = await buildXlsx({ clientLogo: await projectClientLogo(p.id), title: `${p.name} — Procurement`, subtitle: [p.client, `${orders.length} order${orders.length === 1 ? "" : "s"}`], sheets: [
       { name: "Orders", rows: orders, columns: [
         { header: "PO number", key: "po_number", width: 14 }, ...(admin ? [{ header: "Supplier", key: "supplier", width: 20 }] : []),
         { header: "Stage", key: "stage", width: 18 }, { header: "Ordered", key: "ordered_date", type: "date" as const, width: 13 },
-        { header: "ETA", key: "expected_arrival", type: "date" as const, width: 13 }, { header: "Late", key: "late", width: 8 }, { header: "Received", key: "received_at", type: "date" as const, width: 13 },
+        { header: "ETA", key: "expected_arrival", type: "date" as const, width: 13 }, { header: "Received", key: "received_at", type: "date" as const, width: 13 },
         { header: "Carrier", key: "carrier", width: 10 }, { header: "Tracking", key: "tracking_number", width: 20 },
         ...(admin ? [{ header: "Items cost", key: "items_cost", type: "money" as const, width: 13 }, { header: "Shipping", key: "shipping", type: "money" as const, width: 12 },
           { header: "Other costs", key: "other", type: "money" as const, width: 12 }, { header: "Order total", key: "total", type: "money" as const, width: 14 }] : []),
@@ -210,7 +174,7 @@ const projectProcurement: ExportDef = {
         { header: "Received", key: "received_at", type: "date" as const, width: 13 },
       ] },
     ] });
-    return { buffer, filename: `${safeFile(p.name)} - Procurement.xlsx`, projectId: p.id };
+    return { buffer, filename: await projectFile(p.id, "Procurement", "xlsx"), projectId: p.id };
   },
 };
 
@@ -234,11 +198,12 @@ const projectTasks: ExportDef = {
       { header: "Due", key: "due_date", type: "date", width: 13 }, { header: "Overdue", key: "overdue", width: 10 }, { header: "Days overdue", key: "overdueDays", type: "number", width: 13 },
       { header: "Completed", key: "completed_at", type: "date", width: 13 }, { header: "Created", key: "created_at", type: "date", width: 13 }, { header: "Details", key: "description", width: 44 },
     ] }] });
-    return { buffer, filename: `${safeFile(p.name)} - Tasks.xlsx`, projectId: p.id };
+    return { buffer, filename: await projectFile(p.id, "Tasks", "xlsx"), projectId: p.id };
   },
 };
 
-export const EXPORTS: ExportDef[] = [projectStatus, deviceList, commissioningXlsx, commissioningPdf, projectProcurement, projectTasks];
+// INT-22: the Commissioning results exports are gone (Pass/Fail was removed, EEST-045).
+export const EXPORTS: ExportDef[] = [projectStatus, deviceList, projectProcurement, projectTasks];
 
 export async function runExport(req: Request, key: string): Promise<ExportResult> {
   const def = EXPORTS.find((e) => e.key === key);

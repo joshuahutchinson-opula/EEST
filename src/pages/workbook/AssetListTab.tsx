@@ -7,13 +7,14 @@ import { useAutoTutorial } from "../../lib/contexts";
 import { downloadCSV } from "../../lib/utils";
 import { recalcLineItem } from "./shared";
 import type { AssetListItem, QuoteCategory, SystemType, TutorialStep } from "../../types";
+import { buildFileName, projectFileName } from "../../lib/fileNames";
 
 export const ASSET_LIST_STEPS: TutorialStep[] = [
   { target: "wb-al-toggle", title: "Internal / Client View", description: "Toggle Client View to hide cost, markup, and profit columns — exactly what a client should see. Client View can be exported as a CSV." },
   { target: "wb-al-assets-table", title: "Line Items", description: "Every line item in this system's quote: rows synced from the project's Equipment list (labelled Asset, kept in sync automatically) and rows added by hand in the Workbook (labelled Manual)." },
 ];
 
-export function AssetListTab({ quoteCategories, fmt, systemFilter, onSystemFilterChange, exportName }: { quoteCategories: QuoteCategory[]; fmt: (n: number, compact?: boolean) => string; systemFilter: SystemType; onSystemFilterChange: (s: SystemType) => void; exportName: string; }) {
+export function AssetListTab({ quoteCategories, fmt, systemFilter, onSystemFilterChange, exportName, projectId }: { projectId?: string; quoteCategories: QuoteCategory[]; fmt: (n: number, compact?: boolean) => string; systemFilter: SystemType; onSystemFilterChange: (s: SystemType) => void; exportName: string; }) {
   useAutoTutorial("workbook.asset-list", ASSET_LIST_STEPS);
   const [clientExportMode, setClientExportMode] = useState(false);
 
@@ -33,11 +34,12 @@ export function AssetListTab({ quoteCategories, fmt, systemFilter, onSystemFilte
   }, [filteredCategories]);
   const assetCount = items.filter(i => i.isProjectAsset).length;
 
-  const exportClientView = () => {
+  const exportClientView = async () => {
     const money = (usd: number) => usd.toFixed(2);
     const rows = [["Item", "Section", "Qty", "Unit price (USD)", "Total (USD)"], ...items.map(i => [i.item, i.sourceCategory || "", String(i.qty), money(i.sell), money(i.total)])];
     rows.push(["Total", "", "", "", money(items.reduce((s, i) => s + i.total, 0))]);
-    downloadCSV(`${exportName.replace(/\s+/g, "-")}-${systemFilter}-client-asset-list.csv`, rows);
+    const what = `Client asset list${systemFilter ? ` (${systemFilter})` : ""}`;
+    downloadCSV(projectId ? await projectFileName(projectId, { what, ext: "csv" }) : buildFileName({ what, subject: exportName, ext: "csv" }), rows);
   };
 
   const th = "px-3 py-2.5 text-muted text-label font-extrabold uppercase tracking-widest";

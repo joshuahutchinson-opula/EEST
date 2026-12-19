@@ -63,7 +63,7 @@ router.get("/projects/:projectId/handover/:kind(pdf|zip)", requireAdmin, async (
     if (!f) return res.status(404).json({ error: "There's no handover pack yet" });
     res.type(path.extname(f.filename));
     res.setHeader("X-Content-Type-Options", "nosniff");
-    res.setHeader("Content-Disposition", kind === "pdf" && req.query.download !== "1" ? `inline; filename="${f.filename.replace(/[^\x20-\x7e]/g, "-").replace(/["\\]/g, "")}"` : contentDisposition(f.filename));
+    res.setHeader("Content-Disposition", contentDisposition(f.filename, kind === "pdf" && req.query.download !== "1"));
     if (!(await sendStoredFile(f.url, res)) && !res.headersSent) res.status(404).json({ error: "File not found" });
   } catch (err) {
     console.error("GET /projects/:id/handover/file error:", err);

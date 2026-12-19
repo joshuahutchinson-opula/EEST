@@ -144,7 +144,7 @@ router.get("/client/projects/:id", onlyRole("client"), async (req: Request, res:
       id: p.id, name: p.name, location: p.location || "", stage: p.project_stage, dueDate: p.due_date, summary: p.summary || "",
       progress: progress.get(p.id),
       photos: photos.rows.flatMap((d) => signFileUrls(d.installed_photos).map((url) => ({ url, device: d.name, zone: d.zone, at: d.completed_at }))).slice(0, 60),
-      documents: docs.rows.map((d) => ({ id: d.id, filename: d.filename, fileUrl: signFileUrl(d.file_url), fileType: d.file_type, fileSize: d.file_size, createdAt: d.created_at })),
+      documents: docs.rows.map((d) => ({ id: d.id, filename: d.filename, fileUrl: signFileUrl(d.file_url, d.filename), fileType: d.file_type, fileSize: d.file_size, createdAt: d.created_at })),
       changeOrders: cos.rows.map((c) => ({ id: c.id, title: c.title, description: c.description || "", status: c.status, createdAt: c.created_at, decidedAt: c.status === "submitted" ? null : c.approved_at || c.updated_at, signerName: c.signer_name || undefined, note: c.client_decision_note || undefined })),
       procurement: orders.map(({ projectId: _p, ...o }) => o),
       supportTasks: tasks.rows.map((t) => ({ id: t.id, title: t.title, status: t.status, dueDate: t.due_date, createdAt: t.created_at, completedAt: t.completed_at, requestedBy: t.cams_requester || null })),
@@ -256,7 +256,7 @@ router.get("/contractor/home", onlyRole("contractor"), async (req: Request, res:
       ],
       projects: projects.rows.map((r) => ({ id: r.id, name: r.name, site: r.location || "", stage: r.project_stage, dueDate: r.due_date, onSiteStart: r.on_site_start, onSiteFinish: r.on_site_finish, devices: r.devices, installed: r.installed })),
       thisWeek: later.rows.map((t) => ({ id: t.id, title: t.title, projectId: t.project_id, projectName: t.project_name, dueDate: t.due_date })),
-      recentPaperwork: uploaded.rows.map((d) => ({ id: d.id, filename: d.filename, fileUrl: signFileUrl(d.file_url), projectId: d.project_id, projectName: d.project_name, createdAt: d.created_at })),
+      recentPaperwork: uploaded.rows.map((d) => ({ id: d.id, filename: d.filename, fileUrl: signFileUrl(d.file_url, d.filename), projectId: d.project_id, projectName: d.project_name, createdAt: d.created_at })),
     });
   } catch (err) {
     sendError(res, err, "Failed to load your home page", "GET /portal/contractor/home");
@@ -293,7 +293,7 @@ router.get("/contractor/paperwork", onlyRole("contractor"), async (req: Request,
     ]);
     res.json({
       requests: asks.rows.map(mapPaperworkRequest),
-      documents: docs.rows.map((d) => ({ id: d.id, filename: d.filename, fileUrl: signFileUrl(d.file_url), fileType: d.file_type, uploadedBy: d.uploaded_by, createdAt: d.created_at, projectId: d.project_id, projectName: d.project_name })),
+      documents: docs.rows.map((d) => ({ id: d.id, filename: d.filename, fileUrl: signFileUrl(d.file_url, d.filename), fileType: d.file_type, uploadedBy: d.uploaded_by, createdAt: d.created_at, projectId: d.project_id, projectName: d.project_name })),
     });
   } catch (err) {
     sendError(res, err, "Failed to load your paperwork", "GET /portal/contractor/paperwork");
@@ -345,7 +345,7 @@ router.get("/contractor/projects/:id", onlyRole("contractor"), async (req: Reque
       id: p.id, name: p.name, site: p.location || "", stage: p.project_stage, dueDate: p.due_date, onSiteStart: p.on_site_start, onSiteFinish: p.on_site_finish, lead: p.assignee_name || null,
       devices: devices.rows.map((d) => ({ id: d.id, name: d.name, type: d.type, location: d.location || "", zone: d.zone, status: d.status, photos: signFileUrls(d.installed_photos) })),
       tasks: tasks.rows.map((t) => ({ id: t.id, title: t.title, description: t.description || "", status: t.status, priority: t.priority, dueDate: t.due_date, overdue: t.status !== "complete" && t.overdue === true })),
-      documents: docs.rows.map((d) => ({ id: d.id, filename: d.filename, fileUrl: signFileUrl(d.file_url), fileType: d.file_type, fileSize: d.file_size, uploadedBy: d.uploaded_by, createdAt: d.created_at })),
+      documents: docs.rows.map((d) => ({ id: d.id, filename: d.filename, fileUrl: signFileUrl(d.file_url, d.filename), fileType: d.file_type, fileSize: d.file_size, uploadedBy: d.uploaded_by, createdAt: d.created_at })),
       paperworkRequests: asks.rows.map(mapPaperworkRequest),
     });
   } catch (err) {
@@ -455,7 +455,7 @@ router.post("/contractor/projects/:id/documents", onlyRole("contractor"), docume
     )).rows[0];
     if (ask) await pool.query(`UPDATE contractor_paperwork_requests SET fulfilled_at = NOW(), document_id = $2 WHERE id = $1`, [ask.id, row.id]);
     await audit(p.id, "Document uploaded", `${actor} uploaded ${req.file.originalname}${ask ? ` for "${ask.title}"` : ""}`, u, actor);
-    res.status(201).json({ id: row.id, filename: row.filename, fileUrl: signFileUrl(row.file_url), fileType: row.file_type, fileSize: row.file_size, uploadedBy: row.uploaded_by, createdAt: row.created_at });
+    res.status(201).json({ id: row.id, filename: row.filename, fileUrl: signFileUrl(row.file_url, row.filename), fileType: row.file_type, fileSize: row.file_size, uploadedBy: row.uploaded_by, createdAt: row.created_at });
   } catch (err) {
     discard(req);
     sendError(res, err, "Failed to upload", "POST /portal/contractor/projects/:id/documents");

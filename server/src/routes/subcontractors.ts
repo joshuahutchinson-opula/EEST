@@ -4,11 +4,11 @@ import { isTech, requireAdmin, requireProjectAccess, sessionUserName } from "../
 import { signFileUrl, toStoredFileUrl } from "../lib/uploads";
 import { notifyContractorAddedToProject, portalUrl } from "../lib/portal";
 
-const withSignedDocs = (row: any) => ({ ...row, documents: (row.documents || []).map((d: any) => ({ ...d, fileUrl: signFileUrl(d.fileUrl) })) });
+const withSignedDocs = (row: any) => ({ ...row, documents: (row.documents || []).map((d: any) => ({ ...d, fileUrl: signFileUrl(d.fileUrl, d.filename) })) });
 
 const mapAsk = (a: any) => ({
   id: a.id, title: a.title, note: a.note || "", requestedBy: a.requested_by || null, requestedAt: a.created_at, fulfilledAt: a.fulfilled_at || null,
-  document: a.file_url ? { filename: a.filename, fileUrl: signFileUrl(a.file_url) } : null,
+  document: a.file_url ? { filename: a.filename, fileUrl: signFileUrl(a.file_url, a.filename) } : null,
 });
 
 const router = Router();

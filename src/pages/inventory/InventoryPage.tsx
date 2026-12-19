@@ -17,6 +17,7 @@ import { ItemFormModal } from "./ItemFormModal";
 import { ListManagerModal } from "./ListManagerModal";
 import { countsInWords, groupOf, isLowStock, itemPhoto, itemTitle, productCounts, productKey, productTitle, STATUS_GROUPS, type StatusGroup, UNIT_STATUS_META, whereLabel } from "./shared";
 import { themed } from "../../lib/contrast";
+import { buildFileName } from "../../lib/fileNames";
 
 export const INVENTORY_STEPS: TutorialStep[] = [
   { target: "inv-tabs", title: "Where Everything Is", description: "Available is on the shelf, In use is assigned to or installed at a project, Needs attention is defective, being repaired or waiting to go back, and Gone is returned to the supplier or retired. Each tab shows its count." },
@@ -146,7 +147,8 @@ export function InventoryPage({ navigate }: { navigate: (p: Page) => void }) {
       if (!tech) row.push(i.purchaseCost == null ? "" : i.purchaseCost.toFixed(2));
       return row;
     });
-    downloadCSV(`inventory-${new Date().toISOString().slice(0, 10)}.csv`, [header, ...rows]);
+    const filtered = !!search.trim() || tab !== "all" || locationFilter !== "all" || extraFilters > 0;
+    downloadCSV(buildFileName({ what: "Inventory", filtered, ext: "csv" }), [header, ...rows]);
   };
 
   if (loading) return (<div className="px-3 md:px-5 py-4 md:py-6 space-y-4"><Skeleton className="h-10 w-48" /><Skeleton className="h-24 rounded-2xl" /><Skeleton className="h-64 rounded-2xl" /></div>);

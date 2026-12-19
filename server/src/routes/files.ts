@@ -27,9 +27,10 @@ router.get("/*", async (req: Request, res: Response) => {
   res.setHeader("Cache-Control", "private, max-age=600");
   res.type(path.extname(rel) || "bin");
   if (!inline) res.attachment(path.basename(rel));
-  // INT-14: a download name (the Handover Pack's), saved under it instead of the stored name.
+  // INT-14 / INT-22: the name it's saved under instead of the stored one (an uploaded file's original
+  // name, the Handover Pack's name). PDFs and images still open in the browser.
   const name = typeof req.query.name === "string" ? req.query.name.trim().slice(0, 200) : "";
-  if (name) res.setHeader("Content-Disposition", contentDisposition(name));
+  if (name) res.setHeader("Content-Disposition", contentDisposition(name, inline));
   // From SharePoint when the file was moved there (F28), else from the volume.
   try {
     if (!(await sendStoredFile(`/uploads/${rel}`, res)) && !res.headersSent) res.status(404).json({ error: "File not found" });

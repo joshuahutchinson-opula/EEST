@@ -16,6 +16,7 @@ import { actionLabel } from "../inventory/shared";
 import type { AssetCategory, CatalogDevice, EquipmentList, EquipmentRow, EquipmentStatus, InstallZone, InventoryTransaction, ProjectAsset, PurchaseOrder, PurchaseOrderItem, SystemType, TutorialStep } from "../../types";
 import { AddAssetModal, type AddAssetResult } from "./AddAssetModal";
 import { themed } from "../../lib/contrast";
+import { projectFileName } from "../../lib/fileNames";
 
 // Device Library categories offered for each asset category, and each asset's install device type,
 // come from the one category mapping shared with the server (server/src/lib/categories.ts).
@@ -185,13 +186,14 @@ export function ProjectAssetsTab({ projectId, projectName }: { projectId: string
   }, [assets, rowOf, filter, search, storeDevices]);
 
   const exportRows = () => assets.map(a => ({ category: ASSET_CATEGORY_LABELS[a.category], item: describeAsset(a, storeDevices), qty: a.quantity, location: a.location, purpose: a.purpose }));
-  const exportCsv = () => {
+  const exportCsv = async () => {
     const rows = exportRows();
+    const filename = await projectFileName(projectId, { what: "Equipment list", ext: "csv" });
     const csv = ["Category,Item,Qty,Location,Purpose", ...rows.map(r => [r.category, r.item, r.qty, r.location, r.purpose].map(v => `"${String(v).replace(/"/g, '""')}"`).join(","))].join("\n");
     const blob = new Blob([csv], { type: "text/csv" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
-    a.href = url; a.download = `${projectName.replace(/\s+/g, "-")}-equipment-list.csv`; a.click();
+    a.href = url; a.download = filename; a.click();
     URL.revokeObjectURL(url);
   };
   const exportEquipmentSummary = async () => {

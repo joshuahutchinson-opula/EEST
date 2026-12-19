@@ -1,4 +1,5 @@
-import { contentDisposition } from "../lib/contentDisposition";
+import { contentDisposition, projectNaming } from "../lib/contentDisposition";
+import { buildFileName } from "../lib/fileNames";
 import { Router, Request, Response } from "express";
 import pool from "../db";
 import { isTech, requireAdmin, requireProjectAccess, sessionUserName } from "../lib/roles";
@@ -169,7 +170,8 @@ router.get("/:projectId/:id/docx", requireAdmin, async (req: Request, res: Respo
         createdAt: row.created_at,
       },
     });
-    const filename = `${(row.title as string).replace(/\s+/g, "-")}-change-order.docx`;
+    const naming = await projectNaming(projectId);
+    const filename = buildFileName({ client: naming.client, what: "Change order", subject: row.title, ext: "docx" });
     res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.wordprocessingml.document");
     res.setHeader("Content-Disposition", contentDisposition(filename));
     res.send(buffer);

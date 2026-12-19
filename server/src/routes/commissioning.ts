@@ -1,4 +1,5 @@
-import { contentDisposition } from "../lib/contentDisposition";
+import { contentDisposition, projectNaming } from "../lib/contentDisposition";
+import { buildFileName } from "../lib/fileNames";
 import { Router, Request, Response } from "express";
 import pool from "../db";
 import { buildCommissioningReportDocx } from "../lib/docxDocuments";
@@ -221,7 +222,8 @@ router.post("/:projectId/report", async (req: Request, res: Response) => {
       generatedAt: new Date().toISOString(),
     };
     const buffer = await buildCommissioningReportDocx(reportData);
-    const filename = `${(reportData.project?.name || "project").replace(/\s+/g, "-")}-commissioning-report.docx`;
+    const naming = await projectNaming(projectId);
+    const filename = buildFileName({ client: naming.client, what: "Commissioning report", subject: naming.project, ext: "docx" });
     res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.wordprocessingml.document");
     res.setHeader("Content-Disposition", contentDisposition(filename));
     res.send(buffer);

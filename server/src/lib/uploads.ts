@@ -64,14 +64,16 @@ function fileUrlSignature(rel: string, exp: number): string {
   return crypto.createHmac("sha256", secret).update(`file-url:${rel}:${exp}`).digest("base64url");
 }
 
-export function signFileUrl<T extends string | null | undefined>(url: T): T | string {
+// name (INT-22): the name it downloads under (an uploaded file keeps its original name; stored
+// files have generated ones).
+export function signFileUrl<T extends string | null | undefined>(url: T, name?: string | null): T | string {
   if (typeof url !== "string") return url;
   const rel = uploadRelativePath(url);
   if (!rel) return url;
   const now = Math.floor(Date.now() / 1000);
   const exp = Math.ceil((now + FILE_URL_TTL_SECONDS) / FILE_URL_BUCKET_SECONDS) * FILE_URL_BUCKET_SECONDS;
   const encoded = rel.split("/").map(encodeURIComponent).join("/");
-  return `/api/files/${encoded}?exp=${exp}&sig=${fileUrlSignature(rel, exp)}`;
+  return `/api/files/${encoded}?exp=${exp}&sig=${fileUrlSignature(rel, exp)}${name ? `&name=${encodeURIComponent(name)}` : ""}`;
 }
 
 export function signFileUrls(urls: unknown): string[] {

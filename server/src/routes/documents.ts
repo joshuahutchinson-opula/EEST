@@ -32,7 +32,7 @@ router.get("/:projectId", async (req: Request, res: Response) => {
     );
     res.json(result.rows.map(row => ({
       id: row.id, projectId: row.project_id, filename: row.filename,
-      fileUrl: signFileUrl(row.file_url), fileType: row.file_type, fileSize: row.file_size,
+      fileUrl: signFileUrl(row.file_url, row.filename), fileType: row.file_type, fileSize: row.file_size,
       uploadedBy: row.uploaded_by, createdAt: row.created_at,
       sharedWithClient: row.shared_with_client === true, contractorCompanyName: row.contractor_company_name || undefined,
       // INT-14: only plain project files can go in the handover pack.
@@ -61,7 +61,7 @@ router.post("/:projectId", documentUpload.single("file"), async (req: Request, r
     const row = result.rows[0];
     res.status(201).json({
       id: row.id, projectId: row.project_id, filename: row.filename,
-      fileUrl: signFileUrl(row.file_url), fileType: row.file_type, fileSize: row.file_size,
+      fileUrl: signFileUrl(row.file_url, row.filename), fileType: row.file_type, fileSize: row.file_size,
       uploadedBy: row.uploaded_by, createdAt: row.created_at,
     });
   } catch (err) {

@@ -1,5 +1,7 @@
 import { loadProjectWorkbook } from "./workbookData";
 import { buildSectionRows, GCT_RATE } from "./workbookTotals";
+import { projectNaming } from "./contentDisposition";
+import { buildFileName } from "./fileNames";
 
 const csvCell = (v: string | number) => {
   const s = String(v ?? "");
@@ -46,6 +48,7 @@ export async function buildQuickbooksCsv(projectId: string, quoteId: string): Pr
       "GCT", money(l.amount * GCT_RATE), "USD", money(wb.totals.subtotal), money(wb.totals.gct), money(wb.totals.total),
     ].map(csvCell).join(","));
   }
-  const filename = `${String(wb.project.name).replace(/\s+/g, "-")}-rev${wb.quote.revision}-quickbooks.csv`;
+  const naming = await projectNaming(projectId);
+  const filename = buildFileName({ client: naming.client, what: `QuickBooks invoice rev ${wb.quote.revision}`, subject: naming.project, ext: "csv" });
   return { csv: "\uFEFF" + lines.join("\r\n") + "\r\n", filename };
 }

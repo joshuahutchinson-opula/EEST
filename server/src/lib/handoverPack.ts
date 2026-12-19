@@ -12,6 +12,7 @@ import { slaRunning, ymd } from "./sla";
 import { queueCams, registerCamsSender } from "./camsSync";
 import { cams } from "./cams";
 import { camsPublicUrl } from "./camsPublicUrl";
+import { buildFileName, cleanNamePart, jamaicaDay, type NameClient } from "./fileNames";
 
 // INT-14 / INT-19: the Handover Pack for a completed project, for the client. It's one PDF per system
 // type installed (Video surveillance, Access control, Servers & network…), each standing on its own
@@ -30,7 +31,7 @@ import { camsPublicUrl } from "./camsPublicUrl";
 const SUPPORT_EMAIL = "support@e-techsystemsja.com";
 const TZ = "America/Jamaica";
 // Bump to rebuild every pack after a change to how they look.
-const PACK_VERSION = 3;
+const PACK_VERSION = 4;
 
 // "16 Dec 2026", one format throughout.
 const fmtDay = (v: unknown): string => {
@@ -566,10 +567,12 @@ function renderPdf(input: RenderInput): Promise<{ pdf: Buffer; pages: number }> 
 
 // --- Build, store ------------------------------------------------------------------------------
 
-const safe = (s: string) => String(s || "").replace(/[\\/:*?"<>|#%~&{}]+/g, "-").replace(/\s+/g, " ").trim().slice(0, 100) || "File";
-// A PDF of the pack: "Handover pack - Access control - <project>.pdf"; the ZIP of them all.
-export const packFileName = (projectName: string, what: string | "zip") =>
-  what === "zip" ? `Handover pack - ${safe(projectName)}.zip` : `Handover pack - ${safe(what)} - ${safe(projectName)}.pdf`;
+// INT-22: "KFTL - Handover pack - Access control - Warehouse CCTV upgrade - 2026-12-19.pdf" (the
+// pack's build date); the ZIP of them all: "KFTL - Handover pack - Warehouse CCTV upgrade - <date>.zip".
+export interface PackNaming { client: NameClient; project: string; day: string }
+export const packFileName = (n: PackNaming, what: string | "zip") => what === "zip"
+  ? buildFileName({ client: n.client, what: "Handover pack", subject: n.project, date: n.day, ext: "zip" })
+  : buildFileName({ client: n.client, what: `Handover pack - ${what}`, subject: n.project, date: n.day, ext: "pdf" });
 
 // One PDF of the pack, as stored (handover_packs.files).
 export interface PackFile { key: "overview" | SystemKey; title: string; filename: string; url: string; bytes: number; pages: number }
@@ -611,23 +614,25 @@ export async function buildHandoverPack(projectId: string, opts: { by?: string }
     });
     rendered.unshift({ key: "overview", title: "Project overview", ...overview });
 
-    // The ZIP: every PDF and the included documents. No photo files (they're in the PDFs).
+    // The ZIP: every PDF and the included documents (they keep their own names, after the D1, D2
+    // the pack refers to them by). No photo files (they're in the PDFs).
+    const naming: PackNaming = { client: { code: data.project.clientCode, name: data.project.clientName, demo: data.project.isDemo }, project: data.project.name, day: jamaicaDay() };
     const zip = new JSZip();
-    for (const r of rendered) zip.file(packFileName(data.project.name, r.title), r.pdf);
+    for (const r of rendered) zip.file(packFileName(naming, r.title), r.pdf);
     for (const [i, d] of data.documents.entries()) {
       const buf = await readStoredFile(d.fileUrl);
-      if (buf) zip.file(`Documents/D${i + 1} - ${safe(d.filename)}`, buf);
+      if (buf) zip.file(`Documents/D${i + 1} - ${cleanNamePart(d.filename) || "File"}`, buf);
     }
     const zipBuf = await zip.generateAsync({ type: "nodebuffer", compression: "DEFLATE", compressionOptions: { level: 6 } });
 
     const target = { projectId, folder: "Close-out" as const };
     const files: PackFile[] = [];
     for (const r of rendered) {
-      const filename = packFileName(data.project.name, r.title);
+      const filename = packFileName(naming, r.title);
       const saved = await saveGeneratedFile(r.pdf, filename, target);
       files.push({ key: r.key, title: r.title, filename, url: saved.url, bytes: r.pdf.length, pages: r.pages });
     }
-    const savedZip = await saveGeneratedFile(zipBuf, packFileName(data.project.name, "zip"), target);
+    const savedZip = await saveGeneratedFile(zipBuf, packFileName(naming, "zip"), target);
     const pdfBytes = files.reduce((n, f) => n + f.bytes, 0);
     const pages = files.reduce((n, f) => n + f.pages, 0);
     const photosUsed = data.sites.reduce((n, s) => n + s.devices.reduce((m, d) => m + d.photos.filter((u) => small.has(u)).length, 0), 0);
@@ -669,10 +674,10 @@ export interface HandoverStatus {
 }
 
 // The pack's PDFs as stored; a pack from before INT-19 has its single PDF as the overview.
-function packFiles(h: { files?: unknown; pdf_url?: string | null; pdf_bytes?: number | null; pages?: number | null } | null | undefined, projectName = ""): PackFile[] {
+function packFiles(h: { files?: unknown; pdf_url?: string | null; pdf_bytes?: number | null; pages?: number | null } | null | undefined): PackFile[] {
   if (!h) return [];
   if (Array.isArray(h.files) && h.files.length) return (h.files as PackFile[]).filter((f) => f && typeof f.url === "string");
-  return h.pdf_url ? [{ key: "overview", title: "Project overview", filename: packFileName(projectName, "Project overview"), url: h.pdf_url, bytes: Number(h.pdf_bytes) || 0, pages: Number(h.pages) || 0 }] : [];
+  return h.pdf_url ? [{ key: "overview", title: "Project overview", filename: "", url: h.pdf_url, bytes: Number(h.pdf_bytes) || 0, pages: Number(h.pages) || 0 }] : [];
 }
 const fileSummary = (files: PackFile[]) => files.map((f) => ({ key: f.key, title: f.title, pages: f.pages, bytes: f.bytes }));
 
@@ -787,10 +792,14 @@ export async function clientHandover(projectId: string): Promise<{ builtAt: stri
 // One of the pack's files: a PDF by its key ("overview" when none is given), or the ZIP of them all.
 export async function handoverFileUrl(projectId: string, kind: "pdf" | "zip", releasedOnly: boolean, fileKey?: string | null): Promise<{ url: string; filename: string } | null> {
   const h = (await pool.query(
-    `SELECT h.pdf_url, h.zip_url, h.pdf_bytes, h.pages, h.files, p.name FROM handover_packs h JOIN projects p ON p.id = h.project_id WHERE h.project_id::text = $1 ${releasedOnly ? "AND h.released" : ""}`, [projectId])).rows[0];
+    `SELECT h.pdf_url, h.zip_url, h.pdf_bytes, h.pages, h.files, h.built_at, p.name, p.is_demo, c.code, COALESCE(c.name, p.client) AS client_name, COALESCE(c.is_demo, FALSE) AS client_demo
+     FROM handover_packs h JOIN projects p ON p.id = h.project_id LEFT JOIN clients c ON c.id = p.client_id
+     WHERE h.project_id::text = $1 ${releasedOnly ? "AND h.released" : ""}`, [projectId])).rows[0];
   if (!h) return null;
-  if (kind === "zip") return h.zip_url ? { url: h.zip_url, filename: packFileName(h.name, "zip") } : null;
-  const files = packFiles(h, h.name);
+  // Named by the rule at download time (packs built before INT-22 had other names).
+  const naming: PackNaming = { client: { code: h.code, name: h.client_name, demo: !!(h.is_demo || h.client_demo) }, project: h.name, day: jamaicaDay(h.built_at ? new Date(h.built_at) : new Date()) };
+  if (kind === "zip") return h.zip_url ? { url: h.zip_url, filename: packFileName(naming, "zip") } : null;
+  const files = packFiles(h);
   const f = files.find((x) => x.key === (fileKey || "overview"));
-  return f ? { url: f.url, filename: f.filename } : null;
+  return f ? { url: f.url, filename: packFileName(naming, f.title) } : null;
 }

@@ -376,7 +376,7 @@ router.get("/client/:clientId/projects/:projectId/documents/:docId", keyed, asyn
     if (!p) return;
     const d = (await pool.query(`SELECT filename, file_url FROM documents WHERE id::text = $1 AND project_id = $2 AND shared_with_client AND kind <> 'photo'`, [req.params.docId, p.id])).rows[0];
     if (!d) return res.status(404).json({ error: "Document not found" });
-    res.json({ filename: d.filename, url: signFileUrl(d.file_url) });
+    res.json({ filename: d.filename, url: signFileUrl(d.file_url, d.filename) });
   } catch (err) {
     console.error("GET /integrations/cams/client/.../documents error:", err);
     res.status(500).json({ error: "Failed to open the document" });

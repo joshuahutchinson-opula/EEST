@@ -1,4 +1,5 @@
-import { contentDisposition } from "../lib/contentDisposition";
+import { contentDisposition, projectNaming } from "../lib/contentDisposition";
+import { buildFileName } from "../lib/fileNames";
 import { Router, Request, Response } from "express";
 import type { PoolClient } from "pg";
 import pool from "../db";
@@ -60,7 +61,8 @@ router.get("/:projectId/assets/equipment-summary", async (req: Request, res: Res
       assets: assetsResult.rows,
       generatedAt: new Date().toISOString(),
     });
-    const filename = `${(projectResult.rows[0].name as string).replace(/\s+/g, "-")}-equipment-summary.docx`;
+    const naming = await projectNaming(projectId);
+    const filename = buildFileName({ client: naming.client, what: "Equipment summary", subject: naming.project, ext: "docx" });
     res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.wordprocessingml.document");
     res.setHeader("Content-Disposition", contentDisposition(filename));
     res.send(buffer);

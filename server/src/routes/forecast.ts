@@ -8,6 +8,8 @@ import { logProjectAudit } from "../lib/audit";
 import { isTeamName } from "../lib/team";
 import { TEAM_MEMBERS } from "../lib/teamMembers";
 import { MONTHS } from "../lib/forecastMath";
+import { contentDisposition } from "../lib/contentDisposition";
+import { buildFileName } from "../lib/fileNames";
 
 // The Forecast sub-tab of the Pipeline (F30): the "Lead Data" sheet, one row per sales deal, edited
 // in place. Admin only — technicians, contractors and clients never reach these routes.
@@ -43,7 +45,7 @@ router.get("/export", async (req: Request, res: Response) => {
     const rows = await loadForecast(year, demoClause(req, "p.is_demo"));
     const buffer = await buildForecastXlsx(rows, year);
     res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
-    res.setHeader("Content-Disposition", `attachment; filename="E-Tech_Sales_Forecast-${year}.xlsx"`);
+    res.setHeader("Content-Disposition", contentDisposition(buildFileName({ what: `Sales forecast ${year}`, ext: "xlsx" })));
     res.send(buffer);
   } catch (err) {
     console.error("GET /forecast/export error:", err);
