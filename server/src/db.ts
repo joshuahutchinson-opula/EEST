@@ -1372,6 +1372,9 @@ export async function initDB() {
       )
     `);
 
+    // INT-19: the pack's PDFs (Project overview and one per system): [{ key, title, filename, url, bytes, pages }].
+    await client.query(`ALTER TABLE handover_packs ADD COLUMN IF NOT EXISTS files JSONB`);
+
     await backfillTeamNames(client);
     await backfillAssetDevices(client);
 

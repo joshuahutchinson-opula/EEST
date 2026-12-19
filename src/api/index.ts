@@ -120,7 +120,7 @@ export const API = {
     status: (projectId: string) => apiFetch<HandoverStatus>(`/projects/${projectId}/handover`),
     build: (projectId: string) => apiFetch<HandoverStatus>(`/projects/${projectId}/handover/build`, { method: "POST" }),
     setReleased: (projectId: string, released: boolean) => apiFetch<HandoverStatus>(`/projects/${projectId}/handover`, { method: "PATCH", body: JSON.stringify({ released }) }),
-    file: (projectId: string, kind: "pdf" | "zip") => apiFetchBlob(`/projects/${projectId}/handover/${kind}?download=1`),
+    file: (projectId: string, kind: "pdf" | "zip", fileKey?: string) => apiFetchBlob(`/projects/${projectId}/handover/${kind}?download=1${fileKey ? `&file=${encodeURIComponent(fileKey)}` : ""}`),
   },
   quotes: {
     list: () => apiFetch<Quote[]>("/quotes"),

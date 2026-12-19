@@ -209,6 +209,8 @@ export interface HandoverStatus {
   complete: boolean; isDemo: boolean; auto: boolean; building: boolean; exists: boolean; released: boolean;
   builtAt: string | null; firstBuiltAt: string | null; pages: number | null; pdfBytes: number | null; zipBytes: number | null; photos: number | null;
   error: string | null; stale: boolean; emailedAt: string | null;
+  // INT-19: the pack's PDFs (Project overview first, then one per system installed).
+  files: { key: string; title: string; pages: number; bytes: number }[];
 }
 
 // GET /api/dashboard/ops (server/src/routes/dashboard.ts).

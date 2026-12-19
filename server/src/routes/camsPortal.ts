@@ -383,15 +383,16 @@ router.get("/client/:clientId/projects/:projectId/documents/:docId", keyed, asyn
   }
 });
 
-// GET /api/integrations/cams/client/:clientId/projects/:projectId/handover/pdf|zip — INT-14: a
-// short-lived signed link to the released Handover Pack (CAMS checks the user may see its sites).
+// GET /api/integrations/cams/client/:clientId/projects/:projectId/handover/pdf|zip[?file=<key>] —
+// INT-14: a short-lived signed link to the released Handover Pack: one of its PDFs (the Project
+// overview, or a system's by key; INT-19) or the ZIP of them all. CAMS checks the user may see its sites.
 router.get("/client/:clientId/projects/:projectId/handover/:kind(pdf|zip)", keyed, async (req: Request, res: Response) => {
   try {
     const c = await clientOf(req, res);
     if (!c) return;
     const p = await projectOf(req, res, c.id);
     if (!p) return;
-    const f = p.project_stage === "complete" ? await handoverFileUrl(p.id, req.params.kind as "pdf" | "zip", true) : null;
+    const f = p.project_stage === "complete" ? await handoverFileUrl(p.id, req.params.kind as "pdf" | "zip", true, typeof req.query.file === "string" ? req.query.file : null) : null;
     const h = f ? await clientHandover(p.id) : null;
     if (!f || !h) return res.status(404).json({ error: "The handover pack isn't available" });
     const signed = signFileUrl(f.url);

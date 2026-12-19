@@ -13,10 +13,13 @@ import { queueCams, registerCamsSender } from "./camsSync";
 import { cams } from "./cams";
 import { camsPublicUrl } from "./camsPublicUrl";
 
-// INT-14: the Handover Pack for a completed project — a client-facing PDF and a ZIP (the photos at
-// full size and the documents staff marked "Include in handover"). Everything in it is picked field
-// by field: never money, ever (not even a change order whose cost was shown to the client; INT-18),
-// internal files, suppliers, orders, notes, camera logins or contractor names.
+// INT-14 / INT-19: the Handover Pack for a completed project, for the client. It's one PDF per system
+// type installed (Video surveillance, Access control, Servers & network…), each standing on its own
+// with the as-installed photos beside their devices, plus a Project overview PDF; and a ZIP of those
+// PDFs with the documents staff marked "Include in handover" (no separate photo files). Everything
+// in it is picked field by field: never money, ever (not even a change order whose cost was shown to
+// the client; INT-18), internal files, suppliers, orders, notes, camera logins or contractor names.
+// Anything with no data is left out entirely, never shown blank.
 //
 // Built automatically when a project becomes Complete and rebuilt when what's in it changes (a
 // fingerprint of the contents is compared every few minutes); demo projects only when an admin asks.
@@ -27,7 +30,7 @@ import { camsPublicUrl } from "./camsPublicUrl";
 const SUPPORT_EMAIL = "support@e-techsystemsja.com";
 const TZ = "America/Jamaica";
 // Bump to rebuild every pack after a change to how they look.
-const PACK_VERSION = 2;
+const PACK_VERSION = 3;
 
 // "16 Dec 2026", one format throughout.
 const fmtDay = (v: unknown): string => {
@@ -42,10 +45,57 @@ const fmtAt = (v: unknown): string => {
 };
 const dayOfAt = (v: unknown): string | null => (v ? new Date(String(v instanceof Date ? v.toISOString() : v)).toLocaleDateString("en-CA", { timeZone: TZ }) : null);
 
+// --- Systems -----------------------------------------------------------------------------------
+// The system a device belongs to, from the categories Operations Center already has: its Device
+// Library category, else its install type and Project Asset category, with the device's name and
+// model to tell intrusion and software apart. A recorder/NVR is always Video surveillance.
+
+export type SystemKey = "vms" | "access" | "network" | "intercom" | "intrusion" | "software" | "other";
+export const SYSTEMS: { key: SystemKey; title: string }[] = [
+  { key: "vms", title: "Video surveillance (VMS)" },
+  { key: "access", title: "Access control" },
+  { key: "network", title: "Servers & network" },
+  { key: "intercom", title: "Intercom" },
+  { key: "intrusion", title: "Intrusion" },
+  { key: "software", title: "Software" },
+  { key: "other", title: "Other" },
+];
+const systemTitle = (k: SystemKey) => SYSTEMS.find((s) => s.key === k)!.title;
+
+const RECORDER = /\b(nvr|dvr|recorders?|vms|video management)\b/i;
+const DOOR_PART = /\b(doors?|readers?|card readers?|controllers?|mag ?locks?|locks?|electric strikes?|strikes?|rex|request[- ]to[- ]exit|exit buttons?|push[- ]to[- ]exit|door (contacts?|position (switch|sensor)e?s?)|access control)\b/i;
+const INTRUSION = /\b(intrusion|alarm|keypads?|pir|motion (detector|sensor)s?|sirens?|strobes?|glass ?break|panic buttons?|smoke detectors?|beam detectors?)\b/i;
+const NETWORK = /\b(servers?|switch(es)?|routers?|firewalls?|access points?|wireless bridges?|media converters?|poe injectors?|network|storage|nas|disk arrays?|raid|ups|power suppl(y|ies)|psus?|batter(y|ies)|racks?|patch panels?|workstations?)\b/i;
+const VMS_SOFTWARE = /\b(vms|video|camera|milestone|genetec|avigilon|exacq|nx witness|analytics)\b/i;
+const ACCESS_SOFTWARE = /\b(access|symmetry|amag|lenel|c[•·-]?cure|badg(e|ing))\b/i;
+
+export function systemOf(d: { type?: string | null; libCategory?: string | null; assetCategory?: string | null; name?: string | null; model?: string | null }): SystemKey {
+  const type = String(d.type || "").toLowerCase();
+  const lib = String(d.libCategory || "").toLowerCase();
+  const asset = String(d.assetCategory || "").toLowerCase();
+  const text = `${d.name || ""} ${d.model || ""}`;
+  if (type === "nvr" || lib === "nvr" || (type !== "camera" && lib !== "camera" && RECORDER.test(text) && !/\blicen[cs]es?\b/i.test(text))) return "vms";
+  const fromLib: Partial<Record<string, SystemKey>> = {
+    camera: "vms", analytics: "vms", "access-control": "access", intercom: "intercom",
+    server: "network", switch: "network", "poe-injector": "network", "patch-panel": "network", rack: "network", ups: "network",
+  };
+  if (fromLib[lib]) return fromLib[lib]!;
+  const software = type === "software" || asset === "software" || /\b(licen[cs]es?|software|subscription)\b/i.test(text);
+  if (software) return VMS_SOFTWARE.test(text) ? "vms" : ACCESS_SOFTWARE.test(text) ? "access" : "software";
+  if (INTRUSION.test(text) && !DOOR_PART.test(text)) return "intrusion";
+  const fromType: Partial<Record<string, SystemKey>> = { camera: "vms", access: "access", door: "access", intercom: "intercom", server: "network", power: "network" };
+  if (fromType[type]) return fromType[type]!;
+  const fromAsset: Partial<Record<string, SystemKey>> = { camera: "vms", "access-control": "access", "network-hardware": "network", intercom: "intercom" };
+  if (fromAsset[asset]) return fromAsset[asset]!;
+  if (DOOR_PART.test(text)) return "access";
+  if (NETWORK.test(text)) return "network";
+  return "other";
+}
+
 // --- The contents ---------------------------------------------------------------------------
 
 interface PackDevice {
-  id: string; name: string; type: string; system: string; make: string; model: string; serial: string; mac: string; ip: string;
+  id: string; name: string; type: string; sys: SystemKey; make: string; model: string; serial: string; mac: string; ip: string;
   location: string; installedOn: string | null; warrantyEnds: string | null; photos: string[];
 }
 interface PackSite { name: string; camsZoneId: number | null; devices: PackDevice[] }
@@ -58,7 +108,7 @@ interface PackData {
   logosAt: string | null;
 }
 
-const TYPE_LABELS: Record<string, string> = { camera: "Camera", nvr: "NVR", door: "Door", reader: "Reader", controller: "Controller", switch: "Switch", other: "Other" };
+const TYPE_LABELS: Record<string, string> = { camera: "Camera", nvr: "NVR", door: "Door", reader: "Reader", controller: "Controller", switch: "Switch", access: "Access control", panel: "Equipment", power: "Power", server: "Server", intercom: "Intercom", software: "Software", other: "Other" };
 const label = (s: unknown) => { const t = String(s || "").trim(); return TYPE_LABELS[t.toLowerCase()] || (t ? t.charAt(0).toUpperCase() + t.slice(1) : ""); };
 
 async function loadPackData(projectId: string): Promise<PackData | null> {
@@ -71,7 +121,7 @@ async function loadPackData(projectId: string): Promise<PackData | null> {
     // Installed devices only (as installed), by site. No logins, notes, assignee or contractor.
     pool.query(
       `SELECT d.id, d.name, d.type, d.location, d.serial_number, d.mac_address, d.ip_address, d.warranty_expiry, d.completed_at, d.installed_photos,
-              ${siteLabel("z")} AS site, s.cams_zone_id, z.sort_order, pa.system AS asset_system, dv.system AS lib_system, dv.manufacturer, dv.model
+              ${siteLabel("z")} AS site, s.cams_zone_id, z.sort_order, pa.category AS asset_category, dv.category AS lib_category, dv.manufacturer, dv.model
        FROM install_devices d JOIN install_zones z ON z.id = d.zone_id
        LEFT JOIN client_sites s ON s.id = z.site_id
        LEFT JOIN project_assets pa ON pa.id = d.project_asset_id
@@ -95,7 +145,8 @@ async function loadPackData(projectId: string): Promise<PackData | null> {
     const key = `${d.site}|${d.cams_zone_id ?? ""}`;
     if (!sites.has(key)) sites.set(key, { name: d.site, camsZoneId: d.cams_zone_id ?? null, devices: [] });
     sites.get(key)!.devices.push({
-      id: d.id, name: d.name || "", type: label(d.type), system: String(d.asset_system || d.lib_system || label(d.type) || "Other"),
+      id: d.id, name: d.name || "", type: label(d.type),
+      sys: systemOf({ type: d.type, libCategory: d.lib_category, assetCategory: d.asset_category, name: d.name, model: d.model }),
       make: d.manufacturer || "", model: d.model || "", serial: d.serial_number || "", mac: d.mac_address || "", ip: d.ip_address || "",
       location: d.location || "", installedOn: dayOfAt(d.completed_at), warrantyEnds: ymd(d.warranty_expiry),
       photos: Array.isArray(d.installed_photos) ? d.installed_photos.filter((u: unknown) => typeof u === "string") : [],
@@ -125,16 +176,25 @@ async function loadPackData(projectId: string): Promise<PackData | null> {
 
 const fingerprintOf = (d: PackData) => crypto.createHash("sha256").update(JSON.stringify({ v: PACK_VERSION, d })).digest("hex");
 
+// The systems installed on the project (only those with devices), each with its sites and devices.
+function systemGroups(data: PackData): { key: SystemKey; title: string; sites: PackSite[] }[] {
+  return SYSTEMS.map((s) => ({
+    key: s.key, title: s.title,
+    sites: data.sites.map((site) => ({ ...site, devices: site.devices.filter((d) => d.sys === s.key) })).filter((site) => site.devices.length),
+  })).filter((g) => g.sites.length);
+}
+
 // --- Photos ------------------------------------------------------------------------------------
-// Sharp but small: at most 1400 px (1100 px for big packs), JPEG quality 72, turned upright.
+// Shown beside their devices in the PDFs, at most ~170 pt wide: 1000 px (800 px for big packs) at
+// JPEG quality 74 stays sharp in print and on screen while keeping the PDFs small. Turned upright.
 
 async function compressPhoto(buf: Buffer, maxPx: number): Promise<Buffer | null> {
   try {
-    return await sharp(buf, { failOn: "none" }).rotate().resize({ width: maxPx, height: maxPx, fit: "inside", withoutEnlargement: true }).flatten({ background: "#ffffff" }).jpeg({ quality: 72, mozjpeg: true }).toBuffer();
+    return await sharp(buf, { failOn: "none" }).rotate().resize({ width: maxPx, height: maxPx, fit: "inside", withoutEnlargement: true }).flatten({ background: "#ffffff" }).jpeg({ quality: 74, mozjpeg: true }).toBuffer();
   } catch { return null; }
 }
 
-// --- The PDF -----------------------------------------------------------------------------------
+// --- The PDFs ----------------------------------------------------------------------------------
 
 const NAVY = `#${BRAND_COLORS.navy}`;
 const BLUE = `#${BRAND_COLORS.lightBlue}`;
@@ -146,19 +206,45 @@ const M = 54; // margins
 
 type Doc = InstanceType<typeof PDFDocument>;
 // rich: a cell's first line in bold and the rest (a description) muted below it.
-interface Col { header: string; width: number; align?: "left" | "right" | "center"; rich?: boolean }
+// keep: shown even when every row is empty (otherwise a column with no data is left out).
+interface Col { header: string; width: number; align?: "left" | "right" | "center"; rich?: boolean; keep?: boolean }
 
-function renderPdf(data: PackData, photos: Map<string, Buffer>, clientLogo: Buffer | null, cams: string): Promise<{ pdf: Buffer; pages: number }> {
-  const doc: Doc = new PDFDocument({ size: "A4", margin: M, bufferPages: true, autoFirstPage: false, info: { Title: `Handover Pack: ${data.project.name}`, Author: "E-Tech Systems", Subject: data.project.clientName } });
+// Leaves out the columns no row has anything in.
+function withData(cols: Col[], rows: string[][]): { cols: Col[]; rows: string[][] } {
+  const keep = cols.map((c, i) => c.keep || rows.some((r) => String(r[i] ?? "").trim() !== ""));
+  return { cols: cols.filter((_, i) => keep[i]), rows: rows.map((r) => r.filter((_, i) => keep[i])) };
+}
+
+interface RenderInput {
+  data: PackData;
+  // null: the Project overview.
+  system: { key: SystemKey; title: string } | null;
+  sites: PackSite[];
+  photos: Map<string, Buffer>;
+  clientLogo: Buffer | null;
+  cams: string;
+  // Overview only: the system PDFs in the pack.
+  systemFiles?: { title: string; devices: number; sites: string[] }[];
+}
+
+const andList = (xs: string[]) => (xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`);
+const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+
+function renderPdf(input: RenderInput): Promise<{ pdf: Buffer; pages: number }> {
+  const { data, system, photos, clientLogo, cams } = input;
+  const pr = data.project;
+  const docTitle = system ? system.title : "Project overview";
+  const doc: Doc = new PDFDocument({ size: "A4", margin: M, bufferPages: true, autoFirstPage: false, info: { Title: `Handover Pack: ${docTitle}: ${pr.name}`, Author: "E-Tech Systems", Subject: pr.clientName } });
   const chunks: Buffer[] = [];
   doc.on("data", (c: Buffer) => chunks.push(c));
   const done = new Promise<Buffer>((resolve) => doc.on("end", () => resolve(Buffer.concat(chunks))));
-  const pr = data.project;
-  const allDevices = data.sites.flatMap((s) => s.devices);
+  const sites = input.sites;
+  const allDevices = sites.flatMap((s) => s.devices);
   const left = () => doc.page.margins.left;
   const width = () => doc.page.width - doc.page.margins.left - doc.page.margins.right;
   const bottom = () => doc.page.height - doc.page.margins.bottom;
   const top = () => doc.page.margins.top + 18; // below the running header
+  const landscape = () => doc.page.width > doc.page.height;
   const newPage = (layout: "portrait" | "landscape" = "portrait") => { doc.addPage({ size: "A4", layout, margin: M }); doc.x = left(); doc.y = top(); };
   const sections: { title: string; page: number }[] = [];
   const pageNo = () => doc.bufferedPageRange().start + doc.bufferedPageRange().count;
@@ -174,7 +260,7 @@ function renderPdf(data: PackData, photos: Map<string, Buffer>, clientLogo: Buff
     doc.y = y + 18;
   };
   const sub = (title: string, note?: string, need = 80) => {
-    if (doc.y + need > bottom()) newPage(doc.page.width > doc.page.height ? "landscape" : "portrait");
+    if (doc.y + need > bottom()) newPage(landscape() ? "landscape" : "portrait");
     doc.font("Helvetica-Bold").fontSize(12).fillColor(NAVY).text(title, left(), doc.y, { width: width(), continued: !!note });
     if (note) doc.font("Helvetica").fontSize(9).fillColor(MUTED).text(`   ${note}`);
     doc.moveDown(0.4);
@@ -182,13 +268,15 @@ function renderPdf(data: PackData, photos: Map<string, Buffer>, clientLogo: Buff
   const para = (text: string, opts: { muted?: boolean; size?: number; bold?: boolean; gap?: number } = {}) => {
     doc.font(opts.bold ? "Helvetica-Bold" : "Helvetica").fontSize(opts.size ?? 10).fillColor(opts.muted ? MUTED : INK);
     const h = doc.heightOfString(text, { width: width(), lineGap: 2 });
-    if (doc.y + h > bottom()) newPage(doc.page.width > doc.page.height ? "landscape" : "portrait");
+    if (doc.y + h > bottom()) newPage(landscape() ? "landscape" : "portrait");
     doc.text(text, left(), doc.y, { width: width(), lineGap: 2 });
     doc.moveDown(opts.gap ?? 0.6);
   };
 
-  // A table: the header repeats on every page and a row never splits across pages.
-  const table = (cols: Col[], rows: string[][], size = 8.5) => {
+  // A table: the header repeats on every page and a row never splits across pages. Columns with no
+  // data are left out.
+  const table = (allCols: Col[], allRows: string[][], size = 8.5, gapAfter = 1) => {
+    const { cols, rows } = withData(allCols, allRows);
     const scale = width() / cols.reduce((s, c) => s + c.width, 0);
     const ws = cols.map((c) => c.width * scale);
     const pad = 5;
@@ -227,31 +315,64 @@ function renderPdf(data: PackData, photos: Map<string, Buffer>, clientLogo: Buff
       doc.x = left(); doc.y = y + h;
     };
     const head = cols.map((c) => c.header);
-    const layout = doc.page.width > doc.page.height ? "landscape" : "portrait";
+    const layout = landscape() ? "landscape" : "portrait";
     if (doc.y + rowH(head, true) + (rows[0] ? rowH(rows[0], false) : 0) > bottom()) newPage(layout);
     draw(head, "head", false);
     rows.forEach((r, i) => {
       if (doc.y + rowH(r, false) > bottom()) { newPage(layout); draw(head, "head", false); }
       draw(r, "row", i % 2 === 1);
     });
-    doc.moveDown(1);
+    doc.moveDown(gapAfter);
   };
 
-  // 1. Cover -------------------------------------------------------------------------------------
+  const pairs = (rows: [string, string][]) => {
+    for (const [k, v] of rows) {
+      if (doc.y + 18 > bottom()) newPage();
+      const y = doc.y;
+      doc.font("Helvetica").fontSize(10).fillColor(MUTED).text(k, left(), y, { width: 150 });
+      doc.font("Helvetica-Bold").fontSize(10).fillColor(INK).text(v, left() + 160, y, { width: width() - 160 });
+      doc.y = Math.max(doc.y, y + 14) + 4;
+    }
+    doc.moveDown(0.8);
+  };
+  const tiles = (list: [string, string][]) => {
+    const tw = (width() - 10 * (list.length - 1)) / list.length;
+    const ty = doc.y + 4;
+    list.forEach(([k, v], i) => {
+      const x = left() + i * (tw + 10);
+      doc.roundedRect(x, ty, tw, 58, 6).fill(STRIPE);
+      doc.font("Helvetica-Bold").fontSize(20).fillColor(NAVY).text(v, x + 12, ty + 10, { width: tw - 24 });
+      doc.font("Helvetica").fontSize(8.5).fillColor(MUTED).text(k, x + 12, ty + 37, { width: tw - 24 });
+    });
+    doc.x = left(); doc.y = ty + 78;
+  };
+  // Rows by sites: one column per site (up to four), else one row per site.
+  const bySite = (firstHeader: string, keys: string[], count: (key: string, s: PackSite) => number) => {
+    if (sites.length <= 4) {
+      const cols: Col[] = [{ header: firstHeader, width: 30, keep: true }, ...sites.map((s) => ({ header: s.name, width: 52 / sites.length, align: "right" as const, keep: true })), { header: "Total", width: 18, align: "right", keep: true }];
+      table(cols, keys.map((k) => [k, ...sites.map((s) => String(count(k, s) || "")), String(sites.reduce((n, s) => n + count(k, s), 0))]), 9);
+    } else {
+      table([{ header: firstHeader, width: 40 }, { header: "Site", width: 40 }, { header: "Devices", width: 20, align: "right" }],
+        keys.flatMap((k) => sites.filter((s) => count(k, s)).map((s) => [k, s.name, String(count(k, s))])), 9);
+    }
+  };
+
+  // Cover --------------------------------------------------------------------------------------
   doc.addPage({ size: "A4", layout: "portrait", margin: M });
   const W = doc.page.width, H = doc.page.height;
   doc.rect(0, 0, W, 8).fill(BLUE);
   if (LOGO_FULL_COLOR) doc.image(LOGO_FULL_COLOR, M, 56, { fit: [170, 66] });
   if (clientLogo) { try { doc.image(clientLogo, W - M - 170, 56, { fit: [170, 66], align: "right", valign: "center" }); } catch { /* not a usable image: left out */ } }
-  doc.font("Helvetica-Bold").fontSize(11).fillColor(BLUE).text("HANDOVER PACK", M, 250, { characterSpacing: 3 });
-  doc.moveDown(0.4).font("Helvetica-Bold").fontSize(30).fillColor(NAVY).text(pr.name, M, doc.y, { width: W - M * 2, lineGap: 2 });
-  doc.moveDown(0.5).font("Helvetica").fontSize(14).fillColor(INK).text([pr.clientName, pr.clientCode && pr.clientCode !== pr.clientName ? `(${pr.clientCode})` : ""].filter(Boolean).join(" "), M, doc.y, { width: W - M * 2 });
-  const siteNames = data.sites.map((s) => s.name);
+  doc.font("Helvetica-Bold").fontSize(11).fillColor(BLUE).text("HANDOVER PACK", M, 240, { characterSpacing: 3 });
+  doc.moveDown(0.4).font("Helvetica-Bold").fontSize(30).fillColor(NAVY).text(docTitle, M, doc.y, { width: W - M * 2, lineGap: 2 });
+  doc.moveDown(0.35).font("Helvetica-Bold").fontSize(16).fillColor(INK).text(pr.name, M, doc.y, { width: W - M * 2, lineGap: 2 });
+  doc.moveDown(0.35).font("Helvetica").fontSize(13).fillColor(INK).text([pr.clientName, pr.clientCode && pr.clientCode !== pr.clientName ? `(${pr.clientCode})` : ""].filter(Boolean).join(" "), M, doc.y, { width: W - M * 2 });
+  const siteNames = sites.map((s) => s.name);
   const facts: [string, string][] = [
     ...(siteNames.length ? [[siteNames.length === 1 ? "Site" : "Sites", siteNames.join(", ")] as [string, string]] : []),
     ...(pr.completed ? [["Completed", fmtDay(pr.completed)] as [string, string]] : []),
   ];
-  let fy = doc.y + 34;
+  let fy = doc.y + 30;
   for (const [k, v] of facts) {
     doc.font("Helvetica-Bold").fontSize(8).fillColor(MUTED).text(k.toUpperCase(), M, fy, { characterSpacing: 1.2 });
     doc.font("Helvetica").fontSize(11).fillColor(INK).text(v, M, fy + 12, { width: W - M * 2 });
@@ -271,133 +392,135 @@ function renderPdf(data: PackData, photos: Map<string, Buffer>, clientLogo: Buff
   newPage();
   const contentsPage = pageNo();
 
-  // 2. Summary -----------------------------------------------------------------------------------
+  // Summary --------------------------------------------------------------------------------------
   section("Summary");
-  const andList = (xs: string[]) => (xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`);
-  para(`This pack records what E-Tech Systems installed for ${pr.clientName || "you"}${siteNames.length ? ` at ${andList(siteNames)}` : ""}${pr.completed ? `, handed over on ${fmtDay(pr.completed)}` : ""}. Keep it with your site records.`);
-  // Key figures.
-  const photoCount = allDevices.reduce((s, d) => s + d.photos.filter((u) => photos.has(u)).length, 0);
-  const tiles: [string, string][] = [["Devices installed", String(allDevices.length)], [siteNames.length === 1 ? "Site" : "Sites", String(siteNames.length)], ...(allDevices.some((d) => d.warrantyEnds) ? [["Warranties listed", String(allDevices.filter((d) => d.warrantyEnds).length)] as [string, string]] : []), ...(photoCount ? [["Photos", String(photoCount)] as [string, string]] : [])];
-  const tw = (width() - 10 * (tiles.length - 1)) / tiles.length;
-  const ty = doc.y + 4;
-  tiles.forEach(([k, v], i) => {
-    const x = left() + i * (tw + 10);
-    doc.roundedRect(x, ty, tw, 58, 6).fill(STRIPE);
-    doc.font("Helvetica-Bold").fontSize(20).fillColor(NAVY).text(v, x + 12, ty + 10, { width: tw - 24 });
-    doc.font("Helvetica").fontSize(8.5).fillColor(MUTED).text(k, x + 12, ty + 37, { width: tw - 24 });
-  });
-  doc.x = left(); doc.y = ty + 78;
-  if (allDevices.length) {
-    sub("What was installed");
-    const systems = [...new Set(allDevices.map((d) => d.system))].sort();
-    if (data.sites.length <= 4) {
-      const cols: Col[] = [{ header: "System", width: 30 }, ...data.sites.map((s) => ({ header: s.name, width: 52 / data.sites.length, align: "right" as const })), { header: "Total", width: 18, align: "right" }];
-      table(cols, systems.map((sys) => [sys, ...data.sites.map((s) => String(s.devices.filter((d) => d.system === sys).length || "")), String(allDevices.filter((d) => d.system === sys).length)]), 9);
-    } else {
-      table([{ header: "System", width: 40 }, { header: "Site", width: 40 }, { header: "Devices", width: 20, align: "right" }],
-        systems.flatMap((sys) => data.sites.filter((s) => s.devices.some((d) => d.system === sys)).map((s) => [sys, s.name, String(s.devices.filter((d) => d.system === sys).length)])), 9);
+  const where = siteNames.length ? ` at ${andList(siteNames)}` : "";
+  const when = pr.completed ? `, handed over on ${fmtDay(pr.completed)}` : "";
+  const devInstalled = allDevices.map((d) => d.installedOn).filter(Boolean).sort() as string[];
+  const warrantyCount = allDevices.filter((d) => d.warrantyEnds).length;
+  if (system) {
+    para(`This is the ${system.title} part of the handover pack for ${pr.name}: what E-Tech Systems installed for ${pr.clientName || "you"}${where}${when}. Keep it with your site records.`);
+    const photoCount = allDevices.reduce((s, d) => s + d.photos.filter((u) => photos.has(u)).length, 0);
+    tiles([["Devices installed", String(allDevices.length)], [siteNames.length === 1 ? "Site" : "Sites", String(siteNames.length)], ...(warrantyCount ? [["Warranties listed", String(warrantyCount)] as [string, string]] : []), ...(photoCount ? [["Photos", String(photoCount)] as [string, string]] : [])]);
+    if (allDevices.length) {
+      sub("Devices by site");
+      const types = [...new Set(allDevices.map((d) => d.type || "Device"))].sort();
+      bySite("Device", types, (t, s) => s.devices.filter((d) => (d.type || "Device") === t).length);
+    }
+  } else {
+    const files = input.systemFiles || [];
+    para(`This pack records what E-Tech Systems installed for ${pr.clientName || "you"} on ${pr.name}${where}${when}. This overview sums it up; each system has its own document with the devices installed at each site, their photos and warranties, and how to get support. Keep them with your site records.`);
+    tiles([["Devices installed", String(allDevices.length)], [files.length === 1 ? "System" : "Systems", String(files.length)], [siteNames.length === 1 ? "Site" : "Sites", String(siteNames.length)], ...(warrantyCount ? [["Warranties listed", String(warrantyCount)] as [string, string]] : [])]);
+    if (allDevices.length) {
+      sub("What was installed");
+      const titles = SYSTEMS.filter((s) => allDevices.some((d) => d.sys === s.key)).map((s) => s.title);
+      bySite("System", titles, (t, s) => s.devices.filter((d) => systemTitle(d.sys) === t).length);
     }
   }
+  const installFrom = system ? devInstalled[0] || null : pr.installFrom;
+  const installTo = system ? devInstalled[devInstalled.length - 1] || null : pr.installTo;
   const dates: [string, string][] = [
     ...(pr.started ? [["Project started", fmtDay(pr.started)] as [string, string]] : []),
-    ...(pr.installFrom ? [["Installation", pr.installTo && pr.installTo !== pr.installFrom ? `${fmtDay(pr.installFrom)} to ${fmtDay(pr.installTo)}` : fmtDay(pr.installFrom)] as [string, string]] : []),
+    ...(installFrom ? [["Installation", installTo && installTo !== installFrom ? `${fmtDay(installFrom)} to ${fmtDay(installTo)}` : fmtDay(installFrom)] as [string, string]] : []),
     ...(pr.completed ? [["Completed", fmtDay(pr.completed)] as [string, string]] : []),
   ];
-  const pairs = (rows: [string, string][]) => {
-    for (const [k, v] of rows) {
-      if (doc.y + 18 > bottom()) newPage();
-      const y = doc.y;
-      doc.font("Helvetica").fontSize(10).fillColor(MUTED).text(k, left(), y, { width: 150 });
-      doc.font("Helvetica-Bold").fontSize(10).fillColor(INK).text(v, left() + 160, y, { width: width() - 160 });
-      doc.y = Math.max(doc.y, y + 14) + 4;
-    }
-    doc.moveDown(0.8);
-  };
   if (dates.length) { sub("Key dates", undefined, 40 + dates.length * 18); pairs(dates); }
   sub("Your contacts at E-Tech", undefined, 60);
   pairs([...(pr.lead ? [["Project lead", pr.lead] as [string, string]] : []), ["Support", SUPPORT_EMAIL]]);
 
-  // 3. Installed equipment, by site (landscape: wide tables) ---------------------------------------
-  if (allDevices.length) {
+  if (system) {
+    // Installed equipment, by site, with each site's photos beside it (landscape: wide tables) ----
     section("Installed equipment", "landscape");
-    para("Every device installed, by site. Camera and system logins are not included in this pack; ask E-Tech support if you need them.", { muted: true, size: 9 });
+    para("Every device installed, by site, with its as-installed photos. Camera and system logins are not included in this pack; ask E-Tech support if you need them.", { muted: true, size: 9 });
     const cols: Col[] = [
-      { header: "Device", width: 15 }, { header: "Location", width: 11 }, { header: "Type", width: 8 }, { header: "Make", width: 9 }, { header: "Model", width: 11 },
+      { header: "Device", width: 15, keep: true }, { header: "Location", width: 11 }, { header: "Type", width: 8 }, { header: "Make", width: 9 }, { header: "Model", width: 11 },
       { header: "Serial", width: 11 }, { header: "MAC", width: 11 }, { header: "IP", width: 8 }, { header: "Installed", width: 8 }, { header: "Warranty ends", width: 8 },
     ];
-    for (const s of data.sites) {
-      sub(s.name, `${s.devices.length} device${s.devices.length === 1 ? "" : "s"}`, 90);
-      table(cols, s.devices.map((d) => [d.name, d.location, d.type, d.make, d.model, d.serial, d.mac, d.ip, fmtDay(d.installedOn), fmtDay(d.warrantyEnds)]), 7.5);
-    }
-  }
-
-  // 4. As-installed photos -----------------------------------------------------------------------
-  const photoSites = data.sites.map((s) => ({ name: s.name, items: s.devices.flatMap((d) => d.photos.filter((u) => photos.has(u)).map((u) => ({ d, u }))) })).filter((s) => s.items.length);
-  if (photoSites.length) {
-    section("As-installed photos");
-    const per = 3, gap = 12;
-    for (const s of photoSites) {
-      const cw = (width() - gap * (per - 1)) / per, ch = cw * 0.75, cap = 30;
-      sub(s.name, `${s.items.length} photo${s.items.length === 1 ? "" : "s"}`, ch + cap + 40);
-      for (let i = 0; i < s.items.length; i += per) {
-        if (doc.y + ch + cap > bottom()) newPage();
-        const y = doc.y;
-        s.items.slice(i, i + per).forEach(({ d, u }, j) => {
-          const x = left() + j * (cw + gap);
-          doc.rect(x, y, cw, ch).fill("#F3F4F6");
-          try { doc.image(photos.get(u)!, x, y, { fit: [cw, ch], align: "center", valign: "center" }); } catch { /* unreadable: the grey box stays */ }
-          doc.font("Helvetica-Bold").fontSize(8).fillColor(INK).text(d.name, x, y + ch + 4, { width: cw, lineBreak: false, ellipsis: true });
-          if (d.location) doc.font("Helvetica").fontSize(7.5).fillColor(MUTED).text(d.location, x, y + ch + 15, { width: cw, lineBreak: false, ellipsis: true });
-        });
-        doc.x = left(); doc.y = y + ch + cap + 6;
+    const per = 5, gap = 10, cap = 26;
+    const cw = (width() - gap * (per - 1)) / per, ch = cw * 0.75;
+    for (const s of sites) {
+      // A site's heading, table and photos stay together on one page when they fit on one.
+      const photoCount = s.devices.reduce((n, d) => n + d.photos.filter((u) => photos.has(u)).length, 0);
+      const est = 40 + (s.devices.length + 1) * 17 + (photoCount ? 21 + Math.ceil(photoCount / per) * (ch + cap + 4) : 0);
+      if (doc.y + est > bottom() && top() + est <= bottom() && doc.y > top() + 60) newPage("landscape");
+      sub(s.name, plural(s.devices.length, "device"), 90);
+      table(cols, s.devices.map((d) => [d.name, d.location, d.type, d.make, d.model, d.serial, d.mac, d.ip, fmtDay(d.installedOn), fmtDay(d.warrantyEnds)]), 7.5, 0.6);
+      // The site's photos, captioned with the device and its location. None: no photo area at all.
+      const items = s.devices.flatMap((d) => d.photos.filter((u) => photos.has(u)).map((u) => ({ d, u })));
+      if (items.length) {
+        if (doc.y + 16 + ch + cap > bottom()) newPage("landscape");
+        doc.font("Helvetica-Bold").fontSize(8).fillColor(MUTED).text(`AS-INSTALLED PHOTOS · ${s.name.toUpperCase()}`, left(), doc.y, { characterSpacing: 1, width: width() });
+        doc.y += 5;
+        for (let i = 0; i < items.length; i += per) {
+          if (doc.y + ch + cap > bottom()) newPage("landscape");
+          const y = doc.y;
+          items.slice(i, i + per).forEach(({ d, u }, j) => {
+            const x = left() + j * (cw + gap);
+            doc.save().rect(x, y, cw, ch).fill("#F3F4F6").restore();
+            doc.image(photos.get(u)!, x, y, { fit: [cw, ch], align: "center", valign: "center" });
+            doc.font("Helvetica-Bold").fontSize(7.5).fillColor(INK).text(d.name, x, y + ch + 4, { width: cw, lineBreak: false, ellipsis: true });
+            if (d.location) doc.font("Helvetica").fontSize(7).fillColor(MUTED).text(d.location, x, y + ch + 14, { width: cw, lineBreak: false, ellipsis: true });
+          });
+          doc.x = left(); doc.y = y + ch + cap + 4;
+        }
+        doc.moveDown(0.8);
+      } else {
+        doc.moveDown(0.4);
       }
-      doc.moveDown(0.6);
     }
-  }
 
-  // 5. Warranty schedule -------------------------------------------------------------------------
-  const warranties = data.sites.flatMap((s) => s.devices.filter((d) => d.warrantyEnds).map((d) => ({ s, d }))).sort((a, b) => a.d.warrantyEnds!.localeCompare(b.d.warrantyEnds!) || a.d.name.localeCompare(b.d.name));
-  if (warranties.length) {
-    section("Warranty schedule");
-    para("Every warranty recorded for this installation, soonest to end first.", { muted: true, size: 9 });
-    table([{ header: "Warranty ends", width: 15 }, { header: "Device", width: 22 }, { header: "Site", width: 18 }, { header: "Make and model", width: 24 }, { header: "Serial", width: 21 }],
-      warranties.map(({ s, d }) => [fmtDay(d.warrantyEnds), d.name, s.name, [d.make, d.model].filter(Boolean).join(" "), d.serial]), 8.5);
-  }
-
-  // 6. Change orders -----------------------------------------------------------------------------
-  if (data.changeOrders.length) {
-    section("Change orders");
-    para("Changes to the original scope that you approved.", { muted: true, size: 9 });
-    // Never a cost (INT-18): title, description, approved date and signed by only.
-    table([{ header: "Change order", width: 56, rich: true }, { header: "Approved", width: 16 }, { header: "Signed by", width: 22 }],
-      data.changeOrders.map((c) => [c.description ? `${c.title}\n${c.description}` : c.title, fmtDay(c.approved), c.signedBy]), 8.5);
-  }
-
-  // 7. Documents ---------------------------------------------------------------------------------
-  if (data.documents.length) {
-    section("Documents");
-    para("These documents come with this pack. Each one is in the photos and documents download (ZIP), in its Documents folder, named with its reference (for example D1).", { muted: true, size: 9 });
-    table([{ header: "Ref", width: 8 }, { header: "Document", width: 64 }, { header: "Type", width: 14 }, { header: "Size", width: 14, align: "right" }],
-      data.documents.map((d, i) => [`D${i + 1}`, d.filename, (path.extname(d.filename).slice(1) || "file").toUpperCase(), d.fileSize ? `${Math.max(1, Math.round(d.fileSize / 1024)).toLocaleString("en-GB")} KB` : ""]), 9);
-  }
-
-  // 8. Support and service -----------------------------------------------------------------------
-  section("Support and service");
-  sub("Raising a service request");
-  para(`Sign in to CAMS (${cams}) and choose New service request on your dashboard, or open Service Requests. Pick the site and the equipment, describe what's wrong, and add a photo if you can. We'll reply in CAMS and by email.`);
-  para(`You can also email ${SUPPORT_EMAIL}.`);
-  if (data.sla) {
-    sub("Maintenance");
-    if (data.sla.running) {
-      const months = 12 / data.sla.visitsPerYear;
-      para(`Your maintenance SLA includes ${data.sla.visitsPerYear} maintenance visit${data.sla.visitsPerYear === 1 ? "" : "s"} a year${Number.isInteger(months) ? ` (every ${months === 1 ? "month" : `${months} months`})` : ""}${data.sla.start ? `, from ${fmtDay(data.sla.start)}` : ""}${data.sla.end ? ` to ${fmtDay(data.sla.end)}` : ""}. Your next visits are shown in CAMS.`);
-    } else {
-      para("You don't have a maintenance SLA with us. CAMS shows a recommended next service date for each item of equipment and reminds you by email a week before. To arrange a service, or to ask about a maintenance SLA, raise a service request or email us.");
+    // Warranty schedule ----------------------------------------------------------------------------
+    const warranties = sites.flatMap((s) => s.devices.filter((d) => d.warrantyEnds).map((d) => ({ s, d }))).sort((a, b) => a.d.warrantyEnds!.localeCompare(b.d.warrantyEnds!) || a.d.name.localeCompare(b.d.name));
+    if (warranties.length) {
+      section("Warranty schedule");
+      para("Every warranty recorded for this system, soonest to end first.", { muted: true, size: 9 });
+      table([{ header: "Warranty ends", width: 15, keep: true }, { header: "Device", width: 22, keep: true }, { header: "Site", width: 18, keep: true }, { header: "Make and model", width: 24 }, { header: "Serial", width: 21 }],
+        warranties.map(({ s, d }) => [fmtDay(d.warrantyEnds), d.name, s.name, [d.make, d.model].filter(Boolean).join(" "), d.serial]), 8.5);
     }
-  }
-  if (warranties.length) {
-    sub("Warranty");
-    para("The equipment's warranties end on the dates in the Warranty schedule. If something develops a fault, raise a service request in CAMS and we'll check whether it's covered and tell you what happens next.");
+
+    // Support and service --------------------------------------------------------------------------
+    section("Support and service");
+    sub("Raising a service request");
+    para(`Sign in to CAMS (${cams}) and choose New service request on your dashboard, or open Service Requests. Pick the site and the equipment, describe what's wrong, and add a photo if you can. We'll reply in CAMS and by email.`);
+    para(`You can also email ${SUPPORT_EMAIL}.`);
+    if (data.sla) {
+      sub("Maintenance");
+      if (data.sla.running) {
+        const months = 12 / data.sla.visitsPerYear;
+        para(`Your maintenance SLA includes ${data.sla.visitsPerYear} maintenance visit${data.sla.visitsPerYear === 1 ? "" : "s"} a year${Number.isInteger(months) ? ` (every ${months === 1 ? "month" : `${months} months`})` : ""}${data.sla.start ? `, from ${fmtDay(data.sla.start)}` : ""}${data.sla.end ? ` to ${fmtDay(data.sla.end)}` : ""}. Your next visits are shown in CAMS.`);
+      } else {
+        para("You don't have a maintenance SLA with us. CAMS shows a recommended next service date for each item of equipment and reminds you by email a week before. To arrange a service, or to ask about a maintenance SLA, raise a service request or email us.");
+      }
+    }
+    if (warranties.length) {
+      sub("Warranty");
+      para("This system's warranties end on the dates in the Warranty schedule. If something develops a fault, raise a service request in CAMS and we'll check whether it's covered and tell you what happens next.");
+    }
+  } else {
+    // What's in this pack ----------------------------------------------------------------------------
+    const files = input.systemFiles || [];
+    if (files.length) {
+      section("What's in this pack");
+      para("Each system installed has its own document, with its devices by site, their as-installed photos, its warranty schedule and how to get support.", { muted: true, size: 9 });
+      table([{ header: "Document", width: 40, keep: true }, { header: "Devices", width: 14, align: "right", keep: true }, { header: "Sites", width: 46 }],
+        files.map((f) => [f.title, String(f.devices), f.sites.join(", ")]), 9);
+    }
+
+    // Change orders (never a cost: title, description, approved date and signed by only) --------
+    if (data.changeOrders.length) {
+      section("Change orders");
+      para("Changes to the original scope that you approved.", { muted: true, size: 9 });
+      table([{ header: "Change order", width: 56, rich: true, keep: true }, { header: "Approved", width: 16 }, { header: "Signed by", width: 22 }],
+        data.changeOrders.map((c) => [c.description ? `${c.title}\n${c.description}` : c.title, fmtDay(c.approved), c.signedBy]), 8.5);
+    }
+
+    // Documents ------------------------------------------------------------------------------------
+    if (data.documents.length) {
+      section("Documents");
+      para("These documents come with this pack. Each one is in the Download all (ZIP) file, in its Documents folder, named with its reference (for example D1).", { muted: true, size: 9 });
+      table([{ header: "Ref", width: 8, keep: true }, { header: "Document", width: 64, keep: true }, { header: "Type", width: 14 }, { header: "Size", width: 14, align: "right" }],
+        data.documents.map((d, i) => [`D${i + 1}`, d.filename, (path.extname(d.filename).slice(1) || "file").toUpperCase(), d.fileSize ? `${Math.max(1, Math.round(d.fileSize / 1024)).toLocaleString("en-GB")} KB` : ""]), 9);
+    }
   }
 
   // Contents, running header and footer -------------------------------------------------------------
@@ -420,13 +543,16 @@ function renderPdf(data: PackData, photos: Map<string, Buffer>, clientLogo: Buff
 
   const range = doc.bufferedPageRange();
   const running = [pr.name, pr.clientName].filter(Boolean).join(" · ");
+  const headRight = `Handover Pack · ${docTitle}`;
   for (let i = 1; i < range.count; i++) {
     doc.switchToPage(range.start + i);
     const pw = doc.page.width, ph = doc.page.height;
     const saved = { ...doc.page.margins };
     doc.page.margins = { top: 0, bottom: 0, left: 0, right: 0 };
-    doc.font("Helvetica").fontSize(8).fillColor(MUTED).text(running, M, 30, { width: pw - M * 2 - 120, lineBreak: false, ellipsis: true });
-    doc.font("Helvetica-Bold").fontSize(8).fillColor(NAVY).text("Handover Pack", pw - M - 120, 30, { width: 120, align: "right", lineBreak: false });
+    doc.font("Helvetica-Bold").fontSize(8);
+    const hw = Math.min(260, doc.widthOfString(headRight) + 2);
+    doc.font("Helvetica").fontSize(8).fillColor(MUTED).text(running, M, 30, { width: pw - M * 2 - hw - 16, lineBreak: false, ellipsis: true });
+    doc.font("Helvetica-Bold").fontSize(8).fillColor(NAVY).text(headRight, pw - M - hw, 30, { width: hw, align: "right", lineBreak: false, ellipsis: true });
     doc.moveTo(M, 44).lineTo(pw - M, 44).lineWidth(0.5).strokeColor(RULE).stroke();
     doc.moveTo(M, ph - 40).lineTo(pw - M, ph - 40).lineWidth(0.5).strokeColor(RULE).stroke();
     doc.font("Helvetica").fontSize(8).fillColor(MUTED).text(pr.isDemo ? "E-Tech Systems · Sample (demo project)" : "E-Tech Systems", M, ph - 32, { width: 240, lineBreak: false });
@@ -441,7 +567,12 @@ function renderPdf(data: PackData, photos: Map<string, Buffer>, clientLogo: Buff
 // --- Build, store ------------------------------------------------------------------------------
 
 const safe = (s: string) => String(s || "").replace(/[\\/:*?"<>|#%~&{}]+/g, "-").replace(/\s+/g, " ").trim().slice(0, 100) || "File";
-export const packFileName = (projectName: string, kind: "pdf" | "zip") => kind === "pdf" ? `Handover Pack - ${safe(projectName)}.pdf` : `Handover Pack - ${safe(projectName)} - photos and documents.zip`;
+// A PDF of the pack: "Handover pack - Access control - <project>.pdf"; the ZIP of them all.
+export const packFileName = (projectName: string, what: string | "zip") =>
+  what === "zip" ? `Handover pack - ${safe(projectName)}.zip` : `Handover pack - ${safe(what)} - ${safe(projectName)}.pdf`;
+
+// One PDF of the pack, as stored (handover_packs.files).
+export interface PackFile { key: "overview" | SystemKey; title: string; filename: string; url: string; bytes: number; pages: number }
 
 const building = new Set<string>();
 
@@ -456,29 +587,33 @@ export async function buildHandoverPack(projectId: string, opts: { by?: string }
     if (!data) throw new HandoverError("Project not found");
     const fingerprint = fingerprintOf(data);
     const allPhotos = [...new Set(data.sites.flatMap((s) => s.devices.flatMap((d) => d.photos)))];
-    const maxPx = allPhotos.length > 80 ? 1100 : 1400;
-    const originals = new Map<string, Buffer>();
+    const maxPx = allPhotos.length > 80 ? 800 : 1000;
+    // Only photos that can be read and shown make it in (no empty boxes for the rest).
     const small = new Map<string, Buffer>();
     for (const u of allPhotos) {
       const buf = await readStoredFile(u);
       if (!buf) continue;
-      originals.set(u, buf);
       const c = await compressPhoto(buf, maxPx);
       if (c) small.set(u, c);
     }
     const camsUrl = camsPublicUrl();
-    const { pdf, pages } = await renderPdf(data, small, await clientReportLogo(data.project.clientId), camsUrl);
+    const clientLogo = await clientReportLogo(data.project.clientId);
+    const groups = systemGroups(data);
 
-    const zip = new JSZip();
-    zip.file(packFileName(data.project.name, "pdf"), pdf);
-    for (const s of data.sites) {
-      for (const d of s.devices) {
-        d.photos.filter((u) => originals.has(u)).forEach((u, i, list) => {
-          const ext = (path.extname(u.split("?")[0]) || ".jpg").toLowerCase();
-          zip.file(`Photos/${safe(s.name)}/${safe(d.name || "Device")}${list.length > 1 ? ` (${i + 1})` : ""}${d.location ? ` - ${safe(d.location)}` : ""} [${d.id.slice(0, 4)}]${ext}`, originals.get(u)!);
-        });
-      }
+    const rendered: { key: PackFile["key"]; title: string; pdf: Buffer; pages: number }[] = [];
+    for (const g of groups) {
+      const r = await renderPdf({ data, system: { key: g.key, title: g.title }, sites: g.sites, photos: small, clientLogo, cams: camsUrl });
+      rendered.push({ key: g.key, title: g.title, ...r });
     }
+    const overview = await renderPdf({
+      data, system: null, sites: data.sites, photos: small, clientLogo, cams: camsUrl,
+      systemFiles: groups.map((g) => ({ title: g.title, devices: g.sites.reduce((n, s) => n + s.devices.length, 0), sites: g.sites.map((s) => s.name) })),
+    });
+    rendered.unshift({ key: "overview", title: "Project overview", ...overview });
+
+    // The ZIP: every PDF and the included documents. No photo files (they're in the PDFs).
+    const zip = new JSZip();
+    for (const r of rendered) zip.file(packFileName(data.project.name, r.title), r.pdf);
     for (const [i, d] of data.documents.entries()) {
       const buf = await readStoredFile(d.fileUrl);
       if (buf) zip.file(`Documents/D${i + 1} - ${safe(d.filename)}`, buf);
@@ -486,19 +621,30 @@ export async function buildHandoverPack(projectId: string, opts: { by?: string }
     const zipBuf = await zip.generateAsync({ type: "nodebuffer", compression: "DEFLATE", compressionOptions: { level: 6 } });
 
     const target = { projectId, folder: "Close-out" as const };
-    const savedPdf = await saveGeneratedFile(pdf, packFileName(data.project.name, "pdf"), target);
+    const files: PackFile[] = [];
+    for (const r of rendered) {
+      const filename = packFileName(data.project.name, r.title);
+      const saved = await saveGeneratedFile(r.pdf, filename, target);
+      files.push({ key: r.key, title: r.title, filename, url: saved.url, bytes: r.pdf.length, pages: r.pages });
+    }
     const savedZip = await saveGeneratedFile(zipBuf, packFileName(data.project.name, "zip"), target);
-    const old = (await pool.query(`SELECT pdf_url, zip_url FROM handover_packs WHERE project_id = $1`, [projectId])).rows[0];
+    const pdfBytes = files.reduce((n, f) => n + f.bytes, 0);
+    const pages = files.reduce((n, f) => n + f.pages, 0);
+    const photosUsed = data.sites.reduce((n, s) => n + s.devices.reduce((m, d) => m + d.photos.filter((u) => small.has(u)).length, 0), 0);
+    const old = (await pool.query(`SELECT pdf_url, zip_url, files FROM handover_packs WHERE project_id = $1`, [projectId])).rows[0];
     await pool.query(
-      `INSERT INTO handover_packs (project_id, fingerprint, pdf_url, zip_url, pdf_bytes, zip_bytes, pages, photos, built_at, first_built_at, built_by, build_error)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NOW(), NOW(), $9, NULL)
-       ON CONFLICT (project_id) DO UPDATE SET fingerprint = $2, pdf_url = $3, zip_url = $4, pdf_bytes = $5, zip_bytes = $6, pages = $7, photos = $8,
-         built_at = NOW(), first_built_at = COALESCE(handover_packs.first_built_at, NOW()), built_by = $9, build_error = NULL`,
-      [projectId, fingerprint, savedPdf.url, savedZip.url, pdf.length, zipBuf.length, pages, small.size, opts.by || "Operations Center"]
+      `INSERT INTO handover_packs (project_id, fingerprint, pdf_url, zip_url, pdf_bytes, zip_bytes, pages, photos, files, built_at, first_built_at, built_by, build_error)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, NOW(), NOW(), $10, NULL)
+       ON CONFLICT (project_id) DO UPDATE SET fingerprint = $2, pdf_url = $3, zip_url = $4, pdf_bytes = $5, zip_bytes = $6, pages = $7, photos = $8, files = $9,
+         built_at = NOW(), first_built_at = COALESCE(handover_packs.first_built_at, NOW()), built_by = $10, build_error = NULL`,
+      [projectId, fingerprint, files[0].url, savedZip.url, pdfBytes, zipBuf.length, pages, photosUsed, JSON.stringify(files), opts.by || "Operations Center"]
     );
-    if (old) { for (const u of [old.pdf_url, old.zip_url]) if (u) await deleteStoredFile(u).catch(() => {}); }
+    if (old) {
+      const oldUrls = new Set<string>([old.pdf_url, old.zip_url, ...(Array.isArray(old.files) ? old.files.map((f: PackFile) => f?.url) : [])].filter((u): u is string => typeof u === "string" && !!u));
+      for (const u of oldUrls) await deleteStoredFile(u).catch(() => {});
+    }
     await pool.query(`INSERT INTO audit_logs (project_id, event, details, user_name) VALUES ($1, 'Handover pack', $2, $3)`, [
-      projectId, `${old ? "Handover pack rebuilt" : "Handover pack built"}: ${pages} pages, ${(pdf.length / 1048576).toFixed(1)} MB PDF, ${(zipBuf.length / 1048576).toFixed(1)} MB ZIP.`, opts.by || "Operations Center",
+      projectId, `${old?.pdf_url ? "Handover pack rebuilt" : "Handover pack built"}: ${files.length} PDFs (${files.map((f) => f.title).join(", ")}), ${pages} pages, ${(pdfBytes / 1048576).toFixed(1)} MB of PDFs, ${(zipBuf.length / 1048576).toFixed(1)} MB ZIP.`, opts.by || "Operations Center",
     ]);
     await queueReadyEmail(projectId);
     return true;
@@ -518,7 +664,17 @@ export interface HandoverStatus {
   complete: boolean; isDemo: boolean; auto: boolean; building: boolean; exists: boolean; released: boolean;
   builtAt: string | null; firstBuiltAt: string | null; pages: number | null; pdfBytes: number | null; zipBytes: number | null; photos: number | null;
   error: string | null; stale: boolean; emailedAt: string | null;
+  // INT-19: the pack's PDFs (Project overview first, then one per system).
+  files: { key: string; title: string; pages: number; bytes: number }[];
 }
+
+// The pack's PDFs as stored; a pack from before INT-19 has its single PDF as the overview.
+function packFiles(h: { files?: unknown; pdf_url?: string | null; pdf_bytes?: number | null; pages?: number | null } | null | undefined, projectName = ""): PackFile[] {
+  if (!h) return [];
+  if (Array.isArray(h.files) && h.files.length) return (h.files as PackFile[]).filter((f) => f && typeof f.url === "string");
+  return h.pdf_url ? [{ key: "overview", title: "Project overview", filename: packFileName(projectName, "Project overview"), url: h.pdf_url, bytes: Number(h.pdf_bytes) || 0, pages: Number(h.pages) || 0 }] : [];
+}
+const fileSummary = (files: PackFile[]) => files.map((f) => ({ key: f.key, title: f.title, pages: f.pages, bytes: f.bytes }));
 
 export async function handoverStatus(projectId: string): Promise<HandoverStatus | null> {
   const r = (await pool.query(
@@ -534,6 +690,7 @@ export async function handoverStatus(projectId: string): Promise<HandoverStatus 
     builtAt: r.built_at ? new Date(r.built_at).toISOString() : null, firstBuiltAt: r.first_built_at ? new Date(r.first_built_at).toISOString() : null,
     pages: r.pages ?? null, pdfBytes: r.pdf_bytes ?? null, zipBytes: r.zip_bytes ?? null, photos: r.photos ?? null,
     error: r.build_error || null, stale, emailedAt: r.emailed_at ? new Date(r.emailed_at).toISOString() : null,
+    files: r.has_pack ? fileSummary(packFiles(r)) : [],
   };
 }
 
@@ -614,7 +771,7 @@ export function startHandoverPacks(): void {
 
 // For the keyed CAMS routes: a released, built pack (null otherwise), with the CAMS sites it covers
 // so CAMS can limit a client user (all the pack's sites must be theirs).
-export async function clientHandover(projectId: string): Promise<{ builtAt: string; updated: boolean; pages: number; pdfBytes: number; zipBytes: number; camsZoneIds: number[]; allSitesLinked: boolean } | null> {
+export async function clientHandover(projectId: string): Promise<{ builtAt: string; updated: boolean; pages: number; pdfBytes: number; zipBytes: number; files: { key: string; title: string; pages: number; bytes: number }[]; camsZoneIds: number[]; allSitesLinked: boolean } | null> {
   const h = (await pool.query(`SELECT * FROM handover_packs WHERE project_id::text = $1 AND released AND pdf_url IS NOT NULL`, [projectId])).rows[0];
   if (!h) return null;
   const sites = (await pool.query(
@@ -622,15 +779,18 @@ export async function clientHandover(projectId: string): Promise<{ builtAt: stri
      WHERE z.project_id = $1 AND d.status = 'complete' AND NOT COALESCE(z.is_quick_support, FALSE)`, [h.project_id])).rows;
   return {
     builtAt: new Date(h.built_at).toISOString(), updated: !!h.first_built_at && new Date(h.built_at).getTime() - new Date(h.first_built_at).getTime() > 60_000,
-    pages: h.pages, pdfBytes: h.pdf_bytes, zipBytes: h.zip_bytes,
+    pages: h.pages, pdfBytes: h.pdf_bytes, zipBytes: h.zip_bytes, files: fileSummary(packFiles(h)),
     camsZoneIds: sites.map((s) => s.cams_zone_id).filter((z) => z != null), allSitesLinked: sites.every((s) => s.cams_zone_id != null),
   };
 }
 
-export async function handoverFileUrl(projectId: string, kind: "pdf" | "zip", releasedOnly: boolean): Promise<{ url: string; filename: string } | null> {
+// One of the pack's files: a PDF by its key ("overview" when none is given), or the ZIP of them all.
+export async function handoverFileUrl(projectId: string, kind: "pdf" | "zip", releasedOnly: boolean, fileKey?: string | null): Promise<{ url: string; filename: string } | null> {
   const h = (await pool.query(
-    `SELECT h.pdf_url, h.zip_url, p.name FROM handover_packs h JOIN projects p ON p.id = h.project_id WHERE h.project_id::text = $1 ${releasedOnly ? "AND h.released" : ""}`, [projectId])).rows[0];
-  const url = h && (kind === "pdf" ? h.pdf_url : h.zip_url);
-  return url ? { url, filename: packFileName(h.name, kind) } : null;
+    `SELECT h.pdf_url, h.zip_url, h.pdf_bytes, h.pages, h.files, p.name FROM handover_packs h JOIN projects p ON p.id = h.project_id WHERE h.project_id::text = $1 ${releasedOnly ? "AND h.released" : ""}`, [projectId])).rows[0];
+  if (!h) return null;
+  if (kind === "zip") return h.zip_url ? { url: h.zip_url, filename: packFileName(h.name, "zip") } : null;
+  const files = packFiles(h, h.name);
+  const f = files.find((x) => x.key === (fileKey || "overview"));
+  return f ? { url: f.url, filename: f.filename } : null;
 }
-

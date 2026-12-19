@@ -53,12 +53,13 @@ router.patch("/projects/:projectId/handover", requireAdmin, async (req: Request,
   }
 });
 
-// GET /api/projects/:projectId/handover/pdf|zip[?download=1] — the PDF opens in the browser
-// (Preview) unless download=1; the ZIP always downloads.
+// GET /api/projects/:projectId/handover/pdf|zip[?file=<key>][&download=1] — a PDF of the pack (the
+// Project overview, or one system's with ?file=vms|access|…; INT-19) opens in the browser (Preview)
+// unless download=1; the ZIP of them all always downloads.
 router.get("/projects/:projectId/handover/:kind(pdf|zip)", requireAdmin, async (req: Request, res: Response) => {
   try {
     const kind = req.params.kind as "pdf" | "zip";
-    const f = await handoverFileUrl(req.params.projectId, kind, false);
+    const f = await handoverFileUrl(req.params.projectId, kind, false, typeof req.query.file === "string" ? req.query.file : null);
     if (!f) return res.status(404).json({ error: "There's no handover pack yet" });
     res.type(path.extname(f.filename));
     res.setHeader("X-Content-Type-Options", "nosniff");
