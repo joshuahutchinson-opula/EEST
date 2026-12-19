@@ -7,11 +7,12 @@ import { API, ApiError } from "../api";
 import { G } from "../lib/constants";
 import { isTechRole, useCurrency, useRole } from "../lib/contexts";
 import { fmtDay } from "../lib/utils";
-import { CARRIERS, PO_STAGES, PO_STAGE_LABELS, stageIndex } from "../../server/src/lib/procurementMath";
+import { CARRIERS, PO_STAGES, PO_STAGE_LABELS, isReceivedStage, stageIndex } from "../../server/src/lib/procurementMath";
+import { LocationPicker, STORAGE_UNIT, locationProblem } from "../pages/inventory/LocationPicker";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { AddToLibrary, ColumnMapper, DOC_TYPE_LABELS } from "./OrderFiles";
 import { ACCEPT, errText, readRing, warnRing } from "./orderFileUtils";
-import type { CatalogDevice, InventoryLocation, PoStage, Project, PurchaseOrder, PurchaseOrderInput, PurchaseOrderItem, ReceivePreviewLine, OrderDocType, OrderFileRead, ImportColumns } from "../types";
+import type { CatalogDevice, ItemLocation, PoStage, Project, PurchaseOrder, PurchaseOrderInput, PurchaseOrderItem, ReceivePreviewLine, OrderDocType, OrderFileRead, ImportColumns } from "../types";
 
 // Procurement tracking (F27): a shipment-style card per order, the stage log, and the admin order
 // form. Used by the Procurement page and a project's Equipment list (EEST-001, EEST-040). Costs only ever
@@ -36,23 +37,19 @@ export function Overlay({ children, onClose, wide }: { children: React.ReactNode
 
 // Where the items will go when they're received (EEST-001): a "Receive into" location, and for each
 // line the tracked units it becomes or the bulk item it adds to (or a new item).
-export function ReceiveInto({ orderId, onLocation, onlyItemId }: { orderId: string; onLocation: (id: string) => void; onlyItemId?: string }) {
-  const [locations, setLocations] = useState<InventoryLocation[]>([]);
-  const [location, setLocation] = useState("");
+// EEST-057: the same four location choices as Inventory (Storage unit unless changed).
+export function ReceiveInto({ orderId, onLocation, onlyItemId }: { orderId: string; onLocation: (loc: ItemLocation) => void; onlyItemId?: string }) {
+  const [location, setLocation] = useState<ItemLocation>(STORAGE_UNIT);
   const [preview, setPreview] = useState<ReceivePreviewLine[] | null>(null);
   useEffect(() => {
-    API.inventory.locations().then((ls) => { const open = ls.filter((l) => !l.archived); setLocations(open); const d = open.find((l) => l.isDefault) ?? open[0]; if (d) { setLocation(d.id); onLocation(d.id); } }).catch(() => setLocations([]));
+    onLocation(STORAGE_UNIT);
     API.procurement.receivePreview(orderId).then(setPreview).catch(() => setPreview([]));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [orderId]);
   const lines = (preview ?? []).filter((l) => !onlyItemId || l.itemId === onlyItemId);
   return (
     <div className="space-y-2">
-      {locations.length > 0 && (
-        <label className="block text-fg-3 text-meta font-bold">Receive into
-          <select value={location} onChange={(e) => { setLocation(e.target.value); onLocation(e.target.value); }} className={fieldCls} style={selectStyle}>{locations.map((l) => <option key={l.id} value={l.id}>{l.name}{l.isDefault ? " (default)" : ""}</option>)}</select>
-        </label>
-      )}
+      <LocationPicker value={location} onChange={(v) => { setLocation(v); onLocation(v); }} label="Receive into" />
       {preview === null ? <p className="text-fg-3 text-meta">Checking the items…</p> : lines.length > 0 && (
         <div className="rounded-lg p-2.5 space-y-1" style={G.subtle}>
           {lines.map((l) => (
@@ -72,12 +69,14 @@ export function StageModal({ order, admin, onClose, onSaved }: { order: Purchase
   const [location, setLocation] = useState("");
   const [note, setNote] = useState("");
   const [saving, setSaving] = useState(false);
-  const [receiveAt, setReceiveAt] = useState("");
+  const [receiveAt, setReceiveAt] = useState<ItemLocation>(STORAGE_UNIT);
   const choices = PO_STAGES.filter((s) => admin ? s !== order.stage : stageIndex(s) > stageIndex(order.stage));
   const back = stageIndex(stage) < stageIndex(order.stage);
   const save = async () => {
+    const problem = isReceivedStage(stage) ? locationProblem(receiveAt) : null;
+    if (problem) { toast.error(problem); return; }
     setSaving(true);
-    try { onSaved(await API.procurement.logStage(order.id, { stage, occurredAt: new Date(when).toISOString(), location, note, locationId: receiveAt || undefined })); toast.success(`Logged: ${PO_STAGE_LABELS[stage]}`); }
+    try { onSaved(await API.procurement.logStage(order.id, { stage, occurredAt: new Date(when).toISOString(), location, note, receiveInto: receiveAt })); toast.success(`Logged: ${PO_STAGE_LABELS[stage]}`); }
     catch { toast.error("Failed to log the stage"); setSaving(false); }
   };
   return (

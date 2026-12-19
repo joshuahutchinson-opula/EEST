@@ -8,7 +8,8 @@ import { G } from "../../lib/constants";
 import { isTechRole, useCurrency, useRole } from "../../lib/contexts";
 import { fmtDay } from "../../lib/utils";
 import { goTo } from "../../lib/router";
-import type { InventoryAction, InventoryCategory, InventoryItemDetail, InventoryLocation, Project } from "../../types";
+import type { InventoryAction, InventoryCategory, InventoryItemDetail, ItemLocation, Project } from "../../types";
+import { LocationPicker, STORAGE_UNIT, locationProblem } from "./LocationPicker";
 import { ItemFormModal } from "./ItemFormModal";
 import {
   ACTION_BUTTON_LABELS, actionLabel, BULK_ACTIONS, isLowStock, itemPhoto, itemTitle, MAIN_ACTIONS, TECH_ACTIONS, TECH_RETURN_FROM, UNIT_ACTIONS_FROM, UNIT_STATUS_META, whereLabel,
@@ -20,12 +21,14 @@ const when = (d: string) => new Date(d).toLocaleString("en-US", { month: "short"
 
 // An item's details, the actions available to the viewer (EEST-009: Assign to project, Return to
 // storage and Report a problem; the rest under More for admins), and its full history.
-export function ItemDetailModal({ itemId, locations, categories, onClose, onChanged }: { itemId: string; locations: InventoryLocation[]; categories: InventoryCategory[]; onClose: () => void; onChanged: () => void }) {
+export function ItemDetailModal({ itemId, categories, onClose, onChanged }: { itemId: string; categories: InventoryCategory[]; onClose: () => void; onChanged: () => void }) {
   const tech = isTechRole(useRole());
   const { fmtCents } = useCurrency();
   const [item, setItem] = useState<InventoryItemDetail | null>(null);
   const [action, setAction] = useState<InventoryAction | null>(null);
-  const [form, setForm] = useState({ quantity: "", purpose: "", projectId: "", locationId: "", destination: "", notes: "" });
+  const [form, setForm] = useState({ quantity: "", purpose: "", projectId: "", destination: "", notes: "" });
+  // Where it ends up on Return to storage (Storage unit unless changed) or Received (where it is now).
+  const [location, setLocation] = useState<ItemLocation>(STORAGE_UNIT);
   const [projects, setProjects] = useState<Project[]>([]);
   const [busy, setBusy] = useState(false);
   const [editing, setEditing] = useState(false);
@@ -48,16 +51,19 @@ export function ItemDetailModal({ itemId, locations, categories, onClose, onChan
   const mainActions = available.filter((a) => MAIN_ACTIONS.includes(a));
   const moreActions = tech ? [] : available.filter((a) => !MAIN_ACTIONS.includes(a));
   const fromProjects = (item.projects ?? []).filter((p) => p.reserved > 0);
-  const activeLocations = locations.filter((l) => !l.archived);
 
   const startAction = (a: InventoryAction) => {
     setAction(a);
     setMoreOpen(false);
-    setForm({ quantity: a === "adjust" ? String(item.quantityOnHand) : "", purpose: "", projectId: "", locationId: "", destination: "", notes: "" });
+    setForm({ quantity: a === "adjust" ? String(item.quantityOnHand) : "", purpose: "", projectId: "", destination: "", notes: "" });
+    setLocation(a === "received" ? item.location ?? STORAGE_UNIT : STORAGE_UNIT);
   };
 
   const submitAction = async () => {
     if (!action) return;
+    const movesIt = action === "check_in" || action === "received";
+    const problem = movesIt ? locationProblem(location) : null;
+    if (problem) { toast.error(problem); return; }
     setBusy(true);
     try {
       await API.inventory.act(item.id, {
@@ -65,7 +71,7 @@ export function ItemDetailModal({ itemId, locations, categories, onClose, onChan
         quantity: unit ? undefined : Number(form.quantity),
         purpose: form.purpose || undefined,
         projectId: form.projectId || undefined,
-        locationId: form.locationId || undefined,
+        location: movesIt ? location : undefined,
         destination: form.destination || undefined,
         notes: form.notes || undefined,
       });
@@ -97,7 +103,7 @@ export function ItemDetailModal({ itemId, locations, categories, onClose, onChan
 
   return (
     <>
-    {editing && <ItemFormModal item={item} locations={locations} categories={categories} onClose={() => setEditing(false)} onSaved={() => { setEditing(false); load(); onChanged(); }} />}
+    {editing && <ItemFormModal item={item} categories={categories} onClose={() => setEditing(false)} onSaved={() => { setEditing(false); load(); onChanged(); }} />}
     <ConfirmDialog open={confirmDelete} title="Delete this item?" message="This removes the item and its whole history. Use Retire instead to keep the history." onConfirm={deleteItem} onCancel={() => setConfirmDelete(false)} />
     <div className="fixed inset-0 z-[300] flex items-center justify-center p-4" onClick={onClose}>
       <div className="absolute inset-0" style={{ background: "rgba(0,0,0,0.65)", backdropFilter: "blur(8px)" }} />
@@ -174,12 +180,7 @@ export function ItemDetailModal({ itemId, locations, categories, onClose, onChan
                   </label>
                 )}
                 {(action === "check_in" || action === "received") && (
-                  <label className="block text-muted text-meta font-bold">Location
-                    <select value={form.locationId} onChange={(e) => setForm({ ...form, locationId: e.target.value })} className={`${inputCls} cursor-pointer`} style={{ ...G.input, background: "var(--color-canvas)" }}>
-                      <option value="">{item.locationName ? `Keep (${item.locationName})` : locations.find((l) => l.isDefault)?.name ?? "Storage Unit"}</option>
-                      {activeLocations.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
-                    </select>
-                  </label>
+                  <LocationPicker value={location} onChange={setLocation} label={action === "check_in" ? "Return to" : "Location"} className="sm:col-span-2" />
                 )}
                 {(action === "send_for_repair" || action === "send_to_supplier") && (
                   <label className="block text-muted text-meta font-bold">Destination
@@ -208,6 +209,7 @@ export function ItemDetailModal({ itemId, locations, categories, onClose, onChan
                   tx.projectName && (tx.action === "install" || tx.action === "remove_from_site" ? `at ${tx.projectName}` : `for ${tx.projectName}`),
                   tx.destination && (tx.action === "install" ? `as ${tx.destination}` : `to ${tx.destination}`),
                   tx.locationName && (tx.action === "check_in" || tx.action === "received") && `into ${tx.locationName}`,
+                  tx.locationName && tx.action === "move" && `to ${tx.locationName}`,
                 ].filter(Boolean).join(" ");
                 return (
                   <li key={tx.id} className="pl-4 relative">

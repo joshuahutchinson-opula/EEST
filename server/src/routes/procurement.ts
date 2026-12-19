@@ -3,6 +3,7 @@ import pool from "../db";
 import { logProjectAudit } from "../lib/audit";
 import { demoClause } from "../lib/demo";
 import { InventoryError } from "../lib/inventory";
+import { LocationError, parseLocation } from "../lib/inventoryLocation";
 import { ORDER_SELECT, mapOrder, receiveOrder, receivePreview } from "../lib/procurement";
 import { deleteStoredFile, storeUpload } from "../lib/storage";
 import { signFileUrl } from "../lib/uploads";
@@ -20,6 +21,15 @@ import { isTech, requireAdmin, requireProjectAccess, sessionUserName, techMayAcc
 // and mark Received; only an admin may move an order back a stage, to correct a mistake.
 
 const router = Router();
+
+// Where received stock goes (EEST-057): { type, technician?, clientId?, siteId?, note? } or none (Storage unit).
+async function receiveInto(client: import("pg").PoolClient, body: any) {
+  try {
+    return await parseLocation(client, body?.location);
+  } catch (err) {
+    throw err instanceof LocationError ? new InventoryError(err.message) : err;
+  }
+}
 const actor = (req: Request) => ({ name: sessionUserName(req), email: (req as any).user?.email || null });
 
 const text = (v: unknown, max = 500) => (typeof v === "string" && v.trim() ? v.trim().slice(0, max) : null);
@@ -205,7 +215,7 @@ router.get("/:id/receive-preview", async (req: Request, res: Response) => {
   }
 });
 
-// POST /api/procurement/:id/items/:itemId/receive { locationId? } — a part delivery: this line goes
+// POST /api/procurement/:id/items/:itemId/receive { receiveInto? } — a part delivery: this line goes
 // into inventory now (same rules as Received, once only).
 router.post("/:id/items/:itemId/receive", async (req: Request, res: Response) => {
   const client = await pool.connect();
@@ -216,7 +226,7 @@ router.post("/:id/items/:itemId/receive", async (req: Request, res: Response) =>
     if (!item) return res.status(404).json({ error: "Item not found on this order" });
     if (item.receivedAt) return res.status(409).json({ error: "That item is already in inventory" });
     await client.query("BEGIN");
-    const n = await receiveOrder(client, row.id, actor(req), { itemIds: [item.id], locationId: text(req.body?.locationId, 64) });
+    const n = await receiveOrder(client, row.id, actor(req), { itemIds: [item.id], location: await receiveInto(client, { location: req.body?.receiveInto }) });
     await client.query(
       `INSERT INTO purchase_order_events (order_id, stage, occurred_at, note, logged_by, logged_by_email) VALUES ($1, $2, NOW(), $3, $4, $5)`,
       [row.id, row.stage, `Received ${item.quantity} × ${item.description} into inventory`, actor(req).name, actor(req).email]
@@ -378,10 +388,10 @@ router.delete("/:id", requireAdmin, async (req: Request, res: Response) => {
   }
 });
 
-// POST /api/procurement/:id/stage { stage, occurredAt?, location?, note?, locationId? } — log a stage:
+// POST /api/procurement/:id/stage { stage, occurredAt?, location?, note?, receiveInto? } — log a stage:
 // a timeline event, and the order moves to it. Forward (skipping is fine) for anyone; back only for an
 // admin. Reaching Received (or On site) puts what's left into inventory (reserved to the project, or
-// as stock), once, at locationId ("Receive into") or the default location.
+// as stock), once, at receiveInto ("Receive into", EEST-057) or Storage unit.
 router.post("/:id/stage", async (req: Request, res: Response) => {
   const client = await pool.connect();
   try {
@@ -400,7 +410,7 @@ router.post("/:id/stage", async (req: Request, res: Response) => {
     );
     await client.query(`UPDATE purchase_orders SET stage = $2, updated_at = NOW() WHERE id = $1`, [row.id, stage]);
     let received = 0;
-    if (isReceivedStage(stage)) received = await receiveOrder(client, row.id, actor(req), { locationId: text(req.body?.locationId, 64) });
+    if (isReceivedStage(stage)) received = await receiveOrder(client, row.id, actor(req), { location: await receiveInto(client, { location: req.body?.receiveInto }) });
     await auditOrder(req, row.project_id, "Order Stage", `${row.po_number ? `PO ${row.po_number}` : `${row.supplier || "Supplier"} order`}: ${PO_STAGE_LABELS[from]} → ${PO_STAGE_LABELS[stage]}${received ? ` (${received} line${received === 1 ? "" : "s"} into inventory)` : ""}`, client);
     await client.query("COMMIT");
     res.json(mapOrder(await loadOrder(row.id), isTech(req)));
@@ -578,7 +588,7 @@ router.post("/:id/documents/:docId/read", requireAdmin, async (req: Request, res
 });
 
 // POST /api/procurement/:id/apply-file { docId, fields?, changes?: [{ itemId, quantity?, unitCost? }],
-// add?: [items], stage?: "shipped", receive?: [itemId], locationId? } — what the admin accepted.
+// add?: [items], stage?: "shipped", receive?: [itemId], receiveInto? } — what the admin accepted.
 router.post("/:id/apply-file", requireAdmin, async (req: Request, res: Response) => {
   const client = await pool.connect();
   try {
@@ -622,7 +632,7 @@ router.post("/:id/apply-file", requireAdmin, async (req: Request, res: Response)
       done.push("moved to Shipped");
     }
     if (receive.length) {
-      const n = await receiveOrder(client, row.id, actor(req), { itemIds: receive, locationId: text(b.locationId, 64) });
+      const n = await receiveOrder(client, row.id, actor(req), { itemIds: receive, location: await receiveInto(client, { location: b.receiveInto }) });
       if (n) {
         await client.query(`INSERT INTO purchase_order_events (order_id, stage, occurred_at, note, logged_by, logged_by_email) VALUES ($1, (SELECT stage FROM purchase_orders WHERE id = $1), NOW(), $2, $3, $4)`, [row.id, `Received ${n} line${n === 1 ? "" : "s"} into inventory from ${doc.filename}`, actor(req).name, actor(req).email]);
         done.push(`${n} line${n === 1 ? "" : "s"} received into inventory`);

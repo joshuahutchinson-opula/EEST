@@ -11,15 +11,16 @@ import crypto from "crypto";
 import { isTech, requireAdmin, requireProjectAccess, sessionUserName } from "../lib/roles";
 import { signFileUrl, toStoredFileUrls, UPLOAD_ROOT } from "../lib/uploads";
 import {
-  applyAction, defaultLocationId, InventoryError, ITEM_SELECT, mapItem, mapTransaction, MANUAL_ACTIONS, parseActionInput, TECH_ACTIONS, TECH_RETURN_FROM, TRANSACTION_SELECT,
+  applyAction, defaultLocationId, InventoryError, ITEM_SELECT, mapItem, mapTransaction, MANUAL_ACTIONS, parseActionInput, TECH_ACTIONS, TECH_RETURN_FROM, TRANSACTION_SELECT, withLocation,
 } from "../lib/inventory";
+import { classifyLocationName, labelOf, loadClassifier, locationLabel, LocationError, parseLocation, setItemLocation, type ItemLocation } from "../lib/inventoryLocation";
 
 const router = Router();
 
 const actor = (req: Request) => ({ name: sessionUserName(req), email: (req as any).user?.email || null });
 
 function sendError(res: Response, err: unknown, fallback: string, where: string) {
-  if (err instanceof InventoryError) return res.status(err.status).json({ error: err.message });
+  if (err instanceof InventoryError || err instanceof LocationError) return res.status(err.status).json({ error: err.message });
   const code = (err as { code?: string })?.code;
   if (code === "23505") return res.status(409).json({ error: "Another unit already has that serial number" });
   // Bad uuid / unknown location, device or project id from the client.
@@ -30,48 +31,16 @@ function sendError(res: Response, err: unknown, fallback: string, where: string)
 
 // ── Locations ───────────────────────────────────────────────────────────────
 
-// GET /api/inventory/locations
-router.get("/locations", async (req: Request, res: Response) => {
-  try {
-    const result = await pool.query(`SELECT id, name, archived, is_default AS "isDefault", is_demo AS "isDemo" FROM inventory_locations WHERE TRUE${demoClause(req, "is_demo")} ORDER BY archived, is_default DESC, name`);
-    res.json(result.rows);
-  } catch (err) {
-    sendError(res, err, "Failed to fetch locations", "GET /inventory/locations");
-  }
-});
+// EEST-057: there is no locations list to manage any more. An item's location is one of Storage
+// unit, Technician vehicle (+ who), With client (+ which client, optional site) or Other (+ note),
+// sent as { location: { type, technician?, clientId?, siteId?, note? } }.
 
-// POST /api/inventory/locations
-router.post("/locations", requireAdmin, async (req: Request, res: Response) => {
-  try {
-    const name = typeof req.body?.name === "string" ? req.body.name.trim().slice(0, 100) : "";
-    if (!name) return res.status(400).json({ error: "name is required" });
-    const result = await pool.query(`INSERT INTO inventory_locations (name) VALUES ($1) RETURNING id, name, archived, is_default AS "isDefault"`, [name]);
-    res.status(201).json(result.rows[0]);
-  } catch (err) {
-    if ((err as { code?: string })?.code === "23505") return res.status(409).json({ error: "A location with that name already exists" });
-    sendError(res, err, "Failed to add location", "POST /inventory/locations");
-  }
-});
-
-// PATCH /api/inventory/locations/:id — rename and/or archive.
-router.patch("/locations/:id", requireAdmin, async (req: Request, res: Response) => {
-  try {
-    const name = typeof req.body?.name === "string" ? req.body.name.trim().slice(0, 100) : null;
-    if (name === "") return res.status(400).json({ error: "name can't be blank" });
-    const archived = typeof req.body?.archived === "boolean" ? req.body.archived : null;
-    // The default location can be renamed but not archived: returned units always need somewhere to go.
-    const result = await pool.query(
-      `UPDATE inventory_locations SET name = COALESCE($2, name), archived = CASE WHEN is_default THEN FALSE ELSE COALESCE($3, archived) END
-       WHERE id::text = $1 RETURNING id, name, archived, is_default AS "isDefault"`,
-      [req.params.id, name, archived]
-    );
-    if (!result.rows.length) return res.status(404).json({ error: "Location not found" });
-    res.json(result.rows[0]);
-  } catch (err) {
-    if ((err as { code?: string })?.code === "23505") return res.status(409).json({ error: "A location with that name already exists" });
-    sendError(res, err, "Failed to update location", "PATCH /inventory/locations/:id");
-  }
-});
+// A new item's location (Storage unit when none is given), set once it exists, with its arrival
+// log row labelled to match.
+async function placeNewItem(client: PoolClient, id: string, loc: ItemLocation): Promise<void> {
+  await setItemLocation(client, id, loc);
+  await client.query(`UPDATE inventory_transactions SET location_label = $2 WHERE item_id = $1`, [id, await labelOf(client, loc)]);
+}
 
 // ── Categories ──────────────────────────────────────────────────────────────
 
@@ -171,7 +140,6 @@ function parseItemFields(body: any) {
     purchase_date: date(body.purchaseDate),
     warranty_expiry: date(body.warrantyExpiry),
     purchase_cost: cost,
-    location_id: text(body.locationId, 64),
     storage_spot: text(body.storageSpot, 100),
   };
 }
@@ -261,7 +229,8 @@ router.post("/items", requireAdmin, async (req: Request, res: Response) => {
     const qty = kind === "unit" ? 1 : Number(req.body.quantity ?? 0);
     if (!Number.isInteger(qty) || qty < 0) return res.status(400).json({ error: "Quantity must be a whole number" });
     await client.query("BEGIN");
-    const locationId = f.location_id || (await defaultLocationId(client));
+    const location = (await parseLocation(client, req.body.location)) ?? { type: "storage" as const };
+    const locationId = await defaultLocationId(client);
     // Linked to a Device Library model with no category picked: take the model's category.
     if (!f.category_id && f.device_id) f.category_id = await categoryIdForDevice(client, f.device_id);
     const created = await client.query(
@@ -274,7 +243,7 @@ router.post("/items", requireAdmin, async (req: Request, res: Response) => {
     );
     const id = created.rows[0].id;
     if (kind === "bulk" && qty > 0) {
-      await applyAction(client, id, { action: "received", quantity: qty, locationId, notes: text(req.body.receivedNotes, 2000) }, actor(req));
+      await applyAction(client, id, { action: "received", quantity: qty, location, notes: text(req.body.receivedNotes, 2000) }, actor(req));
     } else {
       // A unit starts at quantity 1 / in storage (an empty bulk item at 0); log its arrival directly.
       const startQty = kind === "unit" ? 1 : 0;
@@ -284,6 +253,7 @@ router.post("/items", requireAdmin, async (req: Request, res: Response) => {
          VALUES ($1, $2, $3, 'received', $4, $5, $6, $4, $7)`,
         [id, actor(req).name, actor(req).email, startQty, locationId, kind === "unit" ? "in_storage" : null, text(req.body.receivedNotes, 2000)]
       );
+      await placeNewItem(client, id, location);
     }
     await client.query("COMMIT");
     const row = await pool.query(`${ITEM_SELECT} WHERE ii.id = $1`, [id]);
@@ -304,8 +274,28 @@ router.patch("/items/:id", requireAdmin, async (req: Request, res: Response) => 
     const keyFor: Record<string, string> = {
       name: "name", deviceId: "device_id", categoryId: "category_id", partNumber: "part_number", sizeSpec: "size_spec", compatibleWith: "compatible_with",
       supplier: "supplier", photos: "photos", notes: "notes", lowStockLevel: "low_stock_level", serialNumber: "serial_number", macAddress: "mac_address",
-      purchaseDate: "purchase_date", warrantyExpiry: "warranty_expiry", purchaseCost: "purchase_cost", locationId: "location_id", storageSpot: "storage_spot",
+      purchaseDate: "purchase_date", warrantyExpiry: "warranty_expiry", purchaseCost: "purchase_cost", storageSpot: "storage_spot",
     };
+    // A new location is logged as a move (only when it changed).
+    if ("location" in body) {
+      const loc = await parseLocation(pool, body.location);
+      if (!loc) return res.status(400).json({ error: "Pick a location" });
+      const current = (await pool.query(`${ITEM_SELECT} WHERE ii.id::text = $1`, [req.params.id])).rows[0];
+      if (!current) return res.status(404).json({ error: "Item not found" });
+      if (locationLabel(current) !== (await labelOf(pool, loc))) {
+        const client = await pool.connect();
+        try {
+          await client.query("BEGIN");
+          await applyAction(client, req.params.id, { action: "move", location: loc }, actor(req));
+          await client.query("COMMIT");
+        } catch (err) {
+          await client.query("ROLLBACK").catch(() => {});
+          throw err;
+        } finally {
+          client.release();
+        }
+      }
+    }
     const sets: string[] = [];
     const values: unknown[] = [req.params.id];
     for (const [bodyKey, col] of Object.entries(keyFor)) {
@@ -347,7 +337,7 @@ router.delete("/items/:id", requireAdmin, async (req: Request, res: Response) =>
 router.post("/items/:id/actions", async (req: Request, res: Response) => {
   const client = await pool.connect();
   try {
-    const input = parseActionInput(req.body);
+    const input = await withLocation(client, parseActionInput(req.body), req.body);
     if (!MANUAL_ACTIONS.includes(input.action)) return res.status(400).json({ error: "That action is done from the Installation tab" });
     if (isTech(req)) {
       if (!TECH_ACTIONS.includes(input.action)) return res.status(403).json({ error: "Forbidden for this role" });
@@ -385,7 +375,8 @@ const serialKey = (s: string) => s.trim().toLowerCase();
 const MAC_RX = /^([0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}$/;
 
 // Inserts one tracked unit in storage and logs it as received, inside the caller's transaction.
-async function insertReceivedUnit(client: PoolClient, f: ReturnType<typeof parseItemFields>, name: string, locationId: string | null, who: { name: string; email: string | null }, notes: string | null): Promise<string> {
+async function insertReceivedUnit(client: PoolClient, f: ReturnType<typeof parseItemFields>, name: string, location: ItemLocation, who: { name: string; email: string | null }, notes: string | null): Promise<string> {
+  const locationId = await defaultLocationId(client);
   const created = await client.query(
     `INSERT INTO inventory_items (kind, status, name, quantity_on_hand, device_id, category_id, part_number, size_spec, compatible_with, supplier, photos, notes,
        serial_number, mac_address, purchase_date, warranty_expiry, purchase_cost, location_id, storage_spot)
@@ -398,6 +389,7 @@ async function insertReceivedUnit(client: PoolClient, f: ReturnType<typeof parse
      VALUES ($1, $2, $3, 'received', 1, $4, 'in_storage', 1, $5, clock_timestamp())`,
     [created.rows[0].id, who.name, who.email, locationId, notes]
   );
+  await placeNewItem(client, created.rows[0].id, location);
   return created.rows[0].id;
 }
 
@@ -443,11 +435,11 @@ router.post("/items/batch", requireAdmin, async (req: Request, res: Response) =>
     }
     if (!name) return res.status(400).json({ error: "Give the units a name or link a Device Library model" });
     await client.query("BEGIN");
-    const locationId = f.location_id || (await defaultLocationId(client));
+    const location = (await parseLocation(client, req.body.location)) ?? { type: "storage" as const };
     if (!f.category_id && f.device_id) f.category_id = await categoryIdForDevice(client, f.device_id);
     const ids: string[] = [];
     for (const l of lines) {
-      ids.push(await insertReceivedUnit(client, { ...f, serial_number: l.serial, mac_address: l.mac ? l.mac.toUpperCase().replace(/-/g, ":") : null }, name, locationId, actor(req), text(req.body.receivedNotes, 2000)));
+      ids.push(await insertReceivedUnit(client, { ...f, serial_number: l.serial, mac_address: l.mac ? l.mac.toUpperCase().replace(/-/g, ":") : null }, name, location, actor(req), text(req.body.receivedNotes, 2000)));
     }
     await client.query("COMMIT");
     res.status(201).json({ created: ids.length, ids });
@@ -459,9 +451,9 @@ router.post("/items/batch", requireAdmin, async (req: Request, res: Response) =>
   }
 });
 
-// POST /api/inventory/batch-action { action, items: [{ id, quantity? }], projectId?, purpose?, notes? }
-// Several items at once (EEST-009): return to storage (check_in), report a problem (mark_defective)
-// or, for admins, assign to a project (reserve). Same rules as the single actions; all or nothing.
+// POST /api/inventory/batch-action { action, items: [{ id, quantity? }], projectId?, purpose?, notes?, location? }
+// Several items at once (EEST-009): return to storage (check_in, to the location given), report a
+// problem (mark_defective) or, for admins, assign to a project (reserve) or move (EEST-057). Same rules as the single actions; all or nothing.
 // Every item gets its own log row, sharing one batch id. For counted stock, projectId on a return
 // is the project it comes back from.
 router.post("/batch-action", async (req: Request, res: Response) => {
@@ -469,14 +461,15 @@ router.post("/batch-action", async (req: Request, res: Response) => {
   try {
     const action = req.body?.action;
     const tech = isTech(req);
-    if (!["check_in", "reserve", "mark_defective"].includes(action)) return res.status(400).json({ error: "Batch actions are assign to project, return to storage and report a problem" });
+    if (!["check_in", "reserve", "mark_defective", "move"].includes(action)) return res.status(400).json({ error: "Batch actions are assign to project, return to storage, move and report a problem" });
+    if (tech && action === "move") return res.status(403).json({ error: "Forbidden for this role" });
     if (tech && !TECH_ACTIONS.includes(action)) return res.status(403).json({ error: "Forbidden for this role" });
     const items = Array.isArray(req.body?.items) ? req.body.items : [];
     if (items.length === 0) return res.status(400).json({ error: "Pick at least one item" });
     if (new Set(items.map((i: any) => String(i?.id))).size !== items.length) return res.status(400).json({ error: "An item is listed twice" });
 
     const me = actor(req);
-    const base = parseActionInput({ action, purpose: req.body.purpose, projectId: req.body.projectId, notes: req.body.notes });
+    const base = await withLocation(client, parseActionInput({ action, purpose: req.body.purpose, projectId: req.body.projectId, notes: req.body.notes }), req.body);
     const batchId = crypto.randomUUID();
 
     await client.query("BEGIN");
@@ -513,12 +506,12 @@ router.post("/batch-action", async (req: Request, res: Response) => {
 // Columns are the CSV export's (InventoryPage exportCsv). Status, Project and Holder are ignored:
 // every imported row arrives in storage and is logged as received.
 interface ImportRow { [column: string]: string }
-interface CheckedRow { index: number; errors: string[]; kind: "unit" | "bulk"; name: string; fields: ReturnType<typeof parseItemFields>; quantity: number }
+interface CheckedRow { index: number; errors: string[]; kind: "unit" | "bulk"; name: string; fields: ReturnType<typeof parseItemFields>; quantity: number; location: ItemLocation }
 
 async function checkImportRows(rows: ImportRow[]): Promise<CheckedRow[]> {
-  const [cats, locs, devs] = await Promise.all([
+  const [cats, where, devs] = await Promise.all([
     pool.query(`SELECT id, lower(trim(name)) AS key FROM inventory_categories`),
-    pool.query(`SELECT id, lower(trim(name)) AS key FROM inventory_locations WHERE NOT archived`),
+    loadClassifier(pool),
     pool.query(`SELECT id, lower(trim(COALESCE(manufacturer, ''))) AS m, lower(trim(model)) AS model FROM devices`),
   ]);
   const col = (r: ImportRow, k: string) => String(r[k] ?? "").trim();
@@ -540,9 +533,9 @@ async function checkImportRows(rows: ImportRow[]): Promise<CheckedRow[]> {
     const category = col(r, "Category");
     const categoryId = category ? cats.rows.find((c) => c.key === category.toLowerCase())?.id : null;
     if (category && !categoryId) errors.push(`Unknown category "${category}"`);
-    const location = col(r, "Location");
-    const locationId = location ? locs.rows.find((l) => l.key === location.toLowerCase())?.id : null;
-    if (location && !locationId) errors.push(`Unknown location "${location}"`);
+    // EEST-057: the export's label ("With client · KFTL (Main warehouse)"), or a plain name: a client,
+    // a technician, Storage unit, else Other with the text as its note.
+    const location = classifyLocationName(col(r, "Location"), where);
     const deviceId = model ? devs.rows.find((d) => d.model === model.toLowerCase() && (!manufacturer || d.m === manufacturer.toLowerCase()))?.id ?? null : null;
     for (const k of ["Purchase date", "Warranty expiry"]) {
       const v = col(r, k);
@@ -566,12 +559,12 @@ async function checkImportRows(rows: ImportRow[]): Promise<CheckedRow[]> {
       fields = parseItemFields({
         name, deviceId, categoryId, partNumber: col(r, "Part number"), sizeSpec: col(r, "Size/spec"), supplier: col(r, "Supplier"),
         lowStockLevel: kind === "bulk" ? low : "", serialNumber: kind === "unit" ? serial : "", macAddress: kind === "unit" ? col(r, "MAC") : "",
-        purchaseDate: col(r, "Purchase date"), warrantyExpiry: col(r, "Warranty expiry"), purchaseCost: cost, locationId, storageSpot: col(r, "Storage spot"),
+        purchaseDate: col(r, "Purchase date"), warrantyExpiry: col(r, "Warranty expiry"), purchaseCost: cost, storageSpot: col(r, "Storage spot"),
       });
     } catch (err) {
       errors.push(err instanceof InventoryError ? err.message : "Invalid row");
     }
-    return { index, errors: [...new Set(errors)], kind, name, fields, quantity: Number.isInteger(quantity) ? quantity : 0 };
+    return { index, errors: [...new Set(errors)], kind, name, fields, quantity: Number.isInteger(quantity) ? quantity : 0, location };
   });
 }
 
@@ -589,11 +582,10 @@ router.post("/import", requireAdmin, async (req: Request, res: Response) => {
     if (req.body?.commit !== true) return res.json({ rows: result });
     const ok = checked.filter((c) => c.errors.length === 0);
     await client.query("BEGIN");
-    const storage = await defaultLocationId(client);
+    const locationId = await defaultLocationId(client);
     for (const c of ok) {
-      const locationId = c.fields.location_id || storage;
       if (c.kind === "unit") {
-        await insertReceivedUnit(client, c.fields, c.name, locationId, actor(req), "Imported from CSV");
+        await insertReceivedUnit(client, c.fields, c.name, c.location, actor(req), "Imported from CSV");
       } else {
         const f = c.fields;
         const created = await client.query(
@@ -601,11 +593,14 @@ router.post("/import", requireAdmin, async (req: Request, res: Response) => {
            VALUES ('bulk', $1, 0, $2, $3, $4, $5, '[]'::jsonb, $6, $7, $8, $9, $10, $11) RETURNING id`,
           [c.name, f.category_id, f.part_number, f.size_spec, f.supplier, f.low_stock_level, f.purchase_date, f.warranty_expiry, f.purchase_cost, locationId, f.storage_spot]
         );
-        if (c.quantity > 0) await applyAction(client, created.rows[0].id, { action: "received", quantity: c.quantity, locationId, notes: "Imported from CSV" }, actor(req));
-        else await client.query(
-          `INSERT INTO inventory_transactions (item_id, user_name, user_email, action, quantity, location_id, quantity_after, notes) VALUES ($1, $2, $3, 'received', 0, $4, 0, 'Imported from CSV')`,
-          [created.rows[0].id, actor(req).name, actor(req).email, locationId]
-        );
+        if (c.quantity > 0) await applyAction(client, created.rows[0].id, { action: "received", quantity: c.quantity, location: c.location, notes: "Imported from CSV" }, actor(req));
+        else {
+          await client.query(
+            `INSERT INTO inventory_transactions (item_id, user_name, user_email, action, quantity, location_id, quantity_after, notes) VALUES ($1, $2, $3, 'received', 0, $4, 0, 'Imported from CSV')`,
+            [created.rows[0].id, actor(req).name, actor(req).email, locationId]
+          );
+          await placeNewItem(client, created.rows[0].id, c.location);
+        }
       }
     }
     await client.query("COMMIT");
@@ -639,7 +634,7 @@ router.get("/projects/:projectId", requireProjectAccess(), async (req: Request, 
     const ids = [...units.rows.map((u) => u.id), ...bulk.rows.map((b) => b.id)];
     if (ids.length) {
       const txs = await pool.query(
-        `SELECT DISTINCT ON (it.item_id) it.*, ii.name AS item_name, p.name AS project_name, l.name AS location_name
+        `SELECT DISTINCT ON (it.item_id) it.*, ii.name AS item_name, p.name AS project_name, COALESCE(it.location_label, l.name) AS location_name
          FROM inventory_transactions it JOIN inventory_items ii ON ii.id = it.item_id LEFT JOIN projects p ON p.id = it.project_id LEFT JOIN inventory_locations l ON l.id = it.location_id
          WHERE it.item_id = ANY($1::uuid[]) ORDER BY it.item_id, it.created_at DESC, it.id DESC`,
         [ids]

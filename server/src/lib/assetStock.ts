@@ -2,6 +2,7 @@ import type { PoolClient } from "pg";
 import pool from "../db";
 import { DEVICE_CATEGORIES, type AssetCategoryId } from "./categories";
 import { applyAction, InventoryError, type Actor } from "./inventory";
+import { LOCATION_JOINS, LOCATION_LABEL_SQL } from "./inventoryLocation";
 
 // Project assets added from Inventory (EEST-003). Adding an asset from stock reserves that stock to
 // the project and links it to the asset (project_asset_inventory), so removing the asset, or lowering
@@ -46,8 +47,8 @@ export async function availableStock(projectId: string, admin: boolean): Promise
             AVG(purchase_cost) AS unit_cost, string_agg(DISTINCT location_name, ', ') AS locations
      FROM (
        SELECT ii.device_id, CASE WHEN ii.device_id IS NULL THEN lower(trim(ii.name)) END AS name_key, ii.name, d.manufacturer, d.model, d.category AS device_category,
-              ii.status, ii.purchase_cost, l.name AS location_name
-       FROM inventory_items ii LEFT JOIN devices d ON d.id = ii.device_id LEFT JOIN inventory_locations l ON l.id = ii.location_id
+              ii.status, ii.purchase_cost, ${LOCATION_LABEL_SQL("ii")} AS location_name
+       FROM inventory_items ii LEFT JOIN devices d ON d.id = ii.device_id${LOCATION_JOINS("ii")}
        WHERE ii.kind = 'unit' AND ii.is_demo = $2
          AND (ii.status = 'in_storage' OR (ii.status = 'reserved' AND ii.project_id = $1 AND ${UNLINKED}))
      ) s
@@ -55,8 +56,8 @@ export async function availableStock(projectId: string, admin: boolean): Promise
     [project.id, project.isDemo]
   )).rows;
   const bulk = (await pool.query(
-    `SELECT ii.id, ii.name, ii.quantity_on_hand, ii.purchase_cost, l.name AS location_name
-     FROM inventory_items ii LEFT JOIN inventory_locations l ON l.id = ii.location_id
+    `SELECT ii.id, ii.name, ii.quantity_on_hand, ii.purchase_cost, ${LOCATION_LABEL_SQL("ii")} AS location_name
+     FROM inventory_items ii${LOCATION_JOINS("ii")}
      WHERE ii.kind = 'bulk' AND ii.quantity_on_hand > 0 AND ii.is_demo = $1 ORDER BY ii.name`,
     [project.isDemo]
   )).rows;

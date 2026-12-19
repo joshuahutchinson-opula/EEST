@@ -13,7 +13,8 @@ import { isTechRole, useAutoTutorial, useCurrency, useRole, useSessionUser } fro
 import { copyLink, goTo, setUrl } from "../../lib/router";
 import { fmtDay } from "../../lib/utils";
 import { PO_STAGES, PO_STAGE_LABELS, stageIndex } from "../../../server/src/lib/procurementMath";
-import type { OrderInventoryItem, Page, PoStage, PurchaseOrder, TutorialStep } from "../../types";
+import type { ItemLocation, OrderInventoryItem, Page, PoStage, PurchaseOrder, TutorialStep } from "../../types";
+import { STORAGE_UNIT, locationProblem } from "../inventory/LocationPicker";
 
 // The Procurement page (EEST-001): every order in one place, as a board (a column per stage) or a
 // list, with filters, a summary strip and an order panel. Techs see Projects-pipeline and stock
@@ -279,7 +280,7 @@ function OrderPanel({ order, admin, navigate, onClose, onChanged, onDeleted, rea
   const [editing, setEditing] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [receiving, setReceiving] = useState<string | null>(null);
-  const [receiveAt, setReceiveAt] = useState("");
+  const [receiveAt, setReceiveAt] = useState<ItemLocation>(STORAGE_UNIT);
   const [busy, setBusy] = useState(false);
   const [stock, setStock] = useState<OrderInventoryItem[]>([]);
   const at = stageIndex(order.stage);
@@ -289,8 +290,10 @@ function OrderPanel({ order, admin, navigate, onClose, onChanged, onDeleted, rea
   useEffect(() => { const k = (e: KeyboardEvent) => { if (e.key === "Escape" && !logging && !editing && !receiving) onClose(); }; window.addEventListener("keydown", k); return () => window.removeEventListener("keydown", k); }, [onClose, logging, editing, receiving]);
 
   const receiveItem = async (itemId: string) => {
+    const problem = locationProblem(receiveAt);
+    if (problem) { toast.error(problem); return; }
     setBusy(true);
-    try { onChanged(await API.procurement.receiveItem(order.id, itemId, receiveAt || undefined)); setReceiving(null); toast.success("Item received into inventory"); }
+    try { onChanged(await API.procurement.receiveItem(order.id, itemId, receiveAt)); setReceiving(null); toast.success("Item received into inventory"); }
     catch { toast.error("Couldn't receive that item"); }
     finally { setBusy(false); }
   };

@@ -1,5 +1,6 @@
 import type { PoolClient } from "pg";
 import { signFileUrls } from "./uploads";
+import { LOCATION_COLUMNS, LOCATION_JOINS, labelOf, locationColumns, locationLabel, mapLocation, parseLocation, type ItemLocation } from "./inventoryLocation";
 
 // Inventory (F19). Tracked units have a status; bulk stock only has a quantity. Status and quantity
 // change only through an action, and every action writes one inventory_transactions row.
@@ -14,6 +15,8 @@ export type UnitStatus = (typeof UNIT_STATUSES)[number];
 
 export const INVENTORY_ACTIONS = [
   "received", "check_out", "check_in", "reserve", "install", "remove_from_site", "mark_defective", "send_for_repair", "send_to_supplier", "retire", "adjust",
+  // EEST-057: a change of location only (edit item, batch move); status and quantity stay.
+  "move",
 ] as const;
 export type InventoryAction = (typeof INVENTORY_ACTIONS)[number];
 
@@ -49,7 +52,7 @@ export interface ActionInput {
   quantity?: number;          // bulk: how many (for "adjust", the new on-hand count)
   purpose?: string | null;
   projectId?: string | null;
-  locationId?: string | null; // where the stock ends up (check in / received)
+  location?: ItemLocation | null; // EEST-057: where the stock ends up (return to storage / received / reserve)
   destination?: string | null;
   notes?: string | null;
   installDeviceId?: string | null;
@@ -79,7 +82,6 @@ export function parseActionInput(body: any): ActionInput {
     quantity: qty,
     purpose: text(body.purpose),
     projectId: text(body.projectId, 64),
-    locationId: text(body.locationId, 64),
     destination: text(body.destination),
     notes: text(body.notes, 2000),
   };
@@ -91,10 +93,13 @@ export async function defaultLocationId(client: PoolClient): Promise<string | nu
   return r.rows[0]?.id ?? null;
 }
 
-async function activeLocation(client: PoolClient, id: string): Promise<string> {
-  const r = await client.query(`SELECT id FROM inventory_locations WHERE id::text = $1 AND NOT archived`, [id]);
-  if (!r.rows.length) throw new InventoryError("Pick an active location");
-  return r.rows[0].id;
+// parseActionInput plus the body's location ({ type, technician?, clientId?, siteId?, note? }).
+export async function withLocation(client: PoolClient, input: ActionInput, body: any): Promise<ActionInput> {
+  try {
+    return { ...input, location: await parseLocation(client, body?.location) };
+  } catch (err) {
+    throw new InventoryError((err as Error).message);
+  }
 }
 
 async function existingProject(client: PoolClient, id: string): Promise<string> {
@@ -111,13 +116,20 @@ export async function applyAction(client: PoolClient, itemId: string, input: Act
   if (!item) throw new InventoryError("Item not found", 404);
   const { action } = input;
   const projectId = input.projectId ? await existingProject(client, input.projectId) : null;
-  let locationId = input.locationId ? await activeLocation(client, input.locationId) : null;
+  // Where it ends up: the chosen location; moving into storage without one keeps the item's own
+  // location, or Storage unit when it has none.
+  let location: ItemLocation | null = input.location ?? null;
 
   let statusAfter: string | null = null;
   let quantity: number;
   let quantityAfter: number;
 
-  if (item.kind === "unit") {
+  if (action === "move") {
+    if (!location) throw new InventoryError("Pick where it is now");
+    statusAfter = item.kind === "unit" ? item.status : null;
+    quantity = 0;
+    quantityAfter = Number(item.quantity_on_hand) || 0;
+  } else if (item.kind === "unit") {
     if (action === "adjust") throw new InventoryError("Quantity adjust is for bulk stock only");
     if (action === "received") throw new InventoryError("A tracked unit is received when it is added");
     const t = UNIT_TRANSITIONS[action]!;
@@ -130,20 +142,20 @@ export async function applyAction(client: PoolClient, itemId: string, input: Act
 
     // Project: the one it's reserved for / installed at (removed from site keeps its project).
     const atProject = statusAfter === "reserved" || statusAfter === "installed";
-    if (statusAfter === "in_storage" && !locationId) locationId = item.location_id || (await defaultLocationId(client));
+    if (statusAfter === "in_storage" && !location) location = mapLocation(item) ?? { type: "storage" };
+    // Only a return to storage or a reserve moves a unit; other actions keep where it is.
+    if (location && !(statusAfter === "in_storage" || action === "reserve")) location = null;
     await client.query(
       `UPDATE inventory_items SET status = $2,
          holder_name = NULL, holder_email = NULL,
          project_id = $3,
          install_device_id = $4,
-         location_id = COALESCE($5, location_id),
          updated_at = NOW()
        WHERE id = $1`,
       [
         item.id, statusAfter,
         atProject ? projectId || item.project_id : null,
         statusAfter === "installed" ? input.installDeviceId || null : null,
-        locationId,
       ]
     );
   } else {
@@ -161,10 +173,21 @@ export async function applyAction(client: PoolClient, itemId: string, input: Act
       quantity = effect * n;
       quantityAfter = before + quantity;
     }
+    await client.query(`UPDATE inventory_items SET quantity_on_hand = $2, updated_at = NOW() WHERE id = $1`, [item.id, quantityAfter]);
+    // Counted stock is one shelf: stock coming in (received, returned) can move it; nothing else does.
+    if (effect <= 0) location = null;
+    else if (!location) location = mapLocation(item) ?? { type: "storage" };
+  }
+  let locationId: string | null = null;
+  let locationText: string | null = null;
+  if (location) {
+    const cols = await locationColumns(client, location);
     await client.query(
-      `UPDATE inventory_items SET quantity_on_hand = $2, location_id = COALESCE($3, location_id), updated_at = NOW() WHERE id = $1`,
-      [item.id, quantityAfter, effect > 0 ? locationId : null]
+      `UPDATE inventory_items SET location_type = $2, location_technician = $3, location_client_id = $4, location_site_id = $5, location_note = $6, location_id = $7 WHERE id = $1`,
+      [item.id, cols.location_type, cols.location_technician, cols.location_client_id, cols.location_site_id, cols.location_note, cols.location_id]
     );
+    locationId = cols.location_id;
+    locationText = await labelOf(client, location);
   }
 
   // clock_timestamp(), not NOW(): two actions in one transaction (removed from site, then returned
@@ -173,21 +196,20 @@ export async function applyAction(client: PoolClient, itemId: string, input: Act
   const txProjectId = projectId;
   const log = await client.query(
     `INSERT INTO inventory_transactions (item_id, user_name, user_email, action, quantity, purpose, notes, project_id, location_id, destination, install_device_id, status_after, quantity_after,
-       holder_name, holder_email, batch_id, created_at)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, clock_timestamp()) RETURNING id`,
+       holder_name, holder_email, batch_id, location_label, created_at)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, clock_timestamp()) RETURNING id`,
     [item.id, actor.name, actor.email, action, quantity, input.purpose || null, input.notes || null,
      txProjectId || (action === "remove_from_site" || (action === "check_in" && item.kind === "unit" && item.status === "reserved") ? item.project_id : null),
-     locationId, input.destination || null, input.installDeviceId || null, statusAfter, quantityAfter, null, null, input.batchId || null]
+     locationId, input.destination || null, input.installDeviceId || null, statusAfter, quantityAfter, null, null, input.batchId || null, locationText]
   );
   return log.rows[0].id;
 }
 
 // Item columns the list and detail endpoints select (joined with location, device and project).
 export const ITEM_SELECT = `
-  SELECT ii.*, l.name AS location_name, c.name AS category_name, d.manufacturer AS device_manufacturer, d.model AS device_model, d.image_url AS device_image_url,
+  SELECT ii.*, ${LOCATION_COLUMNS}, c.name AS category_name, d.manufacturer AS device_manufacturer, d.model AS device_model, d.image_url AS device_image_url,
          d.sku AS device_sku, p.name AS project_name
-  FROM inventory_items ii
-  LEFT JOIN inventory_locations l ON l.id = ii.location_id
+  FROM inventory_items ii${LOCATION_JOINS("ii")}
   LEFT JOIN inventory_categories c ON c.id = ii.category_id
   LEFT JOIN devices d ON d.id = ii.device_id
   LEFT JOIN projects p ON p.id = ii.project_id`;
@@ -220,8 +242,9 @@ export function mapItem(row: any, tech: boolean) {
     macAddress: row.mac_address || undefined,
     purchaseDate: day(row.purchase_date),
     warrantyExpiry: day(row.warranty_expiry),
-    locationId: row.location_id || undefined,
-    locationName: row.location_name || undefined,
+    // EEST-057: the location (type + technician / client and site / note) and its full label.
+    location: mapLocation(row),
+    locationName: locationLabel(row),
     storageSpot: row.storage_spot || undefined,
     projectId: row.project_id || undefined,
     projectName: row.project_name || undefined,
@@ -260,7 +283,7 @@ export function mapTransaction(row: any) {
 }
 
 export const TRANSACTION_SELECT = `
-  SELECT it.*, ii.name AS item_name, p.name AS project_name, l.name AS location_name, po.po_number AS po_number, po.supplier AS po_supplier
+  SELECT it.*, ii.name AS item_name, p.name AS project_name, COALESCE(it.location_label, l.name) AS location_name, po.po_number AS po_number, po.supplier AS po_supplier
   FROM inventory_transactions it
   JOIN inventory_items ii ON ii.id = it.item_id
   LEFT JOIN projects p ON p.id = it.project_id

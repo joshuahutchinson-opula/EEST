@@ -307,10 +307,9 @@ router.delete("/:id", requireAdmin, async (req: Request, res: Response) => {
       let toReturn = 0;
       if (deleted.rows.length) {
         const units = await client.query(`SELECT id, status FROM inventory_items WHERE kind = 'unit' AND project_id = $1 AND status IN ('reserved', 'installed')`, [deleted.rows[0].id]);
-        const storage = await defaultLocationId(client);
         for (const u of units.rows) {
           if (u.status === "reserved") {
-            await applyAction(client, u.id, { action: "check_in", locationId: storage, projectId: deleted.rows[0].id, purpose: "Project deleted", notes: "Reservation released because the project was deleted" }, by);
+            await applyAction(client, u.id, { action: "check_in", location: { type: "storage" }, projectId: deleted.rows[0].id, purpose: "Project deleted", notes: "Reservation released because the project was deleted" }, by);
             released += 1;
           } else {
             await applyAction(client, u.id, { action: "remove_from_site", toBeReturned: true, purpose: "Project deleted", notes: "Marked to be returned because the project was deleted" }, by);

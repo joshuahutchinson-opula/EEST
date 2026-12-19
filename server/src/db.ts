@@ -4,6 +4,7 @@ import { NO_CLIENT_RECORD_NAMES } from "./lib/clientNames";
 import { teamDirectory } from "./lib/team";
 import { TEAM_MEMBERS } from "./lib/teamMembers";
 import { backfillAssetDevices } from "./lib/installSync";
+import { moveLegacyInventoryLocations } from "./lib/inventoryLocation";
 
 dotenv.config();
 
@@ -1374,6 +1375,15 @@ export async function initDB() {
 
     // INT-19: the pack's PDFs (Project overview and one per system): [{ key, title, filename, url, bytes, pages }].
     await client.query(`ALTER TABLE handover_packs ADD COLUMN IF NOT EXISTS files JSONB`);
+
+    // EEST-057: an item's location is one of four types (Storage unit, Technician vehicle + who,
+    // With client + which client and optional site, Other + note). History rows keep the label.
+    for (const col of ["location_type TEXT", "location_technician TEXT", "location_client_id UUID REFERENCES clients(id) ON DELETE SET NULL",
+      "location_site_id UUID REFERENCES client_sites(id) ON DELETE SET NULL", "location_note TEXT"]) {
+      await client.query(`ALTER TABLE inventory_items ADD COLUMN IF NOT EXISTS ${col}`);
+    }
+    await client.query(`ALTER TABLE inventory_transactions ADD COLUMN IF NOT EXISTS location_label TEXT`);
+    await moveLegacyInventoryLocations(client);
 
     await backfillTeamNames(client);
     await backfillAssetDevices(client);

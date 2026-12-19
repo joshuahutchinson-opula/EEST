@@ -9,7 +9,8 @@ import { DemoChip } from "../../components/DemoChip";
 import { G } from "../../lib/constants";
 import { isTechRole, useAutoTutorial, useRole } from "../../lib/contexts";
 import { downloadCSV, localDay } from "../../lib/utils";
-import type { InventoryBatchAction, InventoryCategory, InventoryItem, InventoryLocation, Page, Project, TutorialStep } from "../../types";
+import type { InventoryBatchAction, InventoryCategory, InventoryItem, ItemLocationType, Page, Project, TutorialStep } from "../../types";
+import { LOCATION_TYPE_LABELS, useLocationLists } from "./LocationPicker";
 import { BatchActionModal, ImportModal, INVENTORY_CSV_COLUMNS } from "./BatchModals";
 import { ItemDetailModal } from "./ItemDetailModal";
 import { ItemFormModal } from "./ItemFormModal";
@@ -19,7 +20,7 @@ import { themed } from "../../lib/contrast";
 
 export const INVENTORY_STEPS: TutorialStep[] = [
   { target: "inv-tabs", title: "Where Everything Is", description: "Available is on the shelf, In use is assigned to or installed at a project, Needs attention is defective, being repaired or waiting to go back, and Gone is returned to the supplier or retired. Each tab shows its count." },
-  { target: "inv-filters", title: "Search & Filter", description: "Search by name, model, serial, MAC or part number and pick a location. Category, low stock, warranties ending soon and project are under More filters." },
+  { target: "inv-filters", title: "Search & Filter", description: "Search by name, model, serial, MAC or part number and pick a location: Storage unit, Technician vehicle, With client or Other, then which technician or client. Category, low stock, warranties ending soon and project are under More filters." },
   { target: "inv-row", title: "One Row per Product", description: "Each product shows its counts in words. Click it to see each serial-numbered item and where it is, or how much counted stock is where. Tick items to Assign to project, Return to storage or Report a problem in one go." },
 ];
 
@@ -52,13 +53,15 @@ export function InventoryPage({ navigate }: { navigate: (p: Page) => void }) {
   const tech = isTechRole(useRole());
   useAutoTutorial("inventory", INVENTORY_STEPS);
   const [items, setItems] = useState<InventoryItem[]>([]);
-  const [locations, setLocations] = useState<InventoryLocation[]>([]);
+  // EEST-057: filter by the four location types, then by technician or client.
+  const { technicians, clients } = useLocationLists();
   const [categories, setCategories] = useState<InventoryCategory[]>([]);
   const [projects, setProjects] = useState<Project[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
   const [tab, setTab] = useState<Tab>("all");
-  const [locationFilter, setLocationFilter] = useState("all");
+  const [locationFilter, setLocationFilter] = useState<"all" | ItemLocationType>("all");
+  const [locationWho, setLocationWho] = useState("all");
   // A dashboard click can open the low-stock view once (F31).
   const [lowStockOnly, setLowStockOnly] = useState(() => { const a = localStorage.getItem("inventory_attention_once"); localStorage.removeItem("inventory_attention_once"); return a === "low_stock"; });
   const [warrantyOnly, setWarrantyOnly] = useState(false);
@@ -81,12 +84,12 @@ export function InventoryPage({ navigate }: { navigate: (p: Page) => void }) {
     window.addEventListener(SELECTION_CHANGED, onChange);
     return () => window.removeEventListener(SELECTION_CHANGED, onChange);
   }, []);
-  const [managing, setManaging] = useState<"locations" | "categories" | null>(null);
+  const [managing, setManaging] = useState<"categories" | null>(null);
 
   const fetchAll = useCallback(async () => {
     try {
-      const [its, locs, cats] = await Promise.all([API.inventory.items(), API.inventory.locations(), API.inventory.categories()]);
-      setItems(its); setLocations(locs); setCategories(cats);
+      const [its, cats] = await Promise.all([API.inventory.items(), API.inventory.categories()]);
+      setItems(its); setCategories(cats);
       setSelected((prev) => new Set([...prev].filter((id) => its.some((i) => i.id === id))));
     } catch { setItems([]); }
     finally { setLoading(false); }
@@ -102,13 +105,15 @@ export function InventoryPage({ navigate }: { navigate: (p: Page) => void }) {
       if (lowStockOnly && !isLowStock(i)) return false;
       if (warrantyOnly && !warrantyEndingSoon(i)) return false;
       if (categoryFilter !== "all" && i.categoryId !== categoryFilter) return false;
-      if (locationFilter !== "all" && i.locationId !== locationFilter) return false;
+      if (locationFilter !== "all" && i.location?.type !== locationFilter) return false;
+      if (locationFilter === "vehicle" && locationWho !== "all" && i.location?.technician !== locationWho) return false;
+      if (locationFilter === "client" && locationWho !== "all" && i.location?.clientId !== locationWho) return false;
       if (projectFilter !== "all" && i.projectId !== projectFilter && !(i.projects ?? []).some((p) => p.projectId === projectFilter)) return false;
       if (!q) return true;
       return [i.name, i.manufacturer, i.model, i.serialNumber, i.macAddress, i.partNumber, i.category, i.supplier, i.projectName, i.storageSpot]
         .some((v) => v?.toLowerCase().includes(q));
     });
-  }, [items, search, lowStockOnly, warrantyOnly, categoryFilter, locationFilter, projectFilter]);
+  }, [items, search, lowStockOnly, warrantyOnly, categoryFilter, locationFilter, locationWho, projectFilter]);
 
   const tabCounts = useMemo(() => {
     const c = productCounts(matching);
@@ -191,11 +196,10 @@ export function InventoryPage({ navigate }: { navigate: (p: Page) => void }) {
 
   return (
     <div className="px-3 md:px-5 py-4 md:py-6 max-w-[1600px] mx-auto w-full pb-24">
-      {adding && <ItemFormModal locations={locations} categories={categories} onClose={() => setAdding(false)} onSaved={(item, created) => { setAdding(false); fetchAll(); if (!created || created === 1) setOpenItemId(item.id); }} />}
-      {openItemId && <ItemDetailModal itemId={openItemId} locations={locations} categories={categories} onClose={closeItem} onChanged={fetchAll} />}
+      {adding && <ItemFormModal categories={categories} onClose={() => setAdding(false)} onSaved={(item, created) => { setAdding(false); fetchAll(); if (!created || created === 1) setOpenItemId(item.id); }} />}
+      {openItemId && <ItemDetailModal itemId={openItemId} categories={categories} onClose={closeItem} onChanged={fetchAll} />}
       {batch && <BatchActionModal action={batch} items={selectedItems} onClose={() => setBatch(null)} onDone={() => { setBatch(null); setSelected(new Set()); fetchAll(); }} />}
       {importing && <ImportModal onClose={() => setImporting(false)} onImported={() => { setImporting(false); fetchAll(); }} />}
-      {managing === "locations" && <ListManagerModal title="Locations" noun="Location" placeholder="New location, e.g. Van 2" entries={locations} create={API.inventory.createLocation} update={API.inventory.updateLocation} onClose={() => setManaging(null)} onChanged={fetchAll} />}
       {managing === "categories" && <ListManagerModal title="Categories" noun="Category" placeholder="New category" entries={categories} create={API.inventory.createCategory} update={API.inventory.updateCategory} onClose={() => setManaging(null)} onChanged={fetchAll} />}
 
       <div className="flex items-center justify-between gap-3 mb-4 md:mb-6 flex-wrap">
@@ -211,7 +215,6 @@ export function InventoryPage({ navigate }: { navigate: (p: Page) => void }) {
                   {menuItem(<><Download className="w-3.5 h-3.5" /> Export CSV</>, exportCsv)}
                   {!tech && menuItem(<><FileUp className="w-3.5 h-3.5" /> Import CSV</>, () => setImporting(true))}
                   {!tech && menuItem(<><Tags className="w-3.5 h-3.5" /> Manage lists: categories</>, () => setManaging("categories"))}
-                  {!tech && menuItem(<><MapPin className="w-3.5 h-3.5" /> Manage lists: locations</>, () => setManaging("locations"))}
                   {!tech && menuItem("Orders are on Procurement →", () => navigate("procurement"), "text-blue-400")}
                 </div>
               </>
@@ -238,10 +241,22 @@ export function InventoryPage({ navigate }: { navigate: (p: Page) => void }) {
       <div data-tour="inv-filters" className="mb-4 space-y-2">
         <div className="flex items-center gap-2 flex-wrap">
           <div className="relative flex-1 min-w-[180px] max-w-md"><Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted" /><input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search name, model, serial, MAC, part #…" className="h-9 rounded-xl pl-9 w-full text-[14px] text-fg focus:outline-none" style={G.input} /></div>
-          <select value={locationFilter} onChange={(e) => setLocationFilter(e.target.value)} className="h-9 rounded-xl px-2 text-body cursor-pointer" style={selectStyle} aria-label="Location">
+          <select value={locationFilter} onChange={(e) => { setLocationFilter(e.target.value as "all" | ItemLocationType); setLocationWho("all"); }} className="h-9 rounded-xl px-2 text-body cursor-pointer" style={selectStyle} aria-label="Location">
             <option value="all">All locations</option>
-            {locations.map((l) => <option key={l.id} value={l.id}>{l.name}{l.archived ? " (archived)" : ""}</option>)}
+            {(Object.keys(LOCATION_TYPE_LABELS) as ItemLocationType[]).map((t) => <option key={t} value={t}>{LOCATION_TYPE_LABELS[t]}</option>)}
           </select>
+          {locationFilter === "vehicle" && (
+            <select value={locationWho} onChange={(e) => setLocationWho(e.target.value)} className="h-9 rounded-xl px-2 text-body cursor-pointer" style={selectStyle} aria-label="Technician">
+              <option value="all">All technicians</option>
+              {technicians.map((t) => <option key={t} value={t}>{t}</option>)}
+            </select>
+          )}
+          {locationFilter === "client" && (
+            <select value={locationWho} onChange={(e) => setLocationWho(e.target.value)} className="h-9 rounded-xl px-2 text-body cursor-pointer" style={selectStyle} aria-label="Client">
+              <option value="all">All clients</option>
+              {clients.map((c) => <option key={c.id} value={c.id}>{c.code ? `${c.code} · ${c.name}` : c.name}</option>)}
+            </select>
+          )}
           <button onClick={() => setMoreFilters((o) => !o)} className={clsx("flex items-center gap-1.5 h-9 px-3 rounded-xl text-body font-bold cursor-pointer", moreFilters || extraFilters ? "text-ink" : "text-fg-2")} style={G.btn}><SlidersHorizontal className="w-3.5 h-3.5" /> More filters{extraFilters ? ` (${extraFilters})` : ""}</button>
         </div>
         {moreFilters && (
@@ -294,6 +309,7 @@ export function InventoryPage({ navigate }: { navigate: (p: Page) => void }) {
         <div className="fixed bottom-4 inset-x-3 md:inset-x-auto md:left-1/2 md:-translate-x-1/2 z-[300] flex items-center gap-2 p-2 rounded-2xl flex-wrap" style={{ ...G.liquidGlass, background: "rgba(var(--panel),0.95)" }}>
           <span className="text-ink text-body font-bold px-2 whitespace-nowrap">{selected.size} selected</span>
           {!tech && <button onClick={() => setBatch("reserve")} className="flex items-center gap-1.5 h-9 px-3 rounded-xl text-on-solid text-body font-extrabold cursor-pointer" style={{ background: "var(--color-solid-violet)" }}><FolderInput className="w-3.5 h-3.5" /> Assign to project</button>}
+          {!tech && <button onClick={() => setBatch("move")} className="flex items-center gap-1.5 h-9 px-3 rounded-xl text-on-solid text-body font-extrabold cursor-pointer" style={{ background: "var(--color-solid-cyan)" }}><MapPin className="w-3.5 h-3.5" /> Move</button>}
           <button onClick={() => setBatch("check_in")} className="flex items-center gap-1.5 h-9 px-3 rounded-xl text-on-solid text-body font-extrabold cursor-pointer" style={{ background: "var(--color-solid-emerald)" }}><Undo2 className="w-3.5 h-3.5" /> Return to storage</button>
           <button onClick={() => setBatch("mark_defective")} className="flex items-center gap-1.5 h-9 px-3 rounded-xl text-on-solid text-body font-extrabold cursor-pointer" style={{ background: "var(--color-solid-rose)" }}><AlertTriangle className="w-3.5 h-3.5" /> Report a problem</button>
           <button onClick={() => setSelected(new Set())} className="w-9 h-9 rounded-xl flex items-center justify-center cursor-pointer" style={G.btn} aria-label="Clear selection"><X className="w-4 h-4 text-muted" /></button>

@@ -9,8 +9,8 @@ const errMsg = (err: unknown, fallback: string) => (err instanceof ApiError ? (e
 
 interface ManagedEntry { id: string; name: string; archived: boolean; isDefault?: boolean }
 
-// Admin: add, rename and archive inventory locations or categories. Archived entries stay on
-// existing items but can't be picked for new ones. The default location can't be archived.
+// Admin: add, rename and archive inventory categories (EEST-057: locations are no longer a list). Archived entries stay on
+// existing items but can't be picked for new ones.
 export function ListManagerModal({ title, noun, placeholder, entries, create, update, onClose, onChanged }: {
   title: string; noun: string; placeholder: string; entries: ManagedEntry[];
   create: (name: string) => Promise<unknown>; update: (id: string, data: { name?: string; archived?: boolean }) => Promise<unknown>;

@@ -2,6 +2,7 @@ import type { PoolClient } from "pg";
 import pool from "../db";
 import { inventoryCategoryFor } from "./categories";
 import { applyAction, defaultLocationId, type Actor } from "./inventory";
+import { labelOf, setItemLocation, type ItemLocation } from "./inventoryLocation";
 import { notifyTeamMembers } from "./notify";
 import { orderLink } from "./links";
 import { PO_STAGE_LABELS, isLate, trackingUrl, type PoStage } from "./procurementMath";
@@ -94,10 +95,10 @@ export async function receivePreview(db: { query: PoolClient["query"] }, orderId
 // Puts an order's items into inventory inside the caller's transaction: reserved to its project, or
 // as available stock for a stock order with no project. Items linked to a Device Library model
 // become tracked units (one per unit); the rest are bulk stock, added to the matching bulk item (made
-// if missing). opts.itemIds receives just those lines (a part delivery); opts.locationId is where it
-// lands (default location otherwise). Every inventory log row carries the order and line. A line
+// if missing). opts.itemIds receives just those lines (a part delivery); opts.location is where it
+// lands (Storage unit otherwise, EEST-057). Every inventory log row carries the order and line. A line
 // already received is skipped, so receiving twice never adds stock twice. Returns how many lines went in.
-export async function receiveOrder(client: PoolClient, orderId: string, actor: Actor, opts: { itemIds?: string[]; locationId?: string | null } = {}): Promise<number> {
+export async function receiveOrder(client: PoolClient, orderId: string, actor: Actor, opts: { itemIds?: string[]; location?: ItemLocation | null } = {}): Promise<number> {
   const order = (await client.query(
     `SELECT po.*, COALESCE(p.is_demo, FALSE) AS is_demo FROM purchase_orders po LEFT JOIN projects p ON p.id = po.project_id WHERE po.id = $1 FOR UPDATE OF po`, [orderId]
   )).rows[0];
@@ -107,8 +108,9 @@ export async function receiveOrder(client: PoolClient, orderId: string, actor: A
      WHERE i.order_id = $1 AND i.received_at IS NULL ${opts.itemIds ? "AND i.id::text = ANY($2::text[])" : ""} ORDER BY i.sort_order FOR UPDATE OF i`,
     opts.itemIds ? [orderId, opts.itemIds] : [orderId]
   )).rows;
-  const chosen = opts.locationId ? (await client.query(`SELECT id FROM inventory_locations WHERE id::text = $1`, [opts.locationId])).rows[0]?.id : null;
-  const locationId = chosen ?? await defaultLocationId(client);
+  const location: ItemLocation = opts.location ?? { type: "storage" };
+  const locationId = await defaultLocationId(client);
+  const locationText = await labelOf(client, location);
   const forProject = !!order.project_id;
   const ref = order.po_number ? `PO ${order.po_number}` : `the ${order.supplier || "supplier"} order`;
   const note = `Received on ${ref}`;
@@ -129,6 +131,8 @@ export async function receiveOrder(client: PoolClient, orderId: string, actor: A
            VALUES ($1, $2, $3, 'received', 1, $4, $5, $9, 1, $6, $7, $8, clock_timestamp())`,
           [created.rows[0].id, actor.name, actor.email, order.project_id, locationId, note, orderId, it.id, forProject ? "reserved" : "in_storage"]
         );
+        await setItemLocation(client, created.rows[0].id, location);
+        await client.query(`UPDATE inventory_transactions SET location_label = $2 WHERE item_id = $1`, [created.rows[0].id, locationText]);
       }
     } else {
       let bulkId: string = (await matchBulkItem(client, it.description, order.is_demo))?.id ?? "";
@@ -139,7 +143,7 @@ export async function receiveOrder(client: PoolClient, orderId: string, actor: A
           [it.description, order.supplier, it.unit_cost, locationId, order.is_demo]
         )).rows[0].id;
       }
-      const logIds = [await applyAction(client, bulkId, { action: "received", quantity: it.quantity, locationId, notes: note }, actor)];
+      const logIds = [await applyAction(client, bulkId, { action: "received", quantity: it.quantity, location, notes: note }, actor)];
       if (forProject) logIds.push(await applyAction(client, bulkId, { action: "reserve", quantity: it.quantity, projectId: order.project_id, notes: note }, actor));
       await client.query(`UPDATE inventory_transactions SET purchase_order_id = $2, purchase_order_item_id = $3 WHERE id = ANY($1::uuid[])`, [logIds, orderId, it.id]);
     }

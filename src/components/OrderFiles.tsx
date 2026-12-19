@@ -7,7 +7,8 @@ import { G } from "../lib/constants";
 import { fmtDay } from "../lib/utils";
 import { Overlay, ReceiveInto } from "./Procurement";
 import { ACCEPT, errText } from "./orderFileUtils";
-import type { CatalogDevice, FileTable, ImportColumnField, ImportColumns, OrderDocType, OrderDocument, OrderFileDiff, PurchaseOrder } from "../types";
+import type { CatalogDevice, FileTable, ImportColumnField, ImportColumns, ItemLocation, OrderDocType, OrderDocument, OrderFileDiff, PurchaseOrder } from "../types";
+import { STORAGE_UNIT, locationProblem } from "../pages/inventory/LocationPicker";
 
 // Order files (EEST-017), admin only: attach files to an order by type, create an order from a
 // QuickBooks PO or supplier file, and update an order from a confirmation, invoice, shipping document
@@ -118,7 +119,7 @@ function UpdateFromFileModal({ order, doc, onClose, onApplied }: { order: Purcha
   const [adds, setAdds] = useState<Record<number, boolean>>({});
   const [shipped, setShipped] = useState(false);
   const [receive, setReceive] = useState<Record<string, boolean>>({});
-  const [location, setLocation] = useState("");
+  const [location, setLocation] = useState<ItemLocation>(STORAGE_UNIT);
   const read = useCallback(async (columns?: ImportColumns) => {
     setBusy(true);
     try {
@@ -143,9 +144,11 @@ function UpdateFromFileModal({ order, doc, onClose, onApplied }: { order: Purcha
     const add = diff.newLines.filter((_, i) => adds[i]).map((l) => ({ description: l.description || l.partNumber || "Item", partNumber: l.partNumber, quantity: l.quantity || 1, unitCost: l.unitCost, deviceId: l.deviceId || undefined }));
     const rec = Object.entries(receive).filter(([, on]) => on).map(([id]) => id);
     if (!Object.keys(f).length && !changes.length && !add.length && !shipped && !rec.length) { onClose(); return; }
+    const problem = rec.length ? locationProblem(location) : null;
+    if (problem) { toast.error(problem); return; }
     setBusy(true);
     try {
-      const o = await API.procurement.applyFile(order.id, { docId: doc.id, fields: f, changes, add, ...(shipped ? { stage: "shipped" as const } : {}), receive: rec, locationId: location || undefined });
+      const o = await API.procurement.applyFile(order.id, { docId: doc.id, fields: f, changes, add, ...(shipped ? { stage: "shipped" as const } : {}), receive: rec, receiveInto: rec.length ? location : undefined });
       toast.success("Order updated from the file");
       onApplied(o);
     } catch (err) { toast.error(errText(err, "Couldn't update the order")); setBusy(false); }

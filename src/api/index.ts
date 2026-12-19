@@ -1,4 +1,4 @@
-import type { ConstraintInput, ProjectConstraint, AsBuilt, AuditLogEntry, CatalogDevice, ChangeOrder, CommissioningItem, DocumentItem, InstallDevice, InstallStatus, InstallZone, InventoryActionInput, InventoryBatchAction, InventoryCategory, InventoryImportCheck, ProjectInventory, InventoryItem, InventoryItemDetail, InventoryLocation, InventoryTransaction, NotificationItem, Project, ProjectAsset, Quote, QuoteLineItem, Subcontractor, SynthesisOverride, Task, MaintenanceItem, CamsTaskMessage, WorkbookAuditEntry, WorkbookSettings, AuditTarget, CalendarEvent, TeamMemberInfo, ClientContact, ClientDetail, ClientSlaInput, ClientMergePreview, ClientSite, ClientSummary, SearchResults, CamsPlan, CamsSendResult, CamsUnmatchedRequest, CamsClientLinks, CamsSyncStatus, ExportInfo, DashboardCharts, OpsDashboardData, ForecastField, ForecastRow, PoStage, PurchaseOrder, PurchaseOrderInput, PurchaseOrderItem, StockGroup, ReceivePreviewLine, OrderInventoryItem, OrderDocument, ContractorCompany, ContractorInput, NewContractorInput, ContractorProjectWork, ProjectWorkOptions, ContractorWorkResult, PortalAccess, PortalReviewUser, PortalUser, PaperworkRequest, CamsPortalUsers, CamsPortalRole, ClientLogos, ClientLogosInput, LogoFileKey, HandoverStatus, OrderDocType, OrderFileRead, OrderFileDiff, OrderFileApply, ImportColumns, ChangeOrderDocument, TaskPlan, TaskBucket, TaskBulkAction, EquipmentList, TaskDetails, TaskChecklistItem, TaskAttachment, TaskComment, MyTasksData, MyTasksHome, PrivateTask, SiteMatchingReport } from "../types";
+import type { ConstraintInput, ProjectConstraint, AsBuilt, AuditLogEntry, CatalogDevice, ChangeOrder, CommissioningItem, DocumentItem, InstallDevice, InstallStatus, InstallZone, InventoryActionInput, InventoryBatchAction, InventoryCategory, InventoryImportCheck, ProjectInventory, InventoryItem, InventoryItemDetail, ItemLocation, InventoryTransaction, NotificationItem, Project, ProjectAsset, Quote, QuoteLineItem, Subcontractor, SynthesisOverride, Task, MaintenanceItem, CamsTaskMessage, WorkbookAuditEntry, WorkbookSettings, AuditTarget, CalendarEvent, TeamMemberInfo, ClientContact, ClientDetail, ClientSlaInput, ClientMergePreview, ClientSite, ClientSummary, SearchResults, CamsPlan, CamsSendResult, CamsUnmatchedRequest, CamsClientLinks, CamsSyncStatus, ExportInfo, DashboardCharts, OpsDashboardData, ForecastField, ForecastRow, PoStage, PurchaseOrder, PurchaseOrderInput, PurchaseOrderItem, StockGroup, ReceivePreviewLine, OrderInventoryItem, OrderDocument, ContractorCompany, ContractorInput, NewContractorInput, ContractorProjectWork, ProjectWorkOptions, ContractorWorkResult, PortalAccess, PortalReviewUser, PortalUser, PaperworkRequest, CamsPortalUsers, CamsPortalRole, ClientLogos, ClientLogosInput, LogoFileKey, HandoverStatus, OrderDocType, OrderFileRead, OrderFileDiff, OrderFileApply, ImportColumns, ChangeOrderDocument, TaskPlan, TaskBucket, TaskBulkAction, EquipmentList, TaskDetails, TaskChecklistItem, TaskAttachment, TaskComment, MyTasksData, MyTasksHome, PrivateTask, SiteMatchingReport } from "../types";
 
 export const API_BASE = import.meta.env.VITE_API_URL || "/api";
 
@@ -268,7 +268,7 @@ export const API = {
       : apiFetch<PurchaseOrder>(`/procurement`, { method: "POST", body: JSON.stringify(data) }),
     get: (id: string) => apiFetch<PurchaseOrder>(`/procurement/${id}`),
     receivePreview: (id: string) => apiFetch<ReceivePreviewLine[]>(`/procurement/${id}/receive-preview`),
-    receiveItem: (id: string, itemId: string, locationId?: string) => apiFetch<PurchaseOrder>(`/procurement/${id}/items/${itemId}/receive`, { method: "POST", body: JSON.stringify({ locationId }) }),
+    receiveItem: (id: string, itemId: string, receiveInto?: ItemLocation) => apiFetch<PurchaseOrder>(`/procurement/${id}/items/${itemId}/receive`, { method: "POST", body: JSON.stringify({ receiveInto }) }),
     inventory: (id: string) => apiFetch<OrderInventoryItem[]>(`/procurement/${id}/inventory`),
     documents: (id: string) => apiFetch<OrderDocument[]>(`/procurement/${id}/documents`),
     // EEST-017: one or more files; types left out are suggested by the server.
@@ -288,7 +288,7 @@ export const API = {
     deleteDocument: (id: string, docId: string) => apiFetch<void>(`/procurement/${id}/documents/${docId}`, { method: "DELETE" }),
     update: (id: string, data: PurchaseOrderInput) => apiFetch<PurchaseOrder>(`/procurement/${id}`, { method: "PATCH", body: JSON.stringify(data) }),
     delete: (id: string) => apiFetch<void>(`/procurement/${id}`, { method: "DELETE" }),
-    logStage: (id: string, data: { stage: PoStage; occurredAt?: string; location?: string; note?: string; locationId?: string }) => apiFetch<PurchaseOrder>(`/procurement/${id}/stage`, { method: "POST", body: JSON.stringify(data) }),
+    logStage: (id: string, data: { stage: PoStage; occurredAt?: string; location?: string; note?: string; receiveInto?: ItemLocation }) => apiFetch<PurchaseOrder>(`/procurement/${id}/stage`, { method: "POST", body: JSON.stringify(data) }),
   },
   audit: {
     list: (projectId: string) => apiFetch<AuditLogEntry[]>(`/audit/${projectId}`),
@@ -383,15 +383,12 @@ export const API = {
     updateItem: (id: string, data: Partial<InventoryItem>) => apiFetch<InventoryItem>(`/inventory/items/${id}`, { method: "PATCH", body: JSON.stringify(data) }),
     deleteItem: (id: string) => apiFetch<void>(`/inventory/items/${id}`, { method: "DELETE" }),
     createUnits: (data: Partial<InventoryItem> & { units: { serialNumber: string; macAddress?: string }[] }) => apiFetch<{ created: number; ids: string[] }>("/inventory/items/batch", { method: "POST", body: JSON.stringify(data) }),
-    batchAction: (data: { action: InventoryBatchAction; items: { id: string; quantity?: number }[]; projectId?: string; purpose?: string; notes?: string }) => apiFetch<{ success: boolean; batchId: string; count: number }>("/inventory/batch-action", { method: "POST", body: JSON.stringify(data) }),
+    batchAction: (data: { action: InventoryBatchAction; items: { id: string; quantity?: number }[]; projectId?: string; purpose?: string; notes?: string; location?: ItemLocation }) => apiFetch<{ success: boolean; batchId: string; count: number }>("/inventory/batch-action", { method: "POST", body: JSON.stringify(data) }),
     importRows: (rows: Record<string, string>[], commit: boolean) => apiFetch<{ rows: InventoryImportCheck[]; imported?: number }>("/inventory/import", { method: "POST", body: JSON.stringify({ rows, commit }) }),
     forProject: (projectId: string) => apiFetch<ProjectInventory>(`/inventory/projects/${projectId}`),
     act: (id: string, data: InventoryActionInput) => apiFetch<InventoryItem>(`/inventory/items/${id}/actions`, { method: "POST", body: JSON.stringify(data) }),
     transactions: () => apiFetch<InventoryTransaction[]>("/inventory/transactions"),
     uploadPhoto: (file: File) => { const fd = new FormData(); fd.append("file", file); return apiFetch<{ url: string }>("/inventory/photos", { method: "POST", body: fd }); },
-    locations: () => apiFetch<InventoryLocation[]>("/inventory/locations"),
-    createLocation: (name: string) => apiFetch<InventoryLocation>("/inventory/locations", { method: "POST", body: JSON.stringify({ name }) }),
-    updateLocation: (id: string, data: Partial<{ name: string; archived: boolean }>) => apiFetch<InventoryLocation>(`/inventory/locations/${id}`, { method: "PATCH", body: JSON.stringify(data) }),
     categories: () => apiFetch<InventoryCategory[]>("/inventory/categories"),
     createCategory: (name: string) => apiFetch<InventoryCategory>("/inventory/categories", { method: "POST", body: JSON.stringify({ name }) }),
     updateCategory: (id: string, data: Partial<{ name: string; archived: boolean }>) => apiFetch<InventoryCategory>(`/inventory/categories/${id}`, { method: "PATCH", body: JSON.stringify(data) }),

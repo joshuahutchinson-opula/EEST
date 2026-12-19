@@ -139,7 +139,7 @@ export interface OrderFileDiff {
   packing: { itemId: string; description: string; ordered: number; listed: number | null; received: boolean }[];
   notOnOrder: { description: string | null; quantity: number | null }[];
 }
-export interface OrderFileApply { docId: string; fields?: Partial<PurchaseOrderInput>; changes?: { itemId: string; quantity?: number; unitCost?: number | null }[]; add?: (PurchaseOrderItem & { partNumber?: string | null })[]; stage?: "shipped"; receive?: string[]; locationId?: string }
+export interface OrderFileApply { docId: string; fields?: Partial<PurchaseOrderInput>; changes?: { itemId: string; quantity?: number; unitCost?: number | null }[]; add?: (PurchaseOrderItem & { partNumber?: string | null })[]; stage?: "shipped"; receive?: string[]; receiveInto?: ItemLocation }
 // Portal access (F25).
 // A contractor company (F25, Item D): its main contact is also a portal person (isMainContact);
 // other contacts are records only. Portal access is for named people only.
@@ -440,8 +440,11 @@ export interface AssetListItem { id: string; item: string; qty: number; cost: nu
 export type InventoryKind = "unit" | "bulk";
 export type UnitStatus = "in_storage" | "reserved" | "installed" | "defective" | "under_repair" | "to_be_returned" | "returned_to_supplier" | "retired";
 // Pre-F19 log rows keep their free-text action (e.g. "Sold"), so action is any string.
-export type InventoryAction = "received" | "check_out" | "check_in" | "reserve" | "install" | "remove_from_site" | "mark_defective" | "send_for_repair" | "send_to_supplier" | "retire" | "adjust";
-export interface InventoryLocation { id: string; name: string; archived: boolean; isDefault?: boolean; isDemo?: boolean }
+export type InventoryAction = "received" | "check_out" | "check_in" | "reserve" | "install" | "remove_from_site" | "mark_defective" | "send_for_repair" | "send_to_supplier" | "retire" | "adjust" | "move";
+// EEST-057: where an item is. Technician vehicle needs the technician, With client the client
+// (site optional), Other a short note.
+export type ItemLocationType = "storage" | "vehicle" | "client" | "other";
+export interface ItemLocation { type: ItemLocationType; technician?: string; clientId?: string; siteId?: string; note?: string }
 export interface InventoryCategory { id: string; name: string; archived: boolean }
 // purchaseCost is only ever sent to admins.
 export interface InventoryItem {
@@ -449,7 +452,8 @@ export interface InventoryItem {
   deviceId?: string; manufacturer?: string; model?: string; deviceImageUrl?: string; sku?: string;
   categoryId?: string; category?: string; partNumber?: string; sizeSpec?: string; compatibleWith?: string; supplier?: string; photos: string[]; notes?: string; lowStockLevel?: number;
   serialNumber?: string; macAddress?: string; purchaseDate?: string; warrantyExpiry?: string; purchaseCost?: number;
-  locationId?: string; locationName?: string; storageSpot?: string; projectId?: string; projectName?: string; installDeviceId?: string;
+  // locationName is the full label, e.g. "With client · KFTL (Main warehouse)".
+  location?: ItemLocation; locationName?: string; storageSpot?: string; projectId?: string; projectName?: string; installDeviceId?: string;
   // Counted (bulk) stock only: how many are assigned to / installed at each project (EEST-009).
   projects?: { projectId: string; projectName: string; reserved: number; installed: number }[];
   createdAt: string; updatedAt: string;
@@ -458,7 +462,7 @@ export interface InventoryTransaction { id: string; itemId: string; itemName?: s
   // The other items in the same batch action (item detail only).
   batchItems?: { id: string; name: string; serialNumber?: string; quantity: number }[]; createdAt: string; }
 export interface InventoryItemDetail extends InventoryItem { transactions: InventoryTransaction[] }
-export type InventoryBatchAction = "check_in" | "reserve" | "mark_defective";
+export type InventoryBatchAction = "check_in" | "reserve" | "mark_defective" | "move";
 export interface ProjectInventory {
   units: (InventoryItem & { latest?: InventoryTransaction; assetLabel?: string })[];
   bulk: { id: string; name: string; quantityOnHand: number; reserved: number; installed: number; latest?: InventoryTransaction; assetLabel?: string }[];
@@ -469,7 +473,7 @@ export interface StockGroup {
   available: number; reservedHere: number; locations: string; unitCost?: number | null;
 }
 export interface InventoryImportCheck { index: number; kind: InventoryKind; name: string; errors: string[] }
-export interface InventoryActionInput { action: InventoryAction; quantity?: number; purpose?: string; projectId?: string; locationId?: string; destination?: string; notes?: string }
+export interface InventoryActionInput { action: InventoryAction; quantity?: number; purpose?: string; projectId?: string; location?: ItemLocation; destination?: string; notes?: string }
 
 export interface Subcontractor { id: string; projectId: string; name: string; trade?: string; email?: string; contractorCompanyId?: string | null; contractorCompanyName?: string | null; createdAt: string; documents: { id: string; filename: string; fileUrl: string; uploadedBy?: string; createdAt: string; }[]; paperworkRequests?: PaperworkRequest[]; }
 // Paperwork E-Tech asked a portal contractor for (Item C); answered when they upload against it.

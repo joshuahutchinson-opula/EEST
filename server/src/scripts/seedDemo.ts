@@ -23,6 +23,7 @@ import { emailForTeamMember } from "../lib/team";
 import { syncAssetLineItem } from "../lib/assetSync";
 import { syncAssetDevices } from "../lib/installSync";
 import { applyAction, defaultLocationId, type ActionInput } from "../lib/inventory";
+import { labelOf, setItemLocation, type ItemLocation } from "../lib/inventoryLocation";
 import { receiveOrder } from "../lib/procurement";
 
 // ── Dates (Jamaica, UTC-5, no daylight saving) ─────────────────────────────────
@@ -680,7 +681,12 @@ async function seedProcurement(c: PoolClient, pr: Record<"hvrCctv" | "scpsEac" |
 // ── Inventory ───────────────────────────────────────────────────────────────
 async function seedInventory(c: PoolClient, cams: Record<"camA" | "camC" | "camD", LibraryDevice | null>, projects: Record<"cbmcVss" | "pdhVss" | "scpsEac" | "ormVss", string>, installed: Record<"cbmc" | "orm", InstallDevice[]>) {
   const storage = await defaultLocationId(c);
-  const van = (await c.query(`INSERT INTO inventory_locations (name, is_demo) VALUES ('Demo Van', TRUE) RETURNING id`)).rows[0].id as string;
+  // EEST-057: "the van" is a technician's vehicle (Marvin's); everything else starts in the storage unit.
+  const van = "marvin-vehicle";
+  const place = async (id: string, loc: ItemLocation) => {
+    await setItemLocation(c, id, loc);
+    await c.query(`UPDATE inventory_transactions SET location_label = $2 WHERE item_id = $1`, [id, await labelOf(c, loc)]);
+  };
   const category = async (name: string) => (await c.query(`SELECT id FROM inventory_categories WHERE lower(name) = lower($1) LIMIT 1`, [name])).rows[0]?.id ?? null;
   const camerasCat = await category("Cameras");
   const networkCat = await category("Network");
@@ -701,13 +707,14 @@ async function seedInventory(c: PoolClient, cams: Record<"camA" | "camC" | "camD
     const id = (await c.query(
       `INSERT INTO inventory_items (kind, status, name, quantity_on_hand, device_id, category_id, supplier, serial_number, mac_address, purchase_date, warranty_expiry, purchase_cost, location_id, is_demo, created_at, updated_at)
        VALUES ('unit', 'in_storage', $1, 1, $2, $3, $4, $5, $6, $7, $8, $9, $10, TRUE, $11, $11) RETURNING id`,
-      [name, o.device?.id ?? null, o.categoryId, o.supplier, o.serial, o.mac, day(-o.boughtAgo), day(o.warrantyIn ?? 3 * 365 - o.boughtAgo), o.cost, o.locationId ?? storage, at(-o.boughtAgo + 2, 9)]
+      [name, o.device?.id ?? null, o.categoryId, o.supplier, o.serial, o.mac, day(-o.boughtAgo), day(o.warrantyIn ?? 3 * 365 - o.boughtAgo), o.cost, storage, at(-o.boughtAgo + 2, 9)]
     )).rows[0].id as string;
     await c.query(
       `INSERT INTO inventory_transactions (item_id, user_name, user_email, action, quantity, location_id, status_after, quantity_after, notes, created_at)
        VALUES ($1, $2, $3, 'received', 1, $4, 'in_storage', 1, $5, $6)`,
-      [id, admin.name, admin.email, o.locationId ?? storage, `PO from ${o.supplier}`, at(-o.boughtAgo + 2, 9)]
+      [id, admin.name, admin.email, storage, `PO from ${o.supplier}`, at(-o.boughtAgo + 2, 9)]
     );
+    await place(id, o.locationId === van ? { type: "vehicle", technician: "Marvin" } : { type: "storage" });
     units++;
     return id;
   };
@@ -780,6 +787,7 @@ async function seedInventory(c: PoolClient, cams: Record<"camA" | "camC" | "camD
       `INSERT INTO inventory_transactions (item_id, user_name, user_email, action, quantity, location_id, quantity_after, notes, created_at) VALUES ($1, $2, $3, 'received', $4, $5, $4, 'Opening stock', $6)`,
       [id, admin.name, admin.email, qty, storage, at(-90, 9)]
     );
+    await place(id, { type: "storage" });
     bulk[name] = id;
   }
   await act(bulk["Cat6 UTP cable, 305 m box"], { action: "reserve", quantity: 4, projectId: projects.cbmcVss }, admin, 28);

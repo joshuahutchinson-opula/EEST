@@ -4,21 +4,23 @@ import { toast } from "sonner";
 import { Loader2, Upload, X } from "lucide-react";
 import { API, ApiError, fileHref } from "../../api";
 import { G } from "../../lib/constants";
-import type { CatalogDevice, InventoryCategory, InventoryItem, InventoryLocation } from "../../types";
+import type { CatalogDevice, InventoryCategory, InventoryItem, ItemLocation } from "../../types";
+import { LocationPicker, STORAGE_UNIT, locationProblem, sameLocation } from "./LocationPicker";
 
 type Draft = Record<string, string>;
 
 const FIELD_KEYS = ["name", "deviceId", "categoryId", "partNumber", "sizeSpec", "compatibleWith", "supplier", "notes", "lowStockLevel", "serialNumber", "macAddress",
-  "purchaseDate", "warrantyExpiry", "purchaseCost", "locationId", "storageSpot"] as const;
+  "purchaseDate", "warrantyExpiry", "purchaseCost", "storageSpot"] as const;
 
 const inputCls = "mt-1 w-full h-9 rounded-lg px-3 text-body text-ink";
 const labelCls = "block text-muted text-meta font-bold";
 
 // Add or edit (admin only) an item. EEST-009: no tracked-vs-counted choice. When adding, entering
 // serial numbers tracks each one; leaving them empty counts the item by quantity.
-export function ItemFormModal({ item, locations, categories, onClose, onSaved }: { item?: InventoryItem; locations: InventoryLocation[]; categories: InventoryCategory[]; onClose: () => void; onSaved: (item: InventoryItem, created?: number) => void }) {
+export function ItemFormModal({ item, categories, onClose, onSaved }: { item?: InventoryItem; categories: InventoryCategory[]; onClose: () => void; onSaved: (item: InventoryItem, created?: number) => void }) {
   const [draft, setDraft] = useState<Draft>(() => Object.fromEntries(FIELD_KEYS.map((k) => [k, item?.[k] !== undefined && item?.[k] !== null ? String(item[k]) : ""])));
   const [photos, setPhotos] = useState<string[]>(item?.photos ?? []);
+  const [location, setLocation] = useState<ItemLocation>(item?.location ?? STORAGE_UNIT);
   const [quantity, setQuantity] = useState("0");
   const [devices, setDevices] = useState<CatalogDevice[]>([]);
   const [deviceSearch, setDeviceSearch] = useState("");
@@ -43,9 +45,7 @@ export function ItemFormModal({ item, locations, categories, onClose, onSaved }:
     if (!q) return [];
     return devices.filter((d) => `${d.manufacturer} ${d.model} ${d.sku ?? ""}`.toLowerCase().includes(q)).slice(0, 8);
   }, [devices, deviceSearch]);
-  const activeLocations = locations.filter((l) => !l.archived || l.id === draft.locationId);
   const activeCategories = categories.filter((c) => !c.archived || c.id === draft.categoryId);
-  const defaultLocation = locations.find((l) => l.isDefault)?.name ?? "Storage Unit";
 
   const uploadPhotos = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files ?? []);
@@ -60,8 +60,12 @@ export function ItemFormModal({ item, locations, categories, onClose, onSaved }:
 
   const save = async () => {
     if (!draft.name.trim() && !draft.deviceId) { toast.error("Give it a name or link a Device Library model"); return; }
+    const problem = locationProblem(location);
+    if (problem) { toast.error(problem); return; }
     setSaving(true);
     const body: Record<string, unknown> = { ...draft, photos };
+    // A changed location is logged as a move; an unchanged one isn't sent.
+    if (!item || !sameLocation(item.location, location)) body.location = location;
     if (!unit) { for (const k of ["serialNumber", "macAddress"]) delete body[k]; }
     else delete body.lowStockLevel;
     if (addingUnits) {
@@ -148,12 +152,7 @@ export function ItemFormModal({ item, locations, categories, onClose, onSaved }:
               <input type="number" min={0} value={quantity} onChange={(e) => setQuantity(e.target.value)} className={inputCls} style={G.input} />
             </label>
           )}
-          <label className={labelCls}>Location
-            <select value={draft.locationId} onChange={(e) => set("locationId", e.target.value)} className={`${inputCls} cursor-pointer`} style={{ ...G.input, background: "var(--color-canvas)" }}>
-              {!item && <option value="">{defaultLocation}</option>}
-              {activeLocations.filter((l) => item || !l.isDefault).map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
-            </select>
-          </label>
+          <LocationPicker value={location} onChange={setLocation} className="sm:col-span-2" />
           {field("storageSpot", "Storage spot", { placeholder: "e.g. Shelf B2" })}
         </div>
 

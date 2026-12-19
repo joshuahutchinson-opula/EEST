@@ -445,7 +445,7 @@ router.delete("/zones/:zoneId/devices/:deviceId", async (req: Request, res: Resp
     const unit = (await client.query(`SELECT id FROM inventory_items WHERE install_device_id = $1 AND status = 'installed'`, [dev.rows[0].id])).rows[0];
     if (unit) {
       await applyAction(client, unit.id, { action: "remove_from_site", installDeviceId: dev.rows[0].id }, by);
-      if (returnUnit) await applyAction(client, unit.id, { action: "check_in", purpose: "Returned from site", locationId: await defaultLocationId(client) }, by);
+      if (returnUnit) await applyAction(client, unit.id, { action: "check_in", purpose: "Returned from site", location: { type: "storage" } }, by);
     }
     await queueDeviceRemovals(client, "idv.id = $1", [dev.rows[0].id], by.name);
     await client.query(`DELETE FROM commissioning_checklists WHERE device_id = $1`, [String(dev.rows[0].id)]);

@@ -5,8 +5,9 @@ import { AlertTriangle, CheckCircle2, FileDown, Loader2, Upload, X } from "lucid
 import { API, ApiError } from "../../api";
 import { G } from "../../lib/constants";
 import { downloadCSV } from "../../lib/utils";
-import type { InventoryBatchAction, InventoryImportCheck, InventoryItem, Project } from "../../types";
-import { itemTitle } from "./shared";
+import type { InventoryBatchAction, InventoryImportCheck, InventoryItem, ItemLocation, Project } from "../../types";
+import { itemTitle, whereLabel } from "./shared";
+import { LocationPicker, STORAGE_UNIT, locationProblem } from "./LocationPicker";
 
 const errMsg = (err: unknown, fallback: string) => (err instanceof ApiError ? (err.body as { error?: string } | null)?.error : null) || fallback;
 const inputCls = "mt-1 w-full h-9 rounded-lg px-3 text-body text-ink";
@@ -45,9 +46,14 @@ export function BatchActionModal({ action, items, fixedProjectId, onClose, onDon
   const [busy, setBusy] = useState(false);
   useEffect(() => { if (action === "reserve" && !fixedProjectId) API.projects.list().then((ps) => setProjects(ps.filter((p) => p.pipelineType === "project"))).catch(() => {}); }, [action, fixedProjectId]);
 
-  const label = action === "reserve" ? "Assign to project" : action === "check_in" ? "Return to storage" : "Report a problem";
+  // EEST-057: Return to storage and Move take a location (Storage unit unless changed).
+  const [location, setLocation] = useState<ItemLocation>(STORAGE_UNIT);
+  const withLocation = action === "check_in" || action === "move";
+  const label = action === "reserve" ? "Assign to project" : action === "check_in" ? "Return to storage" : action === "move" ? "Move" : "Report a problem";
   const submit = async () => {
     if (action === "reserve" && !projectId) { toast.error("Pick the project"); return; }
+    const problem = withLocation ? locationProblem(location) : null;
+    if (problem) { toast.error(problem); return; }
     if (action === "mark_defective" && !notes.trim()) { toast.error("Say what's wrong"); return; }
     setBusy(true);
     try {
@@ -55,13 +61,15 @@ export function BatchActionModal({ action, items, fixedProjectId, onClose, onDon
         action,
         projectId: projectId || undefined,
         notes: notes.trim() || undefined,
-        items: items.map((i) => (i.kind === "bulk" ? { id: i.id, quantity: Number(qty[i.id]) || 0 } : { id: i.id })),
+        location: withLocation ? location : undefined,
+        items: items.map((i) => (i.kind === "bulk" && action !== "move" ? { id: i.id, quantity: Number(qty[i.id]) || 0 } : { id: i.id })),
       });
       toast.success(`${label}: ${items.length} item${items.length === 1 ? "" : "s"}`);
       onDone();
     } catch (err) { toast.error(errMsg(err, `Failed: ${label.toLowerCase()}`)); setBusy(false); }
   };
   const available = (i: InventoryItem) => {
+    if (action === "move") return `Now: ${whereLabel(i)}${i.kind === "bulk" ? ` · all ${i.quantityOnHand} on the shelf` : ""}`;
     if (i.kind === "unit") return i.serialNumber || "No serial number";
     if (action === "check_in" && projectId) return `${(i.projects ?? []).find((p) => p.projectId === projectId)?.reserved ?? 0} assigned to that project`;
     return `${i.quantityOnHand} on the shelf`;
@@ -86,6 +94,7 @@ export function BatchActionModal({ action, items, fixedProjectId, onClose, onDon
             </select>
           </label>
         )}
+        {withLocation && <LocationPicker value={location} onChange={setLocation} label={action === "move" ? "Move to" : "Return to"} />}
         <label className={labelCls}>{action === "mark_defective" ? "What's wrong?" : "Note (optional)"}
           <input value={notes} onChange={(e) => setNotes(e.target.value)} placeholder={action === "mark_defective" ? "e.g. Cracked housing, no video" : ""} className={inputCls} style={G.input} />
         </label>
@@ -94,7 +103,7 @@ export function BatchActionModal({ action, items, fixedProjectId, onClose, onDon
         {items.map((i) => (
           <div key={i.id} className="flex items-center justify-between gap-3 px-3 py-2" style={{ borderBottom: "1px solid rgba(var(--ink),0.04)" }}>
             <div className="min-w-0"><p className="text-ink text-body font-bold truncate">{itemTitle(i)}</p><p className="text-muted text-meta truncate">{available(i)}</p></div>
-            {i.kind === "bulk" && <input type="number" min={1} value={qty[i.id] ?? ""} onChange={(e) => setQty({ ...qty, [i.id]: e.target.value })} className="w-20 h-8 rounded-lg px-2 text-body text-ink text-right" style={G.input} aria-label={`Quantity of ${itemTitle(i)}`} />}
+            {i.kind === "bulk" && action !== "move" && <input type="number" min={1} value={qty[i.id] ?? ""} onChange={(e) => setQty({ ...qty, [i.id]: e.target.value })} className="w-20 h-8 rounded-lg px-2 text-body text-ink text-right" style={G.input} aria-label={`Quantity of ${itemTitle(i)}`} />}
           </div>
         ))}
       </div>

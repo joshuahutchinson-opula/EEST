@@ -37,6 +37,7 @@ export const ACTION_LABELS: Record<InventoryAction, string> = {
   send_to_supplier: "Sent back to supplier",
   retire: "Retired",
   adjust: "Quantity adjusted",
+  move: "Moved",
 };
 
 // Pre-F19 log rows keep their original free-text action ("Sold", "Loaned", …).
@@ -61,7 +62,7 @@ export const BULK_ACTIONS: InventoryAction[] = ["reserve", "check_in", "mark_def
 export const ACTION_BUTTON_LABELS: Record<InventoryAction, string> = {
   received: "Add stock", check_out: "Take out", check_in: "Return to storage", reserve: "Assign to project", install: "Install",
   remove_from_site: "Remove from site", mark_defective: "Report a problem", send_for_repair: "Send for repair",
-  send_to_supplier: "Send back to supplier", retire: "Retire", adjust: "Adjust quantity",
+  send_to_supplier: "Send back to supplier", retire: "Retire", adjust: "Adjust quantity", move: "Move",
 };
 
 export const itemTitle = (i: InventoryItem) => i.name || [i.manufacturer, i.model].filter(Boolean).join(" ");
