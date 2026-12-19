@@ -12,10 +12,12 @@ import { siteNameCase } from "./siteName";
 //     (with their devices, doors and equipment), projects' sites, constraints and inventory "With
 //     client" locations. What can't be placed safely is left on "No site" and listed, never guessed.
 // Run once for every linked client at start-up (the report is kept), then on each client sync.
+// CAMS's list is the site names on the client's CAMS assets (CAMS adds them to its zones when
+// asked for zone-links), so the run is repeated once under a new key now that it includes them.
 // A site still waiting to reach CAMS (in the outbox) is left alone.
 
 type Db = { query: typeof pool.query };
-const KEY = "int24_cams_sites";
+const KEY = "cams_sites_from_assets";
 
 const squash = (s: string) => String(s || "").replace(/\s+/g, "").toLowerCase();
 
