@@ -74,7 +74,8 @@ router.get("/client/:clientId/projects", keyed, async (req: Request, res: Respon
       progressFor(ids),
       clientProcurement(ids),
       ids.length ? pool.query(
-        `SELECT co.id, co.project_id, co.title, co.description, co.show_cost_to_client, co.cost_impact, COALESCE(co.submitted_at, co.updated_at) AS sent FROM change_orders co
+        `SELECT co.id, co.project_id, co.title, co.description, co.show_cost_to_client, co.cost_impact, COALESCE(co.submitted_at, co.updated_at) AS sent,
+                GREATEST(co.reminder_3_sent_at, co.reminder_7_sent_at) AS reminded FROM change_orders co
          WHERE co.project_id = ANY($1::uuid[]) AND co.status = 'submitted' ORDER BY sent`, [ids]) : Promise.resolve({ rows: [] as any[] }),
       pool.query(
         `SELECT t.id, t.title, t.due_date, (SELECT COUNT(*) FROM maintenance_items mi WHERE mi.task_id = t.id AND mi.serviced_at IS NULL)::int AS devices
@@ -100,7 +101,7 @@ router.get("/client/:clientId/projects", keyed, async (req: Request, res: Respon
         };
       }),
       // clientCost only when an admin chose to show it (EEST-020); the change order's shared files.
-      attention: waiting.rows.map((w) => ({ projectId: w.project_id, projectName: names.get(w.project_id), id: w.id, title: w.title, description: w.description || "", sentAt: w.sent, ...(clientCostOf(w) !== null ? { clientCost: clientCostOf(w) } : {}), documents: waitingDocs.get(w.id) || [] })),
+      attention: waiting.rows.map((w) => ({ projectId: w.project_id, projectName: names.get(w.project_id), id: w.id, title: w.title, description: w.description || "", sentAt: w.sent, remindedAt: w.reminded || null, ...(clientCostOf(w) !== null ? { clientCost: clientCostOf(w) } : {}), documents: waitingDocs.get(w.id) || [] })),
       visits: visits.rows.map((v) => ({ id: v.id, site: String(v.title || "").replace(/^Maintenance visit:\s*/i, ""), dueDate: day(v.due_date), devices: v.devices })),
       arrivals: open.filter((o) => o.expectedArrival).map((o) => ({ projectId: o.projectId, projectName: names.get(o.projectId), expectedArrival: o.expectedArrival, late: o.late, items: (o.items as any[]).length })),
       // Installations starting within 7 days, for "please confirm we'll have access" (FEAT-006).

@@ -86,7 +86,8 @@ registerCamsSender("constraint-notice", async (ref, actor) => {
   if (!c || c.is_demo || c.client_demo || c.deleted_at || !c.show_to_client || c.needed_from !== "client" || !c.cams_client_id) return;
   if (c.status !== "open" && !(kind === "raised" && c.status === "arranged")) return;
   const r = await cams<{ sentTo?: string[] }>("POST", "/client-notices", {
-    client_id: c.cams_client_id, kind: kind === "reminder" ? "constraint-reminder" : "constraint-raised",
+    // constraint_id: CAMS shows a reminded request again to anyone who hid it (FEAT-020).
+    client_id: c.cams_client_id, kind: kind === "reminder" ? "constraint-reminder" : "constraint-raised", constraint_id: c.id,
     project_name: c.project_name, title: c.title, details: c.details || "", site: c.site_name || null, needed_by: day(c.needed_by),
   }, actor);
   const to = Array.isArray(r?.sentTo) ? r.sentTo : [];
