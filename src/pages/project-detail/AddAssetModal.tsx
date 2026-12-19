@@ -14,7 +14,7 @@ import { useAutoTutorial, useCurrency } from "../../lib/contexts";
 // same short form. Costs are never shown to techs (and the server never sends them).
 
 export const ADD_ASSET_MODAL_STEPS: TutorialStep[] = [
-  { target: "aam-modes", title: "Three ways to add", description: "From Inventory reserves stock we already have to this project. From the Device Library adds devices to be ordered. Manual is for anything else, including cable runs." },
+  { target: "aam-modes", title: "Three ways to add", description: "From Inventory reserves stock we already have to this project, on the list or (Reserve only) just held for it. From the Device Library adds devices to be ordered. Manual is for anything else, including cable runs." },
   { target: "aam-pick", title: "Pick and set quantities", description: "Search, then set a quantity for each item you want. Add them all at once." },
   { target: "aam-where", title: "Site and location", description: "Which of the client's sites it's going to, and where there. Each unit becomes a device at that site on the Installation page." },
   { target: "aam-more", title: "More details", description: "Purpose, notes and the access-control type, when you need them." },
@@ -29,7 +29,7 @@ const label = "text-fg-3 text-meta font-bold block mb-1";
 const field = "w-full h-9 rounded-xl px-3 text-body text-ink focus:outline-none";
 const assetCategoryOf = (d: CatalogDevice): AssetCategory => ((DEVICE_CATEGORIES as Record<string, { assetCategory: AssetCategory }>)[d.category]?.assetCategory) || "other";
 
-export interface AddAssetResult { assets: ProjectAsset[]; warnings: string[]; keepOpen: boolean }
+export interface AddAssetResult { assets: ProjectAsset[]; warnings: string[]; keepOpen: boolean; reserved?: number }
 
 export function AddAssetModal({ projectId, tech, devices, zones, otherSites = [], createZone, editing, onDone, onClose }: {
   projectId: string;
@@ -59,6 +59,11 @@ export function AddAssetModal({ projectId, tech, devices, zones, otherSites = []
   const [search, setSearch] = useState("");
   const [picked, setPicked] = useState<Record<string, number>>({});
   const [stock, setStock] = useState<StockGroup[] | null>(null);
+  // EEST-058: From Inventory can reserve stock to the project without adding it to the list.
+  const [reserveOnly, setReserveOnly] = useState(false);
+  const reservingOnly = mode === "inventory" && reserveOnly;
+  // Reserving only takes stock from storage (what's already reserved here is already the project's).
+  const pickable = (g: StockGroup) => (reserveOnly ? g.available - g.reservedHere : g.available);
   // Manual (and editing).
   const editDevice = editing?.deviceStoreRef ? devices.find((d) => d.id === editing.deviceStoreRef) : undefined;
   const [description, setDescription] = useState(editing?.description || "");
@@ -91,8 +96,16 @@ export function AddAssetModal({ projectId, tech, devices, zones, otherSites = []
       if (mode === "inventory") {
         const lines = Object.entries(picked).filter(([, n]) => n > 0).map(([key, quantity]) => ({ key, quantity, category: stock?.find((g) => g.key === key)?.assetCategory }));
         if (!lines.length) { toast.error("Pick at least one item"); return; }
-        const over = lines.find((l) => l.quantity > (stock?.find((g) => g.key === l.key)?.available ?? 0));
-        if (over) { toast.error(`Only ${stock?.find((g) => g.key === over.key)?.available ?? 0} of that item available`); return; }
+        const limit = (key: string) => { const g = stock?.find((x) => x.key === key); return g ? pickable(g) : 0; };
+        const over = lines.find((l) => l.quantity > limit(l.key));
+        if (over) { toast.error(`Only ${limit(over.key)} of that item available`); return; }
+        if (reserveOnly) {
+          const r = await API.projectAssets.fromInventory(projectId, { lines, reserveOnly: true });
+          toast.success(`${r.reserved ?? 0} reserved for this project (not on the equipment list)`);
+          setStock(null);
+          onDone({ assets: [], warnings: [], reserved: r.reserved ?? 0, keepOpen });
+          return;
+        }
         const r = await API.projectAssets.fromInventory(projectId, { lines, ...where, accessControlType: accessType });
         toast.success(`${r.assets.length} asset${r.assets.length === 1 ? "" : "s"} added; stock reserved for this project`);
         setStock(null);
@@ -165,7 +178,7 @@ export function AddAssetModal({ projectId, tech, devices, zones, otherSites = []
 
         {!mode && (
           <div data-tour="aam-modes" className="space-y-2">
-            {!tech && <ModeButton m="inventory" icon={Boxes} title="From Inventory" desc="Stock we already have. Adding it reserves it to this project." />}
+            {!tech && <ModeButton m="inventory" icon={Boxes} title="From Inventory" desc="Stock we already have. Adding it reserves it to this project (or reserve it without adding it to the list)." />}
             <ModeButton m="library" icon={BookOpen} title="From the Device Library" desc="Devices to be ordered. Pick several at once." />
             <ModeButton m="manual" icon={PenLine} title="Manual" desc="Anything else, including cable runs." />
           </div>
@@ -182,9 +195,13 @@ export function AddAssetModal({ projectId, tech, devices, zones, otherSites = []
                     <p className="text-ink text-body font-bold truncate">{g.name}</p>
                     <p className="text-fg-3 text-meta truncate">{g.available} available{g.reservedHere ? ` (${g.reservedHere} already reserved here)` : ""}{g.locations ? ` · ${g.locations}` : ""}{g.kind === "bulk" ? " · bulk" : ""}{g.unitCost != null ? ` · ${fmtCents(g.unitCost)} ea` : ""}</p>
                   </div>
-                  <Qty value={picked[g.key] || 0} max={g.available} onChange={(n) => { if (n > g.available) toast.error(`Only ${g.available} available`); setPick(g.key, n, g.available); }} />
+                  <Qty value={picked[g.key] || 0} max={pickable(g)} onChange={(n) => { if (n > pickable(g)) toast.error(`Only ${pickable(g)} available`); setPick(g.key, n, pickable(g)); }} />
                 </div>
               ))}</div>}
+            <label className="flex items-start gap-2 text-body text-fg-2 cursor-pointer" data-testid="reserve-only">
+              <input type="checkbox" checked={reserveOnly} onChange={(e) => { setReserveOnly(e.target.checked); setPicked({}); }} className="mt-0.5 w-4 h-4 accent-blue-500" />
+              <span><span className="font-bold text-ink">Reserve only, don't add to the equipment list</span><span className="block text-fg-3 text-meta">The stock is held for this project and shows under Other reserved stock.</span></span>
+            </label>
           </div>
         )}
 
@@ -229,7 +246,7 @@ export function AddAssetModal({ projectId, tech, devices, zones, otherSites = []
 
         {mode && (
           <>
-            {!(mode === "manual" && category === "cable-wire") && (
+            {!(mode === "manual" && category === "cable-wire") && !reservingOnly && (
               <div data-tour="aam-where" className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div><label className={label}>Site</label>
                   {newZone !== null ? (
@@ -254,7 +271,7 @@ export function AddAssetModal({ projectId, tech, devices, zones, otherSites = []
                 <div><label className={label}>Location</label><input value={location} onChange={(e) => setLocation(e.target.value)} placeholder="e.g. North parking entrance" className={field} style={G.input} /></div>
               </div>
             )}
-            <div data-tour="aam-more">
+            {!reservingOnly && <div data-tour="aam-more">
               <button onClick={() => setMoreOpen((v) => !v)} className="flex items-center gap-1 text-body font-bold text-fg-3 hover:text-ink cursor-pointer">{moreOpen ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />} More details</button>
               {moreOpen && (
                 <div className="mt-2 space-y-3">
@@ -263,7 +280,7 @@ export function AddAssetModal({ projectId, tech, devices, zones, otherSites = []
                   <div><label className={label}>Notes</label><textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={2} className="w-full rounded-xl px-3 py-2 text-body text-ink focus:outline-none resize-none" style={G.input} /></div>
                 </div>
               )}
-            </div>
+            </div>}
 
             {confirmRelease && editing && (
               <div className="rounded-xl p-3 space-y-2" style={{ background: "rgba(245,158,11,0.10)", border: "1px solid rgba(245,158,11,0.3)" }}>
@@ -279,8 +296,8 @@ export function AddAssetModal({ projectId, tech, devices, zones, otherSites = []
             <div className="flex gap-2 pt-1 flex-wrap">
               <button onClick={onClose} className="h-10 px-4 rounded-xl text-fg-3 text-[14px] font-bold cursor-pointer" style={G.btn}>Cancel</button>
               <div className="flex-1" />
-              {!editing && <button onClick={() => submit(true)} disabled={saving} className="h-10 px-4 rounded-xl text-ink text-[14px] font-bold cursor-pointer disabled:opacity-50" style={G.btn}>Add and add another</button>}
-              <button onClick={() => submit(false)} disabled={saving} className="h-10 px-5 rounded-xl text-on-solid text-[14px] font-extrabold cursor-pointer disabled:opacity-50" style={{ background: "var(--color-solid-blue)" }}>{saving ? "Saving…" : editing ? "Save" : mode === "manual" ? "Add" : `Add${pickedCount ? ` ${pickedCount}` : ""}`}</button>
+              {!editing && <button onClick={() => submit(true)} disabled={saving} className="h-10 px-4 rounded-xl text-ink text-[14px] font-bold cursor-pointer disabled:opacity-50" style={G.btn}>{reservingOnly ? "Reserve and reserve another" : "Add and add another"}</button>}
+              <button onClick={() => submit(false)} disabled={saving} className="h-10 px-5 rounded-xl text-on-solid text-[14px] font-extrabold cursor-pointer disabled:opacity-50" style={{ background: "var(--color-solid-blue)" }}>{saving ? "Saving…" : editing ? "Save" : mode === "manual" ? "Add" : `${reservingOnly ? "Reserve" : "Add"}${pickedCount ? ` ${pickedCount}` : ""}`}</button>
             </div>
           </>
         )}

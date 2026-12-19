@@ -92,10 +92,12 @@ export interface Taken { group: StockGroup | null; deviceId: string | null; name
 
 // Reserves `quantity` of a stock group to the project (units already reserved here and unclaimed
 // first), inside the caller's transaction. Throws a 409 when there isn't enough.
-export async function takeStock(client: PoolClient, projectId: string, key: string, quantity: number, actor: Actor): Promise<Taken> {
+// opts.reserveOnly (EEST-058): reserved to the project without an asset, from storage only (units
+// already reserved here are the project's already).
+export async function takeStock(client: PoolClient, projectId: string, key: string, quantity: number, actor: Actor, opts: { reserveOnly?: boolean } = {}): Promise<Taken> {
   if (!Number.isInteger(quantity) || quantity < 1) throw new InventoryError("Quantities must be whole numbers of 1 or more");
   const project = await projectInfo(client, projectId);
-  const note = `Reserved for ${project.name} (added as asset)`;
+  const note = opts.reserveOnly ? `Reserved for ${project.name} (not on the equipment list)` : `Reserved for ${project.name} (added as asset)`;
   if (key.startsWith("bulk:")) {
     const item = (await client.query(`SELECT id, name, purchase_cost, quantity_on_hand FROM inventory_items WHERE id::text = $1 AND kind = 'bulk'`, [key.slice(5)])).rows[0];
     if (!item) throw new InventoryError("That stock item no longer exists", 404);
@@ -106,7 +108,7 @@ export async function takeStock(client: PoolClient, projectId: string, key: stri
   const m = /^unit:(d|n):(.+)$/.exec(key);
   if (!m) throw new InventoryError("Unknown stock item");
   const match = m[1] === "d" ? `ii.device_id::text = $2` : `ii.device_id IS NULL AND lower(trim(ii.name)) = $2`;
-  const here = (await client.query(
+  const here = opts.reserveOnly ? [] : (await client.query(
     `SELECT ii.id FROM inventory_items ii WHERE ii.kind = 'unit' AND ii.status = 'reserved' AND ii.project_id = $1 AND ${match} AND ${UNLINKED}
      ORDER BY ii.created_at LIMIT $3 FOR UPDATE SKIP LOCKED`, [project.id, m[2], quantity]
   )).rows.map((r) => r.id as string);

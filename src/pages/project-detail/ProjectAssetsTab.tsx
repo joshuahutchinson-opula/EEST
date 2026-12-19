@@ -15,7 +15,6 @@ import { fmtDay } from "../../lib/utils";
 import { actionLabel } from "../inventory/shared";
 import type { AssetCategory, CatalogDevice, EquipmentList, EquipmentRow, EquipmentStatus, InstallZone, InventoryTransaction, ProjectAsset, PurchaseOrder, PurchaseOrderItem, SystemType, TutorialStep } from "../../types";
 import { AddAssetModal, type AddAssetResult } from "./AddAssetModal";
-import { ReserveModal } from "./ProjectInventoryTab";
 import { themed } from "../../lib/contrast";
 
 // Device Library categories offered for each asset category, and each asset's install device type,
@@ -29,7 +28,7 @@ export const INSTALL_DEVICE_TYPE_FOR_ASSET = (asset: ProjectAsset, storeDevices:
 export const DEFAULT_SYSTEM_FOR_ASSET: Record<AssetCategory, SystemType> = { camera: "VSS", "access-control": "EAC", "network-hardware": "VSS", "cable-wire": "VSS", intercom: "Intercom", software: "VSS", other: "VSS" };
 
 export const ASSETS_TAB_STEPS: TutorialStep[] = [
-  { target: "assets-add", title: "Add", description: "Add from Inventory (stock we have, reserved to this project), from the Device Library (to be ordered), or manually — including cable runs." },
+  { target: "assets-add", title: "Add", description: "The one way to add: from Inventory (stock we have, reserved to this project; tick Reserve only to hold it without adding it to the list), from the Device Library (to be ordered), or manually, including cable runs." },
   { target: "assets-summary", title: "Equipment Status", description: "One row per item: how many are needed, in stock for the project, on order (with the order's step and expected date) and installed. The chips filter the list: Need to order, On order, Ready (stock and installed cover what's needed) and Installed." },
   { target: "assets-row", title: "Rows", description: "Reserve from stock takes what's still needed from Inventory; Order (admins) starts a new order with the item and missing quantity filled in; View order opens it. Click a row for its install devices, its orders with their timeline and its inventory log. Ordered items and reserved stock that match no row are listed at the bottom." },
   { target: "assets-export", title: "Export", description: "Download the full equipment list as a CSV, or a branded Word equipment summary for the client." },
@@ -70,7 +69,6 @@ export function ProjectAssetsTab({ projectId, projectName }: { projectId: string
   const [renamingZone, setRenamingZone] = useState<{ id: string; name: string } | null>(null);
   const [ordering, setOrdering] = useState<PurchaseOrderItem[] | null>(null);
   const [viewOrders, setViewOrders] = useState<string[] | null>(null);
-  const [reserving, setReserving] = useState(false);
 
   const fetchNumbers = useCallback(() => Promise.all([
     API.projectAssets.list(projectId).then(setAssets),
@@ -134,7 +132,7 @@ export function ProjectAssetsTab({ projectId, projectName }: { projectId: string
   const closeForm = () => { setShowForm(false); setEditingAssetId(null); };
   const onAdded = (r: AddAssetResult & { edited?: ProjectAsset }) => {
     if (r.edited) setAssets(prev => prev.map(a => a.id === r.edited!.id ? { ...a, ...r.edited } : a));
-    if (r.assets.length || r.edited) fetchNumbers();
+    if (r.assets.length || r.edited || r.reserved) fetchNumbers();
     showWarnings(r.warnings);
     refreshZones();
     if (!r.keepOpen) closeForm();
@@ -242,7 +240,6 @@ export function ProjectAssetsTab({ projectId, projectName }: { projectId: string
           ))}
         </Overlay>
       )}
-      {reserving && <ReserveModal projectId={projectId} onClose={() => setReserving(false)} onDone={() => { setReserving(false); fetchNumbers(); }} />}
       {removing && (
         <div className="fixed inset-0 z-[400] flex items-center justify-center p-4" onClick={() => setRemoving(null)}>
           <div className="absolute inset-0" style={{ background: "rgba(0,0,0,0.65)", backdropFilter: "blur(8px)" }} />
@@ -331,7 +328,6 @@ export function ProjectAssetsTab({ projectId, projectName }: { projectId: string
         <div className="rounded-2xl overflow-hidden" style={G.card}>
           <div className="px-4 py-2.5 flex items-center gap-2" style={{ borderBottom: "1px solid rgba(var(--ink),0.06)", background: "rgba(var(--ink),0.02)" }}>
             <h3 className="flex-1 text-ink text-[14px] font-extrabold">Other reserved stock <span className="text-muted text-meta font-semibold">· reserved for this project, not on the list</span></h3>
-            {!tech && <button onClick={() => setReserving(true)} className="flex items-center gap-1 h-7 px-2.5 rounded-lg text-on-solid text-meta font-extrabold cursor-pointer" style={{ background: "var(--color-solid-violet)" }}><Plus className="w-3 h-3" /> Assign from inventory</button>}
           </div>
           {equipment.otherReserved.length === 0 && <p className="px-4 py-3 text-muted text-meta">None.</p>}
           {equipment.otherReserved.map((s) => (

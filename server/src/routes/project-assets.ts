@@ -181,13 +181,32 @@ router.get("/:projectId/assets/stock", requireAdmin, async (req: Request, res: R
 });
 
 // POST /api/projects/:projectId/assets/from-inventory { lines: [{ key, quantity }], zoneId, location,
-// purpose, notes, accessControlType } — one asset per line, each reserving its stock to the project
-// and linked to it, costed at the stock's purchase cost. All or none (admin).
+// purpose, notes, accessControlType, reserveOnly? } — one asset per line, each reserving its stock to
+// the project and linked to it, costed at the stock's purchase cost. reserveOnly (EEST-058): the stock
+// is reserved to the project without adding anything to the equipment list. All or none (admin).
 router.post("/:projectId/assets/from-inventory", requireAdmin, async (req: Request, res: Response) => {
   try {
     const lines = Array.isArray(req.body?.lines) ? req.body.lines.filter((l: any) => typeof l?.key === "string") : [];
     if (!lines.length) return res.status(400).json({ error: "Pick at least one item" });
     const { zoneId, location, purpose, notes, accessControlType } = req.body;
+    if (req.body?.reserveOnly === true) {
+      const client = await pool.connect();
+      try {
+        await client.query("BEGIN");
+        let reserved = 0;
+        for (const line of lines) {
+          const taken = await takeStock(client, req.params.projectId, line.key, Number(line.quantity), actorOf(req), { reserveOnly: true });
+          reserved += taken.links.reduce((s, l) => s + l.quantity, 0);
+        }
+        await client.query("COMMIT");
+        return res.status(201).json({ assets: [], warnings: [], reserved });
+      } catch (err) {
+        await client.query("ROLLBACK").catch(() => {});
+        throw err;
+      } finally {
+        client.release();
+      }
+    }
     const rows = await withSync(async (client) => {
       const out = [];
       for (const line of lines) {

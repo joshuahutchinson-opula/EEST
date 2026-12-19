@@ -202,7 +202,7 @@ export const API = {
     delete: (projectId: string, assetId: string, releaseStock = false) => apiFetch<{ success: boolean; warnings?: string[] }>(`/projects/${projectId}/assets/${assetId}${releaseStock ? "?releaseStock=1" : ""}`, { method: "DELETE" }),
     createMany: (projectId: string, assets: Partial<ProjectAsset>[]) => apiFetch<{ assets: ProjectAsset[]; warnings: string[] }>(`/projects/${projectId}/assets/batch`, { method: "POST", body: JSON.stringify({ assets }) }),
     stock: (projectId: string) => apiFetch<StockGroup[]>(`/projects/${projectId}/assets/stock`),
-    fromInventory: (projectId: string, data: { lines: { key: string; quantity: number; category?: string }[]; zoneId?: string; location?: string; purpose?: string; notes?: string; accessControlType?: string }) => apiFetch<{ assets: ProjectAsset[]; warnings: string[] }>(`/projects/${projectId}/assets/from-inventory`, { method: "POST", body: JSON.stringify(data) }),
+    fromInventory: (projectId: string, data: { lines: { key: string; quantity: number; category?: string }[]; zoneId?: string; location?: string; purpose?: string; notes?: string; accessControlType?: string; reserveOnly?: boolean }) => apiFetch<{ assets: ProjectAsset[]; warnings: string[]; reserved?: number }>(`/projects/${projectId}/assets/from-inventory`, { method: "POST", body: JSON.stringify(data) }),
     takeStock: (projectId: string, assetId: string, quantity: number) => apiFetch<{ ok: boolean; taken: number }>(`/projects/${projectId}/assets/${assetId}/take-stock`, { method: "POST", body: JSON.stringify({ quantity }) }),
     equipmentSummary: (projectId: string) => apiFetchBlob(`/projects/${projectId}/assets/equipment-summary`),
     // The Equipment list (EEST-040) and an asset's inventory log.
