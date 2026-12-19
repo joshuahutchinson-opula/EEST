@@ -6,16 +6,16 @@ import sharp from "sharp";
 import pool from "../db";
 import { LOGO_FULL_COLOR, BRAND_COLORS } from "./branding";
 import { clientReportLogo } from "./clientLogos";
-import { fmtMoney } from "./money";
 import { siteLabel } from "./installSites";
 import { deleteStoredFile, readStoredFile, saveGeneratedFile } from "./storage";
 import { slaRunning, ymd } from "./sla";
 import { queueCams, registerCamsSender } from "./camsSync";
 import { cams } from "./cams";
+import { camsPublicUrl } from "./camsPublicUrl";
 
 // INT-14: the Handover Pack for a completed project — a client-facing PDF and a ZIP (the photos at
 // full size and the documents staff marked "Include in handover"). Everything in it is picked field
-// by field: never money (except a change order whose cost was shown to the client, EEST-020),
+// by field: never money, ever (not even a change order whose cost was shown to the client; INT-18),
 // internal files, suppliers, orders, notes, camera logins or contractor names.
 //
 // Built automatically when a project becomes Complete and rebuilt when what's in it changes (a
@@ -27,7 +27,7 @@ import { cams } from "./cams";
 const SUPPORT_EMAIL = "support@e-techsystemsja.com";
 const TZ = "America/Jamaica";
 // Bump to rebuild every pack after a change to how they look.
-const PACK_VERSION = 1;
+const PACK_VERSION = 2;
 
 // "16 Dec 2026", one format throughout.
 const fmtDay = (v: unknown): string => {
@@ -52,7 +52,7 @@ interface PackSite { name: string; camsZoneId: number | null; devices: PackDevic
 interface PackData {
   project: { id: string; name: string; isDemo: boolean; clientId: string | null; clientCode: string; clientName: string; lead: string; started: string | null; installFrom: string | null; installTo: string | null; completed: string | null };
   sites: PackSite[];
-  changeOrders: { title: string; description: string; approved: string | null; signedBy: string; cost: number | null }[];
+  changeOrders: { title: string; description: string; approved: string | null; signedBy: string }[];
   documents: { id: string; filename: string; fileUrl: string; fileType: string; fileSize: number }[];
   sla: { running: boolean; visitsPerYear: number; start: string | null; end: string | null } | null;
   logosAt: string | null;
@@ -79,7 +79,7 @@ async function loadPackData(projectId: string): Promise<PackData | null> {
        WHERE z.project_id = $1 AND d.status = 'complete' AND NOT COALESCE(z.is_quick_support, FALSE)
        ORDER BY z.sort_order, z.name, d.name, d.id`, [p.id]),
     pool.query(
-      `SELECT co.title, co.description, co.client_cost_shown, co.client_cost_seen, a.signer_name, a.approved_at, co.updated_at
+      `SELECT co.title, co.description, a.signer_name, a.approved_at, co.updated_at
        FROM change_orders co LEFT JOIN approvals a ON a.target_type = 'change_order' AND a.target_id = co.id
        WHERE co.project_id = $1 AND co.status = 'approved' ORDER BY COALESCE(a.approved_at, co.updated_at), co.created_at`, [p.id]),
     // Only files staff marked "Include in handover" (never photos, orders, change order files,
@@ -116,7 +116,6 @@ async function loadPackData(projectId: string): Promise<PackData | null> {
     sites: [...sites.values()],
     changeOrders: cos.rows.map((c) => ({
       title: c.title || "", description: c.description || "", approved: dayOfAt(c.approved_at || c.updated_at), signedBy: c.signer_name || "",
-      cost: c.client_cost_shown && c.client_cost_seen != null ? Number(c.client_cost_seen) : null,
     })),
     documents: docs.rows.map((d) => ({ id: d.id, filename: d.filename, fileUrl: d.file_url, fileType: d.file_type || "", fileSize: Number(d.file_size) || 0 })),
     sla,
@@ -149,7 +148,7 @@ type Doc = InstanceType<typeof PDFDocument>;
 // rich: a cell's first line in bold and the rest (a description) muted below it.
 interface Col { header: string; width: number; align?: "left" | "right" | "center"; rich?: boolean }
 
-function renderPdf(data: PackData, photos: Map<string, Buffer>, clientLogo: Buffer | null, cams: string | null): Promise<{ pdf: Buffer; pages: number }> {
+function renderPdf(data: PackData, photos: Map<string, Buffer>, clientLogo: Buffer | null, cams: string): Promise<{ pdf: Buffer; pages: number }> {
   const doc: Doc = new PDFDocument({ size: "A4", margin: M, bufferPages: true, autoFirstPage: false, info: { Title: `Handover Pack: ${data.project.name}`, Author: "E-Tech Systems", Subject: data.project.clientName } });
   const chunks: Buffer[] = [];
   doc.on("data", (c: Buffer) => chunks.push(c));
@@ -369,9 +368,9 @@ function renderPdf(data: PackData, photos: Map<string, Buffer>, clientLogo: Buff
   if (data.changeOrders.length) {
     section("Change orders");
     para("Changes to the original scope that you approved.", { muted: true, size: 9 });
-    const withCost = data.changeOrders.some((c) => c.cost !== null);
-    table([{ header: "Change order", width: withCost ? 46 : 56, rich: true }, { header: "Approved", width: 16 }, { header: "Signed by", width: 22 }, ...(withCost ? [{ header: "Cost", width: 16, align: "right" as const }] : [])],
-      data.changeOrders.map((c) => [c.description ? `${c.title}\n${c.description}` : c.title, fmtDay(c.approved), c.signedBy, ...(withCost ? [c.cost !== null ? fmtMoney(c.cost) : ""] : [])]), 8.5);
+    // Never a cost (INT-18): title, description, approved date and signed by only.
+    table([{ header: "Change order", width: 56, rich: true }, { header: "Approved", width: 16 }, { header: "Signed by", width: 22 }],
+      data.changeOrders.map((c) => [c.description ? `${c.title}\n${c.description}` : c.title, fmtDay(c.approved), c.signedBy]), 8.5);
   }
 
   // 7. Documents ---------------------------------------------------------------------------------
@@ -385,7 +384,7 @@ function renderPdf(data: PackData, photos: Map<string, Buffer>, clientLogo: Buff
   // 8. Support and service -----------------------------------------------------------------------
   section("Support and service");
   sub("Raising a service request");
-  para(`Sign in to CAMS${cams ? ` (${cams})` : ""} and choose New service request on your dashboard, or open Service Requests. Pick the site and the equipment, describe what's wrong, and add a photo if you can. We'll reply in CAMS and by email.`);
+  para(`Sign in to CAMS (${cams}) and choose New service request on your dashboard, or open Service Requests. Pick the site and the equipment, describe what's wrong, and add a photo if you can. We'll reply in CAMS and by email.`);
   para(`You can also email ${SUPPORT_EMAIL}.`);
   if (data.sla) {
     sub("Maintenance");
@@ -467,7 +466,7 @@ export async function buildHandoverPack(projectId: string, opts: { by?: string }
       const c = await compressPhoto(buf, maxPx);
       if (c) small.set(u, c);
     }
-    const camsUrl = (process.env.CAMS_APP_URL || process.env.CAMS_API_URL || "").replace(/\/+$/, "").replace(/\/api$/, "") || null;
+    const camsUrl = camsPublicUrl();
     const { pdf, pages } = await renderPdf(data, small, await clientReportLogo(data.project.clientId), camsUrl);
 
     const zip = new JSZip();
@@ -589,7 +588,10 @@ export async function checkHandoverPacks(): Promise<number> {
     const since = await autoSince();
     const rows = (await pool.query(
       `SELECT p.id, h.fingerprint FROM projects p LEFT JOIN clients c ON c.id = p.client_id LEFT JOIN handover_packs h ON h.project_id = p.id
-       WHERE p.deleted_at IS NULL AND p.project_stage = 'complete' AND p.completed_at >= $1 AND NOT COALESCE(p.is_demo, FALSE) AND NOT COALESCE(c.is_demo, FALSE)
+       WHERE p.deleted_at IS NULL AND p.project_stage = 'complete'
+         AND ((p.completed_at >= $1 AND NOT COALESCE(p.is_demo, FALSE) AND NOT COALESCE(c.is_demo, FALSE))
+           -- A pack that already exists is kept up to date too (e.g. rebuilt after a change to how packs look).
+           OR h.pdf_url IS NOT NULL)
        ORDER BY p.completed_at`, [since])).rows;
     for (const r of rows) {
       const d = await loadPackData(r.id);

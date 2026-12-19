@@ -1,3 +1,4 @@
+import { camsPublicUrl } from "./camsPublicUrl";
 import crypto from "crypto";
 import pool from "../db";
 import { isExternalMailConfigured, sendExternalMail } from "./alerts";
@@ -25,8 +26,7 @@ export function portalUrl(): string {
 // Clients use CAMS as their portal (INT-5, EEST-010): approval requests and the "moved" message
 // on the EEST portal sign-in point there.
 export function camsPortalUrl(): string {
-  const cams = (process.env.CAMS_APP_URL || process.env.CAMS_API_URL || "").replace(/\/+$/, "").replace(/\/api$/, "");
-  return `${cams || "https://cams.e-techsystemsja.com"}/`;
+  return `${camsPublicUrl()}/`;
 }
 export const CLIENT_PORTAL_MOVED = "Your project portal has moved to CAMS";
 

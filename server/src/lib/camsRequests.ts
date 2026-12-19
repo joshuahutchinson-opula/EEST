@@ -1,3 +1,4 @@
+import { camsPublicUrl, clientSafeCamsUrl } from "./camsPublicUrl";
 import pool from "../db";
 import { cams, CamsError, isCamsConfigured } from "./cams";
 import { teamDirectory } from "./team";
@@ -29,10 +30,10 @@ export const isClosedInCams = (status: unknown) => CLOSED_STATUSES.includes(Stri
 
 const PRIORITY: Record<string, string> = { critical: "high", urgent: "high", high: "high", medium: "medium", normal: "medium", low: "low" };
 
-function camsLink(r: CamsRequest): string | null {
-  if (typeof r.url === "string" && /^https?:\/\//.test(r.url)) return r.url;
-  const base = (process.env.CAMS_APP_URL || process.env.CAMS_API_URL || "").replace(/\/+$/, "").replace(/\/api$/, "");
-  return base || null;
+// The request's CAMS link, always the public address (INT-18): never localhost or azurewebsites.
+function camsLink(r: CamsRequest): string {
+  if (typeof r.url === "string" && /^https?:\/\//.test(r.url)) return clientSafeCamsUrl(r.url);
+  return camsPublicUrl();
 }
 
 // The first CAMS assignee who is on the EEST team (CAMS stores "Roger, Akeem"), by name.
