@@ -25,3 +25,12 @@ dist-ssr
 
 # Sales forecast workbook (F30) - never commit
 E-Tech_Sales_Forecast-*.xlsx
+
+# Scratch files from builds and checks (INT-20) - never commit
+render.py
+seed
+seed.sql
+p-text*
+*.sample.pdf
+*.sample.zip
+tmp/
