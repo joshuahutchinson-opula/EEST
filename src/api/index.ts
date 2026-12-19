@@ -34,23 +34,13 @@ export let onUnauthorized: (() => void) | null = null;
 
 export function setUnauthorizedHandler(fn: (() => void) | null) { onUnauthorized = fn; }
 
-// "Show demo data" (user menu), stored per browser and on by default. When it's off every read
-// carries demo=0 and the server leaves demo rows out.
-const SHOW_DEMO_KEY = "show_demo_data";
-export const showDemoData = () => localStorage.getItem(SHOW_DEMO_KEY) !== "0";
-export function setShowDemoData(show: boolean) {
-  if (show) localStorage.removeItem(SHOW_DEMO_KEY);
-  else localStorage.setItem(SHOW_DEMO_KEY, "0");
-}
-const withDemoFlag = (path: string, options?: RequestInit) =>
-  showDemoData() || (options?.method && options.method !== "GET") ? path : `${path}${path.includes("?") ? "&" : "?"}demo=0`;
 
 export async function apiFetch<T>(path: string, options?: RequestInit): Promise<T> {
   const token = localStorage.getItem("auth_token");
   const headers: Record<string, string> = {};
   if (!(options?.body instanceof FormData)) headers["Content-Type"] = "application/json";
   if (token) headers["Authorization"] = `Bearer ${token}`;
-  const res = await fetch(`${API_BASE}${withDemoFlag(path, options)}`, { ...options, headers });
+  const res = await fetch(`${API_BASE}${path}`, { ...options, headers });
   if (res.status === 401 && !path.startsWith("/auth/")) {
     localStorage.removeItem("auth_token");
     localStorage.removeItem("app_logged_in");
@@ -73,7 +63,7 @@ export async function apiFetchBlob(path: string, options?: RequestInit): Promise
   const headers: Record<string, string> = {};
   if (!(options?.body instanceof FormData)) headers["Content-Type"] = "application/json";
   if (token) headers["Authorization"] = `Bearer ${token}`;
-  const res = await fetch(`${API_BASE}${withDemoFlag(path, options)}`, { ...options, headers });
+  const res = await fetch(`${API_BASE}${path}`, { ...options, headers });
   if (res.status === 401 && !path.startsWith("/auth/")) {
     localStorage.removeItem("auth_token");
     localStorage.removeItem("app_logged_in");
@@ -238,8 +228,6 @@ export const API = {
     updateSite: (siteId: string, data: Partial<{ name: string; address: string; notes: string; contacts: ClientContact[]; archived: boolean }>) => apiFetch<ClientSite>(`/clients/sites/${siteId}`, { method: "PATCH", body: JSON.stringify(data) }),
     mergePreview: (id: string, fromId: string) => apiFetch<ClientMergePreview>(`/clients/${id}/merge-preview?from=${encodeURIComponent(fromId)}`),
     merge: (id: string, fromId: string) => apiFetch<{ success: boolean; movedProjects: number; movedSites: number; addedContacts: number }>(`/clients/${id}/merge`, { method: "POST", body: JSON.stringify({ from: fromId }) }),
-    addDemo: (id: string) => apiFetch<{ projects: number }>(`/clients/${id}/demo`, { method: "POST" }),
-    removeDemo: (id: string) => apiFetch<{ projects: number }>(`/clients/${id}/demo`, { method: "DELETE" }),
     // INT-7: every client's logos (clients without any are left out), and saving one client's.
     logos: () => apiFetch<Record<string, ClientLogos>>("/clients/logos"),
     saveLogos: (id: string, data: ClientLogosInput) => apiFetch<ClientLogos>(`/clients/${id}/logos`, { method: "PUT", body: JSON.stringify(data) }),
@@ -257,7 +245,7 @@ export const API = {
   exports: {
     list: () => apiFetch<{ sharePoint: boolean; exports: ExportInfo[] }>("/exports"),
     download: (key: string, params: ExportParams) => apiFetchBlob(`/exports/${key}${exportQuery(params)}`),
-    save: (key: string, params: ExportParams) => apiFetch<{ filename: string; webUrl: string }>(`/exports/${key}/save${exportQuery(params)}${showDemoData() ? "" : `${exportQuery(params) ? "&" : "?"}demo=0`}`, { method: "POST" }),
+    save: (key: string, params: ExportParams) => apiFetch<{ filename: string; webUrl: string }>(`/exports/${key}/save${exportQuery(params)}`, { method: "POST" }),
   },
   forecast: {
     get: (year: number) => apiFetch<{ year: number; years: number[]; rows: ForecastRow[]; hints: Record<string, string> }>(`/forecast?year=${year}`),

@@ -8,7 +8,6 @@ import { queueCams } from "../lib/camsSync";
 import { siteNameCase } from "../lib/siteName";
 import { isCamsConfigured } from "../lib/cams";
 import { mapSla, parseSla, SlaError, slaRunning, type SlaInput } from "../lib/sla";
-import { addClientDemo, demoProjectCount, DemoError, removeClientDemo } from "../lib/clientDemo";
 import { clientLogoOriginals, hasLogos, LOGO_ORIGINAL_FLAGS, LogoError, mapLogos, saveClientLogos } from "../lib/clientLogos";
 
 // Client records: name and short code, contacts, sites, with the client's projects, summary numbers
@@ -235,8 +234,6 @@ router.get("/:id", requireAdmin, async (req: Request, res: Response) => {
     res.json({
       ...mapClient(client, tech, siteRows.rows),
       siteRecords: sites,
-      // Demo projects for the client portal (EEST-016), counted whatever the Show demo data switch says.
-      ...(tech ? {} : { demoProjects: await demoProjectCount(client.id) }),
       summary: {
         wonValue,
         openPipeline: tech ? undefined : Number(client.open_value),
@@ -253,28 +250,6 @@ router.get("/:id", requireAdmin, async (req: Request, res: Response) => {
   } catch (err) {
     console.error("GET /clients/:id error:", err);
     res.status(500).json({ error: "Failed to fetch client" });
-  }
-});
-
-// POST /api/clients/:id/demo — adds demo projects for this client's CAMS portal (EEST-016). Admins.
-router.post("/:id/demo", requireAdmin, async (req: Request, res: Response) => {
-  try {
-    res.status(201).json(await addClientDemo(req.params.id));
-  } catch (err) {
-    if (err instanceof DemoError) return res.status(err.status).json({ error: err.message });
-    console.error("POST /clients/:id/demo error:", err);
-    res.status(500).json({ error: "Failed to add demo projects" });
-  }
-});
-
-// DELETE /api/clients/:id/demo — removes this client's demo projects and everything attached. Admins.
-router.delete("/:id/demo", requireAdmin, async (req: Request, res: Response) => {
-  try {
-    res.json(await removeClientDemo(req.params.id));
-  } catch (err) {
-    if (err instanceof DemoError) return res.status(err.status).json({ error: err.message });
-    console.error("DELETE /clients/:id/demo error:", err);
-    res.status(500).json({ error: "Failed to remove demo projects" });
   }
 });
 

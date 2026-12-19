@@ -419,7 +419,6 @@ export interface ClientActivity { id: string; kind: "audit" | "task"; title: str
 export interface ClientDetail extends ClientSummary {
   siteRecords: ClientSite[];
   // Demo projects for the client's CAMS portal (EEST-016), admins only.
-  demoProjects?: number;
   // wonValue and openPipeline are admin-only.
   summary: { wonValue?: number; openPipeline?: number; activeProjects: number; installedDevices: number; openSupportTasks: number };
   projects: { id: string; name: string; value: number | null; stage: Stage; projectStage?: ProjectStage | null; pipelineType: PipelineType; location: string; siteId?: string; dueDate: string; assigneeName: string; isDemo?: boolean }[];
