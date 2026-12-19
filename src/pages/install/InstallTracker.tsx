@@ -26,13 +26,13 @@ export const STATUS_META: Record<InstallStatus, { label: string; color: string; 
 };
 
 export const INSTALL_TRACKER_STEPS: TutorialStep[] = [
-  { target: "it-progress", title: "Overall Progress", description: "Percent complete across every project listed here (Installation and Commissioning stages)." },
+  { target: "it-progress", title: "Overall Progress", description: "Percent complete across every project listed here (every project at the Installation or Commissioning stage, in one A–Z list)." },
   { target: "it-filter", title: "Search and filters", description: "Search by device name, model, serial or IP, and filter by project, site, status or who it's assigned to (Only mine shows yours). Your filters and the projects you have open are remembered for next time. Reset clears them." },
   { target: "it-project-row", title: "Projects & Sites", description: "Each project shows its client, % complete and counts. Click it to open its sites; each site has its own progress and can be collapsed. Send to CAMS sends the project's Complete devices to CAMS. Tasks are added from the project's Tasks or from My Tasks." },
   { target: "it-device-row", title: "Devices", description: "Tap Not started, In progress or Complete to set a device's status. Click the row for its details: assignee, as-built details (serial, MAC, IP, the camera login for cameras, staff only, and door details for door parts), the inventory unit, as-installed photos, In CAMS and notes. Tick rows (or a whole site) to set the status or assign them all at once. Devices go to CAMS only when you press Send to CAMS, and only Complete ones; press it again to send changed details." },
 ];
 
-// The stages whose projects this page lists, in order — the same projects CAMS mobile shows as jobs.
+// The stages whose projects this page lists (in one A–Z list, EEST-054) — the same projects CAMS mobile shows as jobs.
 export const INSTALL_PAGE_STAGES = [
   { id: "installation", label: "Installation" },
   { id: "commissioning", label: "Commissioning" },
@@ -77,6 +77,8 @@ export function InstallTracker({ navigate: _navigate }: { navigate: (p: Page) =>
 
   // The remembered view. Project Detail's "Installation" opens its project; My Tasks (EEST-032) links
   // here with ?mine=1 to show only the devices assigned to you.
+  // EEST-054: the project opened from Project Detail stays at the top of the list.
+  const [pinnedProject] = useState(() => localStorage.getItem(INSTALL_EXPAND_PROJECT_KEY));
   const [view, setView] = useState<InstallView>(() => {
     const v = readView(who);
     const expand = localStorage.getItem(INSTALL_EXPAND_PROJECT_KEY);
@@ -315,6 +317,8 @@ export function InstallTracker({ navigate: _navigate }: { navigate: (p: Page) =>
   const siteOptions = [...new Map(listedZones.filter((z) => !view.project || z.projectId === view.project).map((z) => [siteKey(z), siteLabel(z)])).entries()].sort((a, b) => a[1].localeCompare(b[1]));
   const anyFailed = totals.failed > 0;
   const visibleProjects = projects.filter((p) => (!view.project || p.id === view.project) && (!deviceFiltered || listedZones.some((z) => z.projectId === p.id && z.devices.some((d) => matches(z, d)))));
+  const byName = new Intl.Collator("en", { numeric: true, sensitivity: "base" });
+  const orderedProjects = [...visibleProjects].sort((a, b) => Number(b.id === pinnedProject) - Number(a.id === pinnedProject) || byName.compare(a.name, b.name) || a.id.localeCompare(b.id));
   const toggleProject = (id: string) => patchView({ open: view.open.includes(id) ? view.open.filter((x) => x !== id) : [...view.open, id] });
   const toggleSite = (k: string) => patchView({ closedSites: view.closedSites.includes(k) ? view.closedSites.filter((x) => x !== k) : [...view.closedSites, k] });
   const resetFilters = () => { setQuery(""); patchView({ project: "", site: "", status: "all", assignee: "" }); };
@@ -343,7 +347,7 @@ export function InstallTracker({ navigate: _navigate }: { navigate: (p: Page) =>
       <div className="mb-4 md:mb-6 flex items-center justify-between">
         <div><h1 className="text-ink font-extrabold text-2xl md:text-3xl tracking-tight">Installation</h1><p className="text-muted text-body mt-0.5">{projects.length} project{projects.length === 1 ? "" : "s"} · {total} devices across {new Set(listedZones.map((z) => z.siteId || z.id)).size} sites</p></div>
       </div>
-      {projects.length === 0 ? <EmptyState icon={CheckSquare} title="No active installs" description="Projects in the Installation and Commissioning stages will appear here." /> : (
+      {projects.length === 0 ? <EmptyState icon={CheckSquare} title="No active installs" description="Projects at the Installation or Commissioning stage appear here, in one list." /> : (
         <>
           <div data-tour="it-progress" className="rounded-2xl p-4 md:p-5 mb-4" style={G.card}>
             <div className="flex flex-col md:flex-row md:items-center justify-between mb-4 gap-3">
@@ -397,15 +401,9 @@ export function InstallTracker({ navigate: _navigate }: { navigate: (p: Page) =>
               <button onClick={resetFilters} className="mt-3 h-10 px-4 rounded-xl text-body font-bold text-blue-400 cursor-pointer" style={G.btn}>Reset filters</button>
             </div>
           ) : (
-          <div className="space-y-5">
-            {INSTALL_PAGE_STAGES.map((stage) => {
-              const stageProjects = visibleProjects.filter((p) => p.projectStage === stage.id);
-              if (stageProjects.length === 0) return null;
-              return (
-              <div key={stage.id}>
-              <h2 className="text-muted text-label font-extrabold uppercase tracking-widest mb-2">{stage.label} <span className="normal-case tracking-normal font-semibold">· {stageProjects.length} project{stageProjects.length === 1 ? "" : "s"}</span></h2>
-              <div className="space-y-3">
-            {stageProjects.map((project) => {
+          <div className="space-y-3">
+            {/* EEST-054: one list of every project, A–Z (the one opened from Project Detail first). */}
+            {orderedProjects.map((project) => {
               const projectZones = zones.filter((z) => z.projectId === project.id);
               const projectDevices = projectZones.flatMap((z) => z.devices);
               const c = countsOf(projectDevices);
@@ -496,10 +494,6 @@ export function InstallTracker({ navigate: _navigate }: { navigate: (p: Page) =>
                     return <HandAddedDevices ctl={comm} projectId={project.id} items={byHand} onAsBuilt={(item) => setCommAsBuilt({ projectId: project.id, item })} />;
                   })()}
                 </div>
-              );
-            })}
-              </div>
-              </div>
               );
             })}
           </div>
