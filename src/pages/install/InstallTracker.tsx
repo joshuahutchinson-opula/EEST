@@ -6,7 +6,7 @@ import { clsx } from "clsx";
 import { API, ApiError } from "../../api";
 import { EmptyState } from "../../components/EmptyState";
 import { Skeleton } from "../../components/Skeleton";
-import { G, TEAM_ALPHABETICAL } from "../../lib/constants";
+import { G } from "../../lib/constants";
 import { isTechRole, useAutoTutorial, useRole, useSessionUser } from "../../lib/contexts";
 import type { ProjectConstraint, IconType, InstallStatus, InstallZone, InventoryItem, Page, Project, TutorialStep, AsBuilt, InstallDevice, Subcontractor, DoorInput, CommissioningItem } from "../../types";
 import { cacheData, isNetworkError, readCachedData, submit } from "../../lib/offlineQueue";
@@ -95,6 +95,9 @@ export function InstallTracker({ navigate: _navigate }: { navigate: (p: Page) =>
   const [camsConfigured, setCamsConfigured] = useState(false);
   const [camsProject, setCamsProject] = useState<Project | null>(null);
   useEffect(() => { API.cams.status().then((s) => setCamsConfigured(s.configured)).catch(() => {}); }, []);
+  // EEST-053: only technicians can be assigned devices (admins are never options).
+  const [technicians, setTechnicians] = useState<string[]>([]);
+  useEffect(() => { API.install.assignees().then((r) => setTechnicians(r.technicians)).catch(() => {}); }, []);
 
   const fetchData = useCallback(async () => {
     setLoading(true);
@@ -331,7 +334,7 @@ export function InstallTracker({ navigate: _navigate }: { navigate: (p: Page) =>
       {commAsBuilt && <AsBuiltModal deviceName={commAsBuilt.item.deviceName} value={commAsBuilt.item.asBuilt} camsKind={commAsBuilt.item.camsKind} camsDetails={commAsBuilt.item.camsDetails} door={commAsBuilt.item.door} zoneDoors={commAsBuilt.item.zoneDoors} onClose={() => setCommAsBuilt(null)} onSave={(v, d, dr) => saveCommAsBuilt(v, d, dr)} />}
       {asBuiltFor && <AsBuiltModal deviceName={asBuiltFor.device.name} value={asBuiltFor.device.asBuilt} camsKind={asBuiltFor.device.door ? "door" : undefined} door={asBuiltFor.device.door} zoneDoors={zones.find((z) => z.id === asBuiltFor.zoneId)?.doors} onClose={() => setAsBuiltFor(null)} onSave={(v, _d, door) => saveAsBuilt(asBuiltFor.zoneId, asBuiltFor.device.id, v, door)} />}
       {panelFor && panelZone && panelDevice && panelProject && !asBuiltFor && !commAsBuilt && !unitPick && !removeFor && (
-        <DevicePanel device={panelDevice} siteName={siteLabel(panelZone)} projectName={panelProject.name} tech={tech} subs={projectSubs[panelProject.id] ?? []}
+        <DevicePanel device={panelDevice} siteName={siteLabel(panelZone)} projectName={panelProject.name} tech={tech} technicians={technicians} subs={projectSubs[panelProject.id] ?? []}
           commItem={commItemFor(panelProject.id, panelDevice.id)} ctl={comm} projectId={panelProject.id} uploading={uploadingDevicePhoto === panelDevice.id}
           onStatus={(s) => updateStatus(panelZone.id, panelDevice, s)} onAssign={(n) => assignDevice(panelZone.id, panelDevice, n)} onContractor={(id) => assignContractor(panelZone.id, panelDevice, id)}
           onAsBuilt={() => openAsBuilt(panelProject.id, panelZone.id, panelDevice)} onPickUnit={() => offerUnits(panelZone.id, panelDevice, true)}
@@ -382,7 +385,8 @@ export function InstallTracker({ navigate: _navigate }: { navigate: (p: Page) =>
               <option value="">Anyone</option>
               <option value={MINE}>Only mine</option>
               <option value={NOBODY}>Unassigned</option>
-              {TEAM_ALPHABETICAL.map((t) => <option key={t.name} value={t.name}>{t.name}</option>)}
+              {view.assignee && view.assignee !== MINE && view.assignee !== NOBODY && !technicians.includes(view.assignee) && <option value={view.assignee}>{view.assignee}</option>}
+              {technicians.map((n) => <option key={n} value={n}>{n}</option>)}
             </select>
             {anyFilter && <button onClick={resetFilters} className="h-10 px-3 rounded-xl text-body font-bold text-fg-2 hover:text-ink cursor-pointer flex items-center gap-1.5" style={G.btn}><RotateCcw className="w-4 h-4" /> Reset</button>}
           </div>
@@ -515,7 +519,7 @@ export function InstallTracker({ navigate: _navigate }: { navigate: (p: Page) =>
           <select value="" disabled={bulkBusy} onChange={(e) => { if (e.target.value) runBulk({ assignee: e.target.value === NOBODY ? "" : e.target.value }); }} className={clsx(selectCls, "flex-1 min-w-[150px]")} style={selectStyle(false)} aria-label="Assign selected devices">
             <option value="">Assign to…</option>
             <option value={NOBODY}>Unassigned</option>
-            {TEAM_ALPHABETICAL.map((t) => <option key={t.name} value={t.name}>{t.name}</option>)}
+            {technicians.map((n) => <option key={n} value={n}>{n}</option>)}
           </select>
           <button onClick={() => setSelected({})} className="h-10 px-3 rounded-xl text-meta font-bold text-muted hover:text-ink cursor-pointer flex items-center gap-1" style={G.btn}><X className="w-4 h-4" /> Clear</button>
         </div>

@@ -8,7 +8,7 @@ import { mapAsBuilt, parseAsBuilt } from "../lib/asBuilt";
 import { INSTALL_STATUSES, SET_INSTALL_STATUS } from "../lib/installStatus";
 import { applyAction, defaultLocationId, InventoryError, ITEM_SELECT, mapItem } from "../lib/inventory";
 import { logProjectAudit } from "../lib/audit";
-import { isTeamName } from "../lib/team";
+import { installAssignees, isAdminTeamName, isTeamName } from "../lib/team";
 import { notifyTeamMembers } from "../lib/notify";
 import { demoClause } from "../lib/demo";
 import { camsKindOf, DEVICE_KIND_COLUMNS, DEVICE_KIND_SQL, queueDeviceRemovals } from "../lib/camsDevices";
@@ -147,6 +147,22 @@ router.get("/projects/:projectId/sites", async (req: Request, res: Response) => 
 
 // GET /api/install/site-matching — admins: what the one-time INT-12 matching of install zones to
 // client sites did.
+// GET /api/install/assignees — EEST-053: who install devices can be assigned to (technicians
+// only; admins are never options).
+router.get("/assignees", (_req: Request, res: Response) => res.json(installAssignees()));
+
+const ADMIN_NOT_ASSIGNABLE = "Admins can't be assigned devices";
+
+// EEST-053: install devices already assigned to an admin keep that name (it can be changed to a
+// technician or Unassigned); their number is logged at start-up.
+export async function logAdminAssignedDevices(): Promise<void> {
+  const admins = installAssignees().admins;
+  if (!admins.length) return;
+  const r = await pool.query(`SELECT assignee, COUNT(*)::int AS n FROM install_devices WHERE assignee = ANY($1::text[]) GROUP BY assignee ORDER BY assignee`, [admins]);
+  const total = r.rows.reduce((t, x) => t + x.n, 0);
+  console.log(`[eest-053] ${total} install device${total === 1 ? " is" : "s are"} assigned to an admin${total ? ` (${r.rows.map((x) => `${x.assignee} ${x.n}`).join(", ")})` : ""}; kept as they are.`);
+}
+
 router.get("/site-matching", requireAdmin, async (_req: Request, res: Response) => {
   try { res.json(await siteMatchingReport()); }
   catch (err) { console.error("GET /install/site-matching error:", err); res.status(500).json({ error: "Failed to load the report" }); }
@@ -208,6 +224,7 @@ router.post("/zones/:zoneId/devices", async (req: Request, res: Response) => {
   try {
     const { zoneId } = req.params;
     const { name, type, location, status, assignee, notes, projectAssetId } = req.body;
+    if (assignee && isAdminTeamName(assignee)) return res.status(400).json({ error: ADMIN_NOT_ASSIGNABLE });
     // projectAssetId links a device created from a Project Asset back to it (and its catalog device).
     const result = await pool.query(
       `INSERT INTO install_devices (zone_id, name, type, location, status, assignee, notes, project_asset_id, completed_at)
@@ -250,6 +267,7 @@ router.patch("/zones/:zoneId/devices/:deviceId", async (req: Request, res: Respo
     }
     // assignee: a team member's name, or "" to unassign.
     if (assignee !== undefined && assignee !== "" && !isTeamName(assignee)) return res.status(400).json({ error: "Assign the device to a team member" });
+    if (assignee !== undefined && isAdminTeamName(assignee)) return res.status(400).json({ error: ADMIN_NOT_ASSIGNABLE });
     if (assignee !== undefined) {
       const updated = await pool.query(
         `UPDATE install_devices d SET assignee = $3 FROM install_zones z, install_devices old
@@ -299,6 +317,7 @@ router.post("/devices/bulk", async (req: Request, res: Response) => {
     if (status === undefined && assignee === undefined) return res.status(400).json({ error: "Nothing to change" });
     if (status !== undefined && !(INSTALL_STATUSES as readonly string[]).includes(status)) return res.status(400).json({ error: "Unknown status" });
     if (assignee !== undefined && (typeof assignee !== "string" || (assignee !== "" && !isTeamName(assignee)))) return res.status(400).json({ error: "Assign the devices to a team member" });
+    if (assignee !== undefined && isAdminTeamName(assignee)) return res.status(400).json({ error: ADMIN_NOT_ASSIGNABLE });
     const found = await pool.query(
       `SELECT d.id, d.name, d.zone_id, d.assignee, z.project_id FROM install_devices d JOIN install_zones z ON z.id = d.zone_id
        WHERE (d.id::text, d.zone_id::text) IN (SELECT * FROM unnest($1::text[], $2::text[]))`,

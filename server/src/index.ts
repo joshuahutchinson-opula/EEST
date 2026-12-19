@@ -14,7 +14,7 @@ import { initDB } from "./db";
 import projectsRouter from "./routes/projects";
 import quotesRouter from "./routes/quotes";
 import devicesRouter from "./routes/devices";
-import installRouter from "./routes/install";
+import installRouter, { logAdminAssignedDevices } from "./routes/install";
 import authRouter from "./routes/auth";
 import { authMiddleware } from "./middleware/auth";
 import changeOrdersRouter from "./routes/changeOrders";
@@ -122,6 +122,7 @@ initDB()
   // INT-12: once, existing install zones are matched to the clients' sites (before serving).
   .then(() => matchInstallZonesToSites().catch((err) => console.error("[int12] Matching install zones to sites failed; it runs again at the next start:", err)))
   .then(() => {
+    void logAdminAssignedDevices().catch(() => {});
     startOverdueChecks();
     startLateOrderChecks();
     startClientReminderChecks();

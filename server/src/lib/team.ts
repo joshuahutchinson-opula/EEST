@@ -1,4 +1,4 @@
-import { ALLOWED_EMAIL_DOMAIN } from "./microsoftAuth";
+import { ALLOWED_EMAIL_DOMAIN, adminEmailList } from "./microsoftAuth";
 import { TEAM_MEMBERS } from "./teamMembers";
 
 // The people whose Outlook calendars the Calendar tab shows, and the email each task assignee
@@ -44,4 +44,21 @@ export function sessionIdentity(email: string | null | undefined, displayName: s
 // Whether a name is one of the team's names (how assignees, owners and collaborators are stored).
 export function isTeamName(name: unknown): name is string {
   return typeof name === "string" && teamDirectory().some((m) => m.name === name);
+}
+
+// EEST-053: the team members who are admins (ADMIN_EMAILS, mapped to their team names), and so
+// can't be assigned install devices; everyone else on the team is a technician.
+export function isAdminTeamName(name: unknown): boolean {
+  if (typeof name !== "string") return false;
+  const admins = new Set(adminEmailList());
+  return teamDirectory().some((m) => m.name === name && admins.has(m.email));
+}
+export function installAssignees(): { technicians: string[]; admins: string[] } {
+  const admins = new Set(adminEmailList());
+  const team = teamDirectory();
+  const byName = (a: string, b: string) => a.localeCompare(b);
+  return {
+    technicians: team.filter((m) => !admins.has(m.email)).map((m) => m.name).sort(byName),
+    admins: team.filter((m) => admins.has(m.email)).map((m) => m.name).sort(byName),
+  };
 }

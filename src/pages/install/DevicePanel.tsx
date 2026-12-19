@@ -2,7 +2,7 @@ import { useEffect } from "react";
 import { AlertCircle, AlertTriangle, CheckCircle2, ClipboardList, Clock, Loader2, Package, Trash2, Upload, X } from "lucide-react";
 import { clsx } from "clsx";
 import { fileHref } from "../../api";
-import { G, TEAM_ALPHABETICAL } from "../../lib/constants";
+import { G } from "../../lib/constants";
 import type { CommissioningItem, InstallDevice, InstallStatus, Subcontractor } from "../../types";
 import { CommissioningControls, type CommissioningCtl } from "./Commissioning";
 
@@ -39,6 +39,8 @@ export interface DevicePanelProps {
   siteName: string;
   projectName: string;
   tech: boolean;
+  // EEST-053: technicians only; an admin already assigned stays shown as the current value.
+  technicians: string[];
   subs: Subcontractor[];
   commItem?: CommissioningItem;
   ctl: CommissioningCtl;
@@ -86,8 +88,8 @@ export function DevicePanel(p: DevicePanelProps) {
             <p className="text-muted text-label font-extrabold uppercase tracking-widest">Assigned to</p>
             <select value={device.assignee || ""} onChange={(e) => p.onAssign(e.target.value)} className="w-full h-10 rounded-xl px-2 text-body font-bold cursor-pointer" style={{ ...G.input, background: "var(--color-canvas)", color: device.assignee ? "var(--color-fg)" : "var(--color-muted)" }}>
               <option value="">Unassigned</option>
-              {device.assignee && !TEAM_ALPHABETICAL.some((t) => t.name === device.assignee) && <option value={device.assignee}>{device.assignee}</option>}
-              {TEAM_ALPHABETICAL.map((t) => <option key={t.name} value={t.name}>{t.name}</option>)}
+              {device.assignee && !p.technicians.includes(device.assignee) && <option value={device.assignee}>{device.assignee}</option>}
+              {p.technicians.map((n) => <option key={n} value={n}>{n}</option>)}
             </select>
             {!p.tech && p.subs.length > 0 && (
               <select value={device.subcontractorId || ""} onChange={(e) => p.onContractor(e.target.value)} className="w-full h-10 rounded-xl px-2 text-body font-bold cursor-pointer" style={{ ...G.input, background: "var(--color-canvas)", color: device.subcontractorId ? "var(--color-fg)" : "var(--color-muted)" }} title="Contractor (sees this device on the portal)">

@@ -147,6 +147,8 @@ export const API = {
   },
   install: {
     zones: () => apiFetch<InstallZone[]>("/install/zones"),
+    // EEST-053: who install devices can be assigned to (technicians; admins never).
+    assignees: () => apiFetch<{ technicians: string[]; admins: string[] }>("/install/assignees"),
     // INT-12: adds a client site to the project (siteId), or the client's site by name (new if none).
     createZone: (data: { name?: string; siteId?: string; projectId?: string; isQuickSupport?: boolean }) => apiFetch<InstallZone>("/install/zones", { method: "POST", body: JSON.stringify(data) }),
     clientSites: (projectId: string) => apiFetch<{ id: string; name: string }[]>(`/install/projects/${projectId}/sites`),
