@@ -11,7 +11,7 @@ const errorText = (err: unknown, fallback: string) => (err instanceof ApiError ?
 
 // Sends a project's completed install devices into CAMS (through EEST's server). Pick the CAMS
 // client, preview, then send. INT-12: no site mapping step; each device goes to its site.
-export function CamsSendModal({ projectId, projectName, onClose, onSent }: { projectId: string; projectName: string; onClose: () => void; onSent: () => void }) {
+export function CamsSendModal({ projectId, projectName, onClose, onSent, onFixSites }: { projectId: string; projectName: string; onClose: () => void; onSent: () => void; onFixSites?: () => void }) {
   const [clients, setClients] = useState<{ id: number; name: string; fullName?: string | null }[] | null>(null);
   const [clientId, setClientId] = useState<number | null>(null);
   const [plan, setPlan] = useState<CamsPlan | null>(null);
@@ -113,6 +113,8 @@ export function CamsSendModal({ projectId, projectName, onClose, onSent }: { pro
                     <div className="pt-1">
                       <p className="text-muted text-meta font-bold">Skipped ({preview.skipped.length})</p>
                       {preview.skipped.map((s, i) => <p key={i} className="text-muted text-meta">{s.name} — {s.reason}</p>)}
+                      {/* INT-24: devices with no site are skipped; the admin picks their sites in one list. */}
+                      {onFixSites && preview.skipped.some((s) => s.reason.startsWith("No site")) && <button type="button" onClick={onFixSites} className="mt-1 text-blue-400 text-meta font-bold underline cursor-pointer">Pick sites for devices with no site</button>}
                     </div>
                   )}
                 </div>

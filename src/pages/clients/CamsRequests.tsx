@@ -5,7 +5,7 @@ import { API, ApiError } from "../../api";
 import { G } from "../../lib/constants";
 import { fmtDateFull } from "../../lib/utils";
 import type { CamsUnmatchedRequest, ClientSummary } from "../../types";
-import { CamsClientLinksPanel, CamsSyncPanel } from "./CamsLinks";
+import { CamsClientLinksPanel, CamsSiteMatchingPanel, CamsSyncPanel } from "./CamsLinks";
 
 // Everything CAMS in one place (F26, INT-1, EEST-010; admins only): unmatched requests first (CAMS
 // requests whose CAMS client isn't linked to a client yet), then client and site matching and the
@@ -76,6 +76,7 @@ export function CamsRequestsPanel() {
       )}
       <CamsClientLinksPanel />
       <CamsSyncPanel />
+      <CamsSiteMatchingPanel />
     </div>
   );
 }

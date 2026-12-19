@@ -3,6 +3,7 @@ import { installDeviceLink } from "../lib/links";
 import pool from "../db";
 import { isTech, requireAdmin, requireProjectAccess, sessionUserName, techMayAccessProject } from "../lib/roles";
 import { findOrCreateClientSite, siteMatchingReport, zoneForSite } from "../lib/installSites";
+import { noSiteDevices } from "../lib/camsSites";
 import { signFileUrls, toStoredFileUrl } from "../lib/uploads";
 import { mapAsBuilt, parseAsBuilt } from "../lib/asBuilt";
 import { INSTALL_STATUSES, SET_INSTALL_STATUS } from "../lib/installStatus";
@@ -166,6 +167,47 @@ export async function logAdminAssignedDevices(): Promise<void> {
 router.get("/site-matching", requireAdmin, async (_req: Request, res: Response) => {
   try { res.json(await siteMatchingReport()); }
   catch (err) { console.error("GET /install/site-matching error:", err); res.status(500).json({ error: "Failed to load the report" }); }
+});
+
+// INT-24: devices with no site (in a project's "No site" bucket), for the Installation banner and
+// its Fix list: project, device, the site it was at, and the client's sites to pick from.
+router.get("/no-site-devices", requireAdmin, async (_req: Request, res: Response) => {
+  try { res.json(await noSiteDevices()); }
+  catch (err) { console.error("GET /install/no-site-devices error:", err); res.status(500).json({ error: "Failed to load the devices" }); }
+});
+
+// POST /api/install/no-site-devices { assignments: [{ deviceId, siteId }] } — admins place devices
+// that have no site at one of their client's sites.
+router.post("/no-site-devices", requireAdmin, async (req: Request, res: Response) => {
+  const list = Array.isArray(req.body?.assignments) ? req.body.assignments.filter((a: any) => typeof a?.deviceId === "string" && typeof a?.siteId === "string").slice(0, 2000) : [];
+  if (!list.length) return res.status(400).json({ error: "Pick a site for at least one device" });
+  const db = await pool.connect();
+  const done: { project: string; line: string }[] = [];
+  try {
+    await db.query("BEGIN");
+    for (const a of list) {
+      const d = (await db.query(
+        `SELECT d.id, d.name, p.id AS project_id, p.client_id FROM install_devices d JOIN install_zones z ON z.id = d.zone_id JOIN projects p ON p.id = z.project_id
+         WHERE d.id::text = $1 AND z.site_id IS NULL AND p.deleted_at IS NULL`, [a.deviceId])).rows[0];
+      if (!d) continue;
+      const s = (await db.query(`SELECT id, name FROM client_sites WHERE id::text = $1 AND client_id = $2 AND NOT archived`, [a.siteId, d.client_id])).rows[0];
+      if (!s) { await db.query("ROLLBACK"); return res.status(400).json({ error: `That site isn't one of ${d.name}'s client's sites` }); }
+      const zone = await zoneForSite(db, d.project_id, s.id);
+      await db.query(`UPDATE install_devices SET zone_id = $2, former_site = NULL, updated_at = NOW() WHERE id = $1`, [d.id, zone.id]);
+      done.push({ project: d.project_id, line: `${d.name} → ${s.name}` });
+    }
+    await db.query("COMMIT");
+  } catch (err) {
+    await db.query("ROLLBACK").catch(() => {});
+    console.error("POST /install/no-site-devices error:", err);
+    return res.status(500).json({ error: "Failed to save the sites" });
+  } finally {
+    db.release();
+  }
+  for (const pid of new Set(done.map((x) => x.project))) {
+    await logProjectAudit(req, pid, "Site assigned", `Devices with no site placed: ${done.filter((x) => x.project === pid).map((x) => x.line).join("; ")}.`);
+  }
+  res.json({ placed: done.length });
 });
 
 // POST /api/install/zones/reorder { projectId, zoneIds } — sets the project's zone order.

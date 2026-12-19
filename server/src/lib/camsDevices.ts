@@ -57,7 +57,7 @@ export const camsKindOf = (row: KindRow): CamsImportType | null => {
   return "type" in t ? t.type : null;
 };
 export const NO_DOOR_REASON = "Pick the door it belongs to (As-built details) before it can go to CAMS";
-export const NO_SITE_REASON = "No site: give it a site on the project's Equipment before it can go to CAMS";
+export const NO_SITE_REASON = "No site: pick one under Devices with no site before it can go to CAMS";
 
 const jamaicaDate = (v: unknown) => (v ? new Date(v as string).toLocaleDateString("en-CA", { timeZone: "America/Jamaica" }) : null);
 const isoDate = (v: unknown) => (v ? new Date(v as string).toISOString().slice(0, 10) : null);

@@ -286,6 +286,16 @@ export interface CamsSendResult { imported: Partial<Record<CamsImportType, numbe
 
 // INT-12: what the one-time matching of install zones to client sites did.
 export interface SiteMatchingReport { at: string; byMapping: string[]; byName: string[]; created: string[]; restored: string[]; noSite: number; noClient: string[] }
+// INT-24: linked clients' sites made to match CAMS's, per client; devices with no site.
+export interface CamsClientSiteResult { client: string; matched: string[]; renamed: string[]; created: string[]; merged: string[]; retired: string[]; devicesMoved: number; noSite: string[] }
+export interface NoSiteDevice { id: string; name: string; projectId: string; projectName: string; clientId: string | null; formerSite: string | null }
+export interface NoSiteDevices { devices: NoSiteDevice[]; sites: Record<string, { id: string; name: string }[]> }
+export interface CamsSiteMatching {
+  int12: SiteMatchingReport | null;
+  int24: { at: string; clients: CamsClientSiteResult[]; skipped: string[] } | null;
+  noSite: NoSiteDevice[];
+  audit: { event: string; details: string; by: string | null; at: string }[];
+}
 // INT-12: an install zone is the project's place at a client site (siteId); name is the site's name.
 // INT-13: a constraint ("Needs from client") on a project.
 export type ConstraintNeededFrom = "client" | "etech" | "contractor";

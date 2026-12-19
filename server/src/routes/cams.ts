@@ -8,6 +8,8 @@ import { doorsByDevice } from "../lib/installDoors";
 import { isDemoProject } from "../lib/demo";
 import { camsSyncStatus, codeFromCamsName, logCamsLink, queueCams, retryCamsOutbox, sendClientNow } from "../lib/camsSync";
 import { queueNameResync } from "../lib/int16Names";
+import { camsSitesReport, noSiteDevices } from "../lib/camsSites";
+import { siteMatchingReport } from "../lib/installSites";
 
 // "Send to CAMS" on the Installation page: pushes a project's completed install devices into
 // CAMS. Open to admins and techs (no pricing is involved); the per-project routes follow the
@@ -284,6 +286,19 @@ router.post("/resync-names", requireAdmin, async (req: Request, res: Response) =
     await logCamsLink("CAMS link", `Names resynced to CAMS for ${queued} linked client${queued === 1 ? "" : "s"}.`, sessionUserName(req));
     res.json({ queued });
   } catch (err) { sendError(res, err, "resync the names to CAMS"); }
+});
+
+// GET /api/cams/site-matching — INT-24, admins (Clients › CAMS › Site matching): what INT-12 and
+// INT-24 did to sites, per client, the devices still needing a site, and the "INT-12 sites" /
+// "INT-24 sites" audit entries (not tied to a project, so no project audit view shows them).
+router.get("/site-matching", requireAdmin, async (_req: Request, res: Response) => {
+  try {
+    const [int12, int24, noSite, audit] = await Promise.all([
+      siteMatchingReport(), camsSitesReport(), noSiteDevices(),
+      pool.query(`SELECT event, details, user_name, created_at FROM audit_logs WHERE project_id IS NULL AND event IN ('INT-12 sites', 'INT-24 sites') ORDER BY created_at DESC LIMIT 50`),
+    ]);
+    res.json({ int12, int24, noSite: noSite.devices, audit: audit.rows.map((r) => ({ event: r.event, details: r.details, by: r.user_name, at: r.created_at })) });
+  } catch (err) { sendError(res, err, "load the site matching"); }
 });
 
 router.get("/sync-status", requireAdmin, async (_req: Request, res: Response) => {

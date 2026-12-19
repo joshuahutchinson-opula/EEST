@@ -44,6 +44,7 @@ import { startCamsOutbox } from "./lib/camsSync";
 import { runInt9CodeFix } from "./lib/int9Codes";
 import { runInt16NameResync } from "./lib/int16Names";
 import { matchInstallZonesToSites } from "./lib/installSites";
+import { useCamsSitesForLinkedClients } from "./lib/camsSites";
 import camsServiceRequestsRouter from "./routes/camsServiceRequests";
 import exportsRouter from "./routes/exports";
 import dashboardRouter from "./routes/dashboard";
@@ -122,6 +123,8 @@ initDB()
   // INT-12: once, existing install zones are matched to the clients' sites (before serving).
   .then(() => matchInstallZonesToSites().catch((err) => console.error("[int12] Matching install zones to sites failed; it runs again at the next start:", err)))
   .then(() => {
+    // INT-24: once, linked clients' sites are made to match CAMS's (CAMS is asked, so not awaited).
+    void useCamsSitesForLinkedClients().catch((err) => console.error("[int24] Using CAMS's sites failed; it runs again at the next start:", err));
     void logAdminAssignedDevices().catch(() => {});
     startOverdueChecks();
     startLateOrderChecks();

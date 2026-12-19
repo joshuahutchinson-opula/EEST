@@ -14,6 +14,7 @@ import { AsBuiltModal } from "../../components/AsBuiltModal";
 import { CamsSendModal } from "./CamsSendModal";
 import { ConstraintsPanel } from "../../components/Constraints";
 import { RemoveDeviceModal } from "./RemoveDeviceModal";
+import { NoSiteDevicesModal } from "./NoSiteDevicesModal";
 import { UnitPickerModal } from "./UnitPickerModal";
 import { HandAddedDevices, useCommissioning } from "./Commissioning";
 import { DevicePanel, STATUS_BUTTONS, STATUS_LABEL, StatusButtons, TYPE_LABEL } from "./DevicePanel";
@@ -96,6 +97,10 @@ export function InstallTracker({ navigate: _navigate }: { navigate: (p: Page) =>
   // Send to CAMS is offered only when the server has CAMS credentials.
   const [camsConfigured, setCamsConfigured] = useState(false);
   const [camsProject, setCamsProject] = useState<Project | null>(null);
+  // INT-24: how many devices have no site (admins see a banner and can fix them).
+  const [noSiteCount, setNoSiteCount] = useState(0);
+  const [noSiteOpen, setNoSiteOpen] = useState(false);
+  const loadNoSite = useCallback(() => { API.install.noSiteDevices().then((r) => setNoSiteCount(r.devices.length)).catch(() => {}); }, []);
   useEffect(() => { API.cams.status().then((s) => setCamsConfigured(s.configured)).catch(() => {}); }, []);
   // EEST-053: only technicians can be assigned devices (admins are never options).
   const [technicians, setTechnicians] = useState<string[]>([]);
@@ -117,6 +122,7 @@ export function InstallTracker({ navigate: _navigate }: { navigate: (p: Page) =>
     finally { setLoading(false); }
   }, []);
   useEffect(() => { fetchData(); }, [fetchData]);
+  useEffect(() => { if (!tech) loadNoSite(); }, [tech, loadNoSite]);
   // INT-13: open constraints and the devices each blocks ("Blocked: Manlift required").
   const [constraints, setConstraints] = useState<ProjectConstraint[]>([]);
   const loadConstraints = useCallback(() => { API.constraints.active().then(setConstraints).catch(() => {}); }, []);
@@ -332,7 +338,8 @@ export function InstallTracker({ navigate: _navigate }: { navigate: (p: Page) =>
   return (
     <div className={clsx("px-3 md:px-5 py-4 md:py-6 max-w-[1600px] mx-auto w-full", selectedCount > 0 && "pb-28")}>
       {goneDevice && <ItemGone what="device" actionLabel="See the installation list" onAction={() => setGoneDevice(false)} />}
-      {camsProject && <CamsSendModal projectId={camsProject.id} projectName={camsProject.name} onClose={() => setCamsProject(null)} onSent={() => { API.install.zones().then(setZones).catch(() => {}); }} />}
+      {camsProject && <CamsSendModal projectId={camsProject.id} projectName={camsProject.name} onClose={() => setCamsProject(null)} onSent={() => { API.install.zones().then(setZones).catch(() => {}); }} onFixSites={() => { setCamsProject(null); setNoSiteOpen(true); }} />}
+      {noSiteOpen && <NoSiteDevicesModal onClose={() => setNoSiteOpen(false)} onSaved={() => { setNoSiteOpen(false); loadNoSite(); fetchData(); }} />}
       {unitPick && <UnitPickerModal deviceName={unitPick.device.name} units={unitPick.units} others={unitPick.others} matchedModel={unitPick.matchedModel} busy={unitBusy} onPick={pickUnit} onClose={() => setUnitPick(null)} />}
       {removeFor && <RemoveDeviceModal device={removeFor.device} busy={removing} onConfirm={removeDevice} onClose={() => setRemoveFor(null)} />}
       {commAsBuilt && <AsBuiltModal deviceName={commAsBuilt.item.deviceName} value={commAsBuilt.item.asBuilt} camsKind={commAsBuilt.item.camsKind} camsDetails={commAsBuilt.item.camsDetails} door={commAsBuilt.item.door} zoneDoors={commAsBuilt.item.zoneDoors} onClose={() => setCommAsBuilt(null)} onSave={(v, d, dr) => saveCommAsBuilt(v, d, dr)} />}
@@ -347,6 +354,14 @@ export function InstallTracker({ navigate: _navigate }: { navigate: (p: Page) =>
       <div className="mb-4 md:mb-6 flex items-center justify-between">
         <div><h1 className="text-ink font-extrabold text-2xl md:text-3xl tracking-tight">Installation</h1><p className="text-muted text-body mt-0.5">{projects.length} project{projects.length === 1 ? "" : "s"} · {total} devices across {new Set(listedZones.map((z) => z.siteId || z.id)).size} sites</p></div>
       </div>
+      {!tech && noSiteCount > 0 && (
+        <div role="status" className="mb-4 rounded-xl px-4 py-2.5 flex items-center gap-2 text-body" style={{ ...G.subtle, borderLeft: "3px solid var(--color-solid-amber)" }}>
+          <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" aria-hidden />
+          <span className="text-fg">{noSiteCount} device{noSiteCount === 1 ? " has" : "s have"} no site</span>
+          <span className="text-muted" aria-hidden>·</span>
+          <button onClick={() => setNoSiteOpen(true)} className="text-blue-400 font-bold underline cursor-pointer">Fix</button>
+        </div>
+      )}
       {projects.length === 0 ? <EmptyState icon={CheckSquare} title="No active installs" description="Projects at the Installation or Commissioning stage appear here, in one list." /> : (
         <>
           <div data-tour="it-progress" className="rounded-2xl p-4 md:p-5 mb-4" style={G.card}>

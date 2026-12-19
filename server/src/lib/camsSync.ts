@@ -2,6 +2,7 @@ import pool from "../db";
 import { cams, CamsError, isCamsConfigured } from "./cams";
 import { camsSlaFields } from "./sla";
 import { logosForCams, mapLogos } from "./clientLogos";
+import { keepClientSitesInStep } from "./camsSites";
 
 // One client list with CAMS (INT-1). EEST owns the client record: a client created or renamed
 // here, and a site created or renamed here, is sent to CAMS (as a client / zone) and linked by id
@@ -57,6 +58,8 @@ const SENDERS: Partial<Record<CamsOutboxKind, Sender>> = {
     const code = typeof c.code === "string" && c.code.trim() ? c.code.trim() : null;
     if (c.cams_client_id) {
       await cams("PUT", `/clients/${c.cams_client_id}`, { ...(code ? { name: code } : {}), full_name: c.name, eest_client_id: c.id, ...camsSlaFields(c), ...logos }, actor);
+      // INT-24: CAMS's sites win if they differ.
+      await keepClientSitesInStep(c.id);
       return;
     }
     if (!code) throw new Permanent(`Add a code to ${c.name} first: CAMS shows clients by their code`);

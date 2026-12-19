@@ -66,8 +66,16 @@ router.post("/sites", keyed, async (req: Request, res: Response) => {
   try {
     const client = (await pool.query(`SELECT id, name FROM clients WHERE cams_client_id = $1`, [camsClientId])).rows[0];
     if (!client) return res.status(409).json({ error: "That CAMS client isn't linked to an Operations Center client yet" });
-    const linked = (await pool.query(`SELECT id FROM client_sites WHERE cams_zone_id = $1`, [zoneId])).rows[0];
-    if (linked) return res.json({ eest_site_id: linked.id });
+    const linked = (await pool.query(`SELECT id, name FROM client_sites WHERE cams_zone_id = $1`, [zoneId])).rows[0];
+    if (linked) {
+      // INT-24: CAMS's name wins for a linked site.
+      if (linked.name !== name) {
+        await pool.query(`UPDATE client_sites SET name = $2, updated_at = NOW() WHERE id = $1`, [linked.id, name]);
+        await pool.query(`UPDATE install_zones SET name = $2 WHERE site_id = $1`, [linked.id, name]);
+        await logCamsLink("CAMS link", `Site ${linked.name} (${client.name}) renamed to ${name}, as in CAMS.`, VIA);
+      }
+      return res.json({ eest_site_id: linked.id });
+    }
     const same = (await pool.query(`SELECT id, cams_zone_id FROM client_sites WHERE client_id = $1 AND lower(trim(name)) = lower($2)`, [client.id, name])).rows[0];
     if (same && same.cams_zone_id) return res.status(409).json({ error: `Site ${name} is already linked to another CAMS site` });
     if (same) {

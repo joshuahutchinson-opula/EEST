@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
-import { AlertTriangle, CheckCircle2, Link2, Loader2, RefreshCw } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Link2, Loader2, MapPin, RefreshCw } from "lucide-react";
 import { API, ApiError } from "../../api";
 import { G } from "../../lib/constants";
 import { fmtDateFull } from "../../lib/utils";
-import type { CamsClientLinks, CamsSyncStatus } from "../../types";
+import type { CamsClientLinks, CamsSiteMatching, CamsSyncStatus } from "../../types";
+import { NoSiteDevicesModal } from "../install/NoSiteDevicesModal";
 
 // One client list with CAMS (INT-1, admins only). Each CAMS client with the EEST client it's
 // linked to, or a suggested match to confirm or correct; nothing links until an admin confirms.
@@ -185,6 +186,76 @@ export function CamsClientLinksPanel() {
             </div>
           ))}
         </div>
+      )}
+    </div>
+  );
+}
+
+// INT-24 (admins): Clients › CAMS › Site matching. What INT-24 did to each linked client's sites
+// (CAMS's sites are the truth), what INT-12's earlier matching did, the devices still needing a
+// site, and the "INT-12 sites" / "INT-24 sites" audit entries (no project shows those).
+function SiteList({ label, items }: { label: string; items: string[] }) {
+  if (!items.length) return null;
+  return <div><p className="text-muted text-meta font-bold">{label} ({items.length})</p><ul className="text-meta text-fg-2 space-y-0.5">{items.map((x, i) => <li key={i}>{x}</li>)}</ul></div>;
+}
+export function CamsSiteMatchingPanel() {
+  const [m, setM] = useState<CamsSiteMatching | null>(null);
+  const [fixOpen, setFixOpen] = useState(false);
+  const load = useCallback(() => API.cams.siteMatching().then(setM).catch(() => setM(null)), []);
+  useEffect(() => { load(); }, [load]);
+  if (!m) return null;
+  const when = (at: string) => `${fmtDateFull(at)} ${new Date(at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`;
+  return (
+    <div className="rounded-2xl p-4 space-y-3" style={G.card}>
+      {fixOpen && <NoSiteDevicesModal onClose={() => setFixOpen(false)} onSaved={() => { setFixOpen(false); load(); }} />}
+      <div className="flex items-center justify-between gap-3 flex-wrap">
+        <h2 className="text-ink text-[14px] font-bold flex items-center gap-2"><MapPin className="w-4 h-4 text-muted" />Site matching</h2>
+        <button onClick={load} className="h-7 px-2 rounded-lg text-muted hover:text-ink cursor-pointer" title="Refresh" aria-label="Refresh site matching"><RefreshCw className="w-3.5 h-3.5" /></button>
+      </div>
+      <p className="text-muted text-meta">For clients linked to CAMS, CAMS's sites are the right ones. Sites here are matched to them, renamed to match, or retired (hidden, never deleted).</p>
+      {m.noSite.length > 0 ? (
+        <div className="rounded-xl p-3 flex items-center gap-2 flex-wrap text-body" style={G.subtle}>
+          <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" aria-hidden />
+          <span className="text-fg">{m.noSite.length} device{m.noSite.length === 1 ? " needs" : "s need"} a site</span>
+          <button onClick={() => setFixOpen(true)} className="text-blue-400 font-bold underline cursor-pointer">Fix</button>
+        </div>
+      ) : <p className="text-body text-fg-2 flex items-center gap-2"><CheckCircle2 className="w-4 h-4 text-emerald-400" aria-hidden />Every device has a site.</p>}
+      {m.int24 ? (
+        <div className="space-y-2">
+          <p className="text-fg-2 text-meta">Matched to CAMS {when(m.int24.at)}{m.int24.skipped.length ? ` · skipped: ${m.int24.skipped.join(", ")}` : ""}</p>
+          {m.int24.clients.map((c) => (
+            <details key={c.client} className="rounded-xl p-3" style={G.subtle}>
+              <summary className="cursor-pointer text-body"><b className="text-ink">{c.client}</b> <span className="text-muted">· {c.matched.length} matched · {c.renamed.length} renamed · {c.created.length} created · {c.merged.length} merged · {c.retired.length} retired · {c.devicesMoved} device{c.devicesMoved === 1 ? "" : "s"} moved · {c.noSite.length} left with no site</span></summary>
+              <div className="mt-2 space-y-2">
+                <SiteList label="Matched" items={c.matched} />
+                <SiteList label="Renamed to CAMS's name" items={c.renamed} />
+                <SiteList label="Created from CAMS" items={c.created} />
+                <SiteList label="Merged" items={c.merged} />
+                <SiteList label="Retired" items={c.retired} />
+                <SiteList label="Left with no site" items={c.noSite} />
+              </div>
+            </details>
+          ))}
+        </div>
+      ) : <p className="text-muted text-meta">Not matched to CAMS yet.</p>}
+      {m.int12 && (
+        <details className="rounded-xl p-3" style={G.subtle}>
+          <summary className="cursor-pointer text-body"><b className="text-ink">Earlier zone matching (INT-12)</b> <span className="text-muted">· {when(m.int12.at)}</span></summary>
+          <div className="mt-2 space-y-2">
+            <SiteList label="By Send to CAMS mapping" items={m.int12.byMapping} />
+            <SiteList label="By name" items={m.int12.byName} />
+            <SiteList label="Sites created" items={m.int12.created} />
+            <SiteList label="Sites restored" items={m.int12.restored} />
+            <SiteList label="Projects with no client" items={m.int12.noClient} />
+            {m.int12.noSite > 0 && <p className="text-meta text-fg-2">{m.int12.noSite} zone{m.int12.noSite === 1 ? "" : "s"} left with no site</p>}
+          </div>
+        </details>
+      )}
+      {m.audit.length > 0 && (
+        <details className="rounded-xl p-3" style={G.subtle}>
+          <summary className="cursor-pointer text-body"><b className="text-ink">Audit</b> <span className="text-muted">· {m.audit.length} entr{m.audit.length === 1 ? "y" : "ies"}</span></summary>
+          <ul className="mt-2 space-y-1">{m.audit.map((a, i) => <li key={i} className="text-meta text-fg-2"><b className="text-ink">{a.event}</b> · {when(a.at)}{a.by ? ` · ${a.by}` : ""}<span className="block text-muted whitespace-pre-wrap">{a.details}</span></li>)}</ul>
+        </details>
       )}
     </div>
   );

@@ -898,6 +898,8 @@ export async function initDB() {
     // contractor company that uploaded them.
     await client.query(`ALTER TABLE subcontractors ADD COLUMN IF NOT EXISTS contractor_company_id UUID REFERENCES contractor_companies(id) ON DELETE SET NULL`);
     await client.query(`ALTER TABLE install_devices ADD COLUMN IF NOT EXISTS subcontractor_id UUID REFERENCES subcontractors(id) ON DELETE SET NULL`);
+    // INT-24: the site a device was at before it was left on "No site" (its site wasn't in CAMS).
+    await client.query(`ALTER TABLE install_devices ADD COLUMN IF NOT EXISTS former_site TEXT`);
     // EEST-028: when the company is on site for the project (optional), shown in its portal.
     await client.query(`ALTER TABLE subcontractors ADD COLUMN IF NOT EXISTS on_site_start DATE`);
     await client.query(`ALTER TABLE subcontractors ADD COLUMN IF NOT EXISTS on_site_finish DATE`);
