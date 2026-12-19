@@ -25,15 +25,14 @@ import { themed } from "../../lib/contrast";
 type SortKey = "name" | "activity" | "value";
 type DetailTab = "overview" | "projects" | "activity" | "users";
 const SORT_KEY = "clients_sort";
-const ACTIVE_ONLY_KEY = "clients_active_only";
 
 export const CLIENTS_STEPS: TutorialStep[] = [
-  { target: "clients-list", title: "Your Clients", description: "Search by name or code, keep Active only on to see clients with live projects or open deals, and sort by name, last activity or open value. Each row shows whether the client is linked to CAMS and on a Maintenance SLA. Archived clients are under More." },
+  { target: "clients-list", title: "Your Clients", description: "Only businesses linked to CAMS are clients (others are leads on their deals). Search by name or code and sort by name, last activity or open value. Each row shows whether the client is linked to CAMS and on a Maintenance SLA. Archived clients are under More." },
   { target: "client-header", title: "A Client's Page", description: "The header shows the CAMS link and, when the client has one, its Maintenance SLA. Edit changes the name, code, contacts (tick who receives approval requests for change orders) and the Maintenance SLA (start and end dates and visits per year, which CAMS uses for the client's service dates). Archive is under More." },
   { target: "client-tabs", title: "Overview, Projects, Activity, Portal users", description: "Overview has the contacts and sites (each shows whether it's in CAMS), Projects lists every project and deal for the client, and Activity shows what happened recently. Clients follow their work in CAMS, their portal: Portal users (admins) is where you invite the client's people to CAMS, pick a client user's sites, disable, reset or remove them." },
 ];
 
-// Client records (EEST-010): the list (sortable, "Active only" by default) and a client's page with
+// Client records (EEST-010): the list (sortable; CAMS-linked clients only) and a client's page with
 // summary numbers and three tabs: Overview (contacts, sites), Projects and Activity. Admins add,
 // edit and archive clients. Clients use CAMS as their portal, so there's no portal access
 // here. Tech sees clients they have a project with, without values or contacts.
@@ -44,7 +43,6 @@ export function ClientsPage({ navigate }: { navigate: (p: Page) => void }) {
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
   const [sort, setSort] = useState<SortKey>(() => { const s = localStorage.getItem(SORT_KEY); return s === "activity" || s === "value" ? s : "name"; });
-  const [activeOnly, setActiveOnly] = useState(() => localStorage.getItem(ACTIVE_ONLY_KEY) !== "false");
   const [showArchived, setShowArchived] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(() => localStorage.getItem("active_client_id"));
   const [detail, setDetail] = useState<ClientDetail | null>(null);
@@ -64,7 +62,6 @@ export function ClientsPage({ navigate }: { navigate: (p: Page) => void }) {
   useAutoTutorial("clients", CLIENTS_STEPS, view === "clients" && !!detail);
 
   useEffect(() => { localStorage.setItem(SORT_KEY, sort); }, [sort]);
-  useEffect(() => { localStorage.setItem(ACTIVE_ONLY_KEY, String(activeOnly)); }, [activeOnly]);
   useEffect(() => {
     const onChange = () => setSelectedId(localStorage.getItem("active_client_id"));
     window.addEventListener(SELECTION_CHANGED, onChange);
@@ -84,12 +81,13 @@ export function ClientsPage({ navigate }: { navigate: (p: Page) => void }) {
   }, [selectedId, loadDetail]);
 
   const shown = useMemo(() => {
-    const list = clients.filter((c) => clientMatches(c, search) && (!activeOnly || c.activeProjects > 0 || c.openDeals > 0));
+    // Only CAMS-linked clients, always (a client just added stays in view while it links).
+    const list = clients.filter((c) => (c.camsLinked || c.id === selectedId) && clientMatches(c, search));
     const byName = (a: ClientSummary, b: ClientSummary) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" });
     if (sort === "activity") return [...list].sort((a, b) => (b.lastActivity || "").localeCompare(a.lastActivity || "") || byName(a, b));
     if (sort === "value" && !tech) return [...list].sort((a, b) => (b.openDealValue || 0) - (a.openDealValue || 0) || byName(a, b));
     return [...list].sort(byName);
-  }, [clients, search, activeOnly, sort, tech]);
+  }, [clients, search, selectedId, sort, tech]);
 
   const openProject = (id: string) => { localStorage.setItem("active_project_id", id); navigate("project-detail"); };
   const newProject = (pipelineType: PipelineType) => {
@@ -180,7 +178,6 @@ export function ClientsPage({ navigate }: { navigate: (p: Page) => void }) {
         </div>
         <div className="flex items-center gap-2 h-9 px-3 rounded-xl" style={G.input}><Search className="w-3.5 h-3.5 text-muted" /><input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search by name or code" className="flex-1 bg-transparent text-ink text-body focus:outline-none" /></div>
         <div className="flex items-center gap-3 flex-wrap text-meta">
-          <label className="flex items-center gap-1.5 text-fg-2 cursor-pointer"><input type="checkbox" checked={activeOnly} onChange={(e) => setActiveOnly(e.target.checked)} /> Active only</label>
           <label className="flex items-center gap-1.5 text-muted">Sort
             <select value={sort} onChange={(e) => setSort(e.target.value as SortKey)} className="h-7 rounded-lg px-1.5 text-ink text-meta cursor-pointer" style={{ ...G.input, background: "var(--color-canvas)" }}>
               <option value="name">Name</option>
@@ -192,7 +189,7 @@ export function ClientsPage({ navigate }: { navigate: (p: Page) => void }) {
         </div>
         <div className="rounded-2xl overflow-hidden lg:flex-1 lg:min-h-0 lg:overflow-y-auto" style={G.card}>
           {loading ? <div className="p-3 space-y-2">{[1, 2, 3].map((i) => <Skeleton key={i} className="h-12 rounded-xl" />)}</div>
-            : shown.length === 0 ? <p className="text-muted text-body p-4 text-center">{activeOnly ? "No active clients. Untick Active only to see all." : "No clients"}</p>
+            : shown.length === 0 ? <p className="text-muted text-body p-4 text-center">No clients</p>
             : shown.map((c) => (
               <button key={c.id} onClick={() => setSelectedId(c.id)} className={clsx("w-full px-4 py-2.5 text-left cursor-pointer hover:bg-ink/[0.04]", selectedId === c.id && "bg-ink/[0.06]")} style={{ borderBottom: "1px solid rgba(var(--ink),0.04)" }}>
                 <div className="flex items-center justify-between gap-2">

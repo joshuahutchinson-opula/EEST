@@ -1,8 +1,9 @@
 import pool from "../db";
 import { isPlaceholderClient } from "./clientNames";
 
-// Links a project to the client record matching its client name (case-insensitive), creating
-// the record if it's a new client. Called after a project is created or its client changes.
+// Links a project to the client record matching its client name (case-insensitive). A name with
+// no client record is a lead: the project keeps the name and no client record is made (only
+// CAMS-linked businesses are clients). Called after a project is created or its client changes.
 export async function linkProjectClient(projectId: string): Promise<void> {
   const project = (await pool.query(`SELECT client FROM projects WHERE id = $1`, [projectId])).rows[0];
   const name = String(project?.client || "").trim();
@@ -10,13 +11,8 @@ export async function linkProjectClient(projectId: string): Promise<void> {
     await pool.query(`UPDATE projects SET client_id = NULL WHERE id = $1`, [projectId]);
     return;
   }
-  const found = await pool.query(
-    `INSERT INTO clients (name) VALUES ($1)
-     ON CONFLICT ((lower(trim(name)))) DO UPDATE SET updated_at = clients.updated_at
-     RETURNING id`,
-    [name]
-  );
-  await pool.query(`UPDATE projects SET client_id = $2 WHERE id = $1`, [projectId, found.rows[0].id]);
+  const found = (await pool.query(`SELECT id FROM clients WHERE lower(trim(name)) = lower($1)`, [name])).rows[0];
+  await pool.query(`UPDATE projects SET client_id = $2 WHERE id = $1`, [projectId, found?.id ?? null]);
 }
 
 // Keeps a project's site (F22) in step with its client and location. A picked site (siteId) that

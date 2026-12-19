@@ -1,6 +1,5 @@
 import { Pool } from "pg";
 import dotenv from "dotenv";
-import { NO_CLIENT_RECORD_NAMES } from "./lib/clientNames";
 import { teamDirectory } from "./lib/team";
 import { TEAM_MEMBERS } from "./lib/teamMembers";
 import { backfillAssetDevices } from "./lib/installSync";
@@ -418,19 +417,8 @@ export async function initDB() {
     `);
     await client.query(`CREATE UNIQUE INDEX IF NOT EXISTS clients_name_uniq ON clients (lower(trim(name)))`);
     await client.query(`ALTER TABLE projects ADD COLUMN IF NOT EXISTS client_id UUID REFERENCES clients(id) ON DELETE SET NULL`);
-    // Backfill: one client per distinct project client name (case-insensitive), seeded with that
-    // name's project contacts and locations, then link the projects. Safe to re-run.
-    await client.query(`
-      INSERT INTO clients (name, contacts, sites)
-      SELECT names.name,
-             COALESCE((SELECT jsonb_agg(DISTINCT e) FROM projects p2, jsonb_array_elements(COALESCE(p2.contacts, '[]'::jsonb)) e
-                       WHERE lower(trim(p2.client)) = names.key AND p2.deleted_at IS NULL), '[]'::jsonb),
-             COALESCE((SELECT jsonb_agg(DISTINCT trim(p3.location)) FROM projects p3
-                       WHERE lower(trim(p3.client)) = names.key AND p3.deleted_at IS NULL AND trim(COALESCE(p3.location, '')) <> ''), '[]'::jsonb)
-      FROM (SELECT DISTINCT ON (lower(trim(client))) lower(trim(client)) AS key, trim(client) AS name
-            FROM projects WHERE trim(COALESCE(client, '')) <> '' ORDER BY lower(trim(client)), created_at) names
-      WHERE NOT EXISTS (SELECT 1 FROM clients c WHERE lower(trim(c.name)) = names.key) AND NOT (names.key = ANY($1::text[]))
-    `, [NO_CLIENT_RECORD_NAMES]);
+    // Projects are linked to the client record of the same name. A name with no record is a lead
+    // (only CAMS-linked businesses are clients), so no record is made for it.
     await client.query(`
       UPDATE projects p SET client_id = c.id FROM clients c
       WHERE p.client_id IS NULL AND lower(trim(p.client)) = lower(trim(c.name))
