@@ -22,6 +22,21 @@ export function DealModal({ project, column, onClose, navigate, onUpdate, onDele
   const tech = isTechRole(useRole());
   const workbookEnabled = useWorkbookEnabled();
   const [editing, setEditing] = useState(false);
+  // A lead (no client record): "Link to client" attaches this business's deals and contacts to a client.
+  const [linking, setLinking] = useState(false);
+  const [linkPick, setLinkPick] = useState<ClientSummary | null>(null);
+  const [linkBusy, setLinkBusy] = useState(false);
+  const linkToClient = async () => {
+    if (!linkPick || linkBusy) return;
+    setLinkBusy(true);
+    try {
+      const r = await API.clients.linkLeads(linkPick.id, [project.client]);
+      toast.success(`${r.linkedDeals} deal${r.linkedDeals === 1 ? "" : "s"} for ${project.client} linked to ${linkPick.name}`);
+      setLinking(false); setLinkPick(null);
+      onUpdate({ ...project, client: linkPick.name, clientId: linkPick.id }, {});
+    } catch { toast.error("Failed to link to the client"); }
+    finally { setLinkBusy(false); }
+  };
   const [editName, setEditName] = useState(project.name);
   const [editClient, setEditClient] = useState(project.client);
   const [editLocation, setEditLocation] = useState(project.location);
@@ -115,7 +130,14 @@ export function DealModal({ project, column, onClose, navigate, onUpdate, onDele
                 {isProjectPipeline && project.supportType && <span className="text-meta font-extrabold px-2 py-0.5 rounded-full" style={{ background: "rgba(139,92,246,0.15)", color: "var(--color-c-violet-400)" }}>{SUPPORT_TYPE_LABELS[project.supportType]}</span>}
               </div>
               <h2 className="text-ink text-[1.2rem] md:text-[1.3rem] font-extrabold leading-snug">{project.name}</h2>
-              <p className="text-muted text-[14px] md:text-[15px] font-bold mt-1 flex items-center gap-1.5"><Building2 className="w-3.5 h-3.5 flex-shrink-0" />{project.client}</p>
+              <p className="text-muted text-[14px] md:text-[15px] font-bold mt-1 flex items-center gap-1.5"><Building2 className="w-3.5 h-3.5 flex-shrink-0" />{project.client}{!tech && !editing && !project.clientId && project.client.trim() && !linking && <button type="button" onClick={() => setLinking(true)} className="ml-1 text-blue-400 text-meta font-bold cursor-pointer hover:underline" title="This is a lead (no client record). Link it to an existing client: its deals and contacts attach to that client.">Link to client</button>}</p>
+              {linking && (
+                <div className="flex items-center gap-2 mt-2">
+                  <div className="flex-1 min-w-0"><ClientPicker value="" onPick={(_, record) => setLinkPick(record)} placeholder="Pick the client" className="w-full h-8 rounded-xl px-2 text-[14px] text-fg" style={G.input} /></div>
+                  <button type="button" onClick={linkToClient} disabled={!linkPick || linkBusy} className="h-8 px-3 rounded-xl text-on-solid text-meta font-extrabold cursor-pointer disabled:opacity-40" style={{ background: "var(--color-solid-blue)" }}>Link</button>
+                  <button type="button" onClick={() => { setLinking(false); setLinkPick(null); }} className="h-8 px-3 rounded-xl text-muted text-meta font-bold cursor-pointer" style={G.btn}>Cancel</button>
+                </div>
+              )}
             </div>
             <div className="flex gap-1 flex-shrink-0">
               <button onClick={copyProjectLink} className="w-8 h-8 rounded-xl flex items-center justify-center hover:bg-ink/[0.08] cursor-pointer" style={{ border: "1px solid rgba(var(--ink),0.10)" }}><Link2 className="w-3.5 h-3.5 text-muted" /></button>

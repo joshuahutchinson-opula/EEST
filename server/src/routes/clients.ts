@@ -8,6 +8,7 @@ import { queueCams } from "../lib/camsSync";
 import { siteNameCase } from "../lib/siteName";
 import { isCamsConfigured } from "../lib/cams";
 import { mapSla, parseSla, SlaError, slaRunning, type SlaInput } from "../lib/sla";
+import { linkLeads, listLeads } from "../lib/leads";
 import { clientLogoOriginals, hasLogos, LOGO_ORIGINAL_FLAGS, LogoError, mapLogos, saveClientLogos } from "../lib/clientLogos";
 
 // Client records: name and short code, contacts, sites, with the client's projects, summary numbers
@@ -179,6 +180,28 @@ router.put("/:id/logos", requireAdmin, async (req: Request, res: Response) => {
 
 // A client's page (Clients tab): admins only (EEST-030). Techs see a project's client name and
 // site on the project itself.
+// GET /api/clients/leads — businesses on deals with no client record, with their deals and contacts.
+router.get("/leads", requireAdmin, async (_req: Request, res: Response) => {
+  try { res.json(await listLeads()); } catch (err) {
+    console.error("GET /clients/leads error:", err);
+    res.status(500).json({ error: "Failed to fetch leads" });
+  }
+});
+
+// POST /api/clients/:id/link-leads { names } — those leads' deals and contacts attach to the client.
+router.post("/:id/link-leads", requireAdmin, async (req: Request, res: Response) => {
+  const names = Array.isArray(req.body?.names) ? req.body.names.filter((n: unknown) => typeof n === "string").slice(0, 200) : null;
+  if (!names) return res.status(400).json({ error: "names must be a list" });
+  try {
+    const result = await linkLeads(req.params.id, names, { name: sessionUserName(req), email: (req as any).user?.email || null });
+    if (!result) return res.status(404).json({ error: "Client not found" });
+    res.json(result);
+  } catch (err) {
+    console.error("POST /clients/:id/link-leads error:", err);
+    res.status(500).json({ error: "Failed to link leads" });
+  }
+});
+
 router.get("/:id", requireAdmin, async (req: Request, res: Response) => {
   try {
     const tech = isTech(req);

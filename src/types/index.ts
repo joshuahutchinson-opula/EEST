@@ -409,6 +409,8 @@ export type LogoFileKey = "full" | "fullDark" | "icon" | "iconDark";
 export interface ClientLogos { full: string | null; fullDark: string | null; icon: string | null; iconDark: string | null; display: LogoDisplay | null; updatedAt: string | null; originals?: Partial<Record<LogoFileKey, true>> }
 export type ClientLogosInput = Partial<{ full: string | null; fullDark: string | null; icon: string | null; iconDark: string | null; display: LogoDisplay | null; originals: Partial<Record<LogoFileKey, string>> }>;
 
+// A business on deals with no client record (only CAMS-linked businesses are clients).
+export interface Lead { name: string; deals: { id: string; name: string; stage: string; pipelineType: string }[]; contacts: { name: string; email: string }[] }
 export interface ClientSummary {
   id: string; name: string; code?: string; archived: boolean; isDemo?: boolean; maintenanceSla?: boolean; sla?: ClientSla; camsLinked?: boolean; fullNameNeeded?: boolean; contacts: ClientContact[]; mainContact?: ClientContact; sites: ClientSiteRef[];
   projectCount: number; activeProjects: number; openDeals: number; openDealValue?: number; lastActivity: string | null;

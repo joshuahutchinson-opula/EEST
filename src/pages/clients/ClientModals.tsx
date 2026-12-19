@@ -9,6 +9,7 @@ import type { ClientContact, ClientSlaInput, ClientSummary } from "../../types";
 import { setClientLogos, useClientLogos } from "../../components/ClientLogo";
 import { ClientLogoFields, logoDraftOf, logoInputOf, type LogoDraft } from "./ClientLogoFields";
 import { siteNameCase } from "../../lib/utils";
+import { LinkLeadsPicker } from "./LinkLeads";
 
 export const apiErrorText = (err: unknown, fallback: string) => (err instanceof ApiError ? (err.body as { error?: string } | null)?.error : null) || fallback;
 
@@ -78,6 +79,8 @@ export function ClientFormModal({ client, onClose, onSaved }: { client?: ClientS
   const setSiteRow = (i: number, patch: Partial<{ name: string; address: string }>) => setSites(sites.map((s, j) => (j === i ? { ...s, ...patch } : s)));
   const [sla, setSla] = useState<SlaDraft>(() => slaDraftOf(client));
   const [saving, setSaving] = useState(false);
+  // Adding: leads that are this client (their deals and contacts attach to it).
+  const [leadNames, setLeadNames] = useState<string[]>([]);
   // Optional when adding (INT-8): invite the first client admin to the CAMS portal.
   const [portal, setPortal] = useState({ on: false, firstName: "", lastName: "", email: "" });
   // INT-7: the client's logos, saved with the client.
@@ -105,6 +108,12 @@ export function ClientFormModal({ client, onClose, onSaved }: { client?: ClientS
         ? await API.clients.update(client!.id, { name: name.trim(), code: code.trim(), contacts: list, sla: slaInputOf(sla) })
         : await API.clients.create({ name: name.trim(), code: code.trim() || undefined, contacts: list, sla: slaInputOf(sla), sites: sites.filter((s) => s.name.trim()).map((s) => ({ name: s.name.trim(), address: s.address.trim() })) });
       toast.success(editing ? "Client saved" : "Client added");
+      if (!editing && leadNames.length) {
+        try {
+          const r = await API.clients.linkLeads(c.id, leadNames);
+          toast.success(`${r.linkedDeals} deal${r.linkedDeals === 1 ? "" : "s"} linked to ${c.name}`);
+        } catch (err) { toast.error(`The client was added, but the leads weren't linked: ${apiErrorText(err, "Failed to link leads")}. Use Link to client on the deal.`); }
+      }
       const logoInput = logoInputOf(logos);
       if (logoInput) {
         try { setClientLogos(c.id, await API.clients.saveLogos(c.id, logoInput)); }
@@ -147,6 +156,7 @@ export function ClientFormModal({ client, onClose, onSaved }: { client?: ClientS
             <button type="button" onClick={() => setContacts([...contacts, blankContact()])} className="text-blue-400 text-meta font-bold cursor-pointer flex items-center gap-1"><Plus className="w-3 h-3" /> Add contact</button>
           </div>
         </div>
+        {!editing && <LinkLeadsPicker clientName={name} selected={leadNames} onChange={setLeadNames} />}
         <SlaFields value={sla} onChange={setSla} />
         <ClientLogoFields clientId={client?.id} value={logos} onChange={setLogos} />
         {!editing && (

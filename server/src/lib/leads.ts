@@ -1,5 +1,6 @@
 import pool from "../db";
 import { isCamsConfigured } from "./cams";
+import { NO_CLIENT_RECORD_NAMES } from "./clientNames";
 
 // Only businesses linked to CAMS are clients. Any other business is a lead: its deals carry the
 // business name (projects.client) and its contacts (projects.contacts), with no client record.
@@ -48,6 +49,59 @@ export async function unlinkedClientsToLeadsOnce(): Promise<void> {
     await db.query(`INSERT INTO app_settings (key, value, updated_by, updated_at) VALUES ($1, $2::jsonb, 'Leads', NOW())`, [KEY, JSON.stringify(report)]);
     await db.query("COMMIT");
     console.log(`[leads] ${removed.length} client${removed.length === 1 ? "" : "s"} not linked to CAMS removed; their ${removed.reduce((n, r) => n + r.deals.length, 0)} deals are leads now.`);
+  } catch (err) {
+    await db.query("ROLLBACK").catch(() => {});
+    throw err;
+  } finally {
+    db.release();
+  }
+}
+
+// Leads: businesses named on projects that have no client record, with their deals and contacts
+// (placeholder names such as "Unassigned" aren't businesses).
+export async function listLeads() {
+  const rows = (await pool.query(
+    `SELECT trim(p.client) AS name, p.id, p.name AS deal, p.stage, p.pipeline_type, p.contacts
+     FROM projects p
+     WHERE p.client_id IS NULL AND p.deleted_at IS NULL AND trim(COALESCE(p.client, '')) <> ''
+       AND NOT (lower(trim(p.client)) = ANY($1::text[]))
+     ORDER BY lower(trim(p.client)), p.created_at`, [NO_CLIENT_RECORD_NAMES])).rows;
+  type Lead = { name: string; deals: { id: string; name: string; stage: string; pipelineType: string }[]; contacts: { name: string; email: string }[] };
+  const byKey = new Map<string, Lead>();
+  for (const r of rows) {
+    const key = r.name.toLowerCase();
+    const lead: Lead = byKey.get(key) ?? { name: r.name, deals: [], contacts: [] };
+    lead.deals.push({ id: r.id, name: r.deal, stage: r.stage, pipelineType: r.pipeline_type || "sales" });
+    for (const c of Array.isArray(r.contacts) ? r.contacts : []) {
+      const k = String(c?.email || c?.name || "").trim().toLowerCase();
+      if (k && !lead.contacts.some((x) => String(x.email || x.name).trim().toLowerCase() === k)) lead.contacts.push({ name: String(c.name || ""), email: String(c.email || "") });
+    }
+    byKey.set(key, lead);
+  }
+  return [...byKey.values()];
+}
+
+// Links leads (by business name, ignoring case) to a client: their deals attach to the client
+// (taking its name) and their contacts join the client's. Each deal gets an audit entry.
+export async function linkLeads(clientId: string, names: string[], actor: { name: string; email: string | null }) {
+  const keys = [...new Set(names.map((n) => String(n || "").trim().toLowerCase()).filter(Boolean))];
+  const db = await pool.connect();
+  try {
+    await db.query("BEGIN");
+    const client = (await db.query(`SELECT id, name FROM clients WHERE id::text = $1 FOR UPDATE`, [clientId])).rows[0];
+    if (!client) { await db.query("ROLLBACK"); return null; }
+    const deals = keys.length ? (await db.query(
+      `SELECT id, client, contacts FROM projects WHERE client_id IS NULL AND deleted_at IS NULL AND lower(trim(client)) = ANY($1::text[]) FOR UPDATE`, [keys])).rows : [];
+    const contacts = deals.flatMap((d) => (Array.isArray(d.contacts) ? d.contacts : []));
+    await db.query(`UPDATE clients SET contacts = ${MERGED_CONTACTS_SQL("contacts", "$2::jsonb")}, updated_at = NOW() WHERE id = $1`, [client.id, JSON.stringify(contacts)]);
+    for (const d of deals) {
+      await db.query(`UPDATE projects SET client_id = $2, client = $3, updated_at = NOW() WHERE id = $1`, [d.id, client.id, client.name]);
+      await db.query(
+        `INSERT INTO audit_logs (project_id, event, details, user_name, user_email, field_path, old_value, new_value) VALUES ($1, 'Client changed', $2, $3, $4, 'client', $5, $6)`,
+        [d.id, `Lead ${d.client} was linked to client ${client.name}.`, actor.name, actor.email, d.client, client.name]);
+    }
+    await db.query("COMMIT");
+    return { linkedDeals: deals.length };
   } catch (err) {
     await db.query("ROLLBACK").catch(() => {});
     throw err;
