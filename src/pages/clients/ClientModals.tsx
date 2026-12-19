@@ -8,6 +8,7 @@ import { G } from "../../lib/constants";
 import type { ClientContact, ClientSlaInput, ClientSummary } from "../../types";
 import { setClientLogos, useClientLogos } from "../../components/ClientLogo";
 import { ClientLogoFields, logoDraftOf, logoInputOf, type LogoDraft } from "./ClientLogoFields";
+import { siteNameCase } from "../../lib/utils";
 
 export const apiErrorText = (err: unknown, fallback: string) => (err instanceof ApiError ? (err.body as { error?: string } | null)?.error : null) || fallback;
 
@@ -118,8 +119,8 @@ export function ClientFormModal({ client, onClose, onSaved }: { client?: ClientS
       onSaved(c);
     } catch (err) { toast.error(apiErrorText(err, editing ? "Failed to save client" : "Failed to add client")); setSaving(false); }
   };
-  const field = (label: string, value: string, onChange: (v: string) => void, placeholder = "", type = "text") => (
-    <div><label className={labelCls}>{label}</label><input type={type} value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} className={inputCls} style={G.input} /></div>
+  const field = (label: string, value: string, onChange: (v: string) => void, placeholder = "", type = "text", onBlur?: () => void) => (
+    <div><label className={labelCls}>{label}</label><input type={type} value={value} onChange={(e) => onChange(e.target.value)} onBlur={onBlur} placeholder={placeholder} className={inputCls} style={G.input} /></div>
   );
   return (
     <Modal title={editing ? "Edit client" : "Add client"} onClose={onClose} width={560}>
@@ -154,7 +155,7 @@ export function ClientFormModal({ client, onClose, onSaved }: { client?: ClientS
             <div className="space-y-2">
               {sites.map((s, i) => (
                 <div key={i} className="grid grid-cols-[1fr_1fr_auto] gap-2 items-end">
-                  {field("Site name", s.name, (v) => setSiteRow(i, { name: v }), i === 0 ? "e.g. Head Office" : "")}
+                  {field("Site name", s.name, (v) => setSiteRow(i, { name: v }), i === 0 ? "e.g. Head Office" : "", "text", () => setSiteRow(i, { name: siteNameCase(s.name) }))}
                   {field("Address", s.address, (v) => setSiteRow(i, { address: v }))}
                   {sites.length > 1
                     ? <button type="button" onClick={() => setSites(sites.filter((_, j) => j !== i))} className="h-10 px-2 text-rose-400 text-meta cursor-pointer flex items-center gap-1" title="Remove this site"><Trash2 className="w-3 h-3" /> Remove</button>

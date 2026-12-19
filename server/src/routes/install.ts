@@ -4,6 +4,7 @@ import pool from "../db";
 import { isTech, requireAdmin, requireProjectAccess, sessionUserName, techMayAccessProject } from "../lib/roles";
 import { findOrCreateClientSite, siteMatchingReport, zoneForSite } from "../lib/installSites";
 import { noSiteDevices } from "../lib/camsSites";
+import { siteNameCase } from "../lib/siteName";
 import { signFileUrls, toStoredFileUrl } from "../lib/uploads";
 import { mapAsBuilt, parseAsBuilt } from "../lib/asBuilt";
 import { INSTALL_STATUSES, SET_INSTALL_STATUS } from "../lib/installStatus";
@@ -100,7 +101,7 @@ router.get("/zones", async (req: Request, res: Response) => {
 router.post("/zones", async (req: Request, res: Response) => {
   try {
     const { projectId, isQuickSupport } = req.body;
-    const name = typeof req.body.name === "string" ? req.body.name.trim().slice(0, 200) : "";
+    const name = typeof req.body.name === "string" ? siteNameCase(req.body.name.slice(0, 200)) : "";
     const siteId = typeof req.body.siteId === "string" ? req.body.siteId : "";
     if (!name && !siteId) return res.status(400).json({ error: "Pick a site or give the new site a name" });
     if (isTech(req) && projectId && !(await techMayAccessProject(projectId))) {
@@ -232,7 +233,7 @@ router.post("/zones/reorder", async (req: Request, res: Response) => {
 // site is renamed on the client's page, since it's the client's and CAMS's site too).
 router.patch("/zones/:zoneId", async (req: Request, res: Response) => {
   try {
-    const name = typeof req.body.name === "string" ? req.body.name.trim() : "";
+    const name = typeof req.body.name === "string" ? siteNameCase(req.body.name) : "";
     if (!name) return res.status(400).json({ error: "Give the site a name" });
     const linked = (await pool.query(`SELECT site_id FROM install_zones WHERE id::text = $1`, [req.params.zoneId])).rows[0]?.site_id;
     if (linked) return res.status(400).json({ error: "This is one of the client's sites: rename it on the client's page (Clients)" });

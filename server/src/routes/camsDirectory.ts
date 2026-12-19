@@ -2,6 +2,7 @@ import { Router, Request, Response, NextFunction } from "express";
 import pool from "../db";
 import { checkIntegrationKey } from "../lib/integrationKey";
 import { codeFromCamsName, logCamsLink } from "../lib/camsSync";
+import { siteNameCase } from "../lib/siteName";
 import { ingestServiceDue } from "../lib/maintenance";
 import { ingestRenewals, requestRenewalQuote } from "../lib/renewals";
 import { clientSummary } from "../lib/clientSummary";
@@ -61,7 +62,7 @@ router.put("/clients/logos", keyed, async (req: Request, res: Response) => {
 router.post("/sites", keyed, async (req: Request, res: Response) => {
   const camsClientId = posInt(req.body?.cams_client_id);
   const zoneId = posInt(req.body?.cams_zone_id);
-  const name = text(req.body?.name, 200);
+  const name = siteNameCase(text(req.body?.name, 200) || "");
   if (!camsClientId || !zoneId || !name) return res.status(400).json({ error: "cams_client_id, cams_zone_id and name are required" });
   try {
     const client = (await pool.query(`SELECT id, name FROM clients WHERE cams_client_id = $1`, [camsClientId])).rows[0];

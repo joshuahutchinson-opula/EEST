@@ -11,7 +11,7 @@ import { ASSET_CATEGORY_LABELS, G } from "../../lib/constants";
 import { ASSET_CATEGORIES, deviceCategoriesForAsset, installTypeFor } from "../../../server/src/lib/categories";
 import { PO_STAGE_LABELS } from "../../../server/src/lib/procurementMath";
 import { isTechRole, useAutoTutorial, useCurrency, useRole } from "../../lib/contexts";
-import { fmtDay } from "../../lib/utils";
+import { fmtDay, siteNameCase } from "../../lib/utils";
 import { actionLabel } from "../inventory/shared";
 import type { AssetCategory, CatalogDevice, EquipmentList, EquipmentRow, EquipmentStatus, InstallZone, InventoryTransaction, ProjectAsset, PurchaseOrder, PurchaseOrderItem, SystemType, TutorialStep } from "../../types";
 import { AddAssetModal, type AddAssetResult } from "./AddAssetModal";
@@ -104,8 +104,8 @@ export function ProjectAssetsTab({ projectId, projectName }: { projectId: string
   const renameZone = async () => {
     if (!renamingZone || !renamingZone.name.trim()) return;
     try {
-      await API.install.renameZone(renamingZone.id, renamingZone.name.trim());
-      setZones(prev => prev.map(z => z.id === renamingZone.id ? { ...z, name: renamingZone.name.trim() } : z));
+      const saved = await API.install.renameZone(renamingZone.id, renamingZone.name.trim());
+      setZones(prev => prev.map(z => z.id === renamingZone.id ? { ...z, name: saved.name } : z));
       setRenamingZone(null);
     } catch (err) { toast.error(errorText(err, "Failed to rename the site")); }
   };
@@ -370,7 +370,7 @@ export function ProjectAssetsTab({ projectId, projectName }: { projectId: string
               {otherSites.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
               <option value="__new">+ New site</option>
             </select>
-            {siteToAdd === "__new" && <input autoFocus value={newZoneName} onChange={e => setNewZoneName(e.target.value)} placeholder="New site, e.g. Main Warehouse" className="flex-1 min-w-[160px] h-8 rounded-lg px-2 text-body text-ink focus:outline-none" style={G.input} />}
+            {siteToAdd === "__new" && <input autoFocus value={newZoneName} onChange={e => setNewZoneName(e.target.value)} onBlur={() => setNewZoneName(siteNameCase(newZoneName))} placeholder="New site, e.g. Main Warehouse" className="flex-1 min-w-[160px] h-8 rounded-lg px-2 text-body text-ink focus:outline-none" style={G.input} />}
             <button type="submit" disabled={!siteToAdd || (siteToAdd === "__new" && !newZoneName.trim())} className="flex items-center gap-1 h-8 px-3 rounded-lg text-on-solid text-meta font-extrabold cursor-pointer disabled:opacity-40" style={{ background: "var(--color-solid-blue)" }} title={siteToAdd === "__new" ? "Adds the site to the client too (and to CAMS)" : undefined}><Plus className="w-3 h-3" /> Add site</button>
           </form>
         </div>

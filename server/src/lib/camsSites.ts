@@ -1,6 +1,7 @@
 import pool from "../db";
 import { cams, isCamsConfigured } from "./cams";
 import { logCamsLink } from "./camsSync";
+import { siteNameCase } from "./siteName";
 
 // INT-24: for a client linked to CAMS (not demo), CAMS's sites are the truth. Operations Center's
 // client sites are made to match them exactly:
@@ -16,11 +17,6 @@ import { logCamsLink } from "./camsSync";
 type Db = { query: typeof pool.query };
 const KEY = "int24_cams_sites";
 
-// INT-21: site names start with a capital letter; the rest stays as typed.
-export function siteNameCase(name: string): string {
-  const t = String(name ?? "").trim();
-  return t ? t.charAt(0).toUpperCase() + t.slice(1) : t;
-}
 const squash = (s: string) => String(s || "").replace(/\s+/g, "").toLowerCase();
 
 export interface ClientSiteResult {

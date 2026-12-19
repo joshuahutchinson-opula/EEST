@@ -5,6 +5,7 @@ import { loadProjectWorkbook } from "../lib/workbookData";
 import { TECH_HIDDEN_AUDIT_EVENTS, TECH_HIDDEN_AUDIT_FIELDS } from "./audit";
 import { demoClause } from "../lib/demo";
 import { queueCams } from "../lib/camsSync";
+import { siteNameCase } from "../lib/siteName";
 import { isCamsConfigured } from "../lib/cams";
 import { mapSla, parseSla, SlaError, slaRunning, type SlaInput } from "../lib/sla";
 import { addClientDemo, demoProjectCount, DemoError, removeClientDemo } from "../lib/clientDemo";
@@ -298,7 +299,7 @@ router.post("/", requireAdmin, async (req: Request, res: Response) => {
     const siteInputs: { name: string; address: string | null }[] = [];
     for (const row of siteRows) {
       const r = (row && typeof row === "object" ? row : {}) as { name?: unknown; address?: unknown };
-      const siteName = text(r.name, 200);
+      const siteName = siteNameCase(text(r.name, 200) || "");
       if (!siteName || seen.has(siteName.toLowerCase())) continue;
       seen.add(siteName.toLowerCase());
       siteInputs.push({ name: siteName, address: text(r.address, 500) || null });
@@ -390,7 +391,7 @@ router.patch("/:id", requireAdmin, async (req: Request, res: Response) => {
 
 // POST /api/clients/:id/sites { name, address?, notes?, contacts? }
 router.post("/:id/sites", requireAdmin, async (req: Request, res: Response) => {
-  const name = text(req.body.name, 200);
+  const name = siteNameCase(text(req.body.name, 200) || "");
   if (!name) return res.status(400).json({ error: "The site needs a name" });
   try {
     const result = await pool.query(
@@ -418,7 +419,8 @@ router.post("/:id/sites", requireAdmin, async (req: Request, res: Response) => {
 // PATCH /api/clients/sites/:siteId { name?, address?, notes?, contacts?, archived? } — a renamed
 // site renames the location on its projects.
 router.patch("/sites/:siteId", requireAdmin, async (req: Request, res: Response) => {
-  const name = text(req.body.name, 200);
+  const raw = text(req.body.name, 200);
+  const name = raw === undefined ? undefined : siteNameCase(raw);
   if (name !== undefined && !name) return res.status(400).json({ error: "The site needs a name" });
   const contacts = cleanContacts(req.body.contacts);
   const db = await pool.connect();

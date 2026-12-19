@@ -142,3 +142,6 @@ export function projectIdFromLink(path: string | null | undefined): string | nul
 export function latestQuoteFor(quotes: Quote[], projectId: string): Quote | undefined {
   return quotes.filter((q) => q.projectId === projectId).sort((a, b) => (b.revision ?? 1) - (a.revision ?? 1))[0];
 }
+
+// INT-21: site names start with a capital letter; the rest stays as typed (the server does the same).
+export const siteNameCase = (name: string) => { const t = name.trim(); return t ? t.charAt(0).toUpperCase() + t.slice(1) : t; };

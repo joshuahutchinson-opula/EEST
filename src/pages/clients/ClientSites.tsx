@@ -7,6 +7,7 @@ import { ContactLinks } from "../../components/ContactLinks";
 import { G } from "../../lib/constants";
 import type { ClientContact, ClientDetail, ClientSite } from "../../types";
 import { apiErrorText, inputCls } from "./ClientModals";
+import { siteNameCase } from "../../lib/utils";
 
 interface SiteDraft { name: string; address: string; notes: string; contacts: ClientContact[] }
 
@@ -40,7 +41,7 @@ export function ClientSites({ detail, tech, selectedId, onSelect, onChanged, ope
   const form = editing && (
     <div className="rounded-xl p-3 space-y-2" style={G.subtle}>
       <div className="grid grid-cols-2 gap-2">
-        <input value={editing.draft.name} onChange={(e) => setEditing({ ...editing, draft: { ...editing.draft, name: e.target.value } })} placeholder="Site name *" className={inputCls} style={G.input} />
+        <input value={editing.draft.name} onChange={(e) => setEditing({ ...editing, draft: { ...editing.draft, name: e.target.value } })} onBlur={() => setEditing({ ...editing, draft: { ...editing.draft, name: siteNameCase(editing.draft.name) } })} placeholder="Site name *" className={inputCls} style={G.input} />
         <input value={editing.draft.address} onChange={(e) => setEditing({ ...editing, draft: { ...editing.draft, address: e.target.value } })} placeholder="Address" className={inputCls} style={G.input} />
       </div>
       <textarea value={editing.draft.notes} onChange={(e) => setEditing({ ...editing, draft: { ...editing.draft, notes: e.target.value } })} placeholder="Notes (access, parking, hours…)" rows={2} className="w-full rounded-xl px-3 py-2 text-body text-ink resize-none focus:outline-none" style={G.input} />

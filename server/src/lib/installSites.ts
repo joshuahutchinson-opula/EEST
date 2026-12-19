@@ -1,5 +1,6 @@
 import pool from "../db";
 import { logCamsLink, queueCams } from "./camsSync";
+import { siteNameCase } from "./siteName";
 
 // INT-12: Installation uses the client's Sites. A project's devices are grouped by, and assigned
 // to, the client's sites (client_sites, the same records linked to CAMS by cams_zone_id). Each
@@ -20,7 +21,7 @@ const norm = (s: string) => s.trim().toLowerCase();
 // site of a CAMS-linked, non-demo client goes to CAMS as a zone.
 // queue: false when inside a transaction (queue it after the commit, or CAMS may look too early).
 export async function findOrCreateClientSite(db: Db, clientId: string, name: string, actor?: string | null, queue = true): Promise<{ id: string; name: string; created: boolean; restored: boolean }> {
-  const clean = name.trim().slice(0, 200);
+  const clean = siteNameCase(name.slice(0, 200));
   const found = (await db.query(`SELECT id, name, archived FROM client_sites WHERE client_id = $1 AND lower(trim(name)) = $2`, [clientId, norm(clean)])).rows[0];
   if (found) {
     if (found.archived) await db.query(`UPDATE client_sites SET archived = FALSE, updated_at = NOW() WHERE id = $1`, [found.id]);

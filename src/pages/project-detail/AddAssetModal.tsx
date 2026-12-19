@@ -7,6 +7,7 @@ import { ASSET_CATEGORY_LABELS, G } from "../../lib/constants";
 import { DEVICE_CATEGORIES } from "../../../server/src/lib/categories";
 import type { AccessControlType, AssetCategory, CableSpec, CatalogDevice, InstallZone, ProjectAsset, StockGroup, SystemType, TutorialStep } from "../../types";
 import { useAutoTutorial, useCurrency } from "../../lib/contexts";
+import { siteNameCase } from "../../lib/utils";
 
 // Add asset (EEST-003): three choices, one tap each — From Inventory (stock we have; reserves it to
 // the project), From the Device Library (to be ordered), or Manual. Site and location sit on the same
@@ -251,7 +252,7 @@ export function AddAssetModal({ projectId, tech, devices, zones, otherSites = []
                 <div><label className={label}>Site</label>
                   {newZone !== null ? (
                     <div className="flex gap-2">
-                      <input autoFocus value={newZone} onChange={(e) => setNewZone(e.target.value)} placeholder="New site name" className={field} style={G.input} />
+                      <input autoFocus value={newZone} onChange={(e) => setNewZone(e.target.value)} onBlur={() => setNewZone(siteNameCase(newZone))} placeholder="New site name" className={field} style={G.input} />
                       <button type="button" onClick={async () => { const z = await createZone({ name: newZone }); if (z) { setZoneId(z.id); setNewZone(null); } }} disabled={!newZone.trim()} title="Adds the site to the client too (and to CAMS)" className="h-9 px-3 rounded-xl text-on-solid text-body font-extrabold cursor-pointer disabled:opacity-40" style={{ background: "var(--color-solid-blue)" }}>Add</button>
                     </div>
                   ) : (
