@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
-import { Eye, EyeOff, FileText, Paperclip, Trash2, Upload } from "lucide-react";
+import { Eye, EyeOff, FileText, Package, Paperclip, Trash2, Upload } from "lucide-react";
 import { API, fileHref } from "../api";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { Skeleton } from "./Skeleton";
@@ -20,6 +20,14 @@ export function DocumentList({ projectId }: { projectId: string }) {
     setDocuments((prev) => prev.map((d) => (d.id === doc.id ? { ...d, sharedWithClient: next } : d)));
     try { await API.documents.setShared(projectId, doc.id, next); toast.success(next ? "Shared with the client" : "No longer shared with the client"); }
     catch { toast.error("Failed to update sharing"); fetchDocs(); }
+  };
+
+  // INT-14: "Include in handover": the file goes in the project's Handover Pack (and its ZIP).
+  const toggleHandover = async (doc: DocumentItem) => {
+    const next = !doc.includeInHandover;
+    setDocuments((prev) => prev.map((d) => (d.id === doc.id ? { ...d, includeInHandover: next } : d)));
+    try { await API.documents.setInHandover(projectId, doc.id, next); toast.success(next ? "Included in the handover pack" : "Taken out of the handover pack"); }
+    catch { toast.error("Failed to update the handover pack"); fetchDocs(); }
   };
 
   const fetchDocs = useCallback(async () => { setLoading(true); try { const data = await API.documents.list(projectId); setDocuments(data); } catch { setDocuments([]); } finally { setLoading(false); } }, [projectId]);
@@ -68,7 +76,11 @@ export function DocumentList({ projectId }: { projectId: string }) {
               </div>
             </div>
             {doc.contractorCompanyName && <span className="text-[#8b949e] text-meta flex-shrink-0 mr-2">from {doc.contractorCompanyName}</span>}
-            {admin && <button onClick={() => toggleShared(doc)} title={doc.sharedWithClient ? "Shared with the client on the portal. Click to stop sharing." : "Share with client"} className="flex items-center gap-1 h-6 px-2 mr-1 rounded-lg text-meta font-bold cursor-pointer flex-shrink-0" style={doc.sharedWithClient ? { background: "rgba(16,185,129,0.15)", color: "#34d399" } : { ...G.btn, color: "#8b949e" }}>{doc.sharedWithClient ? <Eye className="w-3 h-3" /> : <EyeOff className="w-3 h-3" />}{doc.sharedWithClient ? "Shared with client" : "Share with client"}</button>}
+            {/* INT-14: Include in handover sits just before Share with client, in Share's place. */}
+            <span className="flex items-center flex-shrink-0">
+              {admin && doc.handoverAllowed && <button onClick={() => toggleHandover(doc)} title={doc.includeInHandover ? "In the client's handover pack. Click to take it out." : "Include in the client's handover pack (manuals, certificates, drawings, training notes)"} className="flex items-center gap-1 h-6 px-2 mr-1 rounded-lg text-meta font-bold cursor-pointer flex-shrink-0" style={doc.includeInHandover ? { background: "rgba(59,130,246,0.15)", color: "#60a5fa" } : { ...G.btn, color: "#8b949e" }}><Package className="w-3 h-3" />{doc.includeInHandover ? "In handover" : "Include in handover"}</button>}
+              {admin && <button onClick={() => toggleShared(doc)} title={doc.sharedWithClient ? "Shared with the client on the portal. Click to stop sharing." : "Share with client"} className="flex items-center gap-1 h-6 px-2 mr-1 rounded-lg text-meta font-bold cursor-pointer flex-shrink-0" style={doc.sharedWithClient ? { background: "rgba(16,185,129,0.15)", color: "#34d399" } : { ...G.btn, color: "#8b949e" }}>{doc.sharedWithClient ? <Eye className="w-3 h-3" /> : <EyeOff className="w-3 h-3" />}{doc.sharedWithClient ? "Shared with client" : "Share with client"}</button>}
+            </span>
             <button onClick={() => setConfirmDelete(doc.id)} className="opacity-0 group-hover:opacity-100 w-6 h-6 rounded-lg hover:bg-rose-500/10 flex items-center justify-center cursor-pointer flex-shrink-0"><Trash2 className="w-3 h-3 text-rose-400" /></button>
           </div>
         );

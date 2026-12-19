@@ -8,6 +8,7 @@ import { todayISO } from "../lib/procurement";
 import { PO_STAGES, stageIndex, type PoStage } from "../lib/procurementMath";
 import { siteLabel } from "../lib/installSites";
 import { clientConstraintsFor, saveConstraintFile } from "../lib/constraints";
+import { clientHandover, handoverFileUrl } from "../lib/handoverPack";
 import { notifyAdmins, notifyTeamMembers } from "../lib/notify";
 import { projectLink } from "../lib/links";
 import { AnswerError, recordSiteAccess, recordVisitAnswer, upcomingInstalls } from "../lib/clientAnswers";
@@ -130,7 +131,7 @@ router.get("/client/:clientId/projects/:projectId", keyed, async (req: Request, 
     if (!c) return;
     const p = await projectOf(req, res, c.id);
     if (!p) return;
-    const [progress, orders, cos, docs, srTasks, team, assets, clientOrderList, constraints, installs] = await Promise.all([
+    const [progress, orders, cos, docs, srTasks, team, assets, clientOrderList, constraints, installs, handover] = await Promise.all([
       progressFor([p.id]),
       clientProcurement([p.id]),
       pool.query(
@@ -145,6 +146,8 @@ router.get("/client/:clientId/projects/:projectId", keyed, async (req: Request, 
       clientOrders(req, c.id, p.id),
       clientConstraintsFor([p.id]),
       upcomingInstalls(c.id),
+      // INT-14: the Handover Pack, once built and released (complete projects).
+      p.project_stage === "complete" ? clientHandover(p.id) : Promise.resolve(null),
     ]);
     const coDocs = await sharedCoDocs(cos.rows.map((co) => co.id));
     const prog = progress.get(p.id) || { zones: [], percent: 0 };
@@ -189,6 +192,7 @@ router.get("/client/:clientId/projects/:projectId", keyed, async (req: Request, 
       orders: clientOrderList.orders,
       constraints,
       documents: docs.rows.map((d) => ({ id: d.id, filename: d.filename, fileType: d.file_type, fileSize: d.file_size, createdAt: d.created_at })),
+      ...(handover ? { handover } : {}),
       team,
     });
   } catch (err) {
@@ -376,6 +380,25 @@ router.get("/client/:clientId/projects/:projectId/documents/:docId", keyed, asyn
   } catch (err) {
     console.error("GET /integrations/cams/client/.../documents error:", err);
     res.status(500).json({ error: "Failed to open the document" });
+  }
+});
+
+// GET /api/integrations/cams/client/:clientId/projects/:projectId/handover/pdf|zip — INT-14: a
+// short-lived signed link to the released Handover Pack (CAMS checks the user may see its sites).
+router.get("/client/:clientId/projects/:projectId/handover/:kind(pdf|zip)", keyed, async (req: Request, res: Response) => {
+  try {
+    const c = await clientOf(req, res);
+    if (!c) return;
+    const p = await projectOf(req, res, c.id);
+    if (!p) return;
+    const f = p.project_stage === "complete" ? await handoverFileUrl(p.id, req.params.kind as "pdf" | "zip", true) : null;
+    const h = f ? await clientHandover(p.id) : null;
+    if (!f || !h) return res.status(404).json({ error: "The handover pack isn't available" });
+    const signed = signFileUrl(f.url);
+    res.json({ filename: f.filename, url: `${signed}${signed.includes("?") ? "&" : "?"}name=${encodeURIComponent(f.filename)}`, camsZoneIds: h.camsZoneIds, allSitesLinked: h.allSitesLinked });
+  } catch (err) {
+    console.error("GET /integrations/cams/client/.../handover error:", err);
+    res.status(500).json({ error: "Failed to open the handover pack" });
   }
 });
 

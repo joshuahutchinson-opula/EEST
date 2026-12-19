@@ -202,7 +202,14 @@ export interface ClientAnswer { status: "confirmed" | "suggested" | "problem"; d
 export interface MaintenanceItem { id: string; name: string; zone: string; type: string; dueDate: string | null; servicedAt: string | null; servicedBy: string | null; syncedToCams: boolean; }
 export interface CamsUnmatchedRequest { requestId: number; camsClientId: number | null; camsClientName: string; srCode: string | null; subject: string; status: string | null; receivedAt: string; }
 
-export interface DocumentItem { id: string; projectId: string; filename: string; fileUrl: string; fileType?: string; fileSize?: number; uploadedBy?: string; createdAt: string; sharedWithClient?: boolean; contractorCompanyName?: string; }
+export interface DocumentItem { id: string; projectId: string; filename: string; fileUrl: string; fileType?: string; fileSize?: number; uploadedBy?: string; createdAt: string; sharedWithClient?: boolean; contractorCompanyName?: string; includeInHandover?: boolean; handoverAllowed?: boolean; }
+
+// INT-14: a completed project's Handover Pack (admins).
+export interface HandoverStatus {
+  complete: boolean; isDemo: boolean; auto: boolean; building: boolean; exists: boolean; released: boolean;
+  builtAt: string | null; firstBuiltAt: string | null; pages: number | null; pdfBytes: number | null; zipBytes: number | null; photos: number | null;
+  error: string | null; stale: boolean; emailedAt: string | null;
+}
 
 // GET /api/dashboard/ops (server/src/routes/dashboard.ts).
 export interface OpsDashboardData { supportTasksClosed30d: number }

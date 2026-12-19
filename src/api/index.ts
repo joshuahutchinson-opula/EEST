@@ -1,4 +1,4 @@
-import type { ConstraintInput, ProjectConstraint, AsBuilt, AuditLogEntry, CatalogDevice, ChangeOrder, CommissioningItem, DocumentItem, InstallDevice, InstallStatus, InstallZone, InventoryActionInput, InventoryBatchAction, InventoryCategory, InventoryImportCheck, ProjectInventory, InventoryItem, InventoryItemDetail, InventoryLocation, InventoryTransaction, NotificationItem, Project, ProjectAsset, Quote, QuoteLineItem, Subcontractor, SynthesisOverride, Task, MaintenanceItem, CamsTaskMessage, WorkbookAuditEntry, WorkbookSettings, AuditTarget, CalendarEvent, TeamMemberInfo, ClientContact, ClientDetail, ClientSlaInput, ClientMergePreview, ClientSite, ClientSummary, SearchResults, CamsPlan, CamsSendResult, CamsUnmatchedRequest, CamsClientLinks, CamsSyncStatus, ExportInfo, DashboardCharts, OpsDashboardData, ForecastField, ForecastRow, PoStage, PurchaseOrder, PurchaseOrderInput, PurchaseOrderItem, StockGroup, ReceivePreviewLine, OrderInventoryItem, OrderDocument, ContractorCompany, ContractorInput, NewContractorInput, ContractorProjectWork, ProjectWorkOptions, ContractorWorkResult, PortalAccess, PortalReviewUser, PortalUser, PaperworkRequest, CamsPortalUsers, CamsPortalRole, ClientLogos, ClientLogosInput, LogoFileKey, OrderDocType, OrderFileRead, OrderFileDiff, OrderFileApply, ImportColumns, ChangeOrderDocument, TaskPlan, TaskBucket, TaskBulkAction, EquipmentList, TaskDetails, TaskChecklistItem, TaskAttachment, TaskComment, MyTasksData, MyTasksHome, PrivateTask, SiteMatchingReport } from "../types";
+import type { ConstraintInput, ProjectConstraint, AsBuilt, AuditLogEntry, CatalogDevice, ChangeOrder, CommissioningItem, DocumentItem, InstallDevice, InstallStatus, InstallZone, InventoryActionInput, InventoryBatchAction, InventoryCategory, InventoryImportCheck, ProjectInventory, InventoryItem, InventoryItemDetail, InventoryLocation, InventoryTransaction, NotificationItem, Project, ProjectAsset, Quote, QuoteLineItem, Subcontractor, SynthesisOverride, Task, MaintenanceItem, CamsTaskMessage, WorkbookAuditEntry, WorkbookSettings, AuditTarget, CalendarEvent, TeamMemberInfo, ClientContact, ClientDetail, ClientSlaInput, ClientMergePreview, ClientSite, ClientSummary, SearchResults, CamsPlan, CamsSendResult, CamsUnmatchedRequest, CamsClientLinks, CamsSyncStatus, ExportInfo, DashboardCharts, OpsDashboardData, ForecastField, ForecastRow, PoStage, PurchaseOrder, PurchaseOrderInput, PurchaseOrderItem, StockGroup, ReceivePreviewLine, OrderInventoryItem, OrderDocument, ContractorCompany, ContractorInput, NewContractorInput, ContractorProjectWork, ProjectWorkOptions, ContractorWorkResult, PortalAccess, PortalReviewUser, PortalUser, PaperworkRequest, CamsPortalUsers, CamsPortalRole, ClientLogos, ClientLogosInput, LogoFileKey, HandoverStatus, OrderDocType, OrderFileRead, OrderFileDiff, OrderFileApply, ImportColumns, ChangeOrderDocument, TaskPlan, TaskBucket, TaskBulkAction, EquipmentList, TaskDetails, TaskChecklistItem, TaskAttachment, TaskComment, MyTasksData, MyTasksHome, PrivateTask, SiteMatchingReport } from "../types";
 
 export const API_BASE = import.meta.env.VITE_API_URL || "/api";
 
@@ -114,6 +114,13 @@ export const API = {
     update: (id: string, data: Partial<Project>) => apiFetch<Project>(`/projects/${id}`, { method: "PATCH", body: JSON.stringify(data) }),
     delete: (id: string) => apiFetch<void>(`/projects/${id}`, { method: "DELETE" }),
     closeoutReport: (id: string) => apiFetchBlob(`/projects/${id}/closeout-report`),
+  },
+  // INT-14: the Handover Pack of a completed project (admins).
+  handover: {
+    status: (projectId: string) => apiFetch<HandoverStatus>(`/projects/${projectId}/handover`),
+    build: (projectId: string) => apiFetch<HandoverStatus>(`/projects/${projectId}/handover/build`, { method: "POST" }),
+    setReleased: (projectId: string, released: boolean) => apiFetch<HandoverStatus>(`/projects/${projectId}/handover`, { method: "PATCH", body: JSON.stringify({ released }) }),
+    file: (projectId: string, kind: "pdf" | "zip") => apiFetchBlob(`/projects/${projectId}/handover/${kind}?download=1`),
   },
   quotes: {
     list: () => apiFetch<Quote[]>("/quotes"),
@@ -342,6 +349,8 @@ export const API = {
     upload: (projectId: string, file: File, kind?: "photo") => { const fd = new FormData(); fd.append("file", file); if (kind) fd.append("kind", kind); return apiFetch<DocumentItem>(`/documents/${projectId}`, { method: "POST", body: fd }); },
     delete: (projectId: string, id: string) => apiFetch<void>(`/documents/${projectId}/${id}`, { method: "DELETE" }),
     setShared: (projectId: string, id: string, sharedWithClient: boolean) => apiFetch<{ id: string; sharedWithClient: boolean }>(`/documents/${projectId}/${id}`, { method: "PATCH", body: JSON.stringify({ sharedWithClient }) }),
+    // INT-14: "Include in handover" (admins; plain project files only).
+    setInHandover: (projectId: string, id: string, includeInHandover: boolean) => apiFetch<{ id: string; includeInHandover: boolean }>(`/documents/${projectId}/${id}`, { method: "PATCH", body: JSON.stringify({ includeInHandover }) }),
   },
   dashboard: {
     charts: () => apiFetch<DashboardCharts>("/dashboard/charts"),

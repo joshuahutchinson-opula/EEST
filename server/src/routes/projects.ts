@@ -12,6 +12,7 @@ import { notifyAdmins, notifyTeamMembers } from "../lib/notify";
 import { isTeamName } from "../lib/team";
 import { applyAction, defaultLocationId } from "../lib/inventory";
 import { demoClause } from "../lib/demo";
+import { checkHandoverPacks } from "../lib/handoverPack";
 
 const router = Router();
 
@@ -280,6 +281,8 @@ router.patch("/:id", async (req: Request, res: Response) => {
       await linkProjectSite(id, body.siteId);
       row = (await pool.query("SELECT * FROM projects WHERE id = $1", [id])).rows[0];
     }
+    // INT-14: a project just moved to Complete gets its handover pack soon (the regular check).
+    if (body.projectStage === "complete") setTimeout(() => { void checkHandoverPacks(); }, 3000);
     let project = mapRow(row);
     if (tech) project = redactForTech(project);
     res.json(project);

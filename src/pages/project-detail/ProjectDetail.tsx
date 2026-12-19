@@ -5,6 +5,7 @@ import { Activity, AlertTriangle, Building2, Calendar, Camera, CheckCircle2, Che
 import { clsx } from "clsx";
 import { API, downloadBlob } from "../../api";
 import { DocumentList } from "../../components/DocumentList";
+import { HandoverPackCard } from "../../components/HandoverPackCard";
 import { EmptyState } from "../../components/EmptyState";
 import { Skeleton } from "../../components/Skeleton";
 import { DemoChip } from "../../components/DemoChip";
@@ -264,7 +265,7 @@ export function ProjectDetail({ navigate }: { navigate: (p: Page) => void }) {
         </div>
       )}
       {activeTab === "tasks" && <TaskPlanner projectId={p.id} />}
-      {activeTab === "documents" && <DocumentList projectId={p.id} />}
+      {activeTab === "documents" && <>{isProjPipe && !tech && <HandoverPackCard projectId={p.id} />}<DocumentList projectId={p.id} /></>}
       {activeTab === "change-orders" && (
         <div>
           <div className="flex items-center justify-between mb-3"><div className="flex items-center gap-3 flex-wrap"><p className="text-[#8b949e] text-body">{changeOrders.length} change orders</p>{!tech && remindersOff !== null && <label className="flex items-center gap-1.5 text-meta text-[#c9d1d9] cursor-pointer" title="Emails the client after 3 and 7 days while a change order waits for their decision"><input type="checkbox" checked={!remindersOff} onChange={(e) => toggleReminders(!e.target.checked)} className="accent-blue-500 cursor-pointer" /> Remind the client after 3 and 7 days</label>}</div><button onClick={() => setShowNewCO(true)} className="flex items-center gap-1.5 h-8 px-3 rounded-xl text-white text-body font-extrabold cursor-pointer" style={{ background: "#3b82f6" }}><Plus className="w-3 h-3" /> New Change Order</button></div>

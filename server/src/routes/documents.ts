@@ -5,6 +5,7 @@ import pool from "../db";
 import { deleteStoredFile, storeUpload } from "../lib/storage";
 import { DOCUMENTS_DIR, signFileUrl } from "../lib/uploads";
 import { requireAdmin, requireProjectAccess, sessionUserName } from "../lib/roles";
+import { logProjectAudit } from "../lib/audit";
 
 const router = Router();
 router.param("projectId", requireProjectAccess());
@@ -34,6 +35,8 @@ router.get("/:projectId", async (req: Request, res: Response) => {
       fileUrl: signFileUrl(row.file_url), fileType: row.file_type, fileSize: row.file_size,
       uploadedBy: row.uploaded_by, createdAt: row.created_at,
       sharedWithClient: row.shared_with_client === true, contractorCompanyName: row.contractor_company_name || undefined,
+      // INT-14: only plain project files can go in the handover pack.
+      includeInHandover: row.include_in_handover === true, handoverAllowed: row.kind === "file" && !row.purchase_order_id && !row.contractor_company_id && !row.constraint_id && !row.has_prices,
     })));
   } catch (err) {
     console.error("GET /documents/:projectId error:", err);
@@ -69,8 +72,21 @@ router.post("/:projectId", documentUpload.single("file"), async (req: Request, r
 
 // PATCH /api/documents/:projectId/:id { sharedWithClient } — "Share with client": the client's
 // portal users see shared documents on the project (F25). Admin only.
+// INT-14: { includeInHandover } — "Include in handover": the file goes in the project's Handover
+// Pack (a plain project file only: not a contractor's, an order's, a constraint's or one with prices).
 router.patch("/:projectId/:id", requireAdmin, async (req: Request, res: Response) => {
   try {
+    if (req.body?.includeInHandover !== undefined && req.body?.sharedWithClient === undefined) {
+      if (typeof req.body.includeInHandover !== "boolean") return res.status(400).json({ error: "includeInHandover must be true or false" });
+      const r = await pool.query(
+        `UPDATE documents SET include_in_handover = $3 WHERE id::text = $1 AND project_id = $2 AND kind = 'file' AND purchase_order_id IS NULL AND change_order_id IS NULL
+           AND contractor_company_id IS NULL AND constraint_id IS NULL AND NOT COALESCE(has_prices, FALSE) RETURNING id, filename, include_in_handover`,
+        [req.params.id, req.params.projectId, req.body.includeInHandover]
+      );
+      if (r.rows.length === 0) return res.status(404).json({ error: "This file can't go in the handover pack" });
+      await logProjectAudit(req, req.params.projectId, "Handover pack", `${r.rows[0].filename} ${r.rows[0].include_in_handover ? "included in" : "taken out of"} the handover pack`);
+      return res.json({ id: r.rows[0].id, includeInHandover: r.rows[0].include_in_handover });
+    }
     if (typeof req.body?.sharedWithClient !== "boolean") return res.status(400).json({ error: "sharedWithClient must be true or false" });
     const result = await pool.query(
       "UPDATE documents SET shared_with_client = $3 WHERE id::text = $1 AND project_id = $2 AND kind NOT IN ('photo', 'change_order') RETURNING id, shared_with_client",

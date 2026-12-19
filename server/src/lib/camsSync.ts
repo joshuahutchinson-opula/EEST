@@ -15,7 +15,7 @@ import { logosForCams, mapLogos } from "./clientLogos";
 const MAX_ATTEMPTS = 12;
 let running = false;
 
-export type CamsOutboxKind = "client" | "site" | "device" | "device-removed" | "serviced" | "constraint-notice";
+export type CamsOutboxKind = "client" | "site" | "device" | "device-removed" | "serviced" | "constraint-notice" | "handover-ready";
 
 // payload is for what can't be read at send time (a deleted device).
 export function queueCams(kind: CamsOutboxKind, ref: string, actor?: string | null, payload?: unknown): void {

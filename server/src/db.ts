@@ -1350,6 +1350,27 @@ export async function initDB() {
     `);
     await client.query(`CREATE INDEX IF NOT EXISTS project_constraints_project ON project_constraints (project_id)`);
     await client.query(`ALTER TABLE documents ADD COLUMN IF NOT EXISTS constraint_id UUID`);
+    // INT-14: the Handover Pack for a completed project (its PDF and ZIP, rebuilt when its contents
+    // change), and the files staff mark "Include in handover".
+    await client.query(`ALTER TABLE documents ADD COLUMN IF NOT EXISTS include_in_handover BOOLEAN NOT NULL DEFAULT FALSE`);
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS handover_packs (
+        project_id UUID PRIMARY KEY REFERENCES projects(id) ON DELETE CASCADE,
+        fingerprint TEXT,
+        pdf_url TEXT,
+        zip_url TEXT,
+        pdf_bytes INTEGER,
+        zip_bytes INTEGER,
+        pages INTEGER,
+        photos INTEGER,
+        released BOOLEAN NOT NULL DEFAULT TRUE,
+        built_at TIMESTAMPTZ,
+        first_built_at TIMESTAMPTZ,
+        built_by TEXT,
+        build_error TEXT,
+        emailed_at TIMESTAMPTZ
+      )
+    `);
 
     await backfillTeamNames(client);
     await backfillAssetDevices(client);
