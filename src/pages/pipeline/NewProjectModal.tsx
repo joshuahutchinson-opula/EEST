@@ -8,6 +8,7 @@ import { teamMemberFor } from "../../lib/utils";
 import { ClientContactsOffer, ClientPicker } from "../../components/ClientPicker";
 import { COLUMNS, SUPPORT_TYPES } from "./shared";
 import type { ClientSiteRef, ClientSummary, LeadSource, NewProjectPrefill, PipelineType, Project, ProjectStage, Stage, SupportType } from "../../types";
+import { solidFill } from "../../lib/contrast";
 
 export function NewProjectModal({ onClose, onAdd, pipelineType, prefill }: { onClose: () => void; onAdd: (p: Project) => void; pipelineType: PipelineType; prefill?: NewProjectPrefill | null }) {
   const tech = isTechRole(useRole());
@@ -125,7 +126,7 @@ export function NewProjectModal({ onClose, onAdd, pipelineType, prefill }: { onC
             <div className="grid grid-cols-2 gap-4"><div className="col-span-2"><label className={labelCls}>Project Name *</label><input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. HQ — CCTV Upgrade" className={inputCls} style={G.input} /></div></div>
             <div className="grid grid-cols-2 gap-4">
               <div><label className={labelCls}>Client *</label><ClientPicker value={client} onPick={pickClient} className={inputCls} style={G.input} /></div>
-              <div><label className={labelCls}>Location</label><input value={location} onChange={(e) => { setLocation(e.target.value); setSiteId(null); }} placeholder="Site or address" className={inputCls} style={G.input} />{pickedClient && pickedClient.sites.length > 0 && <div className="flex flex-wrap gap-1.5 mt-1.5">{pickedClient.sites.map((s) => <button key={s.id} type="button" onClick={() => pickSite(s)} className="h-6 px-2 rounded-lg text-meta font-bold cursor-pointer" style={siteId === s.id ? { background: "rgba(59,130,246,0.2)", border: "1px solid rgba(59,130,246,0.45)", color: "#fff" } : { ...G.btn, color: "var(--color-fg-2)" }} title={s.address || "Use this client site"}>{s.name}</button>)}</div>}</div>
+              <div><label className={labelCls}>Location</label><input value={location} onChange={(e) => { setLocation(e.target.value); setSiteId(null); }} placeholder="Site or address" className={inputCls} style={G.input} />{pickedClient && pickedClient.sites.length > 0 && <div className="flex flex-wrap gap-1.5 mt-1.5">{pickedClient.sites.map((s) => <button key={s.id} type="button" onClick={() => pickSite(s)} className="h-6 px-2 rounded-lg text-meta font-bold cursor-pointer" style={siteId === s.id ? { background: "rgba(59,130,246,0.2)", border: "1px solid rgba(59,130,246,0.45)", color: "var(--color-ink)" } : { ...G.btn, color: "var(--color-fg-2)" }} title={s.address || "Use this client site"}>{s.name}</button>)}</div>}</div>
             </div>
             <div className="grid grid-cols-2 gap-4">
               {pipelineType === "sales" && (
@@ -198,13 +199,13 @@ export function NewProjectModal({ onClose, onAdd, pipelineType, prefill }: { onC
                   </select>
                 </div>
                 <input value={collabRole} onChange={(e) => setCollabRole(e.target.value)} placeholder="Role" className={`${inputCls} flex-1`} style={G.input} />
-                <button type="button" onClick={addCollaborator} className="h-9 px-3 rounded-xl text-white text-[14px] font-extrabold cursor-pointer" style={{ background: "#3b82f6" }}><Plus className="w-3.5 h-3.5" /></button>
+                <button type="button" onClick={addCollaborator} className="h-9 px-3 rounded-xl text-on-solid text-[14px] font-extrabold cursor-pointer" style={{ background: "var(--color-solid-blue)" }}><Plus className="w-3.5 h-3.5" /></button>
               </div>
               {collaborators.length > 0 && (
                 <div className="flex flex-wrap gap-2">
                   {collaborators.map((c, i) => (
                     <span key={i} className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-body font-bold" style={{ background: "rgba(var(--ink),0.05)", border: "1px solid rgba(var(--ink),0.10)" }}>
-                      <span className="w-5 h-5 rounded-full flex items-center justify-center text-[11px] font-extrabold text-white" style={{ background: c.color }}>{c.initials}</span>
+                      <span className="w-5 h-5 rounded-full flex items-center justify-center text-[11px] font-extrabold text-on-solid" style={{ background: solidFill(c.color) }}>{c.initials}</span>
                       {c.name} · {c.role}
                       <button type="button" onClick={() => setCollaborators((prev) => prev.filter((_, j) => j !== i))} className="ml-1 text-muted hover:text-rose-400"><X className="w-3 h-3" /></button>
                     </span>
@@ -231,14 +232,14 @@ export function NewProjectModal({ onClose, onAdd, pipelineType, prefill }: { onC
                 <div><label className={labelCls}>Email</label><input type="email" value={contactEmail} onChange={(e) => setContactEmail(e.target.value)} placeholder="email@company.com" className={inputCls} style={G.input} /></div>
                 <div><label className={labelCls}>Phone</label><input value={contactPhone} onChange={(e) => setContactPhone(e.target.value)} placeholder="+1 (876) 555-0000" className={inputCls} style={G.input} /></div>
               </div>
-              <button type="button" onClick={addContact} disabled={!contactName.trim()} className="mt-2 flex items-center gap-1.5 h-8 px-3 rounded-lg text-meta font-extrabold cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed" style={{ background: "rgba(59,130,246,0.15)", color: "#60a5fa" }}><Plus className="w-3 h-3" /> Add Another Contact</button>
+              <button type="button" onClick={addContact} disabled={!contactName.trim()} className="mt-2 flex items-center gap-1.5 h-8 px-3 rounded-lg text-meta font-extrabold cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed" style={{ background: "rgba(59,130,246,0.15)", color: "var(--color-c-blue-400)" }}><Plus className="w-3 h-3" /> Add Another Contact</button>
             </div>}
             <div><label className={labelCls}>Project Scope</label><textarea value={summary} onChange={(e) => setSummary(e.target.value)} placeholder="Brief description…" rows={3} className="w-full rounded-xl px-3 py-2.5 text-fg text-[14px] placeholder:text-muted focus:outline-none resize-none" style={G.input} /></div>
             <div><label className={labelCls}>Notes</label><textarea value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Internal notes…" rows={2} className="w-full rounded-xl px-3 py-2.5 text-fg text-[14px] placeholder:text-muted focus:outline-none resize-none" style={G.input} /></div>
           </div>
           <div className="px-5 md:px-7 pb-7 pt-4 flex gap-3" style={{ borderTop: "1px solid rgba(var(--ink),0.07)" }}>
             <button type="button" onClick={onClose} className="flex-1 h-10 rounded-xl text-muted text-[15px] font-bold cursor-pointer min-h-[44px]" style={G.btn}>Cancel</button>
-            <button type="submit" disabled={!canSubmit || submitting} className="flex-1 h-10 rounded-xl text-white text-[15px] font-extrabold disabled:opacity-40 cursor-pointer min-h-[44px]" style={{ background: "#3b82f6", boxShadow: canSubmit ? "0 4px 20px rgba(59,130,246,0.4)" : "none" }}>{submitting ? "Adding…" : "Add to Pipeline"}</button>
+            <button type="submit" disabled={!canSubmit || submitting} className="flex-1 h-10 rounded-xl text-on-solid text-[15px] font-extrabold disabled:opacity-40 cursor-pointer min-h-[44px]" style={{ background: "var(--color-solid-blue)", boxShadow: canSubmit ? "0 4px 20px rgba(59,130,246,0.4)" : "none" }}>{submitting ? "Adding…" : "Add to Pipeline"}</button>
           </div>
         </form>
       </motion.div>

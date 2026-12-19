@@ -25,6 +25,7 @@ import { PortalApp, PortalMoved } from "./portal/PortalApp";
 import { Workbook } from "./pages/workbook/Workbook";
 import { applyPersonTheme, clearTheme, useTheme } from "./lib/theme";
 import type { CatalogDevice, CurrencyCtx, Page, Quote, QuoteCtx, QuoteLineItem, Role, SessionUserInfo } from "./types";
+import { themed } from "./lib/contrast";
 
 // EEST-030: the pages a technician can open.
 const TECH_PAGES: Page[] = ["my-tasks", "pipeline", "project-detail", "install-tracker", "inventory", "device-library"];
@@ -235,21 +236,21 @@ export function AuthenticatedApp() {
               <p className="text-muted text-[14px] mb-6">Your full-lifecycle security project platform. Take a 30-second guided tour to see where everything lives.</p>
               <div className="space-y-3 mb-6 text-left">
                 {[
-                  ...(isTechRole(role) ? [{ icon: Sparkles, label: "My Tasks", desc: "Your home page: every task assigned to you across projects, including CAMS service requests", color: "#f59e0b" },
-                    { icon: BarChart3, label: "Projects", desc: "Every project on one board; open any project for its devices, tasks and files", color: "#3b82f6" }]
-                    : [{ icon: BarChart3, label: "Pipeline", desc: "Track sales deals and projects through every stage, and open any project for its assets, tasks and files", color: "#3b82f6" }]),
-                  { icon: Layers, label: "Installation", desc: "Follow every active install device by device, with assignees, as-built details and photos", color: "#8b5cf6" },
-                  ...(canWorkbook ? [{ icon: FileText, label: "Workbook", desc: "Price each quote version — Asset List, Cost & Margin, BOM and Synthesis", color: "#10b981" }] : []),
+                  ...(isTechRole(role) ? [{ icon: Sparkles, label: "My Tasks", desc: "Your home page: every task assigned to you across projects, including CAMS service requests", color: "var(--color-c-amber-500)" },
+                    { icon: BarChart3, label: "Projects", desc: "Every project on one board; open any project for its devices, tasks and files", color: "var(--color-c-blue-500)" }]
+                    : [{ icon: BarChart3, label: "Pipeline", desc: "Track sales deals and projects through every stage, and open any project for its assets, tasks and files", color: "var(--color-c-blue-500)" }]),
+                  { icon: Layers, label: "Installation", desc: "Follow every active install device by device, with assignees, as-built details and photos", color: "var(--color-c-violet-500)" },
+                  ...(canWorkbook ? [{ icon: FileText, label: "Workbook", desc: "Price each quote version — Asset List, Cost & Margin, BOM and Synthesis", color: "var(--color-c-emerald-500)" }] : []),
                 ].map(item => (
                   <div key={item.label} className="flex items-start gap-3 p-3 rounded-xl" style={{ background: "rgba(var(--ink),0.03)" }}>
-                    <div className="w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0" style={{ background: `${item.color}20` }}><item.icon className="w-4 h-4" style={{ color: item.color }} /></div>
+                    <div className="w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0" style={{ background: `color-mix(in srgb, ${item.color} 12.5%, transparent)` }}><item.icon className="w-4 h-4" style={{ color: themed(item.color) }} /></div>
                     <div><p className="text-ink text-[14px] font-bold">{item.label}</p><p className="text-muted text-meta">{item.desc}</p></div>
                   </div>
                 ))}
               </div>
               <div className="flex gap-2">
                 <button onClick={() => { setShowOnboarding(false); localStorage.setItem(onboardingKey, "true"); }} className="h-11 px-4 rounded-xl text-muted hover:text-ink text-[14px] font-bold cursor-pointer" style={G.btn}>Skip</button>
-                <button onClick={() => { setShowOnboarding(false); localStorage.setItem(onboardingKey, "true"); tutorialState.replay({ key: "app-intro", steps: appIntroSteps(canWorkbook, isTechRole(role)) }); }} className="flex-1 h-11 rounded-xl text-white text-[15px] font-extrabold cursor-pointer flex items-center justify-center gap-2" style={{ background: "#3b82f6", boxShadow: "0 4px 20px rgba(59,130,246,0.4)" }}><Sparkles className="w-4 h-4" /> Start Tour</button>
+                <button onClick={() => { setShowOnboarding(false); localStorage.setItem(onboardingKey, "true"); tutorialState.replay({ key: "app-intro", steps: appIntroSteps(canWorkbook, isTechRole(role)) }); }} className="flex-1 h-11 rounded-xl text-on-solid text-[15px] font-extrabold cursor-pointer flex items-center justify-center gap-2" style={{ background: "var(--color-solid-blue)", boxShadow: "0 4px 20px rgba(59,130,246,0.4)" }}><Sparkles className="w-4 h-4" /> Start Tour</button>
               </div>
             </motion.div>
           </div>

@@ -15,6 +15,7 @@ import { ItemDetailModal } from "./ItemDetailModal";
 import { ItemFormModal } from "./ItemFormModal";
 import { ListManagerModal } from "./ListManagerModal";
 import { countsInWords, groupOf, isLowStock, itemPhoto, itemTitle, productCounts, productKey, productTitle, STATUS_GROUPS, type StatusGroup, UNIT_STATUS_META, whereLabel } from "./shared";
+import { themed } from "../../lib/contrast";
 
 export const INVENTORY_STEPS: TutorialStep[] = [
   { target: "inv-tabs", title: "Where Everything Is", description: "Available is on the shelf, In use is assigned to or installed at a project, Needs attention is defective, being repaired or waiting to go back, and Gone is returned to the supplier or retired. Each tab shows its count." },
@@ -158,7 +159,7 @@ export function InventoryPage({ navigate }: { navigate: (p: Page) => void }) {
     const some = !on && ids.some((id) => selected.has(id));
     return <input type="checkbox" aria-label={label} checked={on} ref={(el) => { if (el) el.indeterminate = some; }} onClick={(e) => e.stopPropagation()} onChange={(e) => toggle(ids, e.target.checked)} className="w-4 h-4 cursor-pointer accent-blue-500 flex-shrink-0" />;
   };
-  const badge = (label: string, color: string, bg: string) => <span className="inline-block px-2 py-0.5 rounded-lg text-meta font-extrabold whitespace-nowrap" style={{ background: bg, color }}>{label}</span>;
+  const badge = (label: string, color: string, bg: string) => <span className="inline-block px-2 py-0.5 rounded-lg text-meta font-extrabold whitespace-nowrap" style={{ background: bg, color: themed(color) }}>{label}</span>;
 
   // An expanded product's lines: each serial-numbered item, or a counted item's stock by place.
   const itemLine = (i: InventoryItem) => {
@@ -222,14 +223,14 @@ export function InventoryPage({ navigate }: { navigate: (p: Page) => void }) {
       {procurementMoved && !tech && (
         <div className="rounded-2xl p-4 mb-4 flex items-center justify-between gap-3 flex-wrap" style={G.card}>
           <p className="text-fg-2 text-body"><span className="text-ink font-extrabold">Procurement has moved.</span> Every order is now on the Procurement page, in the main menu.</p>
-          <button onClick={() => navigate("procurement")} className="h-9 px-4 rounded-xl text-white text-body font-bold cursor-pointer" style={{ background: "#3b82f6" }}>Open Procurement</button>
+          <button onClick={() => navigate("procurement")} className="h-9 px-4 rounded-xl text-on-solid text-body font-bold cursor-pointer" style={{ background: "var(--color-solid-blue)" }}>Open Procurement</button>
         </div>
       )}
 
       <div data-tour="inv-tabs" className="flex gap-1 mb-3 overflow-x-auto">
         {([{ id: "all", label: "All", color: "var(--color-fg)" }, ...STATUS_GROUPS] as { id: Tab; label: string; color: string }[]).map((t) => (
           <button key={t.id} onClick={() => setTab(t.id)} className={clsx("h-9 px-3 rounded-xl text-body font-bold whitespace-nowrap cursor-pointer flex items-center gap-1.5", tab === t.id ? "text-ink bg-ink/[0.10]" : "text-muted hover:text-ink")}>
-            {t.label}<span className="px-1.5 rounded-md text-meta font-extrabold" style={{ color: t.color, background: "rgba(var(--ink),0.06)" }}>{tabCounts[t.id]}</span>
+            {t.label}<span className="px-1.5 rounded-md text-meta font-extrabold" style={{ color: themed(t.color), background: "rgba(var(--ink),0.06)" }}>{tabCounts[t.id]}</span>
           </button>
         ))}
       </div>
@@ -292,9 +293,9 @@ export function InventoryPage({ navigate }: { navigate: (p: Page) => void }) {
       {selected.size > 0 && (
         <div className="fixed bottom-4 inset-x-3 md:inset-x-auto md:left-1/2 md:-translate-x-1/2 z-[300] flex items-center gap-2 p-2 rounded-2xl flex-wrap" style={{ ...G.liquidGlass, background: "rgba(var(--panel),0.95)" }}>
           <span className="text-ink text-body font-bold px-2 whitespace-nowrap">{selected.size} selected</span>
-          {!tech && <button onClick={() => setBatch("reserve")} className="flex items-center gap-1.5 h-9 px-3 rounded-xl text-white text-body font-extrabold cursor-pointer" style={{ background: "#8b5cf6" }}><FolderInput className="w-3.5 h-3.5" /> Assign to project</button>}
-          <button onClick={() => setBatch("check_in")} className="flex items-center gap-1.5 h-9 px-3 rounded-xl text-white text-body font-extrabold cursor-pointer" style={{ background: "#10b981" }}><Undo2 className="w-3.5 h-3.5" /> Return to storage</button>
-          <button onClick={() => setBatch("mark_defective")} className="flex items-center gap-1.5 h-9 px-3 rounded-xl text-white text-body font-extrabold cursor-pointer" style={{ background: "#e11d48" }}><AlertTriangle className="w-3.5 h-3.5" /> Report a problem</button>
+          {!tech && <button onClick={() => setBatch("reserve")} className="flex items-center gap-1.5 h-9 px-3 rounded-xl text-on-solid text-body font-extrabold cursor-pointer" style={{ background: "var(--color-solid-violet)" }}><FolderInput className="w-3.5 h-3.5" /> Assign to project</button>}
+          <button onClick={() => setBatch("check_in")} className="flex items-center gap-1.5 h-9 px-3 rounded-xl text-on-solid text-body font-extrabold cursor-pointer" style={{ background: "var(--color-solid-emerald)" }}><Undo2 className="w-3.5 h-3.5" /> Return to storage</button>
+          <button onClick={() => setBatch("mark_defective")} className="flex items-center gap-1.5 h-9 px-3 rounded-xl text-on-solid text-body font-extrabold cursor-pointer" style={{ background: "var(--color-solid-rose)" }}><AlertTriangle className="w-3.5 h-3.5" /> Report a problem</button>
           <button onClick={() => setSelected(new Set())} className="w-9 h-9 rounded-xl flex items-center justify-center cursor-pointer" style={G.btn} aria-label="Clear selection"><X className="w-4 h-4 text-muted" /></button>
         </div>
       )}

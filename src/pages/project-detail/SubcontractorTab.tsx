@@ -80,7 +80,7 @@ export function SubcontractorTab({ projectId }: { projectId: string }) {
 
   return (
     <div className="space-y-3">
-      <div className="flex items-center justify-between"><p className="text-muted text-body">{subs.length} subcontractors</p><div className="flex items-center gap-2">{!tech && <button onClick={() => setPicker(true)} className="flex items-center gap-1 h-8 px-3 rounded-xl text-ink text-body font-bold cursor-pointer" style={G.btn}><UserCheck className="w-3 h-3" /> Add a contractor to this project</button>}<button onClick={() => setShowAdd(!showAdd)} className="flex items-center gap-1 h-8 px-3 rounded-xl text-white text-body font-extrabold cursor-pointer" style={{ background: "#3b82f6" }}><Plus className="w-3 h-3" /> Add</button></div></div>
+      <div className="flex items-center justify-between"><p className="text-muted text-body">{subs.length} subcontractors</p><div className="flex items-center gap-2">{!tech && <button onClick={() => setPicker(true)} className="flex items-center gap-1 h-8 px-3 rounded-xl text-ink text-body font-bold cursor-pointer" style={G.btn}><UserCheck className="w-3 h-3" /> Add a contractor to this project</button>}<button onClick={() => setShowAdd(!showAdd)} className="flex items-center gap-1 h-8 px-3 rounded-xl text-on-solid text-body font-extrabold cursor-pointer" style={{ background: "var(--color-solid-blue)" }}><Plus className="w-3 h-3" /> Add</button></div></div>
       {picker && <AddToProjectDialog projectId={projectId} onClose={() => setPicker(false)} onSaved={() => { setPicker(false); reload(); }} />}
       {showAdd && (
         <div className="rounded-xl p-3 space-y-2" style={G.card}>
@@ -88,7 +88,7 @@ export function SubcontractorTab({ projectId }: { projectId: string }) {
           <input value={trade} onChange={e => setTrade(e.target.value)} placeholder="Trade (e.g. Electrical)" className="w-full h-8 rounded-lg px-2 text-body text-ink" style={G.input} />
           <input value={email} onChange={e => setEmail(e.target.value)} placeholder="Email" className="w-full h-8 rounded-lg px-2 text-body text-ink" style={G.input} />
           {!tech && <select value={companyId} onChange={(e) => { setCompanyId(e.target.value); const c = companies.find((x) => x.id === e.target.value); if (c && !name.trim()) setName(c.name); }} className="w-full h-8 rounded-lg px-2 text-body" style={{ ...G.input, background: "var(--color-canvas)", color: "var(--color-fg)" }}><option value="">No portal company</option>{companies.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select>}
-          <button onClick={handleAdd} className="w-full h-8 rounded-lg text-white text-body font-extrabold cursor-pointer" style={{ background: "#10b981" }}>Save</button>
+          <button onClick={handleAdd} className="w-full h-8 rounded-lg text-on-solid text-body font-extrabold cursor-pointer" style={{ background: "var(--color-solid-emerald)" }}>Save</button>
         </div>
       )}
       {subs.length === 0 && !showAdd ? <EmptyState icon={UserCheck} title="No subcontractors" description="Add subcontractors working on this project." /> : subs.map((sub) => (
@@ -124,7 +124,7 @@ export function SubcontractorTab({ projectId }: { projectId: string }) {
                 <div className="flex flex-wrap gap-1.5 pt-1">
                   <input value={askTitle} onChange={(e) => setAskTitle(e.target.value)} placeholder="Ask for… (e.g. Electrical certificate)" className="flex-1 min-w-[160px] h-7 rounded-lg px-2 text-meta text-ink" style={G.input} />
                   <input value={askNote} onChange={(e) => setAskNote(e.target.value)} placeholder="Note (optional)" className="flex-1 min-w-[120px] h-7 rounded-lg px-2 text-meta text-ink" style={G.input} />
-                  <button disabled={asking || !askTitle.trim()} onClick={() => askPaperwork(sub)} className="h-7 px-2.5 rounded-lg text-white text-meta font-extrabold cursor-pointer disabled:opacity-50" style={{ background: "#3b82f6" }}>{asking ? "Asking…" : "Ask"}</button>
+                  <button disabled={asking || !askTitle.trim()} onClick={() => askPaperwork(sub)} className="h-7 px-2.5 rounded-lg text-on-solid text-meta font-extrabold cursor-pointer disabled:opacity-50" style={{ background: "var(--color-solid-blue)" }}>{asking ? "Asking…" : "Ask"}</button>
                 </div>
               ) : <p className="text-muted text-meta">Link a portal company to ask them for paperwork.</p>}
             </div>

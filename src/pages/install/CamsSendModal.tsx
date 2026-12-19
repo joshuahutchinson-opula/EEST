@@ -82,7 +82,7 @@ export function CamsSendModal({ projectId, projectName, onClose, onSent }: { pro
             {(Object.keys(TYPE_LABEL) as CamsImportType[]).filter((t) => result.imported[t] !== undefined).map((t) => <p key={t} className="text-muted text-body">{TYPE_LABEL[t]}: {result.imported[t]}</p>)}
             {result.createdZones.length > 0 && <p className="text-muted text-meta">New sites in CAMS: {result.createdZones.join(", ")}</p>}
             {result.errors.map((e) => <p key={e.type} className="text-rose-400 text-body">{TYPE_LABEL[e.type]}: {e.error}</p>)}
-            <button onClick={onClose} className="w-full h-10 rounded-xl text-white text-[14px] font-extrabold cursor-pointer" style={{ background: "#3b82f6" }}>Done</button>
+            <button onClick={onClose} className="w-full h-10 rounded-xl text-on-solid text-[14px] font-extrabold cursor-pointer" style={{ background: "var(--color-solid-blue)" }}>Done</button>
           </div>
         ) : (
           <>
@@ -126,7 +126,7 @@ export function CamsSendModal({ projectId, projectName, onClose, onSent }: { pro
 
             <div className="flex gap-2 pt-1">
               <button onClick={onClose} className="flex-1 h-10 rounded-xl text-muted text-[14px] font-bold cursor-pointer" style={G.btn}>Cancel</button>
-              <button onClick={send} disabled={!clientId || preview.total === 0 || sending} className="flex-1 h-10 rounded-xl text-white text-[14px] font-extrabold cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed flex items-center justify-center gap-1.5" style={{ background: "#3b82f6" }}>
+              <button onClick={send} disabled={!clientId || preview.total === 0 || sending} className="flex-1 h-10 rounded-xl text-on-solid text-[14px] font-extrabold cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed flex items-center justify-center gap-1.5" style={{ background: "var(--color-solid-blue)" }}>
                 {sending ? <Loader2 className="w-4 h-4 animate-spin" /> : <CloudUpload className="w-4 h-4" />} Send {preview.total || ""}
               </button>
             </div>

@@ -148,7 +148,7 @@ export function ForecastTab() {
         <span className="text-muted text-body">{visible.length} of {rows.length} leads · USD</span>
         <span className="h-6 px-2 rounded-full text-label font-extrabold uppercase tracking-wide text-muted flex items-center" style={G.subtle}>Confidential</span>
         <div className="flex-1" />
-        <button onClick={addLead} className="flex items-center gap-1.5 h-8 px-3 rounded-xl text-white text-body font-extrabold cursor-pointer" style={{ background: "#3b82f6" }}><Plus className="w-3.5 h-3.5" /> Add lead</button>
+        <button onClick={addLead} className="flex items-center gap-1.5 h-8 px-3 rounded-xl text-on-solid text-body font-extrabold cursor-pointer" style={{ background: "var(--color-solid-blue)" }}><Plus className="w-3.5 h-3.5" /> Add lead</button>
         <button onClick={download} className="flex items-center gap-1.5 h-8 px-3 rounded-xl text-fg text-body font-bold cursor-pointer" style={G.btn}><Download className="w-3.5 h-3.5" /> Download as Excel</button>
       </div>
 
@@ -172,7 +172,7 @@ export function ForecastTab() {
                 {COLS.map((c, i) => (
                   <td key={c.key} onClick={() => !locked(r, c) && !(editing?.id === r.id && editing.key === c.key) && startEdit(r, c.key as ForecastField)}
                     title={tooltip(r, c)}
-                    className={clsx("px-2 py-2", c.wrap ? "min-w-[6rem]" : "whitespace-nowrap", align(c), c.truncate && `${c.truncate} truncate`, c.key === "leadName" ? "text-white font-bold" : "text-fg", locked(r, c) ? "cursor-default" : "cursor-text")}
+                    className={clsx("px-2 py-2", c.wrap ? "min-w-[6rem]" : "whitespace-nowrap", align(c), c.truncate && `${c.truncate} truncate`, c.key === "leadName" ? "text-ink font-bold" : "text-fg", locked(r, c) ? "cursor-default" : "cursor-text")}
                     style={{ ...colLine(i), ...(money(c) ? { background: MONEY_TINT } : {}) }}>
                     {cell(r, c)}
                   </td>

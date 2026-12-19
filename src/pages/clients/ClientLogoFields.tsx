@@ -123,7 +123,7 @@ function BackgroundDialog({ label, upload, onUse, onClose }: { label: string; up
         </div>
         <div className="flex justify-end gap-2 pt-1">
           <button type="button" onClick={onClose} className="h-9 px-4 rounded-xl text-fg-2 text-meta font-bold cursor-pointer" style={G.subtle}>Cancel</button>
-          <button type="button" disabled={on && cleaned === undefined} onClick={() => onUse(use, use === upload.original ? null : upload.original)} className="h-9 px-4 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-meta font-bold cursor-pointer disabled:opacity-50">{use === upload.original ? "Use original" : "Use this logo"}</button>
+          <button type="button" disabled={on && cleaned === undefined} onClick={() => onUse(use, use === upload.original ? null : upload.original)} className="h-9 px-4 rounded-xl bg-solid-blue hover:opacity-90 text-on-solid text-meta font-bold cursor-pointer disabled:opacity-50">{use === upload.original ? "Use original" : "Use this logo"}</button>
         </div>
       </div>
     </div>,

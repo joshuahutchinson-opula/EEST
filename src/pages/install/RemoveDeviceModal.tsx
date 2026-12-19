@@ -22,7 +22,7 @@ export function RemoveDeviceModal({ device, busy, onConfirm, onClose }: { device
         )}
         <div className="flex gap-2">
           <button onClick={onClose} className="flex-1 h-9 rounded-xl text-muted text-[14px] font-bold cursor-pointer" style={G.btn}>Cancel</button>
-          <button disabled={busy} onClick={() => onConfirm(!!device.inventoryUnitId && returnUnit)} className="flex-1 h-9 rounded-xl text-white text-[14px] font-extrabold cursor-pointer disabled:opacity-50" style={{ background: "#f43f5e" }}>{busy ? "Removing…" : "Remove"}</button>
+          <button disabled={busy} onClick={() => onConfirm(!!device.inventoryUnitId && returnUnit)} className="flex-1 h-9 rounded-xl text-on-solid text-[14px] font-extrabold cursor-pointer disabled:opacity-50" style={{ background: "var(--color-solid-red)" }}>{busy ? "Removing…" : "Remove"}</button>
         </div>
       </motion.div>
     </div>

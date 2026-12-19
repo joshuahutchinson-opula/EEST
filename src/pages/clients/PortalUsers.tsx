@@ -38,7 +38,7 @@ export function InviteFields({ value, onChange, zones, roleFixed }: { value: Inv
           <label className={labelCls}>Role</label>
           <div className="flex gap-2">
             {(["client_admin", "client_user"] as const).map((r) => (
-              <button key={r} type="button" onClick={() => onChange({ ...value, role: r })} className={clsx("h-8 px-3 rounded-lg text-body font-bold cursor-pointer", value.role === r ? "text-ink" : "text-muted")} style={value.role === r ? { background: "#3b82f6" } : G.btn}>{roleLabel(r)}</button>
+              <button key={r} type="button" onClick={() => onChange({ ...value, role: r })} className={clsx("h-8 px-3 rounded-lg text-body font-bold cursor-pointer", value.role === r ? "text-on-solid" : "text-muted")} style={value.role === r ? { background: "var(--color-solid-blue)" } : G.btn}>{roleLabel(r)}</button>
             ))}
           </div>
           <p className="text-muted text-meta mt-1">{value.role === "client_admin" ? "Sees all of the client's sites and manages their own team in CAMS." : "Sees only the sites you pick."}</p>
@@ -71,7 +71,7 @@ function SaveRow({ onCancel, onSave, saving, label, disabled }: { onCancel: () =
   return (
     <div className="flex gap-2 pt-2">
       <button type="button" onClick={onCancel} className="flex-1 h-10 rounded-xl text-muted text-[14px] font-bold cursor-pointer" style={G.btn}>Cancel</button>
-      <button type="button" onClick={onSave} disabled={saving || disabled} className="flex-1 h-10 rounded-xl text-white text-[14px] font-extrabold cursor-pointer disabled:opacity-40 flex items-center justify-center gap-1.5" style={{ background: "#3b82f6" }}>{saving && <Loader2 className="w-3.5 h-3.5 animate-spin" />}{label}</button>
+      <button type="button" onClick={onSave} disabled={saving || disabled} className="flex-1 h-10 rounded-xl text-on-solid text-[14px] font-extrabold cursor-pointer disabled:opacity-40 flex items-center justify-center gap-1.5" style={{ background: "var(--color-solid-blue)" }}>{saving && <Loader2 className="w-3.5 h-3.5 animate-spin" />}{label}</button>
     </div>
   );
 }
@@ -213,7 +213,7 @@ export function ClientPortalUsers({ clientId, clientName, linked, onLink }: { cl
       <div className="rounded-2xl overflow-hidden" style={G.card}>
         <div className="flex items-center justify-between gap-2 px-5 py-3" style={{ borderBottom: "1px solid rgba(var(--ink),0.06)" }}>
           <p className="text-ink text-[15px] font-extrabold">CAMS portal users</p>
-          <button onClick={() => { setDraft(blankInvite()); setInviting(true); }} disabled={!data} className="h-8 px-3 rounded-lg text-white text-body font-bold cursor-pointer flex items-center gap-1.5 disabled:opacity-40" style={{ background: "#3b82f6" }}><MailPlus className="w-3.5 h-3.5" /> Invite</button>
+          <button onClick={() => { setDraft(blankInvite()); setInviting(true); }} disabled={!data} className="h-8 px-3 rounded-lg text-on-solid text-body font-bold cursor-pointer flex items-center gap-1.5 disabled:opacity-40" style={{ background: "var(--color-solid-blue)" }}><MailPlus className="w-3.5 h-3.5" /> Invite</button>
         </div>
         {error ? <p className="text-amber-300 text-body p-5">{error}</p> : !data ? <p className="text-muted text-body p-5 flex items-center gap-2"><Loader2 className="w-4 h-4 animate-spin" /> Loading from CAMS…</p>
           : data.users.length === 0 ? <p className="text-muted text-body p-5">No one has portal access yet. Invite the client's main contact as a client admin.</p>

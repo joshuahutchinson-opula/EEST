@@ -187,7 +187,7 @@ export function ItemFormModal({ item, locations, categories, onClose, onSaved }:
 
         <div className="flex gap-2 pt-1">
           <button onClick={onClose} className="flex-1 h-10 rounded-xl text-muted text-[14px] font-bold cursor-pointer" style={G.btn}>Cancel</button>
-          <button onClick={save} disabled={saving || uploading} className="flex-1 h-10 rounded-xl text-white text-[14px] font-extrabold cursor-pointer disabled:opacity-50" style={{ background: "#3b82f6" }}>{saving ? "Saving…" : item ? "Save" : "Add"}</button>
+          <button onClick={save} disabled={saving || uploading} className="flex-1 h-10 rounded-xl text-on-solid text-[14px] font-extrabold cursor-pointer disabled:opacity-50" style={{ background: "var(--color-solid-blue)" }}>{saving ? "Saving…" : item ? "Save" : "Add"}</button>
         </div>
       </motion.div>
     </div>

@@ -50,7 +50,7 @@ export function ReserveModal({ projectId, onClose, onDone }: { projectId: string
         </div>
         <div className="flex gap-2">
           <button onClick={onClose} className="flex-1 h-10 rounded-xl text-muted text-[14px] font-bold cursor-pointer" style={G.btn}>Cancel</button>
-          <button onClick={reserve} disabled={busy || ids.length === 0} className="flex-1 h-10 rounded-xl text-white text-[14px] font-extrabold cursor-pointer disabled:opacity-40 flex items-center justify-center gap-1.5" style={{ background: "#8b5cf6" }}>{busy && <Loader2 className="w-3.5 h-3.5 animate-spin" />}Assign {ids.length || ""}</button>
+          <button onClick={reserve} disabled={busy || ids.length === 0} className="flex-1 h-10 rounded-xl text-on-solid text-[14px] font-extrabold cursor-pointer disabled:opacity-40 flex items-center justify-center gap-1.5" style={{ background: "var(--color-solid-violet)" }}>{busy && <Loader2 className="w-3.5 h-3.5 animate-spin" />}Assign {ids.length || ""}</button>
         </div>
       </motion.div>
     </div>

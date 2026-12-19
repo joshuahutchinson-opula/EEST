@@ -47,7 +47,7 @@ export function CamsRequestsPanel() {
       <div className="flex items-start justify-between gap-3 flex-wrap">
         <div><h1 className="text-ink font-extrabold text-2xl md:text-3xl tracking-tight">CAMS</h1>
           <p className="text-muted text-body mt-0.5">Service requests from CAMS become tasks on the client's Support item. Completing the task closes the request in CAMS. Requests from a CAMS client that isn't linked to a client wait here.</p></div>
-        <button onClick={importOpen} disabled={importing} className="h-8 px-3 rounded-lg text-white text-meta font-bold cursor-pointer disabled:opacity-50 flex items-center gap-1.5" style={{ background: "#3b82f6" }}>
+        <button onClick={importOpen} disabled={importing} className="h-8 px-3 rounded-lg text-on-solid text-meta font-bold cursor-pointer disabled:opacity-50 flex items-center gap-1.5" style={{ background: "var(--color-solid-blue)" }}>
           {importing ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <DownloadCloud className="w-3.5 h-3.5" />} Import open CAMS requests
         </button>
       </div>
@@ -63,7 +63,7 @@ export function CamsRequestsPanel() {
                     <option value="">Link to client…</option>
                     {clients.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
                   </select>
-                  <button onClick={() => assign(camsClientId)} disabled={!pick[camsClientId]} className="h-8 px-3 rounded-lg text-white text-meta font-bold cursor-pointer disabled:opacity-40" style={{ background: "#10b981" }}>Assign</button>
+                  <button onClick={() => assign(camsClientId)} disabled={!pick[camsClientId]} className="h-8 px-3 rounded-lg text-on-solid text-meta font-bold cursor-pointer disabled:opacity-40" style={{ background: "var(--color-solid-emerald)" }}>Assign</button>
                 </div>
               </div>
               <ul className="space-y-1">{list.map((r) => (

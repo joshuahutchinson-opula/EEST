@@ -9,7 +9,9 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
-    "lint": "oxlint",
+    "lint": "oxlint && node scripts/check-colors.mjs",
+    "check:colors": "node scripts/check-colors.mjs",
+    "check:contrast": "node scripts/contrast-check.mjs",
     "preview": "vite preview",
     "start": "serve -s dist -l ${PORT:-3000}"
   },
@@ -33,7 +35,9 @@
     "@types/react-dom": "^19.2.3",
     "@vitejs/plugin-react": "^6.0.3",
     "autoprefixer": "^10.5.3",
+    "axe-core": "^4.14.1",
     "oxlint": "^1.71.0",
+    "playwright-core": "^1.66.1",
     "postcss": "^8.5.19",
     "tailwindcss": "^4.3.2",
     "typescript": "~6.0.2",

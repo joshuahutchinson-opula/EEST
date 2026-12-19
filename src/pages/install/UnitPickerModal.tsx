@@ -5,6 +5,7 @@ import { fileHref } from "../../api";
 import { G } from "../../lib/constants";
 import type { InventoryItem } from "../../types";
 import { itemPhoto, itemTitle, UNIT_STATUS_META } from "../inventory/shared";
+import { themed } from "../../lib/contrast";
 
 // Pick the inventory unit that was installed as a device. The server sends the units of the device's
 // Device Library model (units) and every other available unit (others), all in storage or reserved
@@ -62,7 +63,7 @@ export function UnitPickerModal({ deviceName, units, others = [], matchedModel, 
           <p className="text-ink text-body font-bold truncate">{itemTitle(u)}{model && model !== itemTitle(u) && <span className="text-muted font-semibold"> · {model}</span>}</p>
           <p className="text-muted text-meta truncate"><span className="font-mono">S/N {u.serialNumber || "—"}{u.macAddress ? ` · ${u.macAddress}` : ""}</span>{where ? ` · ${where}` : ""}</p>
         </div>
-        {meta && <span className="px-2 py-0.5 rounded-lg text-meta font-extrabold whitespace-nowrap" style={{ background: meta.bg, color: meta.color }}>{meta.label}</span>}
+        {meta && <span className="px-2 py-0.5 rounded-lg text-meta font-extrabold whitespace-nowrap" style={{ background: meta.bg, color: themed(meta.color) }}>{meta.label}</span>}
       </button>
     );
   };

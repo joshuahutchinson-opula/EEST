@@ -59,6 +59,18 @@
   --color-c-blue-tint: #1f3a5f;   /* filled procurement stage circles */
   --color-th: #1a1f27;            /* Forecast table headings */
   --color-th-money: #1b2433;
+  /* EEST-056: solid fills that white text sits on (buttons, active toggles, badges), the same in
+     every theme and deep enough for 4.5:1 with white; text-on-solid is that white. */
+  --color-on-solid: #ffffff;
+  --color-solid-blue: #2563eb;
+  --color-solid-violet: #7c3aed;
+  --color-solid-emerald: #047857;
+  --color-solid-rose: #e11d48;
+  --color-solid-red: #be123c;
+  --color-solid-amber: #b45309;
+  --color-solid-orange: #c2410c;
+  --color-solid-cyan: #0e7490;
+  --color-solid-teal: #0f766e;
 }
 
 /* Colours used inside rgba() and styles. Dark (the default). */
@@ -128,11 +140,11 @@ html.light-theme {
   --color-sky-300: #075985; --color-sky-400: #0369a1;
   --color-cyan-300: #155e75; --color-cyan-400: #0e7490;
   --color-teal-300: #115e59; --color-teal-400: #0f766e;
-  --color-emerald-200: #065f46; --color-emerald-300: #065f46; --color-emerald-400: #047857;
+  --color-emerald-200: #065f46; --color-emerald-300: #065f46; --color-emerald-400: #065f46;
   --color-green-300: #166534; --color-green-400: #15803d;
   --color-amber-200: #78350f; --color-amber-300: #92400e; --color-amber-400: #b45309;
   --color-yellow-200: #713f12; --color-yellow-300: #854d0e; --color-yellow-400: #a16207;
-  --color-orange-300: #9a3412; --color-orange-400: #c2410c;
+  --color-orange-300: #9a3412; --color-orange-400: #9a3412;
   --color-red-300: #991b1b; --color-red-400: #b91c1c;
   --color-rose-200: #881337; --color-rose-300: #9f1239; --color-rose-400: #be123c;
   --color-pink-300: #9d174d; --color-pink-400: #be185d;

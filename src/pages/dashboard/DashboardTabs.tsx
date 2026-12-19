@@ -160,7 +160,7 @@ export function SalesTab({ data, navigate, animate }: { data: Data; navigate: Na
               <div key={f.stage} className="w-full flex flex-col items-center">
                 <button onClick={() => openSalesStage(navigate, f.stage)} title={`${SALES_LABEL[f.stage]}: ${f.count} deals · ${usdFull(f.value) || "no value"}`}
                   className="h-[22px] rounded-md flex items-center justify-between gap-1 px-2 cursor-pointer hover:brightness-125 min-w-0"
-                  style={{ width: `${100 - (i * 50) / Math.max(1, funnelMax - 1)}%`, background: `${SALES_COLOR[f.stage]}33`, boxShadow: `inset 3px 0 0 ${SALES_COLOR[f.stage]}` }}>
+                  style={{ width: `${100 - (i * 50) / Math.max(1, funnelMax - 1)}%`, background: `color-mix(in srgb, ${SALES_COLOR[f.stage]} 20%, transparent)`, boxShadow: `inset 3px 0 0 ${SALES_COLOR[f.stage]}` }}>
                   <span className="text-meta font-bold text-fg truncate">{SALES_LABEL[f.stage]}</span>
                   <span className="text-meta tabular-nums text-ink whitespace-nowrap">{f.count}<span className="text-muted">{f.value ? ` · ${usd(f.value)}` : ""}</span></span>
                 </button>
@@ -344,7 +344,7 @@ export function ProjectsTab({ data, navigate, animate, calendar, me }: { data: D
           : ribbonTotal === 0 ? <span className="flex-1 text-center text-muted text-body">No active projects</span>
           : <div className="flex-1 flex h-7 gap-[2px] min-w-0">
               {p!.byStage.filter((x) => x.count > 0).map((x) => (
-                <button key={x.stage} onClick={pipeline} title={`${PROJECT_LABEL[x.stage]}: ${x.count}`} style={{ flexGrow: x.count, flexBasis: 0, background: `${PROJECT_COLOR[x.stage]}38`, boxShadow: `inset 0 -2px 0 ${PROJECT_COLOR[x.stage]}` }}
+                <button key={x.stage} onClick={pipeline} title={`${PROJECT_LABEL[x.stage]}: ${x.count}`} style={{ flexGrow: x.count, flexBasis: 0, background: `color-mix(in srgb, ${PROJECT_COLOR[x.stage]} 22%, transparent)`, boxShadow: `inset 0 -2px 0 ${PROJECT_COLOR[x.stage]}` }}
                   className="h-full min-w-[28px] rounded-md px-2 flex items-center justify-center gap-1.5 cursor-pointer hover:brightness-125 overflow-hidden">
                   <span className="text-ink text-body font-black tabular-nums">{x.count}</span>
                   <span className="text-fg text-meta font-bold truncate hidden md:inline">{PROJECT_LABEL[x.stage]}</span>

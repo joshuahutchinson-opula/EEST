@@ -5,6 +5,7 @@ import logoImg from "../../assets/2026-06-14_21.13.34_e-techsystemsja.com_2f5139
 import logoLightImg from "../../assets/etech-logo-light.png";
 import { useTheme } from "../../lib/theme";
 import { API_BASE } from "../../api";
+import { themed } from "../../lib/contrast";
 
 export const AUTH_ERROR_MESSAGES: Record<string, string> = {
   domain_not_allowed: "Only @e-techsystemsja.com accounts can sign in to Operations Center.",
@@ -32,11 +33,11 @@ export function LoginPage() {
             <p className="text-muted text-body md:text-[15px] leading-relaxed mb-8 max-w-[380px]">From New lead to New client, from Site Assessment to Final Installation. Track Leads, Design Site Plans, Manage Installations, and Auto-Generate Reports in One Platform.</p>
             <div className="space-y-2">
               {[
-                { icon: Camera, title: "Projects", desc: "Browse every project by stage and owner, then drill in for its Project Assets, Tasks, and Installation", color: "#3b82f6" },
-                { icon: BarChart3, title: "Sales & Tech Pipeline Tracker", desc: "Track Leads, Manage Tech Projects, Generate Reports", color: "#8b5cf6" },
+                { icon: Camera, title: "Projects", desc: "Browse every project by stage and owner, then drill in for its Project Assets, Tasks, and Installation", color: "var(--color-c-blue-500)" },
+                { icon: BarChart3, title: "Sales & Tech Pipeline Tracker", desc: "Track Leads, Manage Tech Projects, Generate Reports", color: "var(--color-c-violet-500)" },
               ].map(({ icon: Icon, title, desc, color }) => (
                 <div key={title} className="flex items-start gap-3 p-3 rounded-2xl" style={{ background: "rgba(var(--ink),0.05)", border: "1px solid rgba(var(--ink),0.09)" }}>
-                  <div className="w-8 h-8 rounded-xl flex items-center justify-center" style={{ background: `${color}20` }}><Icon className="w-4 h-4" style={{ color }} /></div>
+                  <div className="w-8 h-8 rounded-xl flex items-center justify-center" style={{ background: `color-mix(in srgb, ${color} 12.5%, transparent)` }}><Icon className="w-4 h-4" style={{ color: themed(color) }} /></div>
                   <div><p className="text-ink text-[14px] font-extrabold mb-0.5">{title}</p><p className="text-muted text-body">{desc}</p></div>
                 </div>
               ))}

@@ -75,7 +75,7 @@ export function SynthesisTab({ quoteCategories, synthesisOverrides, systemFilter
     <div className="space-y-0">
       <div className="flex items-center gap-2 mb-4">
         {(["All", "VSS", "EAC", "Intercom"] as const).map(s => (
-          <button key={s} onClick={() => onSystemFilterChange(s)} className={clsx("h-9 md:h-7 px-3 rounded-lg text-meta font-extrabold cursor-pointer", systemFilter === s ? "text-ink" : "text-muted")} style={systemFilter === s ? { background: s === "All" ? "#475569" : s === "VSS" ? "#3b82f6" : s === "EAC" ? "#8b5cf6" : "#14b8a6" } : G.btn}>{s}</button>
+          <button key={s} onClick={() => onSystemFilterChange(s)} className={clsx("h-9 md:h-7 px-3 rounded-lg text-meta font-extrabold cursor-pointer", systemFilter === s ? "text-on-solid" : "text-muted")} style={systemFilter === s ? { background: s === "All" ? "#475569" : s === "VSS" ? "var(--color-solid-blue)" : s === "EAC" ? "var(--color-solid-violet)" : "var(--color-solid-teal)" } : G.btn}>{s}</button>
         ))}
       </div>
       <div data-tour="wb-synth-table" className="rounded-2xl overflow-hidden" style={G.card}>
@@ -103,7 +103,7 @@ export function SynthesisTab({ quoteCategories, synthesisOverrides, systemFilter
         <div className="space-y-2">
           <div className="flex justify-between py-1"><span className="text-muted text-body">Grand Total{systemFilter === "All" ? "" : ` (${systemFilter} only)`}</span><span className="text-ink text-[16px] font-extrabold">{fmt(shownTotals.subtotal)}</span></div>
           <div className="flex justify-between py-1"><span className="text-muted text-[14px]">Tax (GCT 15%)</span><span className="text-muted text-[14px] font-extrabold">{fmt(shownTotals.gct)}</span></div>
-          <div className="flex justify-between py-2 border-t-2 border-ink/10"><span className="text-ink text-[16px] font-extrabold">Grand Total with Tax</span><span className="text-ink text-[1.3rem] font-black" style={{ color: "#60a5fa" }}>{fmt(shownTotals.total)}</span></div>
+          <div className="flex justify-between py-2 border-t-2 border-ink/10"><span className="text-ink text-[16px] font-extrabold">Grand Total with Tax</span><span className="text-ink text-[1.3rem] font-black" style={{ color: "var(--color-c-blue-400)" }}>{fmt(shownTotals.total)}</span></div>
         </div>
       </div>
       <div data-tour="wb-synth-reference" className="rounded-2xl p-4 mt-3" style={G.subtle}>

@@ -96,7 +96,7 @@ export function StageModal({ order, admin, onClose, onSaved }: { order: Purchase
       <label className="block text-muted text-meta font-bold">Note<textarea value={note} onChange={(e) => setNote(e.target.value)} rows={2} className="mt-1 w-full rounded-lg px-3 py-2 text-body text-ink" style={G.input} /></label>
       <div className="flex gap-2 pt-1">
         <button onClick={onClose} className="flex-1 h-10 rounded-xl text-muted text-[14px] font-bold cursor-pointer" style={G.btn}>Cancel</button>
-        <button onClick={save} disabled={saving || !choices.length} className="flex-1 h-10 rounded-xl text-white text-[14px] font-extrabold cursor-pointer disabled:opacity-50" style={{ background: "#3b82f6" }}>Log {PO_STAGE_LABELS[stage]}</button>
+        <button onClick={save} disabled={saving || !choices.length} className="flex-1 h-10 rounded-xl text-on-solid text-[14px] font-extrabold cursor-pointer disabled:opacity-50" style={{ background: "var(--color-solid-blue)" }}>Log {PO_STAGE_LABELS[stage]}</button>
       </div>
     </Overlay>
   );
@@ -251,7 +251,7 @@ export function OrderFormModal({ projectId, order, onClose, onSaved, pickProject
           {readRes?.duplicate && (
             <div className="rounded-lg p-2.5 flex items-center gap-2 flex-wrap" style={{ background: "rgba(245,158,11,0.10)", border: "1px solid rgba(245,158,11,0.35)" }}>
               <p className="text-amber-200 text-body flex-1 min-w-[200px]">{readRes.duplicate.supplier} {/^p\.?o\b/i.test(readRes.duplicate.poNumber) ? readRes.duplicate.poNumber : `PO ${readRes.duplicate.poNumber}`} is already an order{readRes.duplicate.projectName ? ` on ${readRes.duplicate.projectName}` : " (stock)"}.</p>
-              <button disabled={saving} onClick={updateExisting} className="h-8 px-3 rounded-lg text-white text-meta font-extrabold cursor-pointer disabled:opacity-50" style={{ background: "#d97706" }}>Update that order instead</button>
+              <button disabled={saving} onClick={updateExisting} className="h-8 px-3 rounded-lg text-on-solid text-meta font-extrabold cursor-pointer disabled:opacity-50" style={{ background: "var(--color-solid-amber)" }}>Update that order instead</button>
             </div>
           )}
           {readRes?.table && readFrom && <ColumnMapper table={readRes.table} busy={reading} onRead={(c) => readFile(readFrom, undefined, c)} />}
@@ -305,7 +305,7 @@ export function OrderFormModal({ projectId, order, onClose, onSaved, pickProject
       <label className="block text-muted text-meta font-bold">Notes<textarea value={f.notes ?? ""} onChange={(e) => set("notes", e.target.value)} rows={2} className="mt-1 w-full rounded-lg px-3 py-2 text-body text-ink" style={G.input} /></label>
       <div className="flex gap-2 pt-1">
         <button onClick={onClose} className="flex-1 h-10 rounded-xl text-muted text-[14px] font-bold cursor-pointer" style={G.btn}>Cancel</button>
-        <button onClick={save} disabled={saving || reading} className="flex-1 h-10 rounded-xl text-white text-[14px] font-extrabold cursor-pointer disabled:opacity-50" style={{ background: "#3b82f6" }}>{order ? "Save" : "Add order"}</button>
+        <button onClick={save} disabled={saving || reading} className="flex-1 h-10 rounded-xl text-on-solid text-[14px] font-extrabold cursor-pointer disabled:opacity-50" style={{ background: "var(--color-solid-blue)" }}>{order ? "Save" : "Add order"}</button>
       </div>
     </Overlay>
   );
@@ -332,10 +332,10 @@ export function OrderCard({ order, showProject, onChanged, onDeleted }: { order:
             <Truck className="w-4 h-4 text-muted" />
             <span className="text-ink text-[15px] font-extrabold">{order.supplier || "Supplier not set"}</span>
             {order.poNumber && <span className="text-muted text-body">PO {order.poNumber}</span>}
-            {order.late && <span className="flex items-center gap-1 px-2 h-5 rounded-full text-meta font-extrabold text-white" style={{ background: "#f43f5e" }}><AlertTriangle className="w-3 h-3" /> Late</span>}
+            {order.late && <span className="flex items-center gap-1 px-2 h-5 rounded-full text-meta font-extrabold text-on-solid" style={{ background: "var(--color-solid-red)" }}><AlertTriangle className="w-3 h-3" /> Late</span>}
           </div>
           {showProject && <p className="text-muted text-meta mt-0.5">{order.projectId ? `${order.projectName} · ${order.client}` : "Stock (no project)"}</p>}
-          <p className="text-meta mt-1" style={{ color: order.late ? "#fb7185" : "var(--color-muted)" }}>
+          <p className="text-meta mt-1" style={{ color: order.late ? "var(--color-c-rose-400)" : "var(--color-muted)" }}>
             {order.orderedDate && <>Ordered {fmtDay(order.orderedDate, { year: true })} · </>}
             {order.expectedArrival ? <>ETA {fmtDay(order.expectedArrival, { year: true })}</> : "No ETA"}
             {order.carrier && <> · {order.carrier}</>}
@@ -346,7 +346,7 @@ export function OrderCard({ order, showProject, onChanged, onDeleted }: { order:
         </div>
         <div className="flex items-center gap-1.5">
           {admin && order.total !== undefined && <span className="text-ink text-[14px] font-extrabold mr-1">{fmtCents(order.total)}</span>}
-          {canLog && <button onClick={() => setLogging(true)} className="h-8 px-3 rounded-xl text-white text-meta font-extrabold cursor-pointer" style={{ background: "#3b82f6" }}>Log stage</button>}
+          {canLog && <button onClick={() => setLogging(true)} className="h-8 px-3 rounded-xl text-on-solid text-meta font-extrabold cursor-pointer" style={{ background: "var(--color-solid-blue)" }}>Log stage</button>}
           {admin && <button onClick={() => setEditing(true)} className="w-8 h-8 rounded-xl flex items-center justify-center cursor-pointer" style={G.btn} aria-label="Edit order"><Pencil className="w-3.5 h-3.5 text-muted" /></button>}
           {admin && <button onClick={() => setDeleting(true)} className="w-8 h-8 rounded-xl flex items-center justify-center cursor-pointer" style={G.btn} aria-label="Delete order"><Trash2 className="w-3.5 h-3.5 text-muted" /></button>}
         </div>

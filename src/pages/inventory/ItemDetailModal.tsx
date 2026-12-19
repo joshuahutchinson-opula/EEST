@@ -13,6 +13,7 @@ import { ItemFormModal } from "./ItemFormModal";
 import {
   ACTION_BUTTON_LABELS, actionLabel, BULK_ACTIONS, isLowStock, itemPhoto, itemTitle, MAIN_ACTIONS, TECH_ACTIONS, TECH_RETURN_FROM, UNIT_ACTIONS_FROM, UNIT_STATUS_META, whereLabel,
 } from "./shared";
+import { themed } from "../../lib/contrast";
 
 const errMsg = (err: unknown, fallback: string) => (err instanceof ApiError ? (err.body as { error?: string } | null)?.error : null) || fallback;
 const when = (d: string) => new Date(d).toLocaleString("en-US", { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" });
@@ -109,9 +110,9 @@ export function ItemDetailModal({ itemId, locations, categories, onClose, onChan
             <p className="text-muted text-label font-extrabold uppercase tracking-widest">{unit ? `S/N ${item.serialNumber || "not recorded"}` : "Counted stock"}</p>
             <h3 className="text-ink text-[18px] font-extrabold truncate">{itemTitle(item)}</h3>
             <div className="flex items-center gap-2 mt-1 flex-wrap">
-              {meta && <span className="inline-block px-2 py-0.5 rounded-lg text-meta font-extrabold" style={{ background: meta.bg, color: meta.color }}>{meta.label}</span>}
+              {meta && <span className="inline-block px-2 py-0.5 rounded-lg text-meta font-extrabold" style={{ background: meta.bg, color: themed(meta.color) }}>{meta.label}</span>}
               {!unit && <span className="text-ink text-[14px] font-extrabold">{item.quantityOnHand} available</span>}
-              {isLowStock(item) && <span className="px-1.5 py-0.5 rounded-md text-label font-extrabold uppercase" style={{ background: "rgba(245,158,11,0.15)", color: "#fbbf24" }}>Low stock</span>}
+              {isLowStock(item) && <span className="px-1.5 py-0.5 rounded-md text-label font-extrabold uppercase" style={{ background: "rgba(245,158,11,0.15)", color: "var(--color-c-amber-400)" }}>Low stock</span>}
             </div>
           </div>
           <div className="flex items-center gap-1">
@@ -134,7 +135,7 @@ export function ItemDetailModal({ itemId, locations, categories, onClose, onChan
           <div className="space-y-3">
             <div className="flex gap-2 flex-wrap items-center">
               {mainActions.map((a) => (
-                <button key={a} onClick={() => (action === a ? setAction(null) : startAction(a))} className="h-8 px-3 rounded-xl text-meta font-extrabold cursor-pointer" style={action === a ? { background: "#3b82f6", color: "#fff" } : { ...G.btn, color: a === "mark_defective" ? "#fb7185" : "var(--color-fg)" }}>{ACTION_BUTTON_LABELS[a]}</button>
+                <button key={a} onClick={() => (action === a ? setAction(null) : startAction(a))} className="h-8 px-3 rounded-xl text-meta font-extrabold cursor-pointer" style={action === a ? { background: "var(--color-solid-blue)", color: "var(--color-on-solid)" } : { ...G.btn, color: a === "mark_defective" ? "var(--color-c-rose-400)" : "var(--color-fg)" }}>{ACTION_BUTTON_LABELS[a]}</button>
               ))}
               {!tech && (
                 <div className="relative">
@@ -190,7 +191,7 @@ export function ItemDetailModal({ itemId, locations, categories, onClose, onChan
                 </label>
                 <div className="sm:col-span-2 flex justify-end gap-2">
                   <button onClick={() => setAction(null)} className="h-9 px-4 rounded-xl text-muted text-body font-bold cursor-pointer" style={G.btn}>Cancel</button>
-                  <button onClick={submitAction} disabled={busy || (action === "reserve" && !form.projectId) || (action === "mark_defective" && !form.notes.trim()) || (needsQty && form.quantity === "")} className="h-9 px-4 rounded-xl text-white text-body font-extrabold cursor-pointer disabled:opacity-50" style={{ background: "#10b981" }}>{busy ? "Saving…" : ACTION_BUTTON_LABELS[action]}</button>
+                  <button onClick={submitAction} disabled={busy || (action === "reserve" && !form.projectId) || (action === "mark_defective" && !form.notes.trim()) || (needsQty && form.quantity === "")} className="h-9 px-4 rounded-xl text-on-solid text-body font-extrabold cursor-pointer disabled:opacity-50" style={{ background: "var(--color-solid-emerald)" }}>{busy ? "Saving…" : ACTION_BUTTON_LABELS[action]}</button>
                 </div>
               </div>
             )}

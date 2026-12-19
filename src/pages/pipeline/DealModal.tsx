@@ -14,6 +14,7 @@ import { ClientContactsOffer, ClientPicker } from "../../components/ClientPicker
 import { SUPPORT_TYPES } from "./shared";
 import { MONTHS } from "../../../server/src/lib/forecastMath";
 import type { ClientSummary, Column, Page, PipelineType, Project, ProjectColumn, SupportType } from "../../types";
+import { solidFill, themed } from "../../lib/contrast";
 
 export function DealModal({ project, column, onClose, navigate, onUpdate, onDelete, pipelineType }: { project: Project; column: Column | ProjectColumn; onClose: () => void; navigate: (p: Page) => void; onUpdate: (p: Project, changes: Partial<Project>) => void; onDelete: (id: string) => void; pipelineType: PipelineType }) {
   const [activeTab, setActiveTab] = useState("info");
@@ -104,14 +105,14 @@ export function DealModal({ project, column, onClose, navigate, onUpdate, onDele
             <div className="flex-1 min-w-0">
               <div className="flex flex-wrap items-center gap-1.5 mb-2.5">
                 {isProjectPipeline && psBadge ? (
-                  <span className="inline-flex items-center gap-1.5 text-label font-extrabold uppercase tracking-[0.14em] px-2.5 py-1 rounded-full" style={{ background: `${psBadge.color}22`, color: psBadge.color, border: `1px solid ${psBadge.color}44` }}><span className="w-1.5 h-1.5 rounded-full" style={{ background: psBadge.color }} />{psBadge.label}</span>
+                  <span className="inline-flex items-center gap-1.5 text-label font-extrabold uppercase tracking-[0.14em] px-2.5 py-1 rounded-full" style={{ background: `color-mix(in srgb, ${psBadge.color} 13.3%, transparent)`, color: themed(psBadge.color), border: `1px solid color-mix(in srgb, ${psBadge.color} 26.7%, transparent)` }}><span className="w-1.5 h-1.5 rounded-full" style={{ background: psBadge.color }} />{psBadge.label}</span>
                 ) : (
                   <>
-                    <span className="inline-flex items-center gap-1.5 text-label font-extrabold uppercase tracking-[0.14em] px-2.5 py-1 rounded-full" style={{ background: `${column.color}22`, color: column.color, border: `1px solid ${column.color}44` }}><span className="w-1.5 h-1.5 rounded-full" style={{ background: column.color }} />{column.label}</span>
-                    {ls && <span className="text-meta font-extrabold px-2 py-0.5 rounded-full" style={{ background: ls.bg, color: ls.text }}>{project.leadSource}</span>}
+                    <span className="inline-flex items-center gap-1.5 text-label font-extrabold uppercase tracking-[0.14em] px-2.5 py-1 rounded-full" style={{ background: `color-mix(in srgb, ${column.color} 13.3%, transparent)`, color: themed(column.color), border: `1px solid color-mix(in srgb, ${column.color} 26.7%, transparent)` }}><span className="w-1.5 h-1.5 rounded-full" style={{ background: column.color }} />{column.label}</span>
+                    {ls && <span className="text-meta font-extrabold px-2 py-0.5 rounded-full" style={{ background: ls.bg, color: themed(ls.text) }}>{project.leadSource}</span>}
                   </>
                 )}
-                {isProjectPipeline && project.supportType && <span className="text-meta font-extrabold px-2 py-0.5 rounded-full" style={{ background: "rgba(139,92,246,0.15)", color: "#a78bfa" }}>{SUPPORT_TYPE_LABELS[project.supportType]}</span>}
+                {isProjectPipeline && project.supportType && <span className="text-meta font-extrabold px-2 py-0.5 rounded-full" style={{ background: "rgba(139,92,246,0.15)", color: "var(--color-c-violet-400)" }}>{SUPPORT_TYPE_LABELS[project.supportType]}</span>}
               </div>
               <h2 className="text-ink text-[1.2rem] md:text-[1.3rem] font-extrabold leading-snug">{project.name}</h2>
               <p className="text-muted text-[14px] md:text-[15px] font-bold mt-1 flex items-center gap-1.5"><Building2 className="w-3.5 h-3.5 flex-shrink-0" />{project.client}</p>
@@ -143,7 +144,7 @@ export function DealModal({ project, column, onClose, navigate, onUpdate, onDele
           )}
           {editing && (
             <div className="mt-3 flex gap-2">
-              <button onClick={handleSave} disabled={saving} className="flex-1 h-9 rounded-xl text-white text-[15px] font-extrabold cursor-pointer" style={{ background: "#10b981" }}><Save className="w-3.5 h-3.5 inline mr-1" />{saving ? "Saving…" : "Save"}</button>
+              <button onClick={handleSave} disabled={saving} className="flex-1 h-9 rounded-xl text-on-solid text-[15px] font-extrabold cursor-pointer" style={{ background: "var(--color-solid-emerald)" }}><Save className="w-3.5 h-3.5 inline mr-1" />{saving ? "Saving…" : "Save"}</button>
               <button onClick={() => setEditing(false)} className="flex-1 h-9 rounded-xl text-muted text-[15px] font-bold cursor-pointer" style={G.btn}>Cancel</button>
             </div>
           )}
@@ -158,21 +159,21 @@ export function DealModal({ project, column, onClose, navigate, onUpdate, onDele
             <div className="space-y-3">
               <div className="grid grid-cols-2 gap-2">
                 {[
-                  ...(isProjectPipeline || project.value == null ? [] : [{ label: "Value", value: fmt(project.value, true), color: "#3b82f6" }]),
+                  ...(isProjectPipeline || project.value == null ? [] : [{ label: "Value", value: fmt(project.value, true), color: "var(--color-c-blue-500)" }]),
                   ...(isProjectPipeline || tech ? [] : [
                     ...(project.systemType ? [{ label: "System type", value: project.systemType, color: "var(--color-fg)" }] : []),
-                    ...(project.chanceOfSale != null ? [{ label: "Chance of sale", value: `${Math.round(project.chanceOfSale * 100)}%`, color: "#10b981" }] : []),
-                    ...(project.forecastCloseMonth ? [{ label: "Forecast close", value: `${MONTHS[project.forecastCloseMonth - 1].slice(0, 3)} ${project.forecastCloseYear ?? ""}`.trim(), color: "#a78bfa" }] : []),
+                    ...(project.chanceOfSale != null ? [{ label: "Chance of sale", value: `${Math.round(project.chanceOfSale * 100)}%`, color: "var(--color-c-emerald-500)" }] : []),
+                    ...(project.forecastCloseMonth ? [{ label: "Forecast close", value: `${MONTHS[project.forecastCloseMonth - 1].slice(0, 3)} ${project.forecastCloseYear ?? ""}`.trim(), color: "var(--color-c-violet-400)" }] : []),
                   ]),
-                  { label: "Devices", value: assetCounts ? String(assetCounts.devices) : "—", color: "#06b6d4" },
-                  { label: "Cameras", value: assetCounts ? String(assetCounts.cameras) : "—", color: "#8b5cf6" },
-                  { label: "Due Date", value: fmtDay(project.dueDate, { year: true }), color: "#f59e0b" },
-                  ...(isProjectPipeline && project.installStart ? [{ label: "Installation starts", value: fmtDay(project.installStart, { year: true }), color: "#22d3ee" }] : []),
-                  ...(isProjectPipeline && project.installStart && project.clientAccess?.forDate === project.installStart ? [{ label: "Site access (CAMS)", value: project.clientAccess.status === "confirmed" ? "Confirmed" : "Problem", color: project.clientAccess.status === "confirmed" ? "#34d399" : "#f87171" }] : []),
+                  { label: "Devices", value: assetCounts ? String(assetCounts.devices) : "—", color: "var(--color-c-cyan-500)" },
+                  { label: "Cameras", value: assetCounts ? String(assetCounts.cameras) : "—", color: "var(--color-c-violet-500)" },
+                  { label: "Due Date", value: fmtDay(project.dueDate, { year: true }), color: "var(--color-c-amber-500)" },
+                  ...(isProjectPipeline && project.installStart ? [{ label: "Installation starts", value: fmtDay(project.installStart, { year: true }), color: "var(--color-c-cyan-400)" }] : []),
+                  ...(isProjectPipeline && project.installStart && project.clientAccess?.forDate === project.installStart ? [{ label: "Site access (CAMS)", value: project.clientAccess.status === "confirmed" ? "Confirmed" : "Problem", color: project.clientAccess.status === "confirmed" ? "var(--color-c-emerald-400)" : "var(--color-c-red-400)" }] : []),
                 ].map((s) => (
                   <div key={s.label} className="rounded-2xl px-3 py-3 text-center" style={{ background: "rgba(var(--ink),0.04)", border: "1px solid rgba(var(--ink),0.08)" }}>
                     <p className="text-label font-extrabold uppercase tracking-widest mb-1" style={{ color: "rgba(139,148,158,0.85)" }}>{s.label}</p>
-                    <p className="text-[1.4rem] font-extrabold tracking-tight leading-none" style={{ color: s.color }}>{s.value}</p>
+                    <p className="text-[1.4rem] font-extrabold tracking-tight leading-none" style={{ color: themed(s.color) }}>{s.value}</p>
                   </div>
                 ))}
               </div>
@@ -180,7 +181,7 @@ export function DealModal({ project, column, onClose, navigate, onUpdate, onDele
               <div className="space-y-2">
                 {team.map((m) => (
                   <div key={m.name} className="flex items-center gap-2">
-                    <div className="w-7 h-7 rounded-lg flex items-center justify-center text-meta font-extrabold text-white" style={{ background: m.color }}>{m.initials}</div>
+                    <div className="w-7 h-7 rounded-lg flex items-center justify-center text-meta font-extrabold text-on-solid" style={{ background: solidFill(m.color) }}>{m.initials}</div>
                     <span className="text-ink text-[14px] font-bold">{m.name}</span>
                     <span className="text-muted text-meta">· {m.roles.join(", ")}</span>
                   </div>
@@ -207,7 +208,7 @@ export function DealModal({ project, column, onClose, navigate, onUpdate, onDele
           )}
         </div>
         <div className="px-5 md:px-7 pb-7 flex gap-2.5">
-          <button onClick={() => { localStorage.setItem("active_project_id", project.id); navigate("project-detail"); onClose(); }} className="flex-1 h-10 rounded-xl flex items-center justify-center gap-2 text-white text-[15px] font-extrabold cursor-pointer min-h-[44px]" style={{ background: "#3b82f6", boxShadow: "0 4px 20px rgba(59,130,246,0.4)" }}><ExternalLink className="w-3.5 h-3.5" />Open</button>
+          <button onClick={() => { localStorage.setItem("active_project_id", project.id); navigate("project-detail"); onClose(); }} className="flex-1 h-10 rounded-xl flex items-center justify-center gap-2 text-on-solid text-[15px] font-extrabold cursor-pointer min-h-[44px]" style={{ background: "var(--color-solid-blue)", boxShadow: "0 4px 20px rgba(59,130,246,0.4)" }}><ExternalLink className="w-3.5 h-3.5" />Open</button>
           <button onClick={() => { localStorage.setItem("active_project_id", project.id); localStorage.setItem("pd_tab", "assets"); navigate("project-detail"); onClose(); }} className="flex-1 h-10 rounded-xl flex items-center justify-center gap-2 text-fg text-[15px] font-extrabold cursor-pointer min-h-[44px]" style={G.btn}><Package className="w-3.5 h-3.5 text-violet-400" />Assets</button>
           {!tech && <button onClick={() => { onDelete(project.id); onClose(); }} className="h-10 px-3 rounded-xl text-rose-400 text-[15px] font-extrabold cursor-pointer min-h-[44px]" style={{ background: "rgba(244,63,94,0.10)", border: "1px solid rgba(244,63,94,0.20)" }}><Trash2 className="w-3.5 h-3.5" /></button>}
         </div>

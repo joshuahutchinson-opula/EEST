@@ -30,7 +30,7 @@ export function CostMarginTab({ quoteCategories, fmt: _fmt, onLineItemUpdate, on
     <div className="space-y-4">
       <div data-tour="wb-cm-filter" className="flex items-center gap-2">
         {(["VSS","EAC","Intercom"] as SystemType[]).map(s => (
-          <button key={s} onClick={() => onSystemFilterChange(s)} className={clsx("h-9 md:h-7 px-3 rounded-lg text-meta font-extrabold cursor-pointer", systemFilter === s ? "text-ink" : "text-muted")} style={systemFilter === s ? { background: s === "VSS" ? "#3b82f6" : s === "EAC" ? "#8b5cf6" : "#14b8a6" } : G.btn}>{s}</button>
+          <button key={s} onClick={() => onSystemFilterChange(s)} className={clsx("h-9 md:h-7 px-3 rounded-lg text-meta font-extrabold cursor-pointer", systemFilter === s ? "text-on-solid" : "text-muted")} style={systemFilter === s ? { background: s === "VSS" ? "var(--color-solid-blue)" : s === "EAC" ? "var(--color-solid-violet)" : "var(--color-solid-teal)" } : G.btn}>{s}</button>
         ))}
       </div>
       <div data-tour="wb-cm-table" className="rounded-2xl overflow-hidden" style={G.card}>
@@ -57,7 +57,7 @@ export function CostMarginTab({ quoteCategories, fmt: _fmt, onLineItemUpdate, on
                         <td className="px-3 py-2 text-right text-ink text-body font-extrabold">{shown(r.sellPrice)}</td>
                         <td className="px-3 py-2 text-right text-muted text-body">{shown(r.costTotal)}</td>
                         <td className="px-3 py-2 text-right text-ink text-body font-extrabold">{shown(r.sellTotal)}</td>
-                        <td className="px-3 py-2 text-right text-body font-extrabold" style={{ color: r.profit >= 0 ? "#34d399" : "#f87171" }}>{shown(r.profit)}{fs === "saving" && <Loader2 className="w-2.5 h-2.5 animate-spin text-muted ml-1 inline" />}{fs === "saved" && <CheckCircle2 className="w-2.5 h-2.5 text-emerald-400 ml-1 inline" />}</td>
+                        <td className="px-3 py-2 text-right text-body font-extrabold" style={{ color: r.profit >= 0 ? "var(--color-c-emerald-400)" : "var(--color-c-red-400)" }}>{shown(r.profit)}{fs === "saving" && <Loader2 className="w-2.5 h-2.5 animate-spin text-muted ml-1 inline" />}{fs === "saved" && <CheckCircle2 className="w-2.5 h-2.5 text-emerald-400 ml-1 inline" />}</td>
                       </tr>
                     );
                   })}

@@ -230,7 +230,7 @@ export function AddToProjectDialog({ company, projectId, onClose, onSaved }: { c
       <p className="text-muted text-meta">Saving links the company to each project and assigns these devices and tasks to it at once; its people see them in the portal (never any prices). Devices can still be assigned one by one on the project.</p>
       <div className="flex gap-2 pt-1">
         <button onClick={onClose} className="flex-1 h-10 rounded-xl text-muted text-[14px] font-bold cursor-pointer" style={G.btn}>Cancel</button>
-        <button onClick={save} disabled={busy || !chosen || !work.length || projectInactive} className={clsx("flex-1 h-10 rounded-xl text-white text-[14px] font-extrabold cursor-pointer disabled:opacity-40 flex items-center justify-center gap-1.5")} style={{ background: "#3b82f6" }}>{busy && <Loader2 className="w-3.5 h-3.5 animate-spin" />}Save</button>
+        <button onClick={save} disabled={busy || !chosen || !work.length || projectInactive} className={clsx("flex-1 h-10 rounded-xl text-on-solid text-[14px] font-extrabold cursor-pointer disabled:opacity-40 flex items-center justify-center gap-1.5")} style={{ background: "var(--color-solid-blue)" }}>{busy && <Loader2 className="w-3.5 h-3.5 animate-spin" />}Save</button>
       </div>
     </Overlay>
   );

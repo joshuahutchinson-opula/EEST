@@ -49,15 +49,15 @@ export const SUPPORT_TYPE_LABELS: Record<SupportType, string> = {
 export const CAMERA_TYPES: CameraType[] = ["Dome", "Bullet", "PTZ", "Box", "Panoramic", "Thermal"];
 
 export const LEAD_SOURCE_STYLES: Record<LeadSource, { bg: string; text: string }> = {
-  "Tender": { bg: "rgba(59,130,246,0.15)", text: "#60a5fa" },
-  "Single Source": { bg: "rgba(16,185,129,0.15)", text: "#34d399" },
-  "Inbound": { bg: "rgba(139,92,246,0.15)", text: "#a78bfa" },
-  "Referral": { bg: "rgba(245,158,11,0.15)", text: "#fbbf24" },
-  "Recurring Client": { bg: "rgba(236,72,153,0.15)", text: "#f472b6" },
-  "Outbound": { bg: "rgba(239,68,68,0.15)", text: "#f87171" },
+  "Tender": { bg: "rgba(59,130,246,0.15)", text: "var(--color-c-blue-400)" },
+  "Single Source": { bg: "rgba(16,185,129,0.15)", text: "var(--color-c-emerald-400)" },
+  "Inbound": { bg: "rgba(139,92,246,0.15)", text: "var(--color-c-violet-400)" },
+  "Referral": { bg: "rgba(245,158,11,0.15)", text: "var(--color-c-amber-400)" },
+  "Recurring Client": { bg: "rgba(236,72,153,0.15)", text: "var(--color-c-pink-400)" },
+  "Outbound": { bg: "rgba(239,68,68,0.15)", text: "var(--color-c-red-400)" },
 };
 // A lead source's chip colours; free-text sources (e.g. a person, from the sales forecast) are grey.
 export const leadSourceStyle = (source: string | undefined) =>
-  source ? (LEAD_SOURCE_STYLES as Record<string, { bg: string; text: string }>)[source] ?? { bg: "rgba(139,148,158,0.15)", text: "var(--color-muted)" } : null;
+  source ? (LEAD_SOURCE_STYLES as Record<string, { bg: string; text: string }>)[source] ?? { bg: "rgba(139,148,158,0.15)", text: "var(--color-fg-3)" } : null;
 
 export const ASSET_CATEGORY_LABELS: Record<AssetCategory, string> = { camera: "Camera", "access-control": "Access Control", "network-hardware": "Network Hardware", "cable-wire": "Cable / Wire", intercom: "Intercom", software: "Software", other: "Other" };

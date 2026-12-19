@@ -235,7 +235,7 @@ export function AddAssetModal({ projectId, tech, devices, zones, otherSites = []
                   {newZone !== null ? (
                     <div className="flex gap-2">
                       <input autoFocus value={newZone} onChange={(e) => setNewZone(e.target.value)} placeholder="New site name" className={field} style={G.input} />
-                      <button type="button" onClick={async () => { const z = await createZone({ name: newZone }); if (z) { setZoneId(z.id); setNewZone(null); } }} disabled={!newZone.trim()} title="Adds the site to the client too (and to CAMS)" className="h-9 px-3 rounded-xl text-white text-body font-extrabold cursor-pointer disabled:opacity-40" style={{ background: "#3b82f6" }}>Add</button>
+                      <button type="button" onClick={async () => { const z = await createZone({ name: newZone }); if (z) { setZoneId(z.id); setNewZone(null); } }} disabled={!newZone.trim()} title="Adds the site to the client too (and to CAMS)" className="h-9 px-3 rounded-xl text-on-solid text-body font-extrabold cursor-pointer disabled:opacity-40" style={{ background: "var(--color-solid-blue)" }}>Add</button>
                     </div>
                   ) : (
                     <select value={zoneId} onChange={async (e) => {
@@ -280,7 +280,7 @@ export function AddAssetModal({ projectId, tech, devices, zones, otherSites = []
               <button onClick={onClose} className="h-10 px-4 rounded-xl text-fg-3 text-[14px] font-bold cursor-pointer" style={G.btn}>Cancel</button>
               <div className="flex-1" />
               {!editing && <button onClick={() => submit(true)} disabled={saving} className="h-10 px-4 rounded-xl text-ink text-[14px] font-bold cursor-pointer disabled:opacity-50" style={G.btn}>Add and add another</button>}
-              <button onClick={() => submit(false)} disabled={saving} className="h-10 px-5 rounded-xl text-white text-[14px] font-extrabold cursor-pointer disabled:opacity-50" style={{ background: "#3b82f6" }}>{saving ? "Saving…" : editing ? "Save" : mode === "manual" ? "Add" : `Add${pickedCount ? ` ${pickedCount}` : ""}`}</button>
+              <button onClick={() => submit(false)} disabled={saving} className="h-10 px-5 rounded-xl text-on-solid text-[14px] font-extrabold cursor-pointer disabled:opacity-50" style={{ background: "var(--color-solid-blue)" }}>{saving ? "Saving…" : editing ? "Save" : mode === "manual" ? "Add" : `Add${pickedCount ? ` ${pickedCount}` : ""}`}</button>
             </div>
           </>
         )}

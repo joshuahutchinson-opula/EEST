@@ -31,7 +31,7 @@ export function WorkbookSynthesisPreview({ projectId, onOpenWorkbook }: { projec
       <div className="flex flex-col items-center gap-3 py-4">
         <FileText className="w-10 h-10 text-muted" />
         <p className="text-muted text-[14px]">No workbook yet for this project</p>
-        <button onClick={onOpenWorkbook} className="h-9 px-5 rounded-xl text-white text-[14px] font-extrabold cursor-pointer min-h-[44px]" style={{ background: "#3b82f6", boxShadow: "0 4px 20px rgba(59,130,246,0.4)" }}>Open Workbook <ExternalLink className="w-3 h-3 inline ml-1" /></button>
+        <button onClick={onOpenWorkbook} className="h-9 px-5 rounded-xl text-on-solid text-[14px] font-extrabold cursor-pointer min-h-[44px]" style={{ background: "var(--color-solid-blue)", boxShadow: "0 4px 20px rgba(59,130,246,0.4)" }}>Open Workbook <ExternalLink className="w-3 h-3 inline ml-1" /></button>
       </div>
     );
   }
@@ -56,9 +56,9 @@ export function WorkbookSynthesisPreview({ projectId, onOpenWorkbook }: { projec
       <div className="rounded-2xl p-4" style={{ ...G.card, background: "rgba(59,130,246,0.06)", border: "1px solid rgba(59,130,246,0.20)" }}>
         <div className="flex justify-between py-1"><span className="text-muted text-body">Grand Total</span><span className="text-ink text-[15px] font-extrabold">{fmt(grandTotal)}</span></div>
         <div className="flex justify-between py-1"><span className="text-muted text-body">Tax (GCT 15%)</span><span className="text-muted text-body font-extrabold">{fmt(tax)}</span></div>
-        <div className="flex justify-between py-2 mt-1" style={{ borderTop: "2px solid rgba(var(--ink),0.10)" }}><span className="text-ink text-[14px] font-extrabold">Total with Tax</span><span className="text-[1.1rem] font-black" style={{ color: "#60a5fa" }}>{fmt(totalWithTax)}</span></div>
+        <div className="flex justify-between py-2 mt-1" style={{ borderTop: "2px solid rgba(var(--ink),0.10)" }}><span className="text-ink text-[14px] font-extrabold">Total with Tax</span><span className="text-[1.1rem] font-black" style={{ color: "var(--color-c-blue-400)" }}>{fmt(totalWithTax)}</span></div>
       </div>
-      <button onClick={onOpenWorkbook} className="w-full h-9 rounded-xl text-white text-[14px] font-extrabold cursor-pointer flex items-center justify-center gap-2 min-h-[44px]" style={{ background: "#3b82f6", boxShadow: "0 4px 20px rgba(59,130,246,0.4)" }}>Open Full Workbook <ExternalLink className="w-3 h-3" /></button>
+      <button onClick={onOpenWorkbook} className="w-full h-9 rounded-xl text-on-solid text-[14px] font-extrabold cursor-pointer flex items-center justify-center gap-2 min-h-[44px]" style={{ background: "var(--color-solid-blue)", boxShadow: "0 4px 20px rgba(59,130,246,0.4)" }}>Open Full Workbook <ExternalLink className="w-3 h-3" /></button>
     </div>
   );
 }

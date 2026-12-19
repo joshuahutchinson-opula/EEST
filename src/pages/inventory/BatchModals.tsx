@@ -101,7 +101,7 @@ export function BatchActionModal({ action, items, fixedProjectId, onClose, onDon
       <p className="text-muted text-meta">All or nothing: if any item can't be changed, nothing changes.</p>
       <div className="flex gap-2">
         <button onClick={onClose} className="flex-1 h-10 rounded-xl text-muted text-[14px] font-bold cursor-pointer" style={G.btn}>Cancel</button>
-        <button onClick={submit} disabled={busy} className="flex-1 h-10 rounded-xl text-ink text-[14px] font-extrabold cursor-pointer disabled:opacity-50 flex items-center justify-center gap-1.5" style={{ background: action === "mark_defective" ? "#e11d48" : "#3b82f6" }}>{busy && <Loader2 className="w-3.5 h-3.5 animate-spin" />}{label}</button>
+        <button onClick={submit} disabled={busy} className="flex-1 h-10 rounded-xl text-on-solid text-[14px] font-extrabold cursor-pointer disabled:opacity-50 flex items-center justify-center gap-1.5" style={{ background: action === "mark_defective" ? "var(--color-solid-red)" : "var(--color-solid-blue)" }}>{busy && <Loader2 className="w-3.5 h-3.5 animate-spin" />}{label}</button>
       </div>
     </Shell>
   );
@@ -177,7 +177,7 @@ export function ImportModal({ onClose, onImported }: { onClose: () => void; onIm
       <p className="text-muted text-body">Use the template (the same columns as Export CSV). Each row is logged as received. A row with a serial number is one item tracked by its serial; a row without is counted by its quantity. Status and Project are ignored: everything arrives in storage.</p>
       <div className="flex items-center gap-2 flex-wrap">
         <button onClick={() => downloadCSV("inventory-import-template.csv", [INVENTORY_CSV_COLUMNS])} className="flex items-center gap-1.5 h-9 px-3 rounded-xl text-fg-2 hover:text-ink text-body font-bold cursor-pointer" style={G.btn}><FileDown className="w-3.5 h-3.5" /> Download template</button>
-        <label className="flex items-center gap-1.5 h-9 px-3 rounded-xl text-white text-body font-bold cursor-pointer" style={{ background: "#3b82f6" }}><Upload className="w-3.5 h-3.5" /> {fileName ? "Choose another file" : "Upload CSV"}<input type="file" accept=".csv,text/csv" className="hidden" onChange={onFile} /></label>
+        <label className="flex items-center gap-1.5 h-9 px-3 rounded-xl text-on-solid text-body font-bold cursor-pointer" style={{ background: "var(--color-solid-blue)" }}><Upload className="w-3.5 h-3.5" /> {fileName ? "Choose another file" : "Upload CSV"}<input type="file" accept=".csv,text/csv" className="hidden" onChange={onFile} /></label>
         {fileName && <span className="text-muted text-meta truncate">{fileName}</span>}
         {busy && <Loader2 className="w-4 h-4 text-blue-400 animate-spin" />}
       </div>
@@ -199,7 +199,7 @@ export function ImportModal({ onClose, onImported }: { onClose: () => void; onIm
       )}
       <div className="flex gap-2">
         <button onClick={onClose} className="flex-1 h-10 rounded-xl text-muted text-[14px] font-bold cursor-pointer" style={G.btn}>Cancel</button>
-        <button onClick={doImport} disabled={busy || okCount === 0} className="flex-1 h-10 rounded-xl text-white text-[14px] font-extrabold cursor-pointer disabled:opacity-40" style={{ background: "#10b981" }}>Import {okCount} row{okCount === 1 ? "" : "s"}</button>
+        <button onClick={doImport} disabled={busy || okCount === 0} className="flex-1 h-10 rounded-xl text-on-solid text-[14px] font-extrabold cursor-pointer disabled:opacity-40" style={{ background: "var(--color-solid-emerald)" }}>Import {okCount} row{okCount === 1 ? "" : "s"}</button>
       </div>
     </Shell>
   );

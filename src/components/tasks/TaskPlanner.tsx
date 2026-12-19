@@ -12,6 +12,7 @@ import type { Subcontractor, Task, TaskBulkAction, TaskPlan, TaskPriority, TaskS
 import { TaskDetailsPanel } from "./TaskDetails";
 import { Avatars, ClosingNotesDialog } from "./taskPlanUi";
 import { DUE_GROUPS, PRIORITY, PROGRESS, addDays, dueForGroup, dueGroup, isOverdue, priorityOf, progressLabel, progressOf, selectCls, selectStyle, todayYmd, ymd, type DueGroup } from "./taskPlanUtils";
+import { themed } from "../../lib/contrast";
 
 // A project's tasks as a plan, like Microsoft Planner (EEST-019): buckets, Board / Grid / Schedule
 // views (Charts removed in EEST-036), filters on every view, bulk actions and a details panel. Replaces the plain list on
@@ -266,7 +267,7 @@ export function TaskPlanner({ projectId }: { projectId: string }) {
             </select>
             <div className="flex justify-end gap-2">
               <button onClick={() => setDeletingBucket(null)} className="h-8 px-3 rounded-lg text-meta font-bold cursor-pointer text-fg" style={G.btn}>Cancel</button>
-              <button onClick={deleteBucket} className="h-8 px-3 rounded-lg text-meta font-extrabold text-white cursor-pointer" style={{ background: "#e11d48" }}>Delete bucket</button>
+              <button onClick={deleteBucket} className="h-8 px-3 rounded-lg text-meta font-extrabold text-on-solid cursor-pointer" style={{ background: "var(--color-solid-rose)" }}>Delete bucket</button>
             </div>
           </div>
         </div>
@@ -288,7 +289,7 @@ export function TaskPlanner({ projectId }: { projectId: string }) {
         <span className="flex-1" />
         <input value={filters.q} onChange={(e) => setFilters({ ...filters, q: e.target.value })} placeholder="Filter by keyword" className="h-9 w-48 rounded-lg px-3 text-[14px] text-fg focus:outline-none" style={G.input} />
         <button onClick={() => setShowFilters(!showFilters)} className={clsx("h-9 px-3 rounded-lg text-[14px] font-bold cursor-pointer flex items-center gap-1", filterCount ? "text-ink" : "text-fg")} style={filterCount ? { background: "rgba(59,130,246,0.25)" } : G.btn}><Filter className="w-3.5 h-3.5" /> Filter{filterCount ? ` (${filterCount})` : ""}</button>
-        <button onClick={() => { setView("board"); setQuickAdd(groups[0]?.key ?? null); }} className="flex items-center gap-1 h-9 px-3 rounded-lg text-[14px] font-bold text-white cursor-pointer" style={{ background: "#3b82f6" }}><Plus className="w-3.5 h-3.5" /> Add task <span className="text-[14px] text-blue-200 ml-1">(T)</span></button>
+        <button onClick={() => { setView("board"); setQuickAdd(groups[0]?.key ?? null); }} className="flex items-center gap-1 h-9 px-3 rounded-lg text-[14px] font-bold text-on-solid cursor-pointer" style={{ background: "var(--color-solid-blue)" }}><Plus className="w-3.5 h-3.5" /> Add task <span className="text-[14px] text-on-solid ml-1">(T)</span></button>
       </div>
 
       {showFilters && (
@@ -317,8 +318,8 @@ export function TaskPlanner({ projectId }: { projectId: string }) {
           <select value="" onChange={(e) => e.target.value && bulk("assign", e.target.value === NONE ? [] : [e.target.value])} className={selectCls} style={selectStyle}><option value="">Assign to</option><option value={NONE}>Nobody</option>{TEAM_ALPHABETICAL.map((m) => <option key={m.name} value={m.name}>{m.name}</option>)}</select>
           <label className="flex items-center gap-1 text-meta text-muted">Due<input type="date" onChange={(e) => bulk("due", e.target.value || null)} className={selectCls} style={{ ...selectStyle, colorScheme: "var(--scheme)" }} /></label>
           <select value="" onChange={(e) => e.target.value && bulk("priority", e.target.value)} className={selectCls} style={selectStyle}><option value="">Set priority</option>{PRIORITY.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}</select>
-          <button onClick={() => bulk("complete")} className="h-7 px-2.5 rounded-lg text-meta font-bold text-white cursor-pointer" style={{ background: "#10b981" }}>Complete</button>
-          <button onClick={() => bulk("delete")} className="h-7 px-2.5 rounded-lg text-meta font-bold text-white cursor-pointer" style={{ background: "#e11d48" }}>Delete</button>
+          <button onClick={() => bulk("complete")} className="h-7 px-2.5 rounded-lg text-meta font-bold text-on-solid cursor-pointer" style={{ background: "var(--color-solid-emerald)" }}>Complete</button>
+          <button onClick={() => bulk("delete")} className="h-7 px-2.5 rounded-lg text-meta font-bold text-on-solid cursor-pointer" style={{ background: "var(--color-solid-rose)" }}>Delete</button>
           <button onClick={() => setSelected(new Set())} className="text-meta text-c-link hover:underline cursor-pointer">Clear</button>
         </div>
       )}
@@ -419,7 +420,7 @@ function TaskCard({ task, subcontractors, selected, selecting, onSelect, onOpen,
         </div>
       )}
       <div className="flex items-center gap-2 flex-wrap text-[13px] pl-6">
-        {(task.priority === "urgent" || task.priority === "high") && <span className="font-extrabold" style={{ color: pr.color }}>{pr.label}</span>}
+        {(task.priority === "urgent" || task.priority === "high") && <span className="font-extrabold" style={{ color: themed(pr.color) }}>{pr.label}</span>}
         {task.dueDate && <span className={overdue ? "text-rose-400 font-bold" : "text-muted"}>{task.startDate ? `${fmtDay(task.startDate)} – ` : ""}{fmtDay(task.dueDate)}</span>}
         {task.repeat && <Repeat className="w-3.5 h-3.5 text-muted" />}
         {task.checklist && task.checklist.total > 0 && <span className={clsx("flex items-center gap-0.5", task.checklist.done === task.checklist.total ? "text-emerald-400" : "text-muted")}><ListChecks className="w-3.5 h-3.5" />{task.checklist.done}/{task.checklist.total}</span>}
@@ -481,7 +482,7 @@ function GridView({ tasks, plan, selected, setSelected, onOpen, onStatus }: { ta
                 </td>
                 <td className="px-2 text-fg whitespace-nowrap">{bucketName(t)}</td>
                 <td className="px-2 text-fg whitespace-nowrap">{progressLabel(t.status)}</td>
-                <td className="px-2 font-bold whitespace-nowrap" style={{ color: pr.color }}>{pr.label}</td>
+                <td className="px-2 font-bold whitespace-nowrap" style={{ color: themed(pr.color) }}>{pr.label}</td>
                 <td className="px-2 text-fg">{namesOf(t).join(", ")}</td>
                 <td className="px-2 text-muted whitespace-nowrap">{t.startDate ? fmtDay(t.startDate) : ""}</td>
                 <td className={clsx("px-2 whitespace-nowrap", isOverdue(t) ? "text-rose-400 font-bold" : "text-muted")}>{t.dueDate ? fmtDay(t.dueDate) : ""}</td>
@@ -529,7 +530,7 @@ function ScheduleView({ tasks, onOpen, onMove }: { tasks: Task[]; onOpen: (id: s
           {days.map((d) => {
             const day = ymd(d); const items = on(day); const other = mode === "month" && d.getMonth() !== cursor.getMonth();
             return (
-              <div key={day} onDragOver={(e) => e.preventDefault()} onDrop={() => dropOn(day)} className={clsx("rounded-lg p-1 space-y-0.5 overflow-y-auto", mode === "month" ? "h-32" : "h-64", other && "opacity-40")} style={{ ...G.subtle, ...(day === today ? { border: "1px solid rgba(59,130,246,0.6)" } : {}) }}>
+              <div key={day} onDragOver={(e) => e.preventDefault()} onDrop={() => dropOn(day)} className={clsx("rounded-lg p-1 space-y-0.5 overflow-y-auto", mode === "month" ? "h-32" : "h-64", other && "border border-dashed border-line")} style={{ ...G.subtle, ...(day === today ? { border: "1px solid rgba(59,130,246,0.6)" } : {}) }}>
                 <p className={clsx("text-[11px] font-bold", day === today ? "text-c-blue-300" : "text-muted")}>{d.getDate()}</p>
                 {items.map(chip)}
               </div>

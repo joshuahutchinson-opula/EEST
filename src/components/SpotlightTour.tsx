@@ -57,7 +57,7 @@ export function SpotlightTour({ steps, onFinish }: { steps: TutorialStep[]; onFi
             <button onClick={onFinish} className="text-muted hover:text-ink text-body font-bold cursor-pointer">Skip</button>
             <div className="flex items-center gap-2">
               {stepIndex > 0 && <button onClick={goBack} className="h-8 px-3 rounded-lg text-muted hover:text-ink text-body font-bold cursor-pointer" style={G.btn}>Back</button>}
-              <button onClick={goNext} className="h-8 px-3.5 rounded-lg text-white text-body font-extrabold cursor-pointer" style={{ background: "#3b82f6" }}>{isLast ? "Finish" : "Next"}</button>
+              <button onClick={goNext} className="h-8 px-3.5 rounded-lg text-on-solid text-body font-extrabold cursor-pointer" style={{ background: "var(--color-solid-blue)" }}>{isLast ? "Finish" : "Next"}</button>
             </div>
           </div>
         </motion.div>

@@ -6,6 +6,7 @@ import { G, TEAM, TEAM_ALPHABETICAL } from "../../lib/constants";
 import { getDeduplicatedTeam } from "../../lib/utils";
 import { ContactLinks } from "../../components/ContactLinks";
 import type { Project } from "../../types";
+import { solidFill } from "../../lib/contrast";
 
 type Collaborator = NonNullable<Project["collaborators"]>[number];
 type Contact = NonNullable<Project["contacts"]>[number];
@@ -58,7 +59,7 @@ export function ProjectTeamCard({ project, tech, onSaved }: { project: Project; 
   const saveRow = (onSave: () => void, onCancel: () => void) => (
     <div className="flex gap-2 pt-2">
       <button onClick={onCancel} className="flex-1 h-8 rounded-lg text-muted text-body font-bold cursor-pointer" style={G.btn}>Cancel</button>
-      <button onClick={onSave} disabled={saving} className="flex-1 h-8 rounded-lg text-white text-body font-extrabold cursor-pointer disabled:opacity-50" style={{ background: "#10b981" }}>{saving ? "Saving…" : "Save"}</button>
+      <button onClick={onSave} disabled={saving} className="flex-1 h-8 rounded-lg text-on-solid text-body font-extrabold cursor-pointer disabled:opacity-50" style={{ background: "var(--color-solid-emerald)" }}>{saving ? "Saving…" : "Save"}</button>
     </div>
   );
 
@@ -67,7 +68,7 @@ export function ProjectTeamCard({ project, tech, onSaved }: { project: Project; 
       <div data-tour="pd-team" className="rounded-2xl p-4 md:p-5" style={G.card}>
         <div className="flex items-center justify-between mb-4"><h3 className="text-ink text-[15px] md:text-[16px] font-extrabold">Team</h3>{!editingTeam && editButton(startTeamEdit, "Edit team")}</div>
         {!editingTeam ? (
-          <div className="space-y-3">{members.map((m) => (<div key={m.name} className="flex items-center gap-3"><div className="w-8 h-8 rounded-xl flex items-center justify-center text-body font-extrabold text-white" style={{ background: m.color }}>{m.initials}</div><div><p className="text-ink text-[14px] font-bold">{m.name}</p><p className="text-muted text-meta">{m.roles.join(", ")}</p></div></div>))}</div>
+          <div className="space-y-3">{members.map((m) => (<div key={m.name} className="flex items-center gap-3"><div className="w-8 h-8 rounded-xl flex items-center justify-center text-body font-extrabold text-on-solid" style={{ background: solidFill(m.color) }}>{m.initials}</div><div><p className="text-ink text-[14px] font-bold">{m.name}</p><p className="text-muted text-meta">{m.roles.join(", ")}</p></div></div>))}</div>
         ) : (
           <div className="space-y-2">
             <label className="block text-muted text-label font-extrabold uppercase tracking-widest">Account Owner</label>
@@ -90,7 +91,7 @@ export function ProjectTeamCard({ project, tech, onSaved }: { project: Project; 
                 <option value="">Add team member…</option>
                 {TEAM_ALPHABETICAL.filter((t) => !team.some((c) => c.name === t.name)).map((t) => <option key={t.name} value={t.name}>{t.name}</option>)}
               </select>
-              <button onClick={addMember} disabled={!addName} className="h-8 px-3 rounded-lg text-white cursor-pointer disabled:opacity-40" style={{ background: "#3b82f6" }}><Plus className="w-3.5 h-3.5" /></button>
+              <button onClick={addMember} disabled={!addName} className="h-8 px-3 rounded-lg text-on-solid cursor-pointer disabled:opacity-40" style={{ background: "var(--color-solid-blue)" }}><Plus className="w-3.5 h-3.5" /></button>
             </div>
             {saveRow(saveTeam, () => setEditingTeam(false))}
           </div>
@@ -115,7 +116,7 @@ export function ProjectTeamCard({ project, tech, onSaved }: { project: Project; 
                   <input value={c.phone} onChange={(e) => setContact(i, { phone: e.target.value })} placeholder="Phone" className={inputCls} style={G.input} />
                 </div>
               ))}
-              <button onClick={() => setContacts((prev) => [...prev, { name: "", title: "", email: "", phone: "" }])} className="flex items-center gap-1.5 h-8 px-3 rounded-lg text-meta font-extrabold cursor-pointer" style={{ background: "rgba(59,130,246,0.15)", color: "#60a5fa" }}><Plus className="w-3 h-3" /> Add Contact</button>
+              <button onClick={() => setContacts((prev) => [...prev, { name: "", title: "", email: "", phone: "" }])} className="flex items-center gap-1.5 h-8 px-3 rounded-lg text-meta font-extrabold cursor-pointer" style={{ background: "rgba(59,130,246,0.15)", color: "var(--color-c-blue-400)" }}><Plus className="w-3 h-3" /> Add Contact</button>
               {saveRow(saveContacts, () => setEditingContacts(false))}
             </div>
           )}

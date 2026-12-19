@@ -45,7 +45,7 @@ export function AssetListTab({ quoteCategories, fmt, systemFilter, onSystemFilte
     <div className="space-y-4">
       <div data-tour="wb-al-filter" className="flex items-center gap-2">
         {(["VSS","EAC","Intercom"] as SystemType[]).map(s => (
-          <button key={s} onClick={() => onSystemFilterChange(s)} className={clsx("h-9 md:h-7 px-3 rounded-lg text-meta font-extrabold cursor-pointer", systemFilter === s ? "text-ink" : "text-muted")} style={systemFilter === s ? { background: s === "VSS" ? "#3b82f6" : s === "EAC" ? "#8b5cf6" : "#14b8a6" } : G.btn}>{s}</button>
+          <button key={s} onClick={() => onSystemFilterChange(s)} className={clsx("h-9 md:h-7 px-3 rounded-lg text-meta font-extrabold cursor-pointer", systemFilter === s ? "text-on-solid" : "text-muted")} style={systemFilter === s ? { background: s === "VSS" ? "var(--color-solid-blue)" : s === "EAC" ? "var(--color-solid-violet)" : "var(--color-solid-teal)" } : G.btn}>{s}</button>
         ))}
       </div>
       <div data-tour="wb-al-toggle" className="flex items-center gap-2 mb-2">
@@ -78,7 +78,7 @@ export function AssetListTab({ quoteCategories, fmt, systemFilter, onSystemFilte
                   <td className="px-3 py-2.5 text-ink text-body font-extrabold text-right">{fmt(item.sell)}</td>
                   {!clientExportMode && <td className="px-3 py-2.5 text-muted text-body text-right">{fmt(item.costTotal)}</td>}
                   <td className="px-3 py-2.5 text-ink text-body font-extrabold text-right">{fmt(item.total)}</td>
-                  {!clientExportMode && <td className="px-3 py-2.5 text-meta font-extrabold text-right" style={{ color: item.profit >= 0 ? "#34d399" : "#f87171" }}>{fmt(item.profit)}</td>}
+                  {!clientExportMode && <td className="px-3 py-2.5 text-meta font-extrabold text-right" style={{ color: item.profit >= 0 ? "var(--color-c-emerald-400)" : "var(--color-c-red-400)" }}>{fmt(item.profit)}</td>}
                 </tr>
               ))}
             </tbody>

@@ -11,6 +11,7 @@ import { daysUntil } from "../dashboard/shared";
 import type { Column, Project, ProjectColumn } from "../../types";
 import { DemoChip } from "../../components/DemoChip";
 import { ClientLogo, useClientLogos } from "../../components/ClientLogo";
+import { solidFill, themed } from "../../lib/contrast";
 
 export function KanbanCard({ project, column, dragging, onDragStart, onDragEnd, onClick, onQuickView, onDelete, onMoveToProjects }: { project: Project; column: Column | ProjectColumn; dragging: string | null; onDragStart: (e: React.DragEvent<HTMLDivElement>, id: string) => void; onDragEnd: () => void; onClick: () => void; onQuickView: () => void; onDelete: (id: string) => void; onMoveToProjects?: (id: string) => void; }) {
   const { fmt } = useCurrency();
@@ -57,11 +58,11 @@ export function KanbanCard({ project, column, dragging, onDragStart, onDragEnd, 
             {isProjectPipeline ? (
               <>
                 {psBadge && <span className={clsx("text-meta font-extrabold px-1.5 py-0.5 rounded-full", psBadge.cls)}>{psBadge.label}</span>}
-                {project.supportType && <span className="text-meta font-extrabold px-1.5 py-0.5 rounded-full" style={{ background: "rgba(139,92,246,0.15)", color: "#a78bfa" }}>{SUPPORT_TYPE_LABELS[project.supportType]}</span>}
+                {project.supportType && <span className="text-meta font-extrabold px-1.5 py-0.5 rounded-full" style={{ background: "rgba(139,92,246,0.15)", color: "var(--color-c-violet-400)" }}>{SUPPORT_TYPE_LABELS[project.supportType]}</span>}
               </>
             ) : (
               <>
-                {ls && <span className="text-meta font-extrabold px-1.5 py-0.5 rounded-full" style={{ background: ls.bg, color: ls.text }}>{project.leadSource}</span>}
+                {ls && <span className="text-meta font-extrabold px-1.5 py-0.5 rounded-full" style={{ background: ls.bg, color: themed(ls.text) }}>{project.leadSource}</span>}
                 <span className={clsx("text-label md:text-label font-bold px-1.5 py-0.5 rounded-full uppercase tracking-wide", project.risk === "high" ? "bg-rose-500/20 text-rose-400" : project.risk === "medium" ? "bg-amber-500/20 text-amber-400" : "bg-emerald-500/20 text-emerald-400")}>{project.risk}</span>
               </>
             )}
@@ -79,12 +80,12 @@ export function KanbanCard({ project, column, dragging, onDragStart, onDragEnd, 
           )}
           <div className="flex items-center justify-between pt-2.5" style={{ borderTop: "1px solid rgba(var(--ink),0.06)" }}>
             <div className="flex items-center gap-1">
-              <div className="w-5 h-5 rounded-full flex items-center justify-center text-[11px] font-extrabold text-white flex-shrink-0" style={{ background: project.assignee.color, boxShadow: `0 0 8px ${project.assignee.color}60` }}>{project.assignee.initials}</div>
+              <div className="w-5 h-5 rounded-full flex items-center justify-center text-[11px] font-extrabold text-on-solid flex-shrink-0" style={{ background: solidFill(project.assignee.color), boxShadow: `0 0 8px color-mix(in srgb, ${project.assignee.color} 37.6%, transparent)` }}>{project.assignee.initials}</div>
               <span className="text-muted text-[14px] md:text-[15px] font-bold truncate max-w-[60px]">{project.assignee.name}</span>
               {allCollaborators.length > 0 && (
                 <div className="flex items-center -space-x-1.5 ml-0.5">
                   {allCollaborators.slice(0, 3).map((c, i) => (
-                    <div key={i} className="w-4 h-4 rounded-full flex items-center justify-center text-[9px] font-extrabold text-white ring-1 ring-black/30" style={{ background: c.color }} title={c.name}>{c.initials}</div>
+                    <div key={i} className="w-4 h-4 rounded-full flex items-center justify-center text-[9px] font-extrabold text-on-solid ring-1 ring-black/30" style={{ background: solidFill(c.color) }} title={c.name}>{c.initials}</div>
                   ))}
                   {allCollaborators.length > 3 && <span className="text-muted text-meta ml-1">+{allCollaborators.length - 3}</span>}
                 </div>
@@ -93,7 +94,7 @@ export function KanbanCard({ project, column, dragging, onDragStart, onDragEnd, 
             <span className={clsx("flex items-center gap-1 text-[14px] md:text-[15px] font-bold", isOverdue ? "text-rose-400" : isDueSoon ? "text-amber-400" : "text-muted")}><Calendar className="w-3 h-3" />{fmtDay(project.dueDate)}</span>
           </div>
           {project.stage === "win" && !isProjectPipeline && onMoveToProjects && (
-            <button onClick={(e) => { e.stopPropagation(); onMoveToProjects(project.id); }} className="mt-2 w-full h-7 rounded-lg text-meta font-extrabold text-white cursor-pointer" style={{ background: "#8b5cf6" }}>Move to Projects</button>
+            <button onClick={(e) => { e.stopPropagation(); onMoveToProjects(project.id); }} className="mt-2 w-full h-7 rounded-lg text-meta font-extrabold text-on-solid cursor-pointer" style={{ background: "var(--color-solid-violet)" }}>Move to Projects</button>
           )}
         </div>
       </motion.div>

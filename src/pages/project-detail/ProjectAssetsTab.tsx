@@ -16,6 +16,7 @@ import { actionLabel } from "../inventory/shared";
 import type { AssetCategory, CatalogDevice, EquipmentList, EquipmentRow, EquipmentStatus, InstallZone, InventoryTransaction, ProjectAsset, PurchaseOrder, PurchaseOrderItem, SystemType, TutorialStep } from "../../types";
 import { AddAssetModal, type AddAssetResult } from "./AddAssetModal";
 import { ReserveModal } from "./ProjectInventoryTab";
+import { themed } from "../../lib/contrast";
 
 // Device Library categories offered for each asset category, and each asset's install device type,
 // come from the one category mapping shared with the server (server/src/lib/categories.ts).
@@ -35,10 +36,10 @@ export const ASSETS_TAB_STEPS: TutorialStep[] = [
 ];
 
 const STATUS_META: Record<EquipmentStatus, { label: string; color: string; bg: string }> = {
-  need: { label: "Need to order", color: "#fbbf24", bg: "rgba(245,158,11,0.14)" },
-  on_order: { label: "On order", color: "#60a5fa", bg: "rgba(59,130,246,0.14)" },
-  ready: { label: "Ready", color: "#34d399", bg: "rgba(16,185,129,0.14)" },
-  installed: { label: "Installed", color: "#2dd4bf", bg: "rgba(20,184,166,0.16)" },
+  need: { label: "Need to order", color: "var(--color-c-amber-400)", bg: "rgba(245,158,11,0.14)" },
+  on_order: { label: "On order", color: "var(--color-c-blue-400)", bg: "rgba(59,130,246,0.14)" },
+  ready: { label: "Ready", color: "var(--color-c-emerald-400)", bg: "rgba(16,185,129,0.14)" },
+  installed: { label: "Installed", color: "var(--color-c-teal-400)", bg: "rgba(20,184,166,0.16)" },
 };
 const FILTERS: ("all" | EquipmentStatus)[] = ["all", "need", "on_order", "ready", "installed"];
 const DEVICE_STATUS: Record<string, string> = { complete: "Complete", "in-progress": "In progress", failed: "Failed", pending: "Pending" };
@@ -211,7 +212,7 @@ export function ProjectAssetsTab({ projectId, projectName }: { projectId: string
   return (
     <div className="space-y-4">
       <div className="flex items-center gap-2 flex-wrap">
-        <button data-tour="assets-add" onClick={openAddForm} className="flex items-center gap-1.5 h-9 px-3 rounded-xl text-white text-body font-extrabold cursor-pointer" style={{ background: "#3b82f6" }}><Plus className="w-3.5 h-3.5" /> Add</button>
+        <button data-tour="assets-add" onClick={openAddForm} className="flex items-center gap-1.5 h-9 px-3 rounded-xl text-on-solid text-body font-extrabold cursor-pointer" style={{ background: "var(--color-solid-blue)" }}><Plus className="w-3.5 h-3.5" /> Add</button>
         <div className="relative"><Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3 h-3 text-muted" /><input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search equipment…" className="h-9 rounded-xl pl-7 pr-3 text-body text-fg focus:outline-none w-48" style={G.input} /></div>
         <div className="flex-1" />
         <div data-tour="assets-export" className="flex items-center gap-2">
@@ -224,7 +225,7 @@ export function ProjectAssetsTab({ projectId, projectName }: { projectId: string
         <p className="text-ink text-[15px] font-extrabold">{ready} of {assets.length} item{assets.length === 1 ? "" : "s"} ready · {counts.installed} installed</p>
         <div className="flex items-center gap-1.5 flex-wrap">
           {FILTERS.map((f) => (
-            <button key={f} onClick={() => setFilter(f)} className={clsx("h-8 px-3 rounded-full text-meta font-bold cursor-pointer flex items-center gap-1.5", filter === f ? "text-ink" : "text-fg-3")} style={filter === f ? { background: f === "all" ? "rgba(var(--ink),0.12)" : STATUS_META[f].bg, color: f === "all" ? "#fff" : STATUS_META[f].color } : G.btn}>
+            <button key={f} onClick={() => setFilter(f)} className={clsx("h-8 px-3 rounded-full text-meta font-bold cursor-pointer flex items-center gap-1.5", filter === f ? "text-ink" : "text-fg-3")} style={filter === f ? { background: f === "all" ? "rgba(var(--ink),0.12)" : STATUS_META[f].bg, color: f === "all" ? "var(--color-ink)" : STATUS_META[f].color } : G.btn}>
               {f === "all" ? "All" : STATUS_META[f].label} <span className="tabular-nums opacity-80">{counts[f]}</span>
             </button>
           ))}
@@ -249,7 +250,7 @@ export function ProjectAssetsTab({ projectId, projectName }: { projectId: string
             <h3 className="text-ink text-[16px] font-extrabold">Return the reserved stock to storage?</h3>
             <p className="text-fg-3 text-[14px]">{describeAsset(removing, storeDevices)} has {removing.linkedQuantity} reserved from Inventory. Removing the asset can put it back in storage, or keep it reserved for this project.</p>
             <div className="flex flex-col gap-2 pt-1">
-              <button onClick={() => handleDelete(removing, true)} className="h-10 rounded-xl text-white text-[14px] font-extrabold cursor-pointer" style={{ background: "#3b82f6" }}>Remove and return to storage</button>
+              <button onClick={() => handleDelete(removing, true)} className="h-10 rounded-xl text-on-solid text-[14px] font-extrabold cursor-pointer" style={{ background: "var(--color-solid-blue)" }}>Remove and return to storage</button>
               <button onClick={() => handleDelete(removing, false)} className="h-10 rounded-xl text-ink text-[14px] font-bold cursor-pointer" style={G.btn}>Remove, keep it reserved for the project</button>
               <button onClick={() => setRemoving(null)} className="h-10 rounded-xl text-fg-3 text-[14px] font-bold cursor-pointer">Cancel</button>
             </div>
@@ -292,7 +293,7 @@ export function ProjectAssetsTab({ projectId, projectName }: { projectId: string
                     {open[0] && <p className={clsx("text-meta truncate", open[0].late ? "text-rose-400 font-bold" : "text-muted")}>{PO_STAGE_LABELS[open[0].stage]} · {open[0].expectedArrival ? `ETA ${fmtDay(open[0].expectedArrival)}` : "No ETA"}{open[0].late ? " · Late" : ""}{open.length > 1 ? ` · +${open.length - 1} more` : ""}</p>}
                   </div>
                   <Num label="Installed" n={row?.installed ?? 0} />
-                  <span><span className="inline-flex items-center h-6 px-2.5 rounded-full text-meta font-extrabold whitespace-nowrap" style={{ background: st.bg, color: st.color }}>{st.label}</span></span>
+                  <span><span className="inline-flex items-center h-6 px-2.5 rounded-full text-meta font-extrabold whitespace-nowrap" style={{ background: st.bg, color: themed(st.color) }}>{st.label}</span></span>
                   {!tech && (
                     <div className="flex items-center gap-1.5 min-w-0" onClick={(e) => e.stopPropagation()}>
                       <InlineEditCell type="number" value={assetUnitCost(asset, storeDevices)} onChange={(val) => handlePriceUpdate(asset, parseFloat(val) || 0)} />
@@ -330,7 +331,7 @@ export function ProjectAssetsTab({ projectId, projectName }: { projectId: string
         <div className="rounded-2xl overflow-hidden" style={G.card}>
           <div className="px-4 py-2.5 flex items-center gap-2" style={{ borderBottom: "1px solid rgba(var(--ink),0.06)", background: "rgba(var(--ink),0.02)" }}>
             <h3 className="flex-1 text-ink text-[14px] font-extrabold">Other reserved stock <span className="text-muted text-meta font-semibold">· reserved for this project, not on the list</span></h3>
-            {!tech && <button onClick={() => setReserving(true)} className="flex items-center gap-1 h-7 px-2.5 rounded-lg text-white text-meta font-extrabold cursor-pointer" style={{ background: "#8b5cf6" }}><Plus className="w-3 h-3" /> Assign from inventory</button>}
+            {!tech && <button onClick={() => setReserving(true)} className="flex items-center gap-1 h-7 px-2.5 rounded-lg text-on-solid text-meta font-extrabold cursor-pointer" style={{ background: "var(--color-solid-violet)" }}><Plus className="w-3 h-3" /> Assign from inventory</button>}
           </div>
           {equipment.otherReserved.length === 0 && <p className="px-4 py-3 text-muted text-meta">None.</p>}
           {equipment.otherReserved.map((s) => (
@@ -372,7 +373,7 @@ export function ProjectAssetsTab({ projectId, projectName }: { projectId: string
               <option value="__new">+ New site</option>
             </select>
             {siteToAdd === "__new" && <input autoFocus value={newZoneName} onChange={e => setNewZoneName(e.target.value)} placeholder="New site, e.g. Main Warehouse" className="flex-1 min-w-[160px] h-8 rounded-lg px-2 text-body text-ink focus:outline-none" style={G.input} />}
-            <button type="submit" disabled={!siteToAdd || (siteToAdd === "__new" && !newZoneName.trim())} className="flex items-center gap-1 h-8 px-3 rounded-lg text-white text-meta font-extrabold cursor-pointer disabled:opacity-40" style={{ background: "#3b82f6" }} title={siteToAdd === "__new" ? "Adds the site to the client too (and to CAMS)" : undefined}><Plus className="w-3 h-3" /> Add site</button>
+            <button type="submit" disabled={!siteToAdd || (siteToAdd === "__new" && !newZoneName.trim())} className="flex items-center gap-1 h-8 px-3 rounded-lg text-on-solid text-meta font-extrabold cursor-pointer disabled:opacity-40" style={{ background: "var(--color-solid-blue)" }} title={siteToAdd === "__new" ? "Adds the site to the client too (and to CAMS)" : undefined}><Plus className="w-3 h-3" /> Add site</button>
           </form>
         </div>
       </div>

@@ -42,7 +42,7 @@ export function BomTab({ quoteCategories, synthesisOverrides, fmt, onLineItemUpd
     <div className="space-y-4">
       <div data-tour="wb-bom-filter" className="flex items-center gap-2">
         {(["VSS","EAC","Intercom"] as SystemType[]).map(s => (
-          <button key={s} onClick={() => onSystemFilterChange(s)} className={clsx("h-9 md:h-7 px-3 rounded-lg text-meta font-extrabold cursor-pointer", systemFilter === s ? "text-ink" : "text-muted")} style={systemFilter === s ? { background: s === "VSS" ? "#3b82f6" : s === "EAC" ? "#8b5cf6" : "#14b8a6" } : G.btn}>{s}</button>
+          <button key={s} onClick={() => onSystemFilterChange(s)} className={clsx("h-9 md:h-7 px-3 rounded-lg text-meta font-extrabold cursor-pointer", systemFilter === s ? "text-on-solid" : "text-muted")} style={systemFilter === s ? { background: s === "VSS" ? "var(--color-solid-blue)" : s === "EAC" ? "var(--color-solid-violet)" : "var(--color-solid-teal)" } : G.btn}>{s}</button>
         ))}
       </div>
       <div data-tour="wb-bom-table" className="rounded-2xl overflow-hidden" style={G.card}>
@@ -127,7 +127,7 @@ export function BomTab({ quoteCategories, synthesisOverrides, fmt, onLineItemUpd
               <tr><td colSpan={5} className="px-4 pt-3 pb-1 text-muted text-label font-extrabold uppercase tracking-widest">All systems</td></tr>
               <tr style={{ background: "rgba(var(--ink),0.04)" }}><td colSpan={4} className="px-4 py-2.5 text-right text-ink text-body font-extrabold uppercase">Subtotal</td><td className="px-4 py-2.5 text-right text-ink text-[15px] font-extrabold">{fmt(totals.subtotal)}</td></tr>
               <tr><td colSpan={4} className="px-4 py-2 text-right text-muted text-body">GCT (15%)</td><td className="px-4 py-2 text-right text-ink text-[14px] font-extrabold">{fmt(totals.gct)}</td></tr>
-              <tr style={{ background: "rgba(var(--ink),0.04)" }}><td colSpan={4} className="px-4 py-2.5 text-right text-ink text-[15px] font-extrabold uppercase">Total</td><td className="px-4 py-2.5 text-right text-ink text-[16px] font-black" style={{ color: "#60a5fa" }}>{fmt(totals.total)}</td></tr>
+              <tr style={{ background: "rgba(var(--ink),0.04)" }}><td colSpan={4} className="px-4 py-2.5 text-right text-ink text-[15px] font-extrabold uppercase">Total</td><td className="px-4 py-2.5 text-right text-ink text-[16px] font-black" style={{ color: "var(--color-c-blue-400)" }}>{fmt(totals.total)}</td></tr>
             </tbody>
           </table>
         </div>

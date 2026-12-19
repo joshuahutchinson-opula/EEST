@@ -16,6 +16,7 @@ import { KanbanColumn } from "./KanbanColumn";
 import { NewProjectModal } from "./NewProjectModal";
 import { COLUMNS } from "./shared";
 import type { NewProjectPrefill, Page, PipelineType, Project, ProjectStage, Stage, TutorialStep } from "../../types";
+import { themed } from "../../lib/contrast";
 
 export const dashboardSteps = (workbook: boolean): TutorialStep[] => [
   { target: "db-stats", title: "Pipeline Stats", description: "Track pipeline value, win rate, deals in negotiation, and average deal size at a glance — these switch to project-health stats (active projects, in installation, overdue, tickets resolved) when you're viewing the Project pipeline." },
@@ -236,23 +237,23 @@ export function Dashboard({ navigate }: { navigate: (p: Page) => void }) {
               <h1 className="text-ink font-extrabold text-2xl md:text-3xl tracking-tight">{showForecast ? "Sales Forecast" : pipelineType === "sales" ? "Sales Pipeline" : "Project Pipeline"}</h1>
               {!tech && (
                 <div data-tour="db-pipeline-toggle" className="flex items-center h-7 rounded-xl overflow-hidden" style={{ background: "rgba(var(--ink),0.05)", border: "1px solid rgba(var(--ink),0.10)" }}>
-                  <button onClick={() => { setPipelineType("sales"); setForecastOpen(false); }} className={clsx("h-full px-3 text-meta font-extrabold cursor-pointer", !showForecast && pipelineType === "sales" ? "text-ink" : "text-muted")} style={!showForecast && pipelineType === "sales" ? { background: "#3b82f6" } : undefined}>Sales</button>
-                  {role === "admin" && <button onClick={() => setForecastOpen(true)} className={clsx("h-full px-3 text-meta font-extrabold cursor-pointer", showForecast ? "text-ink" : "text-muted")} style={showForecast ? { background: "#0069B8" } : undefined}>Forecast</button>}
-                  <button onClick={() => { setPipelineType("project"); setForecastOpen(false); }} className={clsx("h-full px-3 text-meta font-extrabold cursor-pointer", !showForecast && pipelineType === "project" ? "text-ink" : "text-muted")} style={!showForecast && pipelineType === "project" ? { background: "#8b5cf6" } : undefined}>Projects</button>
+                  <button onClick={() => { setPipelineType("sales"); setForecastOpen(false); }} className={clsx("h-full px-3 text-meta font-extrabold cursor-pointer", !showForecast && pipelineType === "sales" ? "text-on-solid" : "text-muted")} style={!showForecast && pipelineType === "sales" ? { background: "var(--color-solid-blue)" } : undefined}>Sales</button>
+                  {role === "admin" && <button onClick={() => setForecastOpen(true)} className={clsx("h-full px-3 text-meta font-extrabold cursor-pointer", showForecast ? "text-on-solid" : "text-muted")} style={showForecast ? { background: "#0069B8" } : undefined}>Forecast</button>}
+                  <button onClick={() => { setPipelineType("project"); setForecastOpen(false); }} className={clsx("h-full px-3 text-meta font-extrabold cursor-pointer", !showForecast && pipelineType === "project" ? "text-on-solid" : "text-muted")} style={!showForecast && pipelineType === "project" ? { background: "var(--color-solid-violet)" } : undefined}>Projects</button>
                 </div>
               )}
             </div>
             <p className="text-muted text-body md:text-[15px] mt-0.5">{showForecast ? "The Lead Data sheet, kept in step with the Sales pipeline" : `${pipelineProjects.length} projects`}</p>
           </div>
           {!showForecast && <div className="flex items-center gap-2">
-          <button data-tour="db-new-project" onClick={() => setShowNewProject(true)} className="flex items-center gap-1.5 h-8 px-3 md:px-4 rounded-xl text-white text-body md:text-[14px] font-extrabold cursor-pointer min-h-[44px]" style={{ background: "#3b82f6", boxShadow: "0 4px 16px rgba(59,130,246,0.35)" }}><Plus className="w-3.5 h-3.5" /> {pipelineType === "sales" ? "New Deal" : "New Project"}</button>
+          <button data-tour="db-new-project" onClick={() => setShowNewProject(true)} className="flex items-center gap-1.5 h-8 px-3 md:px-4 rounded-xl text-on-solid text-body md:text-[14px] font-extrabold cursor-pointer min-h-[44px]" style={{ background: "var(--color-solid-blue)", boxShadow: "0 4px 16px rgba(59,130,246,0.35)" }}><Plus className="w-3.5 h-3.5" /> {pipelineType === "sales" ? "New Deal" : "New Project"}</button>
           </div>}
         </div>
         {showForecast ? null : pipelineType === "sales" ? (
           <div data-tour="db-stats" className="grid grid-cols-2 md:grid-cols-4 gap-2 md:gap-3">
             {[{ label: "Active Pipeline", value: pipeline, icon: TrendingUp },{ label: "Win Rate", value: winRate, icon: Star, isPct: true },{ label: "In Negotiation", value: negoValue, icon: BarChart3 },{ label: "Avg Deal Size", value: avgDeal, icon: DollarSign }].map((stat, i) => (
               <div key={stat.label} className="rounded-2xl p-3 md:p-4" style={G.card}>
-                <div className="flex items-center justify-between mb-2"><span className="text-muted text-label md:text-[14px] font-black uppercase tracking-[0.08em]">{stat.label}</span><div className="w-7 h-7 md:w-8 md:h-8 rounded-xl flex items-center justify-center" style={{ background: `${STAT_COLORS[i]}18` }}><stat.icon className="w-3 h-3 md:w-3.5 md:h-3.5" style={{ color: STAT_COLORS[i] }} /></div></div>
+                <div className="flex items-center justify-between mb-2"><span className="text-muted text-label md:text-[14px] font-black uppercase tracking-[0.08em]">{stat.label}</span><div className="w-7 h-7 md:w-8 md:h-8 rounded-xl flex items-center justify-center" style={{ background: `color-mix(in srgb, ${STAT_COLORS[i]} 9.4%, transparent)` }}><stat.icon className="w-3 h-3 md:w-3.5 md:h-3.5" style={{ color: themed(STAT_COLORS[i]) }} /></div></div>
                 <p className="text-ink text-[1.6rem] md:text-[2.2rem] font-black tracking-tight leading-none">{stat.isPct ? `${stat.value}%` : fmt(stat.value as number | null, true)}</p>
               </div>
             ))}
@@ -261,7 +262,7 @@ export function Dashboard({ navigate }: { navigate: (p: Page) => void }) {
           <div data-tour="db-stats" className="grid grid-cols-2 md:grid-cols-4 gap-2 md:gap-3">
             {[{ label: "Active Projects", value: activeProjects, icon: Activity },{ label: "In Installation", value: inInstallation, icon: Wrench },{ label: "Overdue", value: overdueProjects, icon: AlertTriangle },{ label: "Support tasks closed (30 days)", value: supportTasksClosed, icon: CheckCircle2 }].map((stat, i) => (
               <div key={stat.label} className="rounded-2xl p-3 md:p-4" style={G.card}>
-                <div className="flex items-center justify-between mb-2"><span className="text-muted text-label md:text-[14px] font-black uppercase tracking-[0.08em]">{stat.label}</span><div className="w-7 h-7 md:w-8 md:h-8 rounded-xl flex items-center justify-center" style={{ background: `${STAT_COLORS[i]}18` }}><stat.icon className="w-3 h-3 md:w-3.5 md:h-3.5" style={{ color: STAT_COLORS[i] }} /></div></div>
+                <div className="flex items-center justify-between mb-2"><span className="text-muted text-label md:text-[14px] font-black uppercase tracking-[0.08em]">{stat.label}</span><div className="w-7 h-7 md:w-8 md:h-8 rounded-xl flex items-center justify-center" style={{ background: `color-mix(in srgb, ${STAT_COLORS[i]} 9.4%, transparent)` }}><stat.icon className="w-3 h-3 md:w-3.5 md:h-3.5" style={{ color: themed(STAT_COLORS[i]) }} /></div></div>
                 <p className="text-ink text-[1.6rem] md:text-[2.2rem] font-black tracking-tight leading-none">{stat.value}</p>
               </div>
             ))}

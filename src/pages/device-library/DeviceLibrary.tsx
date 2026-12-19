@@ -10,6 +10,7 @@ import { DeviceSpecModal } from "./DeviceSpecModal";
 import { CAT_COLOR_DS, TAG_STYLES } from "./shared";
 import type { CatalogDevice, DeviceTag, Page, SystemType, TutorialStep } from "../../types";
 import { SELECTION_CHANGED } from "../../components/GlobalSearch";
+import { themed } from "../../lib/contrast";
 
 export const DEVICE_LIBRARY_STEPS: TutorialStep[] = [
   { target: "dl-search", title: "Search & Filter", description: "Search by model, SKU, or tag, or narrow down by category and system (VSS, EAC, Intercom)." },
@@ -77,7 +78,7 @@ export function DeviceLibrary({ navigate: _navigate }: { navigate: (p: Page) => 
       </div>
       <div className="mb-4 md:mb-5 flex items-center gap-2 flex-wrap">
         <div data-tour="dl-search" className="relative flex-1 min-w-[160px] max-w-sm"><Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted" /><input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search model, SKU, tags…" className="h-9 rounded-xl pl-9 w-full text-[14px] text-fg focus:outline-none" style={G.input} /></div>
-        <div className="flex gap-1.5 flex-wrap">{categories.map((c) => (<button key={c.id} onClick={() => setCategoryFilter(c.id)} className="h-8 px-2.5 rounded-xl text-body font-bold cursor-pointer whitespace-nowrap" style={categoryFilter===c.id?{background:"rgba(59,130,246,0.15)",color:"#60a5fa",border:"1px solid rgba(59,130,246,0.35)"}:{...G.btn,color:"var(--color-muted)"}}>{c.label}</button>))}</div>
+        <div className="flex gap-1.5 flex-wrap">{categories.map((c) => (<button key={c.id} onClick={() => setCategoryFilter(c.id)} className="h-8 px-2.5 rounded-xl text-body font-bold cursor-pointer whitespace-nowrap" style={categoryFilter===c.id?{background:"rgba(59,130,246,0.15)",color:"var(--color-c-blue-400)",border:"1px solid rgba(59,130,246,0.35)"}:{...G.btn,color:"var(--color-muted)"}}>{c.label}</button>))}</div>
         <select value={systemFilter} onChange={(e) => setSystemFilter(e.target.value as SystemType | "all")} className="h-8 rounded-xl px-2 text-body cursor-pointer" style={{ ...G.btn, background: "var(--color-canvas)", color: "var(--color-fg)" }}>
           <option value="all" style={{ background: "var(--color-canvas)", color: "var(--color-fg)" }}>All Systems</option>
           <option value="VSS" style={{ background: "var(--color-canvas)", color: "var(--color-fg)" }}>VSS</option>
@@ -95,7 +96,7 @@ export function DeviceLibrary({ navigate: _navigate }: { navigate: (p: Page) => 
                 <div className="relative h-32 md:h-36 overflow-hidden" style={{ background: "rgba(var(--ink),0.03)" }}>
                   <DeviceImage device={device} className="w-full h-full object-contain p-3 opacity-70 group-hover:opacity-90" iconClassName="w-12 h-12 text-muted" />
                   <div className="absolute top-2.5 left-2.5 flex flex-wrap gap-1">
-                    <span className="inline-block px-2 py-0.5 rounded-lg text-label font-extrabold uppercase" style={{ background: cc.bg, color: cc.text }}>{cc.label}</span>
+                    <span className="inline-block px-2 py-0.5 rounded-lg text-label font-extrabold uppercase" style={{ background: cc.bg, color: themed(cc.text) }}>{cc.label}</span>
                     {device.cameraType && <span className="inline-block px-2 py-0.5 rounded-lg text-label font-extrabold uppercase" style={{ background: "rgba(var(--ink),0.08)", color: "var(--color-fg)" }}>{device.cameraType}</span>}
                   </div>
                   <div className="absolute bottom-2 left-2"><span className="inline-block px-1.5 py-0.5 rounded text-label font-extrabold uppercase" style={{ background: "rgba(0,0,0,0.5)", color: "var(--color-fg)" }}>{device.system}</span></div>
@@ -103,8 +104,8 @@ export function DeviceLibrary({ navigate: _navigate }: { navigate: (p: Page) => 
                 <div className="p-3">
                   <p className="text-muted text-meta font-bold">{device.manufacturer}</p>
                   <p className="text-ink text-[14px] font-extrabold mt-0.5 truncate">{device.model}</p>
-                  <div className="flex flex-wrap gap-1 mt-2">{device.tags?.slice(0,3).map((tag) => { const ts = TAG_STYLES[tag]; return ts ? <span key={tag} className="inline-block px-1.5 py-0.5 rounded-md text-label font-extrabold uppercase" style={{ background: ts.bg, color: ts.text }}>{tag}</span> : null; })}</div>
-                  <div className="flex items-center justify-between mt-2 pt-2" style={{ borderTop: "1px solid rgba(var(--ink),0.06)" }}><span className="text-muted text-meta font-mono">{device.sku}</span><span className="font-extrabold text-body" style={{ color: cc.text }}>{device.price ? fmt(device.price) : "—"}</span></div>
+                  <div className="flex flex-wrap gap-1 mt-2">{device.tags?.slice(0,3).map((tag) => { const ts = TAG_STYLES[tag]; return ts ? <span key={tag} className="inline-block px-1.5 py-0.5 rounded-md text-label font-extrabold uppercase" style={{ background: ts.bg, color: themed(ts.text) }}>{tag}</span> : null; })}</div>
+                  <div className="flex items-center justify-between mt-2 pt-2" style={{ borderTop: "1px solid rgba(var(--ink),0.06)" }}><span className="text-muted text-meta font-mono">{device.sku}</span><span className="font-extrabold text-body" style={{ color: themed(cc.text) }}>{device.price ? fmt(device.price) : "—"}</span></div>
                 </div>
               </div>
             );

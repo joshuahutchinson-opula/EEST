@@ -98,7 +98,7 @@ export function AsBuiltModal({ deviceName, value, onSave, onClose, camsKind, cam
                 <div className="flex flex-wrap gap-1.5">
                   {[...new Set([...(zoneDoors || []).map((x) => x.name), ...doorNames])].map((n) => {
                     const on = doorNames.some((x) => x.toLowerCase() === n.toLowerCase());
-                    return <button key={n} type="button" onClick={() => toggleDoor(n)} aria-pressed={on} className="h-7 px-2.5 rounded-lg text-meta font-bold cursor-pointer" style={on ? { background: "#3b82f6", color: "#fff" } : { ...G.btn, color: "var(--color-muted)" }}>{n}</button>;
+                    return <button key={n} type="button" onClick={() => toggleDoor(n)} aria-pressed={on} className="h-7 px-2.5 rounded-lg text-meta font-bold cursor-pointer" style={on ? { background: "var(--color-solid-blue)", color: "var(--color-on-solid)" } : { ...G.btn, color: "var(--color-muted)" }}>{n}</button>;
                   })}
                 </div>
                 <div className="flex gap-2">
@@ -142,7 +142,7 @@ export function AsBuiltModal({ deviceName, value, onSave, onClose, camsKind, cam
         ))}
         <div className="flex gap-2 pt-1">
           <button onClick={onClose} className="flex-1 h-10 rounded-xl text-muted text-[14px] font-bold cursor-pointer" style={G.btn}>Cancel</button>
-          <button onClick={save} className="flex-1 h-10 rounded-xl text-white text-[14px] font-extrabold cursor-pointer" style={{ background: "#3b82f6" }}>Save</button>
+          <button onClick={save} className="flex-1 h-10 rounded-xl text-on-solid text-[14px] font-extrabold cursor-pointer" style={{ background: "var(--color-solid-blue)" }}>Save</button>
         </div>
       </motion.div>
     </div>

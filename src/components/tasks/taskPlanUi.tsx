@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { G } from "../../lib/constants";
 import { memberOf } from "./taskPlanUtils";
+import { solidFill } from "../../lib/contrast";
 
 // Small pieces shared by the planner, the details panel and My Tasks (EEST-019).
 
@@ -9,7 +10,7 @@ export function Avatars({ names, size = 18 }: { names: string[]; size?: number }
     <span className="flex items-center -space-x-1">
       {names.slice(0, 4).map((n) => {
         const m = memberOf(n);
-        return <span key={n} title={n} className="rounded-full flex items-center justify-center font-extrabold text-ink ring-1 ring-canvas" style={{ width: size, height: size, fontSize: size * 0.48, background: m?.color ?? "#475569" }}>{m?.initials ?? n.slice(0, 2).toUpperCase()}</span>;
+        return <span key={n} title={n} className="rounded-full flex items-center justify-center font-extrabold text-on-solid ring-1 ring-canvas" style={{ width: size, height: size, fontSize: size * 0.48, background: solidFill(m?.color ?? "#475569") }}>{m?.initials ?? n.slice(0, 2).toUpperCase()}</span>;
       })}
       {names.length > 4 && <span className="text-meta text-muted pl-1.5">+{names.length - 4}</span>}
     </span>
@@ -45,7 +46,7 @@ export function ClosingNotesDialog({ srCode, onCancel, onComplete }: { srCode?: 
         <textarea autoFocus value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="What was done (optional)" rows={3} className="w-full rounded-lg px-2.5 py-2 text-body text-fg resize-none focus:outline-none" style={G.input} />
         <div className="flex justify-end gap-2">
           <button onClick={onCancel} className="h-8 px-3 rounded-lg text-meta font-bold cursor-pointer text-fg" style={G.btn}>Cancel</button>
-          <button onClick={() => onComplete(notes)} className="h-8 px-3 rounded-lg text-meta font-extrabold text-white cursor-pointer" style={{ background: "#10b981" }}>Complete</button>
+          <button onClick={() => onComplete(notes)} className="h-8 px-3 rounded-lg text-meta font-extrabold text-on-solid cursor-pointer" style={{ background: "var(--color-solid-emerald)" }}>Complete</button>
         </div>
       </div>
     </div>

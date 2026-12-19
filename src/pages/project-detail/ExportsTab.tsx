@@ -4,6 +4,7 @@ import { CloudUpload, Download, FileSpreadsheet, FileText, Loader2 } from "lucid
 import { API, downloadBlob } from "../../api";
 import { G } from "../../lib/constants";
 import type { ExportInfo } from "../../types";
+import { themed } from "../../lib/contrast";
 
 // Project exports (F35). The server applies the role rules: technicians get the same files without
 // money, sales or client contacts. Save to SharePoint goes to the project's Reports folder.
@@ -23,7 +24,7 @@ function Row({ icon: Icon, color, label, format, description, children }: { icon
   return (
     <div className="px-4 py-3 flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-4">
       <div className="flex items-start gap-2.5 min-w-0 flex-1">
-        <Icon className="w-4 h-4 mt-0.5 flex-shrink-0" style={{ color }} />
+        <Icon className="w-4 h-4 mt-0.5 flex-shrink-0" style={{ color: themed(color) }} />
         <div className="min-w-0">
           <p className="text-ink text-[14px] font-bold">{label} <span className="text-muted text-label font-extrabold uppercase ml-1">{format}</span></p>
           <p className="text-muted text-meta">{description}</p>

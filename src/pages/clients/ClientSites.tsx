@@ -54,7 +54,7 @@ export function ClientSites({ detail, tech, selectedId, onSelect, onChanged, ope
       <button onClick={() => setEditing({ ...editing, draft: { ...editing.draft, contacts: [...editing.draft.contacts, { name: "", title: "", email: "", phone: "" }] } })} className="text-blue-400 text-meta font-bold cursor-pointer flex items-center gap-1"><Plus className="w-3 h-3" /> Add contact</button>
       <div className="flex gap-2 justify-end">
         <button onClick={() => setEditing(null)} className="h-8 px-3 rounded-lg text-muted text-body font-bold cursor-pointer" style={G.btn}>Cancel</button>
-        <button onClick={save} disabled={saving || !editing.draft.name.trim()} className="h-8 px-3 rounded-lg text-white text-body font-extrabold cursor-pointer flex items-center gap-1 disabled:opacity-50" style={{ background: "#3b82f6" }}>{saving && <Loader2 className="w-3 h-3 animate-spin" />}Save site</button>
+        <button onClick={save} disabled={saving || !editing.draft.name.trim()} className="h-8 px-3 rounded-lg text-on-solid text-body font-extrabold cursor-pointer flex items-center gap-1 disabled:opacity-50" style={{ background: "var(--color-solid-blue)" }}>{saving && <Loader2 className="w-3 h-3 animate-spin" />}Save site</button>
       </div>
     </div>
   );

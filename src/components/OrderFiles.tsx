@@ -203,7 +203,7 @@ function UpdateFromFileModal({ order, doc, onClose, onApplied }: { order: Purcha
       </>}
       <div className="flex gap-2 pt-1">
         <button onClick={onClose} className="flex-1 h-10 rounded-xl text-muted text-[14px] font-bold cursor-pointer" style={G.btn}>Cancel</button>
-        <button disabled={busy || !diff || !!nothing} onClick={apply} className="flex-1 h-10 rounded-xl text-white text-[14px] font-extrabold cursor-pointer disabled:opacity-40 flex items-center justify-center gap-1.5" style={{ background: "#3b82f6" }}>{busy && <Loader2 className="w-3.5 h-3.5 animate-spin" />}Update order</button>
+        <button disabled={busy || !diff || !!nothing} onClick={apply} className="flex-1 h-10 rounded-xl text-on-solid text-[14px] font-extrabold cursor-pointer disabled:opacity-40 flex items-center justify-center gap-1.5" style={{ background: "var(--color-solid-blue)" }}>{busy && <Loader2 className="w-3.5 h-3.5 animate-spin" />}Update order</button>
       </div>
     </Overlay>
   );
@@ -219,7 +219,7 @@ export function AddToLibrary({ line, onCancel, onAdd }: { line: { partNumber: st
       <input value={d.manufacturer} onChange={(e) => setD({ ...d, manufacturer: e.target.value })} placeholder="Make" className="h-8 rounded-lg px-2 text-meta text-ink" style={G.input} />
       <input value={d.model} onChange={(e) => setD({ ...d, model: e.target.value })} placeholder="Model" className="h-8 rounded-lg px-2 text-meta text-ink" style={G.input} />
       <select value={d.category} onChange={(e) => setD({ ...d, category: e.target.value as CatalogDevice["category"] })} className="h-8 rounded-lg px-1 text-meta" style={selectStyle}>{DEVICE_CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}</select>
-      <button disabled={!d.model.trim()} onClick={() => onAdd(d)} className="h-8 px-2 rounded-lg text-white text-meta font-bold cursor-pointer disabled:opacity-40" style={{ background: "#3b82f6" }}>Add</button>
+      <button disabled={!d.model.trim()} onClick={() => onAdd(d)} className="h-8 px-2 rounded-lg text-on-solid text-meta font-bold cursor-pointer disabled:opacity-40" style={{ background: "var(--color-solid-blue)" }}>Add</button>
       <button onClick={onCancel} className="h-8 px-2 rounded-lg text-muted text-meta font-bold cursor-pointer" style={G.btn}>Cancel</button>
     </div>
   );

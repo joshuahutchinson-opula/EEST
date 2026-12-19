@@ -12,6 +12,7 @@ import { G, TEAM, TEAM_ALPHABETICAL } from "../lib/constants";
 import { fmtDay } from "../lib/utils";
 import { isTechRole, useRole } from "../lib/contexts";
 import type { CamsTaskMessage, MaintenanceItem, Subcontractor, Task, TaskPriority, TaskStatus } from "../types";
+import { solidFill, themed } from "../lib/contrast";
 
 // The CAMS request's chat with the client (CAMS FEAT-005), as comments. Read-only here.
 export function CamsMessages({ projectId, task }: { projectId: string; task: Task }) {
@@ -24,7 +25,7 @@ export function CamsMessages({ projectId, task }: { projectId: string; task: Tas
   if (!n) return null;
   return (
     <div className="text-meta" onClick={(e) => e.stopPropagation()}>
-      <button onClick={() => setOpen(!open)} className="font-bold px-1.5 py-0.5 rounded flex items-center gap-1 cursor-pointer" style={{ background: "rgba(6,182,212,0.15)", color: "#22d3ee" }}>
+      <button onClick={() => setOpen(!open)} className="font-bold px-1.5 py-0.5 rounded flex items-center gap-1 cursor-pointer" style={{ background: "rgba(6,182,212,0.15)", color: "var(--color-c-cyan-400)" }}>
         <MessageSquare className="w-2.5 h-2.5" /> {n} {n === 1 ? "message" : "messages"} in CAMS {open ? "▴" : "▾"}
       </button>
       {open && (
@@ -47,18 +48,18 @@ export function CamsBadge({ task, admin, onRetry }: { task: Task; admin: boolean
   const c = task.cams!;
   // CAMS statuses that matter while the task is open: E-Tech asked the client a question, or the request is on hold.
   const camsHold = !c.syncStatus && (c.camsStatus === "Waiting on client" || c.camsStatus === "Pending")
-    ? { text: c.camsStatus === "Pending" ? "On hold in CAMS" : "Waiting on client in CAMS", color: "#fbbf24" } : null;
-  const sync = c.syncStatus === "pending" ? { text: "Closing in CAMS…", color: "#fbbf24" }
-    : c.syncStatus === "failed" ? { text: `CAMS close failed (${c.syncAttempts} ${c.syncAttempts === 1 ? "try" : "tries"}), retrying`, color: "#f87171" }
-    : c.syncStatus === "done" ? { text: "Closed in CAMS", color: "#34d399" }
-    : c.syncStatus === "closed_in_cams" ? { text: `${c.camsStatus || "Closed"} in CAMS`, color: "#34d399" } : null;
+    ? { text: c.camsStatus === "Pending" ? "On hold in CAMS" : "Waiting on client in CAMS", color: "var(--color-c-amber-400)" } : null;
+  const sync = c.syncStatus === "pending" ? { text: "Closing in CAMS…", color: "var(--color-c-amber-400)" }
+    : c.syncStatus === "failed" ? { text: `CAMS close failed (${c.syncAttempts} ${c.syncAttempts === 1 ? "try" : "tries"}), retrying`, color: "var(--color-c-red-400)" }
+    : c.syncStatus === "done" ? { text: "Closed in CAMS", color: "var(--color-c-emerald-400)" }
+    : c.syncStatus === "closed_in_cams" ? { text: `${c.camsStatus || "Closed"} in CAMS`, color: "var(--color-c-emerald-400)" } : null;
   return (
     <span className="flex items-center gap-2 flex-wrap text-meta" onClick={(e) => e.stopPropagation()}>
-      <span className="font-bold px-1.5 py-0.5 rounded flex items-center gap-1" style={{ background: "rgba(6,182,212,0.15)", color: "#22d3ee" }}><LifeBuoy className="w-2.5 h-2.5" /> CAMS {c.srCode || `#${c.requestId}`}</span>
+      <span className="font-bold px-1.5 py-0.5 rounded flex items-center gap-1" style={{ background: "rgba(6,182,212,0.15)", color: "var(--color-c-cyan-400)" }}><LifeBuoy className="w-2.5 h-2.5" /> CAMS {c.srCode || `#${c.requestId}`}</span>
       {c.requester && <span className="text-muted">from {c.requester}</span>}
       {c.url && <a href={c.url} target="_blank" rel="noreferrer" className="text-c-link hover:underline flex items-center gap-0.5">Open in CAMS <ExternalLink className="w-2.5 h-2.5" /></a>}
-      {camsHold && <span className="font-bold" style={{ color: camsHold.color }}>{camsHold.text}</span>}
-      {sync && <span className="font-bold" style={{ color: sync.color }} title={c.syncError || undefined}>{sync.text}</span>}
+      {camsHold && <span className="font-bold" style={{ color: themed(camsHold.color) }}>{camsHold.text}</span>}
+      {sync && <span className="font-bold" style={{ color: themed(sync.color) }} title={c.syncError || undefined}>{sync.text}</span>}
       {admin && c.syncStatus === "failed" && <button onClick={onRetry} className="text-c-link hover:underline cursor-pointer">Retry now</button>}
     </span>
   );
@@ -199,7 +200,7 @@ export function TaskList({ projectId }: { projectId: string }) {
             <textarea autoFocus value={closingNotes} onChange={(e) => setClosingNotes(e.target.value)} placeholder="What was done (optional)" rows={3} className="w-full rounded-lg px-2.5 py-2 text-body text-fg resize-none focus:outline-none" style={G.input} />
             <div className="flex justify-end gap-2">
               <button onClick={() => setClosing(null)} className="h-8 px-3 rounded-lg text-meta font-bold cursor-pointer text-fg" style={G.btn}>Cancel</button>
-              <button onClick={() => { const t = closing; setClosing(null); handleStatusChange(t.id, "complete", closingNotes); }} className="h-8 px-3 rounded-lg text-meta font-extrabold text-white cursor-pointer" style={{ background: "#10b981" }}>Complete</button>
+              <button onClick={() => { const t = closing; setClosing(null); handleStatusChange(t.id, "complete", closingNotes); }} className="h-8 px-3 rounded-lg text-meta font-extrabold text-on-solid cursor-pointer" style={{ background: "var(--color-solid-emerald)" }}>Complete</button>
             </div>
           </div>
         </div>
@@ -211,7 +212,7 @@ export function TaskList({ projectId }: { projectId: string }) {
             <button key={s} onClick={() => setStatusFilter(s)} className={clsx("h-7 px-2.5 rounded-lg text-meta font-bold cursor-pointer", statusFilter === s ? "text-ink" : "text-muted")} style={statusFilter === s ? { background: "rgba(var(--ink),0.10)" } : G.btn}>{s === "all" ? "All" : s === "in-progress" ? "In Progress" : s.charAt(0).toUpperCase() + s.slice(1)}</button>
           ))}
         </div>
-        <button onClick={() => setShowNew(!showNew)} className="flex items-center gap-1 h-7 px-2.5 rounded-lg text-meta font-bold text-white cursor-pointer" style={{ background: "#3b82f6" }}><Plus className="w-3 h-3" /> Add Task <span className="text-meta text-blue-200 ml-1">(T)</span></button>
+        <button onClick={() => setShowNew(!showNew)} className="flex items-center gap-1 h-7 px-2.5 rounded-lg text-meta font-bold text-on-solid cursor-pointer" style={{ background: "var(--color-solid-blue)" }}><Plus className="w-3 h-3" /> Add Task <span className="text-meta text-on-solid ml-1">(T)</span></button>
       </div>
       {showNew && (
         <motion.div initial={{ opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} className="rounded-xl p-3 space-y-2" style={G.card}>
@@ -227,12 +228,12 @@ export function TaskList({ projectId }: { projectId: string }) {
               {subcontractors.map(s => <option key={s.id} value={s.id} style={{ background: "var(--color-canvas)", color: "var(--color-fg)" }}>{s.name}{s.trade ? ` (${s.trade})` : ""}</option>)}
             </select>
             <select value={newPriority} onChange={(e) => setNewPriority(e.target.value as TaskPriority)} className="h-7 rounded-lg px-2 text-meta cursor-pointer" style={{ ...G.input, background: "var(--color-canvas)", color: "var(--color-fg)" }}>
-              <option value="low" style={{ background: "var(--color-canvas)", color: "#94a3b8" }}>● Low</option>
-              <option value="medium" style={{ background: "var(--color-canvas)", color: "#fbbf24" }}>● Medium</option>
-              <option value="high" style={{ background: "var(--color-canvas)", color: "#f87171" }}>● High</option>
+              <option value="low" style={{ background: "var(--color-canvas)", color: "var(--color-c-slate-400)" }}>● Low</option>
+              <option value="medium" style={{ background: "var(--color-canvas)", color: "var(--color-c-amber-400)" }}>● Medium</option>
+              <option value="high" style={{ background: "var(--color-canvas)", color: "var(--color-c-red-400)" }}>● High</option>
             </select>
             <input type="date" value={newDueDate} onChange={(e) => setNewDueDate(e.target.value)} className="h-7 rounded-lg px-2 text-meta" style={{ ...G.input, colorScheme: "var(--scheme)", background: "var(--color-canvas)", color: "var(--color-fg)" }} />
-            <button onClick={handleCreate} className="h-7 px-3 rounded-lg text-meta font-extrabold text-white cursor-pointer" style={{ background: "#10b981" }}>Save</button>
+            <button onClick={handleCreate} className="h-7 px-3 rounded-lg text-meta font-extrabold text-on-solid cursor-pointer" style={{ background: "var(--color-solid-emerald)" }}>Save</button>
           </div>
         </motion.div>
       )}
@@ -253,7 +254,7 @@ export function TaskList({ projectId }: { projectId: string }) {
               <option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option>
             </select>
             <input type="date" value={editingTask.dueDate?.split("T")[0] || ""} onChange={(e) => setEditingTask({ ...editingTask, dueDate: e.target.value })} className="h-7 rounded-lg px-2 text-meta" style={{ ...G.input, colorScheme: "var(--scheme)", background: "var(--color-canvas)", color: "var(--color-fg)" }} />
-            <button onClick={handleEditSave} className="h-7 px-3 rounded-lg text-meta font-extrabold text-white cursor-pointer" style={{ background: "#10b981" }}>Update</button>
+            <button onClick={handleEditSave} className="h-7 px-3 rounded-lg text-meta font-extrabold text-on-solid cursor-pointer" style={{ background: "var(--color-solid-emerald)" }}>Update</button>
             <button onClick={() => setEditingTask(null)} className="h-7 px-3 rounded-lg text-meta font-bold cursor-pointer" style={G.btn}>Cancel</button>
           </div>
         </motion.div>
@@ -273,9 +274,9 @@ export function TaskList({ projectId }: { projectId: string }) {
                     <p className={clsx("text-body font-bold", task.status === "complete" ? "text-muted line-through" : "text-ink")}>{task.title}</p>
                     {task.description && <p className="text-muted text-meta mt-0.5 truncate">{task.description}</p>}
                     <div className="flex items-center gap-2 mt-1">
-                      {assignee && <span className="text-muted text-meta flex items-center gap-1"><div className="w-3.5 h-3.5 rounded-full flex items-center justify-center text-[9px] font-extrabold text-white" style={{ background: assignee.color }}>{assignee.initials}</div><span className="text-fg">{assignee.name}</span></span>}
-                      {subcontractor && <span className="text-meta font-bold px-1.5 py-0.5 rounded flex items-center gap-1" style={{ background: "rgba(139,92,246,0.15)", color: "#a78bfa" }}><Users className="w-2.5 h-2.5" /> {subcontractor.name}</span>}
-                      <span className="text-meta font-extrabold" style={{ color: priorityColors[task.priority] }}>{task.priority}</span>
+                      {assignee && <span className="text-muted text-meta flex items-center gap-1"><div className="w-3.5 h-3.5 rounded-full flex items-center justify-center text-[9px] font-extrabold text-on-solid" style={{ background: solidFill(assignee.color) }}>{assignee.initials}</div><span className="text-fg">{assignee.name}</span></span>}
+                      {subcontractor && <span className="text-meta font-bold px-1.5 py-0.5 rounded flex items-center gap-1" style={{ background: "rgba(139,92,246,0.15)", color: "var(--color-c-violet-400)" }}><Users className="w-2.5 h-2.5" /> {subcontractor.name}</span>}
+                      <span className="text-meta font-extrabold" style={{ color: themed(priorityColors[task.priority]) }}>{task.priority}</span>
                       {task.dueDate && <span className="text-muted text-meta">{fmtDay(task.dueDate)}</span>}
                     </div>
                     {task.cams && <div className="mt-1"><CamsBadge task={task} admin={admin} onRetry={() => retryCams(task.id)} /></div>}

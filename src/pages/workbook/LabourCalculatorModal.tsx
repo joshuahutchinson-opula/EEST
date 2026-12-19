@@ -45,7 +45,7 @@ export function LabourCalculatorModal({ category, fmt, onSave, onClose }: { cate
         </div>
         <div className="flex gap-2 px-5 pb-5">
           <button onClick={onClose} className="flex-1 h-10 rounded-xl text-muted text-[14px] font-bold cursor-pointer" style={G.btn}>Cancel</button>
-          <button onClick={() => onSave(valid)} className="flex-1 h-10 rounded-xl text-white text-[14px] font-extrabold cursor-pointer" style={{ background: "#3b82f6" }}>Save to section</button>
+          <button onClick={() => onSave(valid)} className="flex-1 h-10 rounded-xl text-on-solid text-[14px] font-extrabold cursor-pointer" style={{ background: "var(--color-solid-blue)" }}>Save to section</button>
         </div>
       </motion.div>
     </div>

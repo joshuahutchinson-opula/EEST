@@ -17,7 +17,7 @@ export function NoAccess({ navigate, title = "You don't have access to this page
         <div className="w-12 h-12 rounded-2xl mx-auto mb-4 flex items-center justify-center" style={{ background: "rgba(245,158,11,0.15)" }}><Lock className="w-6 h-6 text-amber-400" /></div>
         <h1 className="text-ink text-[18px] font-extrabold mb-2">{title}</h1>
         {message && <p className="text-fg-3 text-[14px] mb-5">{message}</p>}
-        <button onClick={() => navigate(target.page)} className="h-10 px-4 rounded-xl text-white text-[14px] font-bold cursor-pointer" style={{ background: "#3b82f6" }}>{target.label}</button>
+        <button onClick={() => navigate(target.page)} className="h-10 px-4 rounded-xl text-on-solid text-[14px] font-bold cursor-pointer" style={{ background: "var(--color-solid-blue)" }}>{target.label}</button>
       </div>
     </div>
   );
@@ -33,7 +33,7 @@ export function ItemGone({ what, actionLabel, onAction }: { what: string; action
         <div className="w-12 h-12 rounded-2xl mx-auto mb-4 flex items-center justify-center" style={{ background: "rgba(245,158,11,0.15)" }}><Lock className="w-6 h-6 text-amber-400" /></div>
         <h2 className="text-ink text-[17px] font-extrabold mb-2">This {what} is no longer available</h2>
         <p className="text-fg-3 text-[14px] mb-5">It may have been deleted, or you no longer have access to it.</p>
-        <button onClick={onAction} className="h-10 px-4 rounded-xl text-white text-[14px] font-bold cursor-pointer" style={{ background: "#3b82f6" }}>{actionLabel}</button>
+        <button onClick={onAction} className="h-10 px-4 rounded-xl text-on-solid text-[14px] font-bold cursor-pointer" style={{ background: "var(--color-solid-blue)" }}>{actionLabel}</button>
       </div>
     </div>
   );

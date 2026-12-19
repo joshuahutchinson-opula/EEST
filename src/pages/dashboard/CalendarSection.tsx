@@ -138,7 +138,7 @@ export function CalendarSection() {
           <div className="flex items-center gap-1.5 flex-wrap">
             {([null, ...Object.keys(CALENDAR_TEAMS)] as (CalendarTeam | null)[]).map((t) => {
               const on = team === t;
-              return <button key={t ?? "all"} onClick={() => setTeam(t)} className={clsx("h-7 px-3 rounded-lg text-meta font-extrabold cursor-pointer", on ? "text-ink" : "text-muted")} style={on ? { background: "#3b82f6" } : G.btn}>{t ?? "All"}</button>;
+              return <button key={t ?? "all"} onClick={() => setTeam(t)} className={clsx("h-7 px-3 rounded-lg text-meta font-extrabold cursor-pointer", on ? "text-on-solid" : "text-muted")} style={on ? { background: "var(--color-solid-blue)" } : G.btn}>{t ?? "All"}</button>;
             })}
           </div>
           <div className="rounded-2xl overflow-x-auto" style={G.card}>
@@ -160,7 +160,7 @@ export function CalendarSection() {
                       <td key={i} className="group px-1.5 py-1.5 align-top" style={{ background: isoDate(d) === today ? "rgba(59,130,246,0.04)" : undefined }}>
                         <div className="space-y-1 min-h-[52px]">
                           {loading && !byEmail[emp.email] ? <Loader2 className="w-3 h-3 animate-spin text-muted" /> : eventsOn(emp.email, d).map((e) => (
-                            <button key={e.id + isoDate(d)} onClick={() => openExisting(e)} className="w-full text-left rounded-md px-1.5 py-1 cursor-pointer" style={{ background: e.isTaskEvent ? "rgba(245,158,11,0.12)" : `${colorFor(emp.email)}22`, borderLeft: `2px solid ${e.isTaskEvent ? "#f59e0b" : colorFor(emp.email)}` }} title={e.subject}>
+                            <button key={e.id + isoDate(d)} onClick={() => openExisting(e)} className="w-full text-left rounded-md px-1.5 py-1 cursor-pointer" style={{ background: e.isTaskEvent ? "rgba(245,158,11,0.12)" : `color-mix(in srgb, ${colorFor(emp.email)} 13.3%, transparent)`, borderLeft: `2px solid ${e.isTaskEvent ? "#f59e0b" : colorFor(emp.email)}` }} title={e.subject}>
                               <span className="block text-meta text-muted">{e.isAllDay ? "All day" : `${e.start.slice(11, 16)}–${e.end.slice(11, 16)}`}</span>
                               <span className="block text-meta text-ink font-bold truncate">{e.subject}</span>
                             </button>
@@ -203,7 +203,7 @@ export function CalendarSection() {
               <div className="flex gap-2 pt-1">
                 {draft.id && <button onClick={remove} disabled={saving} className="h-10 px-3 rounded-xl text-rose-400 cursor-pointer" style={{ background: "rgba(244,63,94,0.10)", border: "1px solid rgba(244,63,94,0.20)" }}><Trash2 className="w-4 h-4" /></button>}
                 <button onClick={() => setDraft(null)} className="flex-1 h-10 rounded-xl text-muted text-[14px] font-bold cursor-pointer" style={G.btn}>Cancel</button>
-                <button onClick={save} disabled={saving || !draft.subject.trim()} className="flex-1 h-10 rounded-xl text-white text-[14px] font-extrabold cursor-pointer flex items-center justify-center gap-2 disabled:opacity-50" style={{ background: "#3b82f6" }}>{saving && <Loader2 className="w-4 h-4 animate-spin" />}Save to Outlook</button>
+                <button onClick={save} disabled={saving || !draft.subject.trim()} className="flex-1 h-10 rounded-xl text-on-solid text-[14px] font-extrabold cursor-pointer flex items-center justify-center gap-2 disabled:opacity-50" style={{ background: "var(--color-solid-blue)" }}>{saving && <Loader2 className="w-4 h-4 animate-spin" />}Save to Outlook</button>
               </div>
             )}
           </motion.div>

@@ -64,7 +64,7 @@ export function NotificationBell({ navigate }: { navigate: (p: Page) => void }) 
     <div className="relative">
       <button data-tour="tour-notifications" onClick={() => setOpen(!open)} className="relative w-8 h-8 rounded-xl flex items-center justify-center hover:bg-ink/[0.08] transition-colors cursor-pointer" style={G.btn}>
         <Bell className="w-3.5 h-3.5 text-muted" />
-        {unreadCount > 0 && <span className="absolute -top-0.5 -right-0.5 w-4 h-4 rounded-full bg-rose-500 text-white text-[10px] font-extrabold flex items-center justify-center">{unreadCount > 9 ? "9+" : unreadCount}</span>}
+        {unreadCount > 0 && <span className="absolute -top-0.5 -right-0.5 w-4 h-4 rounded-full bg-solid-red text-on-solid text-[10px] font-extrabold flex items-center justify-center">{unreadCount > 9 ? "9+" : unreadCount}</span>}
       </button>
       {open && (
         <>

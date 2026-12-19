@@ -81,7 +81,7 @@ function PortalPeople({ id, onChange }: { id: string; onChange: () => void }) {
       <div className="grid grid-cols-1 sm:grid-cols-[1fr_1fr_auto] gap-2">
         <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Name" className={input} style={G.input} />
         <input value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Email" type="email" className={input} style={G.input} />
-        <button onClick={invite} disabled={busy || !email.trim() || !name.trim() || (outsideOf(email) && !allowOutside)} className="h-8 px-3 rounded-lg text-white text-meta font-bold cursor-pointer disabled:opacity-40 flex items-center justify-center gap-1" style={{ background: "#10b981" }}>{busy ? <Loader2 className="w-3 h-3 animate-spin" /> : <Plus className="w-3 h-3" />} Invite</button>
+        <button onClick={invite} disabled={busy || !email.trim() || !name.trim() || (outsideOf(email) && !allowOutside)} className="h-8 px-3 rounded-lg text-on-solid text-meta font-bold cursor-pointer disabled:opacity-40 flex items-center justify-center gap-1" style={{ background: "var(--color-solid-emerald)" }}>{busy ? <Loader2 className="w-3 h-3 animate-spin" /> : <Plus className="w-3 h-3" />} Invite</button>
       </div>
       {outsideOf(email) && <label className="flex items-center gap-1.5 text-meta text-amber-200 cursor-pointer"><input type="checkbox" checked={allowOutside} onChange={(e) => setAllowOutside(e.target.checked)} className="accent-amber-500 cursor-pointer" /> Allow this exact address (not at the company's domain)</label>}
     </div>
@@ -183,7 +183,7 @@ function AddContractorDialog({ onAdded, onClose }: { onAdded: (id: string) => vo
         </aside>
       </div>
       <div className="flex flex-wrap items-center gap-2 pt-1">
-        <button onClick={save} disabled={busy || !ready} className="h-9 px-4 rounded-lg text-white text-body font-bold cursor-pointer disabled:opacity-40 flex items-center gap-1" style={{ background: "#10b981" }}>{busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Mail className="w-3.5 h-3.5" />} Add and email invite</button>
+        <button onClick={save} disabled={busy || !ready} className="h-9 px-4 rounded-lg text-on-solid text-body font-bold cursor-pointer disabled:opacity-40 flex items-center gap-1" style={{ background: "var(--color-solid-emerald)" }}>{busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Mail className="w-3.5 h-3.5" />} Add and email invite</button>
         <button onClick={onClose} className="h-9 px-3 rounded-lg text-body font-bold text-muted cursor-pointer" style={G.btn}>Cancel</button>
       </div>
     </Overlay>
@@ -213,7 +213,7 @@ function CompanyDetails({ c, onSaved }: { c: ContractorCompany; onSaved: () => v
       <p className={label}>Other contacts <span className="font-normal">(records only)</span></p>
       <ContactsEditor value={f.otherContacts} onChange={(v) => setF({ ...f, otherContacts: v })} />
       <label className={label}>Notes<textarea value={f.notes} onChange={(e) => setF({ ...f, notes: e.target.value })} rows={2} className="w-full mt-1 rounded-lg p-2 text-body text-ink" style={G.input} /></label>
-      <button onClick={save} disabled={busy || !f.name.trim()} className="h-8 px-4 rounded-lg text-white text-meta font-bold cursor-pointer disabled:opacity-40" style={{ background: "#3b82f6" }}>{busy ? "Saving…" : "Save details"}</button>
+      <button onClick={save} disabled={busy || !f.name.trim()} className="h-8 px-4 rounded-lg text-on-solid text-meta font-bold cursor-pointer disabled:opacity-40" style={{ background: "var(--color-solid-blue)" }}>{busy ? "Saving…" : "Save details"}</button>
     </div>
   );
 }
@@ -252,7 +252,7 @@ export function ContractorCompaniesPanel() {
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div><h1 className="text-ink font-extrabold text-2xl md:text-3xl tracking-tight">Contractors</h1>
           <p className="text-muted text-body mt-0.5">Companies that work on E-Tech projects. Link one on a project's Subcontractors tab and assign it devices or tasks: its people then see that work on the E-Tech portal.</p></div>
-        {<button data-tour="contractors-add" onClick={() => setAdding(true)} className="h-9 px-4 rounded-xl text-white text-body font-extrabold cursor-pointer flex items-center gap-1.5" style={{ background: "#3b82f6" }}><Plus className="w-4 h-4" /> Add contractor</button>}
+        {<button data-tour="contractors-add" onClick={() => setAdding(true)} className="h-9 px-4 rounded-xl text-on-solid text-body font-extrabold cursor-pointer flex items-center gap-1.5" style={{ background: "var(--color-solid-blue)" }}><Plus className="w-4 h-4" /> Add contractor</button>}
       </div>
       {workFor && <AddToProjectDialog company={workFor} onClose={() => setWorkFor(null)} onSaved={() => { setWorkFor(null); load(); }} />}
       {adding && <AddContractorDialog onClose={() => setAdding(false)} onAdded={(id) => { setAdding(false); load(); setOpen(id); }} />}
@@ -267,7 +267,7 @@ export function ContractorCompaniesPanel() {
                 <div className="min-w-0"><p className="text-ink text-body font-bold truncate">{u.name || u.email}{u.name && <span className="text-muted font-normal"> · {u.email}</span>}</p>
                   <p className="text-muted text-meta">{u.companyName} · {u.lastLogin ? `last signed in ${fmtDateFull(u.lastLogin)}` : "never signed in"}</p></div>
                 <div className="flex gap-1.5">
-                  <button onClick={() => decide(u, true)} className="h-7 px-3 rounded-lg text-meta font-bold text-white cursor-pointer" style={{ background: "#10b981" }}>Keep</button>
+                  <button onClick={() => decide(u, true)} className="h-7 px-3 rounded-lg text-meta font-bold text-on-solid cursor-pointer" style={{ background: "var(--color-solid-emerald)" }}>Keep</button>
                   <button onClick={() => decide(u, false)} className="h-7 px-3 rounded-lg text-meta font-bold text-rose-300 cursor-pointer" style={G.btn}>Remove</button>
                 </div>
               </div>
@@ -288,7 +288,7 @@ export function ContractorCompaniesPanel() {
             </div>
             {open === c.id && (
               <div className="px-4 pb-4 space-y-4" style={{ borderTop: "1px solid rgba(var(--ink),0.06)" }}>
-                {!c.archived && !c.isDemo && <div className="pt-3 flex items-center justify-between gap-2 flex-wrap"><p className="text-muted text-meta">Projects: {(c.projects ?? []).length ? (c.projects ?? []).map((p) => p.name).join(", ") : "none yet"}</p><button onClick={() => setWorkFor(c)} className="h-8 px-3 rounded-lg text-white text-meta font-extrabold cursor-pointer flex items-center gap-1" style={{ background: "#3b82f6" }}><Plus className="w-3 h-3" /> Add to a project</button></div>}
+                {!c.archived && !c.isDemo && <div className="pt-3 flex items-center justify-between gap-2 flex-wrap"><p className="text-muted text-meta">Projects: {(c.projects ?? []).length ? (c.projects ?? []).map((p) => p.name).join(", ") : "none yet"}</p><button onClick={() => setWorkFor(c)} className="h-8 px-3 rounded-lg text-on-solid text-meta font-extrabold cursor-pointer flex items-center gap-1" style={{ background: "var(--color-solid-blue)" }}><Plus className="w-3 h-3" /> Add to a project</button></div>}
                 <div className="pt-3"><CompanyDetails key={`${c.id}-${c.name}-${c.insuranceExpiry}`} c={c} onSaved={load} /></div>
                 <PortalPeople key={`${c.id}-${(c.emailDomains ?? []).join(",")}`} id={c.id} onChange={load} />
               </div>

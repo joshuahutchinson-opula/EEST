@@ -126,9 +126,9 @@ export function ProcurementPage({ navigate }: { navigate: (p: Page) => void }) {
   const clearFilters = () => { setSearch(""); setClient(""); setProject(""); setSupplier(""); setStage(""); setSummary(null); };
 
   const tiles: { key: Exclude<Summary, null>; label: string; value: number; color: string }[] = [
-    { key: "open", label: "Open orders", value: counts.open, color: "#3b82f6" },
-    { key: "arriving", label: "Arriving in 7 days", value: counts.arriving, color: "#8b5cf6" },
-    { key: "delivered", label: "Delivered to site this month", value: counts.delivered, color: "#14b8a6" },
+    { key: "open", label: "Open orders", value: counts.open, color: "var(--color-c-blue-500)" },
+    { key: "arriving", label: "Arriving in 7 days", value: counts.arriving, color: "var(--color-c-violet-500)" },
+    { key: "delivered", label: "Delivered to site this month", value: counts.delivered, color: "var(--color-c-teal-500)" },
   ];
 
   return (
@@ -142,7 +142,7 @@ export function ProcurementPage({ navigate }: { navigate: (p: Page) => void }) {
               <button key={v} onClick={() => setView(v)} className={clsx("h-9 px-3 flex items-center gap-1.5 text-body font-bold cursor-pointer", view === v ? "text-ink bg-ink/[0.10]" : "text-fg-3")}>{v === "board" ? <LayoutGrid className="w-3.5 h-3.5" /> : <List className="w-3.5 h-3.5" />}{v === "board" ? "Board" : "List"}</button>
             ))}
           </div>
-          {admin && <button data-tour="proc-new" onClick={() => setAdding(true)} className="flex items-center gap-1.5 h-9 px-3 rounded-xl text-white text-body font-extrabold cursor-pointer" style={{ background: "#3b82f6" }}><Plus className="w-3.5 h-3.5" /> New order</button>}
+          {admin && <button data-tour="proc-new" onClick={() => setAdding(true)} className="flex items-center gap-1.5 h-9 px-3 rounded-xl text-on-solid text-body font-extrabold cursor-pointer" style={{ background: "var(--color-solid-blue)" }}><Plus className="w-3.5 h-3.5" /> New order</button>}
         </div>
       </div>
 
@@ -150,7 +150,7 @@ export function ProcurementPage({ navigate }: { navigate: (p: Page) => void }) {
         {tiles.map((t) => (
           <button key={t.key} onClick={() => pickSummary(t.key)} className="rounded-2xl p-3 md:p-4 text-left cursor-pointer transition-all" style={{ ...G.card, ...(summary === t.key ? { border: `1px solid ${t.color}` } : {}) }}>
             <p className="text-fg-3 text-label font-extrabold uppercase">{t.label}</p>
-            <p className="text-2xl md:text-3xl font-extrabold mt-1" style={{ color: "#fff" }}>{orders ? t.value : "…"}</p>
+            <p className="text-2xl md:text-3xl font-extrabold mt-1" style={{ color: "var(--color-ink)" }}>{orders ? t.value : "…"}</p>
           </button>
         ))}
       </div>
@@ -266,7 +266,7 @@ function OrderGone({ onClose }: { onClose: () => void }) {
     <Overlay onClose={onClose}>
       <h3 className="text-ink text-[16px] font-extrabold">This order is no longer available</h3>
       <p className="text-fg-3 text-[14px]">It may have been deleted, or it's on a project you can't see.</p>
-      <button onClick={onClose} className="w-full h-10 rounded-xl text-white text-[14px] font-bold cursor-pointer" style={{ background: "#3b82f6" }}>See all orders</button>
+      <button onClick={onClose} className="w-full h-10 rounded-xl text-on-solid text-[14px] font-bold cursor-pointer" style={{ background: "var(--color-solid-blue)" }}>See all orders</button>
     </Overlay>
   );
 }
@@ -315,7 +315,7 @@ function OrderPanel({ order, admin, navigate, onClose, onChanged, onDeleted, rea
             <ReceiveInto orderId={order.id} onlyItemId={receivingItem.id} onLocation={setReceiveAt} />
             <div className="flex gap-2 pt-1">
               <button onClick={() => setReceiving(null)} className="flex-1 h-10 rounded-xl text-fg-3 text-[14px] font-bold cursor-pointer" style={G.btn}>Cancel</button>
-              <button disabled={busy} onClick={() => receiveItem(receivingItem.id!)} className="flex-1 h-10 rounded-xl text-white text-[14px] font-extrabold cursor-pointer disabled:opacity-50" style={{ background: "#10b981" }}>Receive</button>
+              <button disabled={busy} onClick={() => receiveItem(receivingItem.id!)} className="flex-1 h-10 rounded-xl text-on-solid text-[14px] font-extrabold cursor-pointer disabled:opacity-50" style={{ background: "var(--color-solid-emerald)" }}>Receive</button>
             </div>
           </Overlay>
         )}
@@ -328,7 +328,7 @@ function OrderPanel({ order, admin, navigate, onClose, onChanged, onDeleted, rea
           <button onClick={onClose} className="w-9 h-9 rounded-xl flex items-center justify-center hover:bg-ink/[0.08] cursor-pointer flex-shrink-0" aria-label="Close"><X className="w-4 h-4 text-fg-3" /></button>
         </div>
         <div className="flex items-center gap-1.5 flex-wrap">
-          {canLog && <button onClick={() => setLogging(true)} className="h-9 px-3 rounded-xl text-white text-body font-extrabold cursor-pointer" style={{ background: "#3b82f6" }}>Log update</button>}
+          {canLog && <button onClick={() => setLogging(true)} className="h-9 px-3 rounded-xl text-on-solid text-body font-extrabold cursor-pointer" style={{ background: "var(--color-solid-blue)" }}>Log update</button>}
           {order.projectId && <button onClick={openProject} className="h-9 px-3 rounded-xl text-ink text-body font-bold cursor-pointer flex items-center gap-1.5" style={G.btn}><FolderKanban className="w-3.5 h-3.5" /> Open project</button>}
           <button onClick={() => copyLink(`/procurement/${order.id}`)} className="h-9 px-3 rounded-xl text-ink text-body font-bold cursor-pointer flex items-center gap-1.5" style={G.btn}><Link2 className="w-3.5 h-3.5" /> Copy link</button>
           {admin && <button onClick={() => setEditing(true)} className="w-9 h-9 rounded-xl flex items-center justify-center cursor-pointer" style={G.btn} aria-label="Edit order"><Pencil className="w-3.5 h-3.5 text-fg-3" /></button>}
@@ -359,7 +359,7 @@ function OrderPanel({ order, admin, navigate, onClose, onChanged, onDeleted, rea
             <dt className="text-fg-3">Carrier</dt><dd className="text-ink">{order.carrier || "—"}</dd>
             <dt className="text-fg-3">Tracking</dt><dd className="text-ink">{order.trackingNumber ? (order.trackingUrl ? <a href={order.trackingUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-blue-400 hover:underline">{order.trackingNumber}<ExternalLink className="w-3 h-3" /></a> : order.trackingNumber) : "—"}</dd>
             <dt className="text-fg-3">Ordered</dt><dd className="text-ink">{fmtDay(order.orderedDate, { year: true })}</dd>
-            <dt className="text-fg-3">Expected</dt><dd style={{ color: "#fff" }}>{fmtDay(order.expectedArrival, { year: true })}</dd>
+            <dt className="text-fg-3">Expected</dt><dd style={{ color: "var(--color-ink)" }}>{fmtDay(order.expectedArrival, { year: true })}</dd>
           </dl>
           {order.notes && <p className="text-fg-3 text-body whitespace-pre-line pt-1">{order.notes}</p>}
         </div>

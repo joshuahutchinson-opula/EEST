@@ -20,6 +20,7 @@ import { clientLabel, clientMatches, fmtDateFull, NEW_PROJECT_PREFILL_KEY, proje
 import type { ClientDetail, ClientSummary, NewProjectPrefill, Page, PipelineType, TutorialStep } from "../../types";
 import { apiErrorText, ClientFormModal } from "./ClientModals";
 import { ClientSites } from "./ClientSites";
+import { themed } from "../../lib/contrast";
 
 type SortKey = "name" | "activity" | "value";
 type DetailTab = "overview" | "projects" | "activity" | "users";
@@ -123,13 +124,13 @@ export function ClientsPage({ navigate }: { navigate: (p: Page) => void }) {
   );
   const s = detail?.summary;
   const cards = s ? [
-    { label: "Active projects", value: String(s.activeProjects), icon: FolderKanban, color: "#8b5cf6" },
+    { label: "Active projects", value: String(s.activeProjects), icon: FolderKanban, color: "var(--color-c-violet-500)" },
     ...(!tech ? [
-      { label: "Won value", value: fmt(s.wonValue ?? 0, true), icon: DollarSign, color: "#10b981" },
-      { label: "Open pipeline", value: fmt(s.openPipeline ?? 0, true), icon: TrendingUp, color: "#3b82f6" },
+      { label: "Won value", value: fmt(s.wonValue ?? 0, true), icon: DollarSign, color: "var(--color-c-emerald-500)" },
+      { label: "Open pipeline", value: fmt(s.openPipeline ?? 0, true), icon: TrendingUp, color: "var(--color-c-blue-500)" },
     ] : []),
-    { label: "Open support tasks", value: String(s.openSupportTasks), icon: LifeBuoy, color: "#f59e0b" },
-    { label: "Installed devices", value: String(s.installedDevices), icon: Cpu, color: "#06b6d4" },
+    { label: "Open support tasks", value: String(s.openSupportTasks), icon: LifeBuoy, color: "var(--color-c-amber-500)" },
+    { label: "Installed devices", value: String(s.installedDevices), icon: Cpu, color: "var(--color-c-cyan-500)" },
   ] : [];
 
   const viewToggle = !tech && (
@@ -163,7 +164,7 @@ export function ClientsPage({ navigate }: { navigate: (p: Page) => void }) {
         <div className="flex items-center justify-between">
           <h1 className="text-ink font-extrabold text-2xl md:text-3xl tracking-tight">Clients</h1>
           <div className="flex items-center gap-2">
-            {!tech && <button onClick={() => setForm("add")} className="flex items-center gap-1 h-8 px-3 rounded-xl text-white text-body font-bold cursor-pointer" style={{ background: "#3b82f6" }}><Plus className="w-3.5 h-3.5" /> Add client</button>}
+            {!tech && <button onClick={() => setForm("add")} className="flex items-center gap-1 h-8 px-3 rounded-xl text-on-solid text-body font-bold cursor-pointer" style={{ background: "var(--color-solid-blue)" }}><Plus className="w-3.5 h-3.5" /> Add client</button>}
             {!tech && (
               <div className="relative">
                 <button onClick={() => setListMenu((o) => !o)} className="flex items-center h-8 px-2 rounded-xl text-fg-2 hover:text-ink cursor-pointer" style={G.btn} aria-label="More"><MoreHorizontal className="w-4 h-4" /></button>
@@ -235,8 +236,8 @@ export function ClientsPage({ navigate }: { navigate: (p: Page) => void }) {
                 )}
               </div>
               <div className="flex items-center gap-2 flex-wrap">
-                {!tech && <button onClick={() => newProject("sales")} className={clsx(btn, "text-white")} style={{ background: "#3b82f6" }}><Briefcase className="w-3.5 h-3.5" /> New deal</button>}
-                <button onClick={() => newProject("project")} className={clsx(btn, "text-ink")} style={tech ? { background: "#3b82f6" } : G.btn}><Plus className="w-3.5 h-3.5" /> New project</button>
+                {!tech && <button onClick={() => newProject("sales")} className={clsx(btn, "text-on-solid")} style={{ background: "var(--color-solid-blue)" }}><Briefcase className="w-3.5 h-3.5" /> New deal</button>}
+                <button onClick={() => newProject("project")} className={clsx(btn, tech ? "text-on-solid" : "text-ink")} style={tech ? { background: "var(--color-solid-blue)" } : G.btn}><Plus className="w-3.5 h-3.5" /> New project</button>
                 {!tech && <button onClick={() => setForm("edit")} className={clsx(btn, "text-ink")} style={G.btn}><Pencil className="w-3.5 h-3.5" /> Edit</button>}
                 {!tech && (
                   <div className="relative">
@@ -256,7 +257,7 @@ export function ClientsPage({ navigate }: { navigate: (p: Page) => void }) {
             <div className={clsx("grid grid-cols-2 gap-2 md:gap-3", tech ? "md:grid-cols-3" : "md:grid-cols-5")}>
               {cards.map((c) => (
                 <div key={c.label} className="rounded-2xl p-3 md:p-4" style={G.card}>
-                  <div className="flex items-center justify-between mb-2"><span className="text-muted text-label font-extrabold uppercase">{c.label}</span><div className="w-6 h-6 rounded-lg flex items-center justify-center" style={{ background: `${c.color}18` }}><c.icon className="w-3 h-3" style={{ color: c.color }} /></div></div>
+                  <div className="flex items-center justify-between mb-2"><span className="text-muted text-label font-extrabold uppercase">{c.label}</span><div className="w-6 h-6 rounded-lg flex items-center justify-center" style={{ background: `color-mix(in srgb, ${c.color} 9.4%, transparent)` }}><c.icon className="w-3 h-3" style={{ color: themed(c.color) }} /></div></div>
                   <p className="text-ink text-xl md:text-2xl font-extrabold">{c.value}</p>
                 </div>
               ))}

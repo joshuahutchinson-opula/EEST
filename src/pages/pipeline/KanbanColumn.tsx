@@ -12,7 +12,7 @@ export function KanbanColumn({ column, projects, totalValue, dragging, isOver, o
       <div className="px-3.5 pt-3.5 pb-3 flex-shrink-0" style={{ borderBottom: "1px solid rgba(var(--ink),0.06)" }}>
         <div className="flex items-center justify-between mb-1">
           <div className="flex items-center gap-2 min-w-0">
-            <div className="w-2 h-2 rounded-full flex-shrink-0" style={{ background: column.color, boxShadow: `0 0 10px ${column.color}88` }} />
+            <div className="w-2 h-2 rounded-full flex-shrink-0" style={{ background: column.color, boxShadow: `0 0 10px color-mix(in srgb, ${column.color} 53.3%, transparent)` }} />
             <span className="text-ink text-body md:text-[14px] font-extrabold truncate leading-tight">{column.label}</span>
           </div>
           <span className="text-muted text-body md:text-[14px] px-1.5 py-0.5 rounded-full font-extrabold" style={{ background: "rgba(var(--ink),0.08)" }}>{projects.length}</span>

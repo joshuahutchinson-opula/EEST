@@ -65,21 +65,21 @@ export function ApprovalDialog({ title, summary, onSubmit, onClose }: { title: s
       <div className="absolute inset-0" style={{ background: "rgba(0,0,0,0.7)", backdropFilter: "blur(8px)" }} />
       <motion.div initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }} onClick={(e) => e.stopPropagation()} className="relative z-10 w-full max-w-[480px] rounded-2xl p-6 space-y-4" style={G.liquidGlass}>
         <div className="flex items-start justify-between gap-3">
-          <div><h3 className="text-white text-[17px] font-extrabold">{title}</h3><p className="text-[#8b949e] text-body mt-0.5">{summary}</p></div>
-          <button onClick={onClose} className="w-8 h-8 rounded-xl flex items-center justify-center hover:bg-white/[0.08] cursor-pointer flex-shrink-0"><X className="w-4 h-4 text-[#8b949e]" /></button>
+          <div><h3 className="text-ink text-[17px] font-extrabold">{title}</h3><p className="text-muted text-body mt-0.5">{summary}</p></div>
+          <button onClick={onClose} className="w-8 h-8 rounded-xl flex items-center justify-center hover:bg-white/[0.08] cursor-pointer flex-shrink-0"><X className="w-4 h-4 text-muted" /></button>
         </div>
-        <label className="block text-[#8b949e] text-meta font-bold">Full name
-          <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Your full name" className="mt-1 w-full h-10 rounded-lg px-3 text-[14px] text-white" style={G.input} />
+        <label className="block text-muted text-meta font-bold">Full name
+          <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Your full name" className="mt-1 w-full h-10 rounded-lg px-3 text-[14px] text-ink" style={G.input} />
         </label>
         <div>
-          <div className="flex items-center justify-between mb-1"><span className="text-[#8b949e] text-meta font-bold">Signature</span><button onClick={clear} className="text-meta text-blue-400 cursor-pointer">Clear</button></div>
+          <div className="flex items-center justify-between mb-1"><span className="text-muted text-meta font-bold">Signature</span><button onClick={clear} className="text-meta text-blue-400 cursor-pointer">Clear</button></div>
           <canvas ref={canvasRef} onPointerDown={start} onPointerMove={move} onPointerUp={() => { drawing.current = false; }} onPointerLeave={() => { drawing.current = false; }} className="w-full h-[150px] rounded-xl touch-none cursor-crosshair" style={{ background: "#f8fafc" }} />
         </div>
-        <label className="flex items-start gap-2 text-[#c9d1d9] text-body"><input type="checkbox" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} className="mt-0.5" /> I approve this on behalf of my organisation, and agree my typed name and signature are my electronic signature.</label>
+        <label className="flex items-start gap-2 text-fg-2 text-body"><input type="checkbox" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} className="mt-0.5" /> I approve this on behalf of my organisation, and agree my typed name and signature are my electronic signature.</label>
         {error && <p className="text-rose-400 text-body">{error}</p>}
         <div className="flex gap-2">
-          <button onClick={onClose} className="flex-1 h-10 rounded-xl text-[#8b949e] text-[14px] font-bold cursor-pointer" style={G.btn}>Cancel</button>
-          <button onClick={submit} disabled={!name.trim() || !hasInk || !agreed || submitting} className="flex-1 h-10 rounded-xl text-white text-[14px] font-extrabold cursor-pointer flex items-center justify-center gap-2 disabled:opacity-50" style={{ background: "#10b981" }}>{submitting && <Loader2 className="w-4 h-4 animate-spin" />}Approve</button>
+          <button onClick={onClose} className="flex-1 h-10 rounded-xl text-muted text-[14px] font-bold cursor-pointer" style={G.btn}>Cancel</button>
+          <button onClick={submit} disabled={!name.trim() || !hasInk || !agreed || submitting} className="flex-1 h-10 rounded-xl text-on-solid text-[14px] font-extrabold cursor-pointer flex items-center justify-center gap-2 disabled:opacity-50" style={{ background: "var(--color-solid-emerald)" }}>{submitting && <Loader2 className="w-4 h-4 animate-spin" />}Approve</button>
         </div>
       </motion.div>
     </div>

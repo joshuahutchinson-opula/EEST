@@ -131,7 +131,7 @@ export function ConstraintForm({ projectId, existing, onClose, onSaved }: {
           <span><span className="text-ink font-bold">Show to client</span><span className="block text-meta text-muted">{tech ? "Only an admin can show a constraint to the client. Yours stays internal until an admin shows it." : "The client sees it in CAMS; a client constraint is emailed to them when shown and 3 days before it's needed."}</span></span>
         </label>
         <div className="flex gap-2 pt-1">
-          <button onClick={save} disabled={saving} className="flex-1 h-10 rounded-xl text-white text-body font-extrabold cursor-pointer disabled:opacity-50" style={{ background: "#3b82f6" }}>{saving ? "Saving…" : existing ? "Save" : "Add constraint"}</button>
+          <button onClick={save} disabled={saving} className="flex-1 h-10 rounded-xl text-on-solid text-body font-extrabold cursor-pointer disabled:opacity-50" style={{ background: "var(--color-solid-blue)" }}>{saving ? "Saving…" : existing ? "Save" : "Add constraint"}</button>
           <button onClick={onClose} className="h-10 px-4 rounded-xl text-fg-2 text-body font-bold cursor-pointer" style={G.btn}>Cancel</button>
         </div>
       </motion.div>
@@ -169,7 +169,7 @@ function ConstraintRow({ c, onChange, onEdit }: { c: ProjectConstraint; onChange
       {(c.files || []).length > 0 && <div className="flex flex-wrap gap-2">{c.files!.map((f) => <a key={f.id} href={f.url} target="_blank" rel="noopener noreferrer" className="text-meta text-blue-300 hover:underline inline-flex items-center gap-1"><Paperclip className="w-3 h-3" /> {f.filename}</a>)}</div>}
       {c.status === "resolved" && c.resolvedBy && <p className="text-meta text-muted">Resolved by {c.resolvedBy}{c.resolvedAt ? ` on ${fmtDay(c.resolvedAt.slice(0, 10))}` : ""}</p>}
       <div className="flex flex-wrap gap-1.5 pt-0.5">
-        {c.status !== "resolved" && <button disabled={busy} onClick={() => act({ status: "resolved" }, "Resolved")} className="h-8 px-2.5 rounded-lg text-meta font-bold text-white flex items-center gap-1 cursor-pointer disabled:opacity-50" style={{ background: "#10b981" }}><CheckCircle2 className="w-3 h-3" /> Resolve</button>}
+        {c.status !== "resolved" && <button disabled={busy} onClick={() => act({ status: "resolved" }, "Resolved")} className="h-8 px-2.5 rounded-lg text-meta font-bold text-on-solid flex items-center gap-1 cursor-pointer disabled:opacity-50" style={{ background: "var(--color-solid-emerald)" }}><CheckCircle2 className="w-3 h-3" /> Resolve</button>}
         {c.status === "resolved" && <button disabled={busy} onClick={() => act({ status: "open" }, "Reopened")} className="h-8 px-2.5 rounded-lg text-meta font-bold text-fg-2 flex items-center gap-1 cursor-pointer disabled:opacity-50" style={G.btn}><RotateCcw className="w-3 h-3" /> Reopen</button>}
         <button disabled={busy} onClick={onEdit} className="h-8 px-2.5 rounded-lg text-meta font-bold text-fg-2 flex items-center gap-1 cursor-pointer disabled:opacity-50" style={G.btn}><Pencil className="w-3 h-3" /> Edit</button>
         {!tech && c.status !== "resolved" && (
@@ -196,7 +196,7 @@ export function ConstraintsPanel({ projectId, onChanged, compact }: { projectId:
       <div className="flex items-center gap-2">
         <AlertTriangle className="w-4 h-4 text-amber-400" />
         <h3 className={clsx("flex-1 text-ink font-extrabold", compact ? "text-body" : "text-[15px] md:text-[16px]")}>Constraints{active.length ? ` · ${active.length} open` : ""}</h3>
-        <button onClick={() => setForm({})} className="h-8 px-2.5 rounded-lg text-meta font-bold text-white flex items-center gap-1 cursor-pointer" style={{ background: "#3b82f6" }}><Plus className="w-3 h-3" /> Add constraint</button>
+        <button onClick={() => setForm({})} className="h-8 px-2.5 rounded-lg text-meta font-bold text-on-solid flex items-center gap-1 cursor-pointer" style={{ background: "var(--color-solid-blue)" }}><Plus className="w-3 h-3" /> Add constraint</button>
       </div>
       {list === null ? <p className="text-meta text-muted">Loading…</p> : list.length === 0 ? (
         <p className="text-meta text-muted">Nothing is blocking this project. Add a constraint when work is waiting on the client, E-Tech or a contractor, e.g. "Manlift required at Main Warehouse".</p>

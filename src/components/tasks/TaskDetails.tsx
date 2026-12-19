@@ -169,7 +169,7 @@ export function TaskDetailsPanel({ projectId, task, plan, subcontractors, onChan
             </select>
             <div className="flex justify-end gap-2">
               <button onClick={() => setCopyMove(null)} className="h-7 px-3 rounded-lg text-meta font-bold cursor-pointer text-fg" style={G.btn}>Cancel</button>
-              <button disabled={copyMove === "move" && !target} onClick={doCopyMove} className="h-7 px-3 rounded-lg text-meta font-extrabold text-white cursor-pointer disabled:opacity-40" style={{ background: "#3b82f6" }}>{copyMove === "copy" ? "Copy" : "Move"}</button>
+              <button disabled={copyMove === "move" && !target} onClick={doCopyMove} className="h-7 px-3 rounded-lg text-meta font-extrabold text-on-solid cursor-pointer disabled:opacity-40" style={{ background: "var(--color-solid-blue)" }}>{copyMove === "copy" ? "Copy" : "Move"}</button>
             </div>
           </div>
         )}
@@ -261,7 +261,7 @@ export function TaskDetailsPanel({ projectId, task, plan, subcontractors, onChan
               <textarea ref={notesRef} autoFocus value={notes} onChange={(e) => setNotes(e.target.value)} rows={5} className="w-full rounded-lg px-2.5 py-2 text-body text-fg focus:outline-none" style={G.input} />
               <div className="flex justify-end gap-2">
                 <button onClick={() => { setNotes(task.description || ""); setEditingNotes(false); }} className="h-7 px-3 rounded-lg text-meta font-bold cursor-pointer text-fg" style={G.btn}>Cancel</button>
-                <button onClick={() => { setEditingNotes(false); if (notes !== (task.description || "")) save({ description: notes }); }} className="h-7 px-3 rounded-lg text-meta font-extrabold text-white cursor-pointer" style={{ background: "#10b981" }}>Save notes</button>
+                <button onClick={() => { setEditingNotes(false); if (notes !== (task.description || "")) save({ description: notes }); }} className="h-7 px-3 rounded-lg text-meta font-extrabold text-on-solid cursor-pointer" style={{ background: "var(--color-solid-emerald)" }}>Save notes</button>
               </div>
             </div>
           ) : (

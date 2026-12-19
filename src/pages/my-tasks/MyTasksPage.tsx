@@ -14,6 +14,7 @@ import { ClosingNotesDialog } from "../../components/tasks/taskPlanUi";
 import type { MyTask, MyTasksData, MyTasksHome as HomeData, Page, PrivateTask, Subcontractor, Task, TaskPlan, TaskPriority, TaskStatus, TutorialStep } from "../../types";
 import { MyTasksHome } from "./MyTasksHome";
 import { type HomeFilter, type Row, filterLabel, hasSide, inFilter } from "./homeUtils";
+import { themed } from "../../lib/contrast";
 
 // My Tasks (EEST-019), for technicians only: every task assigned to them across projects, the tasks
 // they created, and their private tasks (personal to-dos, seen only by them), grouped by due date.
@@ -113,7 +114,7 @@ export function MyTasksPage(_props: { navigate: (p: Page) => void }) {
             {!isPrivate(r) && view === "created" && r.assignees.length > 0 && ` · for ${r.assignees.join(", ")}`}
           </p>
         </div>
-        {(r.priority === "urgent" || r.priority === "high") && <span className="text-meta font-extrabold" style={{ color: pr.color }}>{pr.label}</span>}
+        {(r.priority === "urgent" || r.priority === "high") && <span className="text-meta font-extrabold" style={{ color: themed(pr.color) }}>{pr.label}</span>}
         {r.dueDate && <span className={clsx("text-meta whitespace-nowrap", isOverdue(r) ? "text-rose-400 font-bold" : "text-muted")}>{fmtDay(r.dueDate)}</span>}
       </div>
     );
@@ -139,7 +140,7 @@ export function MyTasksPage(_props: { navigate: (p: Page) => void }) {
         <div className="flex gap-2" data-tour="mt-add">
           <input value={title} onChange={(e) => setTitle(e.target.value)} onKeyDown={(e) => e.key === "Enter" && addPrivate()} placeholder="Add a private to-do, then Enter" className="flex-1 h-9 rounded-lg px-3 text-body text-fg focus:outline-none" style={G.input} />
           <input type="date" value={due} onChange={(e) => setDue(e.target.value)} title="Due date (optional)" className="h-9 rounded-lg px-2 text-meta" style={{ ...G.input, colorScheme: "var(--scheme)", color: "var(--color-fg)" }} />
-          <button onClick={addPrivate} className="h-9 px-3 rounded-lg text-meta font-bold text-white cursor-pointer flex items-center gap-1" style={{ background: "#3b82f6" }}><Plus className="w-3.5 h-3.5" /> Add</button>
+          <button onClick={addPrivate} className="h-9 px-3 rounded-lg text-meta font-bold text-on-solid cursor-pointer flex items-center gap-1" style={{ background: "var(--color-solid-blue)" }}><Plus className="w-3.5 h-3.5" /> Add</button>
         </div>
         {!data ? <div className="space-y-2">{[1, 2, 3].map((i) => <Skeleton key={i} className="h-12 rounded-xl" />)}</div> : (
           <div className="space-y-4" data-tour="mt-groups">
@@ -220,7 +221,7 @@ export function MyTasksPage(_props: { navigate: (p: Page) => void }) {
               setTimeout(() => { if (!undone) API.tasks.delete(pid, t.id).then(load).catch(() => { toast.error("Could not delete"); load(); }); }, 6000);
             }}
             onPlanChange={(plan) => setOpenTask((o) => o && { ...o, plan })} onClose={() => { setOpenTask(null); load(); }} />
-          <button onClick={() => goToProject(openTask.projectId, openTask.task.id)} className="fixed bottom-4 right-4 z-[61] h-8 px-3 rounded-lg text-meta font-bold text-white cursor-pointer flex items-center gap-1" style={{ background: "#3b82f6" }}><ExternalLink className="w-3 h-3" /> Open in the project</button>
+          <button onClick={() => goToProject(openTask.projectId, openTask.task.id)} className="fixed bottom-4 right-4 z-[61] h-8 px-3 rounded-lg text-meta font-bold text-on-solid cursor-pointer flex items-center gap-1" style={{ background: "var(--color-solid-blue)" }}><ExternalLink className="w-3 h-3" /> Open in the project</button>
         </>
       )}
     </div>

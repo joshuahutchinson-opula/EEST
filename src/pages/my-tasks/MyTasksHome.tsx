@@ -120,7 +120,7 @@ export function MyTasksHome({ part, name, mine, rows, home, filter, setFilter, o
                 <p className="text-meta text-muted truncate">{isPrivate(r) ? <span className="inline-flex items-center gap-1"><Lock className="w-2.5 h-2.5" /> Private</span> : pl?.siteName ? `${(r as { projectName: string }).projectName} · ${pl.siteName}` : (r as { projectName: string }).projectName}</p>
               </button>
               {pl?.address && <a href={mapsLink(pl.address)} target="_blank" rel="noopener noreferrer" title={pl.address} className="h-8 px-2.5 rounded-lg text-meta font-bold text-fg-2 hover:text-ink flex items-center gap-1 flex-shrink-0" style={G.btn}><Navigation className="w-3 h-3" /> Directions</a>}
-              <button onClick={() => onComplete(r)} className="h-8 px-2.5 rounded-lg text-meta font-bold text-white flex items-center gap-1 cursor-pointer flex-shrink-0" style={{ background: "#10b981" }}><CheckCircle2 className="w-3 h-3" /> Complete</button>
+              <button onClick={() => onComplete(r)} className="h-8 px-2.5 rounded-lg text-meta font-bold text-on-solid flex items-center gap-1 cursor-pointer flex-shrink-0" style={{ background: "var(--color-solid-emerald)" }}><CheckCircle2 className="w-3 h-3" /> Complete</button>
             </div>
           );
         })}
@@ -217,7 +217,7 @@ export function MyTasksHome({ part, name, mine, rows, home, filter, setFilter, o
               </AppLink>
               <div className="flex gap-1.5">
                 <input value={replies[m.id] || ""} onChange={(e) => setReplies((r) => ({ ...r, [m.id]: e.target.value }))} onKeyDown={(e) => e.key === "Enter" && reply(m)} placeholder="Reply…" className="flex-1 h-8 rounded-lg px-2.5 text-meta text-fg focus:outline-none" style={G.input} />
-                <button disabled={sending === m.id || !(replies[m.id] || "").trim()} onClick={() => reply(m)} className="h-8 px-2.5 rounded-lg text-meta font-bold text-white flex items-center gap-1 cursor-pointer disabled:opacity-50" style={{ background: "#3b82f6" }}><Send className="w-3 h-3" /> Reply</button>
+                <button disabled={sending === m.id || !(replies[m.id] || "").trim()} onClick={() => reply(m)} className="h-8 px-2.5 rounded-lg text-meta font-bold text-on-solid flex items-center gap-1 cursor-pointer disabled:opacity-50" style={{ background: "var(--color-solid-blue)" }}><Send className="w-3 h-3" /> Reply</button>
               </div>
             </div>
           ))}

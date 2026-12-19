@@ -3,6 +3,7 @@ import { clsx } from "clsx";
 import { G, TEAM } from "../lib/constants";
 import { makeFmt } from "../lib/utils";
 import { Skeleton } from "./Skeleton";
+import { solidFill, themed } from "../lib/contrast";
 
 // The dashboards' design system (F36): a 12-column bento grid of fixed-height widgets, KPI tiles
 // with a delta and a sparkline, and one chart theme. Widgets never scroll inside; lists show a
@@ -145,7 +146,7 @@ export function ChancePill({ chance }: { chance: number | null }) {
   const c = chance >= 0.75 ? "#10b981" : chance >= 0.4 ? "#f59e0b" : "#8b949e";
   // The text follows the theme (same colours on Dark); the tint keeps the literal colour.
   const text = c === "#10b981" ? "var(--color-c-emerald-500)" : c === "#f59e0b" ? "var(--color-c-amber-500)" : "var(--color-muted)";
-  return <span className="w-10 text-center flex-shrink-0 text-meta font-bold tabular-nums rounded-full py-px" style={{ color: text, background: `${c}22` }}>{Math.round(chance * 100)}%</span>;
+  return <span className="w-10 text-center flex-shrink-0 text-meta font-bold tabular-nums rounded-full py-px" style={{ color: themed(text), background: `color-mix(in srgb, ${c} 13.3%, transparent)` }}>{Math.round(chance * 100)}%</span>;
 }
 
 export function Avatar({ name, initials, color, highlight }: { name: string; initials?: string; color?: string; highlight?: boolean }) {
@@ -153,8 +154,8 @@ export function Avatar({ name, initials, color, highlight }: { name: string; ini
   const ini = initials || m?.initials || (name ? name.slice(0, 2).toUpperCase() : "–");
   const col = color || m?.color || "var(--color-faint)";
   return (
-    <span title={name || "Unassigned"} className={clsx("w-6 h-6 rounded-full flex items-center justify-center text-[10px] font-extrabold flex-shrink-0", name ? "text-white" : "text-ink", highlight && "ring-2 ring-c-link")}
-      style={{ background: name ? col : "var(--color-line)" }}>{ini}</span>
+    <span title={name || "Unassigned"} className={clsx("w-6 h-6 rounded-full flex items-center justify-center text-[10px] font-extrabold flex-shrink-0", name ? "text-on-solid" : "text-ink", highlight && "ring-2 ring-c-link")}
+      style={{ background: name ? solidFill(col) : "var(--color-line)" }}>{ini}</span>
   );
 }
 

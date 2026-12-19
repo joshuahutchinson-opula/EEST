@@ -59,7 +59,7 @@ export function CamsSyncPanel() {
             <li key={p.id} className="text-meta text-fg-2 flex gap-2"><AlertTriangle className={p.status === "failed" ? "w-3.5 h-3.5 text-rose-400 flex-shrink-0 mt-0.5" : "w-3.5 h-3.5 text-amber-300 flex-shrink-0 mt-0.5"} />
               <span><b className="text-ink">{KIND_LABEL[p.kind] || p.kind} {p.label}</b> · {p.status === "failed" ? "gave up" : "retrying"} after {p.attempts} tr{p.attempts === 1 ? "y" : "ies"}: <span className="text-muted">{p.error}</span></span></li>
           ))}</ul>
-          <button onClick={retry} disabled={busy} className="h-8 px-3 rounded-lg text-white text-meta font-bold cursor-pointer disabled:opacity-50 flex items-center gap-1.5" style={{ background: "#3b82f6" }}>{busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RefreshCw className="w-3.5 h-3.5" />} Retry now</button>
+          <button onClick={retry} disabled={busy} className="h-8 px-3 rounded-lg text-on-solid text-meta font-bold cursor-pointer disabled:opacity-50 flex items-center gap-1.5" style={{ background: "var(--color-solid-blue)" }}>{busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RefreshCw className="w-3.5 h-3.5" />} Retry now</button>
         </>
       )}
     </div>
@@ -153,7 +153,7 @@ export function CamsClientLinksPanel() {
                     <option value="new">Create "{c.camsName}" in Operations Center</option>
                     {data.unlinkedClients.map((x) => <option key={x.id} value={x.id}>{lab(x.code, x.name)}</option>)}
                   </select>
-                  <button onClick={() => value && link(c.camsId, value)} disabled={!value || busy === c.camsId} className="h-8 px-3 rounded-lg text-white text-meta font-bold cursor-pointer disabled:opacity-40" style={{ background: "#10b981" }}>{busy === c.camsId ? "Linking…" : "Confirm"}</button>
+                  <button onClick={() => value && link(c.camsId, value)} disabled={!value || busy === c.camsId} className="h-8 px-3 rounded-lg text-on-solid text-meta font-bold cursor-pointer disabled:opacity-40" style={{ background: "var(--color-solid-emerald)" }}>{busy === c.camsId ? "Linking…" : "Confirm"}</button>
                 </div>
               </div>
             );
@@ -167,7 +167,7 @@ export function CamsClientLinksPanel() {
             <div key={c.camsId} className="flex items-center justify-between gap-3 text-body py-1" style={{ borderTop: "1px solid rgba(var(--ink),0.06)" }}>
               <span className="min-w-0 truncate text-fg-2"><CheckCircle2 className="inline w-3.5 h-3.5 text-emerald-400 mr-1.5 -mt-0.5" /><b className="text-ink">{lab(c.linked!.code, c.linked!.name)}</b> ↔ CAMS {c.camsName}{c.mismatch && <span className="text-amber-300 text-meta ml-2">CAMS doesn't link back: confirm again</span>}</span>
               <div className="flex items-center gap-2 flex-shrink-0">
-                {c.mismatch && <button onClick={() => link(c.camsId, c.linked!.id)} disabled={busy === c.camsId} className="h-7 px-2.5 rounded-lg text-white text-meta font-bold cursor-pointer" style={{ background: "#10b981" }}>Confirm</button>}
+                {c.mismatch && <button onClick={() => link(c.camsId, c.linked!.id)} disabled={busy === c.camsId} className="h-7 px-2.5 rounded-lg text-on-solid text-meta font-bold cursor-pointer" style={{ background: "var(--color-solid-emerald)" }}>Confirm</button>}
                 <button onClick={() => { if (confirm(`Unlink ${c.linked!.name} from CAMS client ${c.camsName}?`)) link(c.camsId, null); }} disabled={busy === c.camsId} className="h-7 px-2.5 rounded-lg text-muted hover:text-ink text-meta font-bold cursor-pointer" style={G.btn}>Unlink</button>
               </div>
             </div>

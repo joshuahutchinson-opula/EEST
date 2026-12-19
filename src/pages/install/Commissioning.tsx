@@ -97,7 +97,7 @@ export function HandAddedDevices({ ctl, projectId, items, onAsBuilt }: { ctl: Co
         <div className="px-4 py-3 flex flex-wrap gap-2" style={{ borderTop: "1px solid rgba(var(--ink),0.04)" }}>
           <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Device name" className="flex-1 min-w-[160px] h-8 rounded-lg px-2 text-body text-ink" style={G.input} />
           <input value={location} onChange={(e) => setLocation(e.target.value)} placeholder="Location" className="flex-1 min-w-[140px] h-8 rounded-lg px-2 text-body text-ink" style={G.input} />
-          <button onClick={async () => { if (!name.trim()) return; if (await ctl.add(projectId, name.trim(), location.trim())) { setName(""); setLocation(""); setAdding(false); } }} className="h-8 px-3 rounded-lg text-white text-body font-extrabold cursor-pointer" style={{ background: "#10b981" }}>Save</button>
+          <button onClick={async () => { if (!name.trim()) return; if (await ctl.add(projectId, name.trim(), location.trim())) { setName(""); setLocation(""); setAdding(false); } }} className="h-8 px-3 rounded-lg text-on-solid text-body font-extrabold cursor-pointer" style={{ background: "var(--color-solid-emerald)" }}>Save</button>
         </div>
       )}
       {items.map((item) => (

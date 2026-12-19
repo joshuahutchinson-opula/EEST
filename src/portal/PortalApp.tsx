@@ -66,7 +66,7 @@ function Shell({ me, onSignOut, children, nav }: { me?: Me | null; onSignOut?: (
           {navEl && <div className="hidden md:block">{navEl}</div>}
           {me && (
             <div className="flex items-center gap-3 min-w-0">
-              <div className="text-right min-w-0"><p className="text-[14px] font-bold truncate">{me.name}</p><p className="text-meta text-slate-500 truncate">{me.company.name}</p></div>
+              <div className="text-right min-w-0"><p className="text-[14px] font-bold truncate">{me.name}</p><p className="text-meta text-slate-600 truncate">{me.company.name}</p></div>
               <button onClick={onSignOut} className="h-9 px-3 rounded-lg text-body font-bold flex items-center gap-1.5 border border-slate-200 hover:bg-slate-50 cursor-pointer" aria-label="Sign out"><LogOut className="w-4 h-4" /><span className="hidden sm:inline">Sign out</span></button>
             </div>
           )}
@@ -74,14 +74,14 @@ function Shell({ me, onSignOut, children, nav }: { me?: Me | null; onSignOut?: (
         {navEl && <div className="md:hidden px-3 pb-2 overflow-x-auto">{navEl}</div>}
       </header>
       <main className={`flex-1 w-full ${wide} mx-auto px-4 py-6`}>{children}</main>
-      <footer className="text-center text-meta text-slate-500 py-5">Operations Center by E-Tech Systems</footer>
+      <footer className="text-center text-meta text-slate-600 py-5">Operations Center by E-Tech Systems</footer>
     </div>
   );
 }
 
 const Card = ({ children, className = "" }: { children: React.ReactNode; className?: string }) => <div className={`bg-white rounded-2xl border border-slate-200 p-5 ${className}`}>{children}</div>;
 const H2 = ({ icon: Icon, children }: { icon: typeof FileText; children: React.ReactNode }) => <h2 className="flex items-center gap-2 text-[16px] font-extrabold mb-3" style={{ color: NAVY }}><Icon className="w-4 h-4" />{children}</h2>;
-const Empty = ({ children }: { children: React.ReactNode }) => <p className="text-[14px] text-slate-500">{children}</p>;
+const Empty = ({ children }: { children: React.ReactNode }) => <p className="text-[14px] text-slate-600">{children}</p>;
 const Bar = ({ pct }: { pct: number }) => <div className="h-2 rounded-full bg-slate-100 overflow-hidden"><div className="h-full rounded-full transition-all" style={{ width: `${pct}%`, background: BLUE }} /></div>;
 const fmtWhen = (d: string | null | undefined) => (d ? new Date(d).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) : "");
 // EEST-028: the dates the company is on site (plain days, so read as local days).
@@ -99,7 +99,7 @@ function TeamCard({ team }: { team: TeamContact[] }) {
         {team.map((t) => (
           <div key={t.role} className="flex items-center gap-3 rounded-xl border border-slate-100 p-3">
             <div className="w-11 h-11 rounded-full flex items-center justify-center text-white font-extrabold text-[14px] shrink-0" style={{ background: t.color }}>{t.initials}</div>
-            <div className="min-w-0 flex-1"><p className="font-bold text-[15px]">{t.name}</p><p className="text-meta text-slate-500">{t.role}</p></div>
+            <div className="min-w-0 flex-1"><p className="font-bold text-[15px]">{t.name}</p><p className="text-meta text-slate-600">{t.role}</p></div>
             <div className="flex gap-1.5">
               {t.email && <a href={`mailto:${t.email}`} className="h-9 px-2.5 rounded-lg text-meta font-bold flex items-center gap-1 text-white" style={{ background: BLUE }}><Mail className="w-3.5 h-3.5" /> Email</a>}
               {t.phone && <a href={`tel:${t.phone.replace(/[^\d+]/g, "")}`} className="h-9 px-2.5 rounded-lg text-meta font-bold flex items-center gap-1 border border-slate-200"><Phone className="w-3.5 h-3.5" /> Call</a>}
@@ -145,13 +145,13 @@ function Login({ onSignedIn }: { onSignedIn: () => void }) {
         <Card className="p-7">
           <img src={logoImg} alt="E-Tech Systems" className="h-14 object-contain mb-5" />
           <h1 className="text-[22px] font-extrabold mb-1" style={{ color: NAVY }}>Sign in to the E-Tech portal</h1>
-          <p className="text-[14px] text-slate-500 mb-5">Follow your projects with E-Tech Systems. We'll email you a 6-digit code; no password needed.</p>
+          <p className="text-[14px] text-slate-600 mb-5">Follow your projects with E-Tech Systems. We'll email you a 6-digit code; no password needed.</p>
           {moved ? (
             <div className="space-y-3">
               <p className="text-[16px] font-extrabold" style={{ color: NAVY }}>Your project portal has moved to CAMS</p>
               <p className="text-[14px] text-slate-600">Follow your projects, approve change orders and raise service requests in CAMS, E-Tech's client portal.</p>
               <a href={moved} className="w-full h-12 rounded-xl text-white font-extrabold text-[15px] flex items-center justify-center" style={{ background: BLUE }}>Open CAMS</a>
-              <button type="button" onClick={() => { sessionStorage.removeItem(MOVED_KEY); setMoved(null); }} className="w-full text-body text-slate-500 cursor-pointer">Contractor? Sign in with another email</button>
+              <button type="button" onClick={() => { sessionStorage.removeItem(MOVED_KEY); setMoved(null); }} className="w-full text-body text-slate-600 cursor-pointer">Contractor? Sign in with another email</button>
             </div>
           ) : step === "email" ? (
             <form onSubmit={send} className="space-y-3">
@@ -163,9 +163,9 @@ function Login({ onSignedIn }: { onSignedIn: () => void }) {
               <p className="text-[14px] rounded-lg p-3 bg-sky-50 text-sky-900">{note}</p>
               <label className="block text-body font-bold text-slate-600">6-digit code<input inputMode="numeric" autoComplete="one-time-code" autoFocus maxLength={6} value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))} className={`${input} mt-1 tracking-[0.5em] text-center text-[22px] font-bold`} /></label>
               <label className="flex items-center gap-2 text-[14px] text-slate-700 cursor-pointer"><input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} className="w-5 h-5 cursor-pointer" style={{ accentColor: BLUE }} /> Keep me signed in on this device</label>
-              <p className="text-meta text-slate-500 -mt-1">{remember ? "You'll stay signed in for 30 days. Untick on a shared computer." : "You'll be signed out when you close the browser."}</p>
+              <p className="text-meta text-slate-600 -mt-1">{remember ? "You'll stay signed in for 30 days. Untick on a shared computer." : "You'll be signed out when you close the browser."}</p>
               <button disabled={busy || code.length !== 6} className="w-full h-12 rounded-xl text-white font-extrabold text-[15px] cursor-pointer disabled:opacity-60" style={{ background: BLUE }}>{busy ? "Checking…" : "Sign in"}</button>
-              <div className="flex justify-between text-body"><button type="button" onClick={() => { setStep("email"); setCode(""); }} className="text-slate-500 cursor-pointer">Use another email</button><button type="button" disabled={busy} onClick={() => send()} className="font-bold cursor-pointer" style={{ color: BLUE }}>Send a new code</button></div>
+              <div className="flex justify-between text-body"><button type="button" onClick={() => { setStep("email"); setCode(""); }} className="text-slate-600 cursor-pointer">Use another email</button><button type="button" disabled={busy} onClick={() => send()} className="font-bold cursor-pointer" style={{ color: BLUE }}>Send a new code</button></div>
             </form>
           )}
         </Card>
@@ -200,8 +200,8 @@ function ClientHome() {
         <div className="grid sm:grid-cols-2 gap-3">
           {projects.map((p) => (
             <button key={p.id} onClick={() => setOpen(p.id)} className="text-left bg-white rounded-2xl border border-slate-200 p-5 hover:border-sky-400 cursor-pointer">
-              <div className="flex items-start justify-between gap-2"><p className="font-extrabold text-[16px]">{p.name}</p><ChevronRight className="w-5 h-5 text-slate-400 shrink-0" /></div>
-              {p.location && <p className="text-body text-slate-500 flex items-center gap-1 mt-0.5"><MapPin className="w-3.5 h-3.5" />{p.location}</p>}
+              <div className="flex items-start justify-between gap-2"><p className="font-extrabold text-[16px]">{p.name}</p><ChevronRight className="w-5 h-5 text-slate-500 shrink-0" /></div>
+              {p.location && <p className="text-body text-slate-600 flex items-center gap-1 mt-0.5"><MapPin className="w-3.5 h-3.5" />{p.location}</p>}
               <p className="text-body font-bold mt-3 mb-1.5" style={{ color: BLUE }}>{STAGE_LABEL[p.stage] ?? p.stage}{p.stage !== "support" && ` · ${p.percent}%`}</p>
               {p.stage !== "support" && <Bar pct={p.percent} />}
             </button>
@@ -235,18 +235,18 @@ function ClientProjectView({ id, onBack }: { id: string; onBack: () => void }) {
       <button onClick={onBack} className="flex items-center gap-1 text-[14px] font-bold cursor-pointer" style={{ color: BLUE }}><ArrowLeft className="w-4 h-4" /> All projects</button>
       <Card>
         <h1 className="text-[22px] font-extrabold" style={{ color: NAVY }}>{p.name}</h1>
-        {p.location && <p className="text-[14px] text-slate-500 flex items-center gap-1"><MapPin className="w-4 h-4" />{p.location}</p>}
+        {p.location && <p className="text-[14px] text-slate-600 flex items-center gap-1"><MapPin className="w-4 h-4" />{p.location}</p>}
         {p.summary && <p className="text-[14px] mt-2">{p.summary}</p>}
-        <div className="flex items-center gap-3 mt-4"><span className="px-3 h-7 rounded-full text-body font-bold flex items-center text-white" style={{ background: BLUE }}>{STAGE_LABEL[p.stage] ?? p.stage}</span>{p.dueDate && <span className="text-body text-slate-500">Target {fmtWhen(p.dueDate)}</span>}</div>
+        <div className="flex items-center gap-3 mt-4"><span className="px-3 h-7 rounded-full text-body font-bold flex items-center text-white" style={{ background: BLUE }}>{STAGE_LABEL[p.stage] ?? p.stage}</span>{p.dueDate && <span className="text-body text-slate-600">Target {fmtWhen(p.dueDate)}</span>}</div>
         {p.stage !== "support" && pr && (
           <div className="mt-4">
             <div className="flex justify-between text-body font-bold mb-1"><span>Progress</span><span>{pr.percent}%</span></div>
             <Bar pct={pr.percent} />
             {pr.zones.length > 0 && (
-              <table className="w-full text-[14px] mt-4"><thead><tr className="text-left text-slate-500 text-meta"><th className="py-1 font-bold">Area</th><th className="font-bold">Devices</th><th className="font-bold">Installed</th><th className="font-bold">Commissioned</th></tr></thead>
+              <table className="w-full text-[14px] mt-4"><thead><tr className="text-left text-slate-600 text-meta"><th className="py-1 font-bold">Area</th><th className="font-bold">Devices</th><th className="font-bold">Installed</th><th className="font-bold">Commissioned</th></tr></thead>
                 <tbody>{pr.zones.map((z) => <tr key={z.name} className="border-t border-slate-100"><td className="py-2 font-bold">{z.name}</td><td>{z.devices}</td><td>{z.installed}</td><td>{z.commissioned}</td></tr>)}</tbody></table>
             )}
-            <p className="text-meta text-slate-400 mt-2">Updates every 30 seconds.</p>
+            <p className="text-meta text-slate-500 mt-2">Updates every 30 seconds.</p>
           </div>
         )}
       </Card>
@@ -255,7 +255,7 @@ function ClientProjectView({ id, onBack }: { id: string; onBack: () => void }) {
         <Card>
           <H2 icon={Wrench}>Support requests</H2>
           {p.supportTasks.length === 0 ? <Empty>No support requests.</Empty> : (
-            <ul className="divide-y divide-slate-100">{p.supportTasks.map((t) => <li key={t.id} className="py-2.5 flex items-center justify-between gap-3"><div><p className="font-bold text-[14px]">{t.title}</p><p className="text-meta text-slate-500">Opened {fmtWhen(t.createdAt)}{t.requestedBy && ` by ${t.requestedBy}`}{t.completedAt && ` · closed ${fmtWhen(t.completedAt)}`}</p></div><span className={`text-meta font-bold px-2.5 h-6 rounded-full flex items-center ${t.status === "complete" ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-700"}`}>{TASK_LABEL[t.status] ?? t.status}</span></li>)}</ul>
+            <ul className="divide-y divide-slate-100">{p.supportTasks.map((t) => <li key={t.id} className="py-2.5 flex items-center justify-between gap-3"><div><p className="font-bold text-[14px]">{t.title}</p><p className="text-meta text-slate-600">Opened {fmtWhen(t.createdAt)}{t.requestedBy && ` by ${t.requestedBy}`}{t.completedAt && ` · closed ${fmtWhen(t.completedAt)}`}</p></div><span className={`text-meta font-bold px-2.5 h-6 rounded-full flex items-center ${t.status === "complete" ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-700"}`}>{TASK_LABEL[t.status] ?? t.status}</span></li>)}</ul>
           )}
         </Card>
       )}
@@ -266,7 +266,7 @@ function ClientProjectView({ id, onBack }: { id: string; onBack: () => void }) {
             <li key={co.id} className="rounded-xl border border-slate-100 p-4">
               <div className="flex items-start justify-between gap-3"><p className="font-bold text-[15px]">{co.title}</p><span className={`text-meta font-bold px-2.5 h-6 rounded-full flex items-center shrink-0 ${co.status === "approved" ? "bg-emerald-50 text-emerald-700" : co.status === "rejected" ? "bg-rose-50 text-rose-700" : "bg-sky-50 text-sky-700"}`}>{co.status === "submitted" ? "Waiting for you" : co.status === "rejected" ? "Declined" : "Approved"}</span></div>
               {co.description && <p className="text-[14px] text-slate-600 mt-1">{co.description}</p>}
-              {co.status !== "submitted" && <p className="text-meta text-slate-500 mt-1">{co.signerName ? `Approved by ${co.signerName}` : co.status === "rejected" ? "Declined" : "Decided"}{co.decidedAt && ` · ${fmtWhen(co.decidedAt)}`}{co.note && ` · ${co.note}`}</p>}
+              {co.status !== "submitted" && <p className="text-meta text-slate-600 mt-1">{co.signerName ? `Approved by ${co.signerName}` : co.status === "rejected" ? "Declined" : "Decided"}{co.decidedAt && ` · ${fmtWhen(co.decidedAt)}`}{co.note && ` · ${co.note}`}</p>}
               {co.status === "submitted" && <div className="flex gap-2 mt-3"><button onClick={() => setApproving(co)} className="h-9 px-4 rounded-lg text-white text-body font-bold cursor-pointer" style={{ background: "#10b981" }}>Approve</button><button onClick={() => decline(co)} className="h-9 px-4 rounded-lg text-body font-bold border border-slate-200 cursor-pointer">Decline</button></div>}
             </li>
           ))}</ul>
@@ -279,19 +279,19 @@ function ClientProjectView({ id, onBack }: { id: string; onBack: () => void }) {
             <li key={o.id} className="rounded-xl border border-slate-100 p-4">
               <div className="flex items-center justify-between gap-3 flex-wrap"><p className="font-bold text-[14px]">{o.items.map((i) => `${i.quantity} × ${i.description}`).join(", ")}</p>
                 <span className="text-meta font-bold flex items-center gap-1" style={{ color: o.late ? "#e11d48" : BLUE }}>{o.late && <AlertTriangle className="w-3.5 h-3.5" />}{o.stageLabel}{o.expectedArrival && ` · expected ${fmtDay(o.expectedArrival, { year: true })}`}{o.late && " · delayed"}</span></div>
-              <ol className="flex flex-wrap gap-x-4 gap-y-1 mt-2 text-meta text-slate-500">{o.events.map((e, i) => <li key={i}>{PO_LABEL[e.stage] ?? e.stage} {fmtWhen(e.occurredAt)}</li>)}</ol>
+              <ol className="flex flex-wrap gap-x-4 gap-y-1 mt-2 text-meta text-slate-600">{o.events.map((e, i) => <li key={i}>{PO_LABEL[e.stage] ?? e.stage} {fmtWhen(e.occurredAt)}</li>)}</ol>
             </li>
           ))}</ul>
         </Card>
       )}
       <Card>
         <H2 icon={FileText}>Documents</H2>
-        {p.documents.length === 0 ? <Empty>No documents shared yet.</Empty> : <ul className="divide-y divide-slate-100">{p.documents.map((d) => <li key={d.id} className="py-2.5 flex items-center justify-between gap-3"><a href={fileHref(d.fileUrl)} target="_blank" rel="noreferrer" className="font-bold text-[14px] hover:underline" style={{ color: BLUE }}>{d.filename}</a><span className="text-meta text-slate-500">{fmtWhen(d.createdAt)}</span></li>)}</ul>}
+        {p.documents.length === 0 ? <Empty>No documents shared yet.</Empty> : <ul className="divide-y divide-slate-100">{p.documents.map((d) => <li key={d.id} className="py-2.5 flex items-center justify-between gap-3"><a href={fileHref(d.fileUrl)} target="_blank" rel="noreferrer" className="font-bold text-[14px] hover:underline" style={{ color: BLUE }}>{d.filename}</a><span className="text-meta text-slate-600">{fmtWhen(d.createdAt)}</span></li>)}</ul>}
       </Card>
       {p.photos.length > 0 && (
         <Card>
           <H2 icon={Camera}>Install photos</H2>
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">{p.photos.map((ph, i) => <a key={i} href={fileHref(ph.url)} target="_blank" rel="noreferrer" className="block"><img src={fileHref(ph.url)} alt={ph.device} className="w-full aspect-square object-cover rounded-lg bg-slate-100" /><p className="text-meta text-slate-500 mt-1 truncate">{ph.zone} · {ph.device}</p></a>)}</div>
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">{p.photos.map((ph, i) => <a key={i} href={fileHref(ph.url)} target="_blank" rel="noreferrer" className="block"><img src={fileHref(ph.url)} alt={ph.device} className="w-full aspect-square object-cover rounded-lg bg-slate-100" /><p className="text-meta text-slate-600 mt-1 truncate">{ph.zone} · {ph.device}</p></a>)}</div>
         </Card>
       )}
     </div>
@@ -333,7 +333,7 @@ function Stat({ label, value, warn }: { label: string; value: number; warn?: boo
   return (
     <div className={`rounded-2xl border p-3 sm:p-4 ${hot ? "bg-rose-50 border-rose-200" : "bg-white border-slate-200"}`}>
       <p className="text-[26px] sm:text-[30px] font-extrabold leading-none" style={{ color: hot ? "#e11d48" : NAVY }}>{value}</p>
-      <p className="text-meta sm:text-body font-bold text-slate-500 mt-1.5">{label}</p>
+      <p className="text-meta sm:text-body font-bold text-slate-600 mt-1.5">{label}</p>
     </div>
   );
 }
@@ -364,11 +364,11 @@ function YourTeam({ me }: { me: Me }) {
   return (
     <Card>
       <H2 icon={Users}>Your team at {me.company.name}</H2>
-      <p className="text-body text-slate-500 mb-3">You're the main contact, so you choose who from your company can sign in. Each person gets an email invite.</p>
+      <p className="text-body text-slate-600 mb-3">You're the main contact, so you choose who from your company can sign in. Each person gets an email invite.</p>
       {people === null ? <Empty>Loading…</Empty> : (
         <ul className="divide-y divide-slate-100 mb-4">{people.map((m) => (
           <li key={m.id} className="py-2.5 flex items-center justify-between gap-3">
-            <div className="min-w-0"><p className="font-bold text-[15px] truncate">{m.name || m.email}{m.isMainContact && <span className="ml-2 text-meta font-bold text-sky-700">Main contact</span>}</p><p className="text-meta text-slate-500 truncate">{m.email} · {m.lastLogin ? `last signed in ${fmtWhen(m.lastLogin)}` : "not signed in yet"}</p></div>
+            <div className="min-w-0"><p className="font-bold text-[15px] truncate">{m.name || m.email}{m.isMainContact && <span className="ml-2 text-meta font-bold text-sky-700">Main contact</span>}</p><p className="text-meta text-slate-600 truncate">{m.email} · {m.lastLogin ? `last signed in ${fmtWhen(m.lastLogin)}` : "not signed in yet"}</p></div>
             {!m.isMainContact && m.email !== me.email && <button onClick={() => remove(m)} className="h-10 px-3 rounded-lg text-body font-bold border border-slate-200 flex items-center gap-1 cursor-pointer shrink-0"><X className="w-4 h-4" /> Remove</button>}
           </li>
         ))}</ul>
@@ -407,14 +407,14 @@ function FirstVisit({ me, onDone }: { me: Me; onDone: () => void }) {
     <div className="max-w-xl mx-auto">
       <Card className="p-6 md:p-7">
         <h1 className="text-[22px] font-extrabold" style={{ color: NAVY }}>Welcome to the E-Tech contractor portal</h1>
-        <p className="text-[14px] text-slate-500 mb-5">You're signed in for {me.company.name}.</p>
+        <p className="text-[14px] text-slate-600 mb-5">You're signed in for {me.company.name}.</p>
         <form onSubmit={done} className="space-y-4">
           <label className="block text-body font-bold text-slate-600">Your name<input required value={name} onChange={(e) => setName(e.target.value)} className={field} autoComplete="name" /></label>
-          <label className="block text-body font-bold text-slate-600">Mobile number <span className="font-normal text-slate-500">(optional)</span><input type="tel" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="+1 876 …" className={field} autoComplete="tel" />
-            <span className="block text-meta font-normal text-slate-500 mt-1">So E-Tech can reach you on site. Clients and other contractors never see it.</span></label>
+          <label className="block text-body font-bold text-slate-600">Mobile number <span className="font-normal text-slate-600">(optional)</span><input type="tel" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="+1 876 …" className={field} autoComplete="tel" />
+            <span className="block text-meta font-normal text-slate-600 mt-1">So E-Tech can reach you on site. Clients and other contractors never see it.</span></label>
           <ul className="space-y-3 pt-1">
             {tips.map((t) => (
-              <li key={t.title} className="flex gap-3"><span className="w-10 h-10 rounded-full flex items-center justify-center shrink-0 bg-sky-50 text-sky-700"><t.icon className="w-5 h-5" /></span><span><span className="block font-bold text-[15px]">{t.title}</span><span className="block text-body text-slate-500">{t.text}</span></span></li>
+              <li key={t.title} className="flex gap-3"><span className="w-10 h-10 rounded-full flex items-center justify-center shrink-0 bg-sky-50 text-sky-700"><t.icon className="w-5 h-5" /></span><span><span className="block font-bold text-[15px]">{t.title}</span><span className="block text-body text-slate-600">{t.text}</span></span></li>
             ))}
           </ul>
           <button disabled={busy || !name.trim()} className={`${bigBtn} w-full text-white`} style={{ background: BLUE }}>{busy ? "Saving…" : "Go to my projects"}</button>
@@ -446,11 +446,11 @@ function ContractorHome({ me, onOpen, go }: { me: Me; onOpen: OpenProject; go: (
   return (
     <div className="space-y-5">
       <div>
-        <p className="text-[14px] text-slate-500">{greeting()}, {data.name.split(" ")[0]}</p>
+        <p className="text-[14px] text-slate-600">{greeting()}, {data.name.split(" ")[0]}</p>
         <h1 className="text-[24px] font-extrabold" style={{ color: NAVY }}>{data.company}</h1>
       </div>
       <section aria-label="This week">
-        <p className="text-label font-bold uppercase tracking-wider text-slate-500 mb-2">This week</p>
+        <p className="text-label font-bold uppercase tracking-wider text-slate-600 mb-2">This week</p>
         <div className="grid grid-cols-3 gap-2 sm:gap-3">
           <Stat label="Devices to install" value={data.week.devicesToInstall} />
           <Stat label="Tasks due this week" value={data.week.tasksDueThisWeek} />
@@ -468,9 +468,9 @@ function ContractorHome({ me, onOpen, go }: { me: Me; onOpen: OpenProject; go: (
                     <span className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 ${n.kind === "paperwork" ? "bg-sky-50 text-sky-700" : n.overdue ? "bg-rose-50 text-rose-600" : "bg-amber-50 text-amber-700"}`}>{n.kind === "paperwork" ? <FileUp className="w-4 h-4" /> : <CalendarClock className="w-4 h-4" />}</span>
                     <span className="min-w-0 flex-1">
                       <span className="block font-bold text-[15px]">{n.kind === "paperwork" ? `E-Tech needs: ${n.title}` : n.title}</span>
-                      <span className="block text-meta text-slate-500">{n.projectName} · {n.kind === "paperwork" ? `asked ${fmtWhen(n.requestedAt)}${n.note ? ` · ${n.note}` : ""}` : n.overdue ? <span className="font-bold text-rose-600">Overdue · was due {fmtWhen(n.dueDate)}</span> : "Due today"}</span>
+                      <span className="block text-meta text-slate-600">{n.projectName} · {n.kind === "paperwork" ? `asked ${fmtWhen(n.requestedAt)}${n.note ? ` · ${n.note}` : ""}` : n.overdue ? <span className="font-bold text-rose-600">Overdue · was due {fmtWhen(n.dueDate)}</span> : "Due today"}</span>
                     </span>
-                    <ChevronRight className="w-5 h-5 text-slate-400 shrink-0" />
+                    <ChevronRight className="w-5 h-5 text-slate-500 shrink-0" />
                   </button>
                 </li>
               ))}</ul>
@@ -480,7 +480,7 @@ function ContractorHome({ me, onOpen, go }: { me: Me; onOpen: OpenProject; go: (
             <div className="flex items-center justify-between"><H2 icon={CalendarClock}>Later this week</H2>{more("All tasks", "tasks")}</div>
             {(data.thisWeek ?? []).length === 0 ? <Empty>Nothing else is due this week.</Empty> : (
               <ul className="divide-y divide-slate-100">{data.thisWeek!.map((t) => (
-                <li key={t.id}><button onClick={() => onOpen({ id: t.projectId, tab: "tasks" })} className="w-full text-left py-2.5 flex items-center gap-3 cursor-pointer"><span className="min-w-0 flex-1"><span className="block font-bold text-[15px]">{t.title}</span><span className="block text-meta text-slate-500">{t.projectName} · due {dueText(t.dueDate)}</span></span><ChevronRight className="w-5 h-5 text-slate-400 shrink-0" /></button></li>
+                <li key={t.id}><button onClick={() => onOpen({ id: t.projectId, tab: "tasks" })} className="w-full text-left py-2.5 flex items-center gap-3 cursor-pointer"><span className="min-w-0 flex-1"><span className="block font-bold text-[15px]">{t.title}</span><span className="block text-meta text-slate-600">{t.projectName} · due {dueText(t.dueDate)}</span></span><ChevronRight className="w-5 h-5 text-slate-500 shrink-0" /></button></li>
               ))}</ul>
             )}
           </Card>
@@ -488,23 +488,23 @@ function ContractorHome({ me, onOpen, go }: { me: Me; onOpen: OpenProject; go: (
             <div className="flex items-center justify-between"><H2 icon={FileText}>Paperwork</H2>{more("All paperwork", "paperwork")}</div>
             {(data.recentPaperwork ?? []).length === 0 ? <Empty>Nothing uploaded yet. Upload certificates, test sheets and photos from a project.</Empty> : (
               <ul className="divide-y divide-slate-100">{data.recentPaperwork!.map((d) => (
-                <li key={d.id} className="py-2.5 flex items-center gap-3"><FileText className="w-4 h-4 text-slate-400 shrink-0" /><span className="min-w-0 flex-1"><a href={fileHref(d.fileUrl)} target="_blank" rel="noreferrer" className="block font-bold text-[15px] truncate hover:underline">{d.filename}</a><span className="block text-meta text-slate-500">{d.projectName} · {fmtWhen(d.createdAt)}</span></span></li>
+                <li key={d.id} className="py-2.5 flex items-center gap-3"><FileText className="w-4 h-4 text-slate-500 shrink-0" /><span className="min-w-0 flex-1"><a href={fileHref(d.fileUrl)} target="_blank" rel="noreferrer" className="block font-bold text-[15px] truncate hover:underline">{d.filename}</a><span className="block text-meta text-slate-600">{d.projectName} · {fmtWhen(d.createdAt)}</span></span></li>
               ))}</ul>
             )}
           </Card>
         </div>
         <section className="lg:order-1">
-          <p className="text-label font-bold uppercase tracking-wider text-slate-500 mb-2">Your projects</p>
+          <p className="text-label font-bold uppercase tracking-wider text-slate-600 mb-2">Your projects</p>
           {data.projects.length === 0 ? <Card><Empty>You aren't assigned to any active projects.</Empty></Card> : (
             <div className="grid sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2 gap-3">{data.projects.map((p) => {
               const pct = p.devices ? Math.round((p.installed / p.devices) * 100) : 0;
               return (
                 <button key={p.id} onClick={() => onOpen({ id: p.id, tab: "devices" })} className="text-left bg-white rounded-2xl border border-slate-200 p-5 hover:border-sky-400 cursor-pointer">
-                  <div className="flex items-start justify-between gap-2"><p className="font-extrabold text-[16px]">{p.name}</p><ChevronRight className="w-5 h-5 text-slate-400 shrink-0" /></div>
-                  {p.site && <p className="text-body text-slate-500 flex items-center gap-1 mt-0.5"><MapPin className="w-3.5 h-3.5" />{p.site}</p>}
-                  <p className="text-body mt-2"><span className="font-bold" style={{ color: BLUE }}>{STAGE_LABEL[p.stage] ?? p.stage}</span>{p.dueDate && <span className="text-slate-500"> · due {fmtWhen(p.dueDate)}</span>}</p>
+                  <div className="flex items-start justify-between gap-2"><p className="font-extrabold text-[16px]">{p.name}</p><ChevronRight className="w-5 h-5 text-slate-500 shrink-0" /></div>
+                  {p.site && <p className="text-body text-slate-600 flex items-center gap-1 mt-0.5"><MapPin className="w-3.5 h-3.5" />{p.site}</p>}
+                  <p className="text-body mt-2"><span className="font-bold" style={{ color: BLUE }}>{STAGE_LABEL[p.stage] ?? p.stage}</span>{p.dueDate && <span className="text-slate-600"> · due {fmtWhen(p.dueDate)}</span>}</p>
                   {onSiteText(p.onSiteStart, p.onSiteFinish) && <p className="text-body text-slate-600 mt-1 flex items-center gap-1"><CalendarClock className="w-3.5 h-3.5" />{onSiteText(p.onSiteStart, p.onSiteFinish)}</p>}
-                  {p.devices > 0 ? <><p className="text-body font-bold mt-3 mb-1.5">{p.installed} of {p.devices} of your devices installed</p><Bar pct={pct} /></> : <p className="text-body text-slate-500 mt-3">No devices assigned to you here</p>}
+                  {p.devices > 0 ? <><p className="text-body font-bold mt-3 mb-1.5">{p.installed} of {p.devices} of your devices installed</p><Bar pct={pct} /></> : <p className="text-body text-slate-600 mt-3">No devices assigned to you here</p>}
                 </button>
               );
             })}</div>
@@ -551,15 +551,15 @@ function ContractorTasks({ onOpen }: { onOpen: OpenProject }) {
       <h1 className="text-[24px] font-extrabold" style={{ color: NAVY }}>My Tasks</h1>
       {tasks.length === 0 ? <Card><Empty>No tasks are assigned to you.</Empty></Card> : groups.filter((g) => g.items.length).map((g) => (
         <Card key={g.label}>
-          <h2 className={`text-[15px] font-extrabold mb-2 ${g.warn ? "text-rose-600" : ""}`} style={g.warn ? undefined : { color: NAVY }}>{g.label} <span className="text-slate-400 font-bold">{g.items.length}</span></h2>
+          <h2 className={`text-[15px] font-extrabold mb-2 ${g.warn ? "text-rose-600" : ""}`} style={g.warn ? undefined : { color: NAVY }}>{g.label} <span className="text-slate-500 font-bold">{g.items.length}</span></h2>
           <ul className="divide-y divide-slate-100">{g.items.map((t) => {
             const done = t.status === "complete";
             return (
               <li key={t.id} className="py-2.5 flex items-center gap-3">
                 <button disabled={busy === t.id} onClick={() => setStatus(t, done ? "todo" : "complete")} aria-label={done ? `Undo ${t.title}` : `Mark ${t.title} done`} className={`w-11 h-11 rounded-full border-2 flex items-center justify-center shrink-0 cursor-pointer disabled:opacity-50 ${done ? "bg-emerald-500 border-emerald-500 text-white" : "border-slate-300 text-transparent hover:text-slate-300"}`}><CheckCircle2 className="w-5 h-5" /></button>
                 <span className="min-w-0 flex-1">
-                  <span className={`block font-bold text-[15px] ${done ? "line-through text-slate-400" : ""}`}>{t.title}</span>
-                  <span className="block text-meta text-slate-500"><button onClick={() => onOpen({ id: t.projectId, tab: "tasks" })} className="hover:underline cursor-pointer" style={{ color: BLUE }}>{t.projectName}</button>{t.dueDate && <> · {t.overdue ? <span className="font-bold text-rose-600">was due {dueText(t.dueDate)}</span> : `due ${dueText(t.dueDate)}`}</>}</span>
+                  <span className={`block font-bold text-[15px] ${done ? "line-through text-slate-500" : ""}`}>{t.title}</span>
+                  <span className="block text-meta text-slate-600"><button onClick={() => onOpen({ id: t.projectId, tab: "tasks" })} className="hover:underline cursor-pointer" style={{ color: BLUE }}>{t.projectName}</button>{t.dueDate && <> · {t.overdue ? <span className="font-bold text-rose-600">was due {dueText(t.dueDate)}</span> : `due ${dueText(t.dueDate)}`}</>}</span>
                 </span>
               </li>
             );
@@ -584,7 +584,7 @@ function ContractorPaperwork({ onOpen }: { onOpen: OpenProject }) {
         {data.requests.length === 0 ? <Empty>E-Tech isn't waiting on any paperwork from you.</Empty> : (
           <ul className="divide-y divide-slate-100">{data.requests.map((r) => (
             <li key={r.id} className="py-2.5 flex items-center gap-3">
-              <span className="min-w-0 flex-1"><span className="block font-bold text-[15px]">{r.title}</span><span className="block text-meta text-slate-500">{r.projectName} · asked {fmtWhen(r.requestedAt)}{r.note ? ` · ${r.note}` : ""}</span></span>
+              <span className="min-w-0 flex-1"><span className="block font-bold text-[15px]">{r.title}</span><span className="block text-meta text-slate-600">{r.projectName} · asked {fmtWhen(r.requestedAt)}{r.note ? ` · ${r.note}` : ""}</span></span>
               <button onClick={() => onOpen({ id: r.projectId, tab: "paperwork" })} className={`${bigBtn} text-white shrink-0`} style={{ background: BLUE }}><Upload className="w-4 h-4" /> Upload</button>
             </li>
           ))}</ul>
@@ -594,7 +594,7 @@ function ContractorPaperwork({ onOpen }: { onOpen: OpenProject }) {
         <H2 icon={FileText}>You uploaded</H2>
         {data.documents.length === 0 ? <Empty>Nothing uploaded yet. Open a project to upload a photo or a PDF.</Empty> : (
           <ul className="divide-y divide-slate-100">{data.documents.map((d) => (
-            <li key={d.id} className="py-2.5 flex items-center gap-3"><FileText className="w-4 h-4 text-slate-400 shrink-0" /><span className="min-w-0 flex-1"><a href={fileHref(d.fileUrl)} target="_blank" rel="noreferrer" className="block font-bold text-[15px] truncate hover:underline">{d.filename}</a><span className="block text-meta text-slate-500"><button onClick={() => onOpen({ id: d.projectId, tab: "paperwork" })} className="hover:underline cursor-pointer" style={{ color: BLUE }}>{d.projectName}</button> · {fmtWhen(d.createdAt)}{d.uploadedBy ? ` · ${d.uploadedBy}` : ""}</span></span></li>
+            <li key={d.id} className="py-2.5 flex items-center gap-3"><FileText className="w-4 h-4 text-slate-500 shrink-0" /><span className="min-w-0 flex-1"><a href={fileHref(d.fileUrl)} target="_blank" rel="noreferrer" className="block font-bold text-[15px] truncate hover:underline">{d.filename}</a><span className="block text-meta text-slate-600"><button onClick={() => onOpen({ id: d.projectId, tab: "paperwork" })} className="hover:underline cursor-pointer" style={{ color: BLUE }}>{d.projectName}</button> · {fmtWhen(d.createdAt)}{d.uploadedBy ? ` · ${d.uploadedBy}` : ""}</span></span></li>
           ))}</ul>
         )}
       </Card>
@@ -634,7 +634,7 @@ function ContractorProjectView({ id, initialTab, onBack }: { id: string; initial
       <button onClick={onBack} className="flex items-center gap-1 text-[14px] font-bold cursor-pointer" style={{ color: BLUE }}><ArrowLeft className="w-4 h-4" /> Home</button>
       <Card>
         <h1 className="text-[22px] font-extrabold" style={{ color: NAVY }}>{p.name}</h1>
-        {p.site && <p className="text-[14px] text-slate-500 flex items-center gap-1"><MapPin className="w-4 h-4" />{p.site}</p>}
+        {p.site && <p className="text-[14px] text-slate-600 flex items-center gap-1"><MapPin className="w-4 h-4" />{p.site}</p>}
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2 mt-3 text-body">
           <span className="px-3 h-7 rounded-full font-bold flex items-center text-white" style={{ background: BLUE }}>{STAGE_LABEL[p.stage] ?? p.stage}</span>
           {p.dueDate && <span className="text-slate-600 flex items-center gap-1"><CalendarClock className="w-4 h-4" /> Due {fmtWhen(p.dueDate)}</span>}
@@ -652,14 +652,14 @@ function ContractorProjectView({ id, initialTab, onBack }: { id: string; initial
 
       {tab === "devices" && (p.devices.length === 0 ? <Card><Empty>No devices are assigned to your company on this project.</Empty></Card> : zones.map((z) => (
         <section key={z}>
-          <p className="text-label font-bold uppercase tracking-wider text-slate-500 mb-2">{z}</p>
+          <p className="text-label font-bold uppercase tracking-wider text-slate-600 mb-2">{z}</p>
           <div className="space-y-2">{p.devices.filter((d) => d.zone === z).map((d) => {
             const st = DEVICE_STATUS[d.status] ?? DEVICE_STATUS.pending;
             const working = busy === d.id;
             return (
               <Card key={d.id} className="!p-4">
                 <div className="flex items-start justify-between gap-3">
-                  <div className="min-w-0"><p className="font-extrabold text-[16px]">{d.name}</p>{d.location && <p className="text-body text-slate-500 flex items-center gap-1"><MapPin className="w-3.5 h-3.5" />{d.location}</p>}</div>
+                  <div className="min-w-0"><p className="font-extrabold text-[16px]">{d.name}</p>{d.location && <p className="text-body text-slate-600 flex items-center gap-1"><MapPin className="w-3.5 h-3.5" />{d.location}</p>}</div>
                   <span className={`text-meta font-bold px-2.5 h-6 rounded-full flex items-center shrink-0 ${st.cls}`}>{st.label}</span>
                 </div>
                 {d.photos.length > 0 && <div className="flex gap-1.5 mt-3 overflow-x-auto">{d.photos.map((u, i) => <a key={i} href={fileHref(u)} target="_blank" rel="noreferrer"><img src={fileHref(u)} alt={`${d.name} photo ${i + 1}`} className="w-14 h-14 rounded-lg object-cover bg-slate-100" /></a>)}</div>}
@@ -693,9 +693,9 @@ function ContractorProjectView({ id, initialTab, onBack }: { id: string; initial
             <Card key={t.id} className="!p-4">
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
-                  <p className={`font-extrabold text-[16px] ${done ? "line-through text-slate-400" : ""}`}>{t.title}</p>
+                  <p className={`font-extrabold text-[16px] ${done ? "line-through text-slate-500" : ""}`}>{t.title}</p>
                   {t.description && <p className="text-body text-slate-600 mt-0.5">{t.description}</p>}
-                  <p className={`text-meta mt-1 ${t.overdue ? "font-bold text-rose-600" : "text-slate-500"}`}>{TASK_LABEL[t.status] ?? t.status}{t.dueDate && ` · ${t.overdue ? "overdue, was due" : "due"} ${fmtWhen(t.dueDate)}`}</p>
+                  <p className={`text-meta mt-1 ${t.overdue ? "font-bold text-rose-600" : "text-slate-600"}`}>{TASK_LABEL[t.status] ?? t.status}{t.dueDate && ` · ${t.overdue ? "overdue, was due" : "due"} ${fmtWhen(t.dueDate)}`}</p>
                 </div>
                 {done
                   ? <button disabled={busy === t.id} onClick={() => setTask(t, before[t.id] && before[t.id] !== "complete" ? before[t.id] : "todo", "Undone")} className={`${bigBtn} border border-slate-200 bg-white shrink-0`}><Undo2 className="w-4 h-4" /> Undo</button>
@@ -726,7 +726,7 @@ function ContractorProjectView({ id, initialTab, onBack }: { id: string; initial
               <label className={`${bigBtn} text-white -mt-3 ${busy === "doc" ? "opacity-60 pointer-events-none" : ""}`} style={{ background: BLUE }}><Upload className="w-4 h-4" /> Upload photo or PDF
                 <input type="file" accept="image/*,application/pdf" className="hidden" onChange={(e) => picked(e, (f) => act("doc", () => upload(`/contractor/projects/${id}/documents`, f), "Uploaded"))} /></label>
             </div>
-            {p.documents.length === 0 ? <Empty>Nothing uploaded yet.</Empty> : <ul className="divide-y divide-slate-100">{p.documents.map((d) => <li key={d.id} className="py-2.5 flex items-center justify-between gap-3"><a href={fileHref(d.fileUrl)} target="_blank" rel="noreferrer" className="font-bold text-[14px] hover:underline truncate" style={{ color: BLUE }}>{d.filename}</a><span className="text-meta text-slate-500 shrink-0">{d.uploadedBy ? `${d.uploadedBy} · ` : ""}{fmtWhen(d.createdAt)}</span></li>)}</ul>}
+            {p.documents.length === 0 ? <Empty>Nothing uploaded yet.</Empty> : <ul className="divide-y divide-slate-100">{p.documents.map((d) => <li key={d.id} className="py-2.5 flex items-center justify-between gap-3"><a href={fileHref(d.fileUrl)} target="_blank" rel="noreferrer" className="font-bold text-[14px] hover:underline truncate" style={{ color: BLUE }}>{d.filename}</a><span className="text-meta text-slate-600 shrink-0">{d.uploadedBy ? `${d.uploadedBy} · ` : ""}{fmtWhen(d.createdAt)}</span></li>)}</ul>}
           </Card>
         </div>
       )}

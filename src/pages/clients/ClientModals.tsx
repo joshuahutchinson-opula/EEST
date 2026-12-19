@@ -46,7 +46,7 @@ export function SlaFields({ value, onChange }: { value: SlaDraft; onChange: (d: 
       <p className="text-ink text-body font-extrabold">Does this client have a maintenance SLA?</p>
       <div className="flex gap-2">
         {([[false, "No"], [true, "Yes"]] as const).map(([v, label]) => (
-          <button key={label} type="button" onClick={() => onChange({ ...value, has: v })} className={clsx("h-8 px-4 rounded-lg text-body font-bold cursor-pointer", value.has === v ? "text-ink" : "text-muted")} style={value.has === v ? { background: "#3b82f6" } : G.btn}>{label}</button>
+          <button key={label} type="button" onClick={() => onChange({ ...value, has: v })} className={clsx("h-8 px-4 rounded-lg text-body font-bold cursor-pointer", value.has === v ? "text-on-solid" : "text-muted")} style={value.has === v ? { background: "var(--color-solid-blue)" } : G.btn}>{label}</button>
         ))}
       </div>
       {value.has && (
@@ -179,7 +179,7 @@ export function ClientFormModal({ client, onClose, onSaved }: { client?: ClientS
         )}
         <div className="flex gap-2 pt-1">
           <button type="button" onClick={onClose} className="flex-1 h-10 rounded-xl text-muted text-[14px] font-bold cursor-pointer" style={G.btn}>Cancel</button>
-          <button type="submit" disabled={!name.trim() || saving} className="flex-1 h-10 rounded-xl text-white text-[14px] font-extrabold cursor-pointer disabled:opacity-40 flex items-center justify-center gap-1.5" style={{ background: "#3b82f6" }}>{saving && <Loader2 className="w-3.5 h-3.5 animate-spin" />}{editing ? "Save" : "Add client"}</button>
+          <button type="submit" disabled={!name.trim() || saving} className="flex-1 h-10 rounded-xl text-on-solid text-[14px] font-extrabold cursor-pointer disabled:opacity-40 flex items-center justify-center gap-1.5" style={{ background: "var(--color-solid-blue)" }}>{saving && <Loader2 className="w-3.5 h-3.5 animate-spin" />}{editing ? "Save" : "Add client"}</button>
         </div>
       </form>
     </Modal>

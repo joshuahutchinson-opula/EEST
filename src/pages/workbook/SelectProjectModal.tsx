@@ -3,6 +3,7 @@ import { motion } from "motion/react";
 import { CheckCircle2, Search, X } from "lucide-react";
 import { G } from "../../lib/constants";
 import type { Project } from "../../types";
+import { solidFill } from "../../lib/contrast";
 
 export function SelectProjectModal({ onClose, onSelect, currentId, projects }: { onClose: () => void; onSelect: (id: string) => void; currentId: string; projects: Project[] }) {
   const [search, setSearch] = useState("");
@@ -16,7 +17,7 @@ export function SelectProjectModal({ onClose, onSelect, currentId, projects }: {
         <div className="max-h-[340px] overflow-y-auto" style={{ scrollbarWidth: "none" }}>
           {filtered.map((p) => (
             <button key={p.id} onClick={() => { onSelect(p.id); onClose(); }} className="w-full flex items-center gap-3 px-5 py-3 hover:bg-ink/[0.04] transition-colors text-left cursor-pointer min-h-[44px]" style={{ borderBottom: "1px solid rgba(var(--ink),0.04)", background: p.id === currentId ? "rgba(59,130,246,0.06)" : "transparent" }}>
-              <div className="w-8 h-8 rounded-xl flex items-center justify-center text-meta font-extrabold text-white flex-shrink-0" style={{ background: p.assignee.color }}>{p.assignee.initials}</div>
+              <div className="w-8 h-8 rounded-xl flex items-center justify-center text-meta font-extrabold text-on-solid flex-shrink-0" style={{ background: solidFill(p.assignee.color) }}>{p.assignee.initials}</div>
               <div className="flex-1 min-w-0"><p className="text-ink text-[15px] font-bold truncate">{p.name}</p><p className="text-muted text-body truncate">{p.client}</p></div>
               {p.id === currentId && <CheckCircle2 className="w-4 h-4 text-blue-400" />}
             </button>
