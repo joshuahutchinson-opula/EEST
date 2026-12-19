@@ -13,6 +13,7 @@ import { notifyAdmins, notifyTeamMembers } from "../lib/notify";
 import { projectLink } from "../lib/links";
 import { AnswerError, recordSiteAccess, recordVisitAnswer, upcomingInstalls } from "../lib/clientAnswers";
 import { AttachmentError, checkClientAttachment, clientCostOf, saveClientAttachment, sharedCoDocs } from "../lib/changeOrderFiles";
+import { arrivalWhat, projectViews } from "../lib/clientProjectView";
 
 // One client portal (INT-5): CAMS is the client portal, and these are the routes its server calls,
 // with the shared X-Integration-Key, to show a linked client's EEST projects. CAMS checks the
@@ -70,7 +71,7 @@ router.get("/client/:clientId/projects", keyed, async (req: Request, res: Respon
        FROM projects p LEFT JOIN client_sites s ON s.id = p.site_id
        WHERE p.client_id = $1 AND ${projectsWhere(req)} ORDER BY (p.project_stage = 'complete'), (p.project_stage = 'support'), p.updated_at DESC`, [c.id])).rows;
     const ids = rows.map((r) => r.id);
-    const [progress, orders, waiting, visits, installs, constraints] = await Promise.all([
+    const [progress, orders, waiting, visits, installs, constraints, views] = await Promise.all([
       progressFor(ids),
       clientProcurement(ids),
       ids.length ? pool.query(
@@ -83,7 +84,10 @@ router.get("/client/:clientId/projects", keyed, async (req: Request, res: Respon
          WHERE p.client_id = $1 AND p.deleted_at IS NULL AND t.maintenance_key IS NOT NULL AND t.status <> 'complete' ORDER BY t.due_date NULLS LAST`, [c.id]),
       upcomingInstalls(c.id),
       clientConstraintsFor(ids),
+      projectViews(ids),
     ]);
+    // INT-23: completed projects whose Handover Pack is out, for the Completed rows' download.
+    const packs = new Map(await Promise.all(rows.filter((r) => r.project_stage === "complete").map(async (r) => [r.id, await clientHandover(r.id)] as const)));
     const names = new Map(rows.map((r) => [r.id, r.name]));
     const waitingDocs = await sharedCoDocs(waiting.rows.map((w) => w.id));
     const open = orders.filter((o) => !["received", "on_site"].includes(o.stage));
@@ -98,6 +102,9 @@ router.get("/client/:clientId/projects", keyed, async (req: Request, res: Respon
           devices, installed, dueDate: day(r.due_date), startedAt: day(r.created_at), completed: r.project_stage === "complete", completedAt: day(r.completed_at),
           waiting: waiting.rows.filter((w) => w.project_id === r.id).length,
           equipment: arriving ? { expectedArrival: arriving.expectedArrival, late: arriving.late } : open.some((o) => o.projectId === r.id) ? { expectedArrival: null, late: false } : null,
+          // INT-23: its sites, devices delivered and arriving (counts and dates only), and Next on site.
+          ...(() => { const v = views.get(r.id); return v ? { sites: v.sites, delivery: { ...v.devices, arriving: v.devices.arriving.map(({ date, count }) => ({ date, count })) }, deliveryBySite: v.bySite, nextOnSite: v.nextOnSite } : {}; })(),
+          ...(packs.get(r.id) ? { handover: { camsZoneIds: packs.get(r.id)!.camsZoneIds, allSitesLinked: packs.get(r.id)!.allSitesLinked } } : {}),
         };
       }),
       // clientCost only when an admin chose to show it (EEST-020); the change order's shared files.
@@ -132,7 +139,7 @@ router.get("/client/:clientId/projects/:projectId", keyed, async (req: Request, 
     if (!c) return;
     const p = await projectOf(req, res, c.id);
     if (!p) return;
-    const [progress, orders, cos, docs, srTasks, team, assets, clientOrderList, constraints, installs, handover] = await Promise.all([
+    const [progress, orders, cos, docs, srTasks, team, assets, clientOrderList, constraints, installs, handover, views] = await Promise.all([
       progressFor([p.id]),
       clientProcurement([p.id]),
       pool.query(
@@ -149,7 +156,9 @@ router.get("/client/:clientId/projects/:projectId", keyed, async (req: Request, 
       upcomingInstalls(c.id),
       // INT-14: the Handover Pack, once built and released (complete projects).
       p.project_stage === "complete" ? clientHandover(p.id) : Promise.resolve(null),
+      projectViews([p.id]),
     ]);
+    const view = views.get(p.id)!;
     const coDocs = await sharedCoDocs(cos.rows.map((co) => co.id));
     const prog = progress.get(p.id) || { zones: [], percent: 0 };
     const devices = prog.zones.reduce((s, z) => s + z.devices, 0), installed = prog.zones.reduce((s, z) => s + z.installed, 0);
@@ -163,6 +172,17 @@ router.get("/client/:clientId/projects/:projectId", keyed, async (req: Request, 
       ...installs.filter((i) => i.projectId === p.id).map((i) => ({ title: "Installation on site", date: i.startDate })),
       ...constraints.filter((k) => k.needsFromYou && k.status === "open" && k.neededBy).map((k) => ({ title: `Needed from you: ${k.title}`, date: k.neededBy, constraintId: k.id })),
     ].sort((a, b) => (a.date || "9999").localeCompare(b.date || "9999"));
+    // INT-23: Coming up — devices arriving, E-Tech on site and what's needed from the client, future
+    // dates only.
+    const comingUp = [
+      ...view.devices.arriving.map((a) => ({ date: a.date, kind: "devices", title: "Devices arrive", detail: `${a.count} device${a.count === 1 ? "" : "s"} · ${arrivalWhat(a.names)}` })),
+      ...(view.nextOnSite ? [{ date: view.nextOnSite.date, kind: "on_site", title: "E-Tech on site", detail: view.nextOnSite.what }] : []),
+      ...constraints.filter((k) => k.needsFromYou && k.status === "open" && k.neededBy && k.neededBy >= today).map((k) => ({ date: k.neededBy as string, kind: "needed", title: `${k.title} needed`, detail: `${k.site ? `${k.site}, ` : ""}from you`, constraintId: k.id })),
+      ...srTasks.rows.filter((t) => day(t.due_date) && day(t.due_date)! >= today).map((t) => ({ date: day(t.due_date) as string, kind: "request", title: t.title, detail: "" })),
+      ...(p.project_stage !== "complete" && p.project_stage !== "support" && p.due_date && day(p.due_date)! >= today ? [{ date: day(p.due_date) as string, kind: "handover", title: "Handover planned", detail: "" }] : []),
+    ].sort((a, b) => a.date.localeCompare(b.date)).slice(0, 6);
+    // Sites where installation waits on something from the client.
+    const blocked = constraints.filter((k) => k.needsFromYou && k.status === "open" && k.blocksWork);
     // INT-13: % installed per site (installed or in CAMS), from the devices.
     const siteRows = new Map<string, { name: string; camsZoneId: number | null; devices: number; installed: number }>();
     for (const a of assets) {
@@ -188,8 +208,18 @@ router.get("/client/:clientId/projects/:projectId", keyed, async (req: Request, 
       next: next.slice(0, 5),
       // INT-13: devices by site with their status, each site's progress, this project's orders in the
       // client widget's shape, and its constraints shown to the client.
-      sites: [...siteRows.values()].map((r) => ({ ...r, percent: r.devices ? Math.round((r.installed / r.devices) * 100) : 0 })),
-      assets,
+      sites: [...siteRows.values()].map((r) => {
+        const waits = blocked.filter((k) => (k.site && k.site === r.name) || (k.camsZoneId != null && k.camsZoneId === r.camsZoneId));
+        return { ...r, percent: r.devices ? Math.round((r.installed / r.devices) * 100) : 0, ...(waits.length ? { blockedBy: waits.map((k) => k.title) } : {}) };
+      }),
+      // INT-23: devices by delivery step, when the rest arrive, Next on site and Coming up; each
+      // device's expected arrival, and whether it waits on the client.
+      delivery: view.devices, nextOnSite: view.nextOnSite, comingUp, siteNames: view.sites,
+      assets: assets.map((a) => {
+        const info = view.deviceInfo.get(a.id);
+        const waiting = a.status !== "installed" && a.status !== "in_cams" && blocked.some((k) => (k.site && k.site === a.site) || (k.camsZoneId != null && k.camsZoneId === a.camsZoneId));
+        return { ...a, orderStep: info?.step ?? null, ...(info?.arrives ? { arrives: info.arrives } : {}), ...(waiting ? { waitingOnYou: true } : {}) };
+      }),
       orders: clientOrderList.orders,
       constraints,
       documents: docs.rows.map((d) => ({ id: d.id, filename: d.filename, fileType: d.file_type, fileSize: d.file_size, createdAt: d.created_at })),
