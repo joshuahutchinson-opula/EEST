@@ -16,6 +16,8 @@ export interface LogoDisplay { full?: { light?: LogoChoice; dark?: LogoChoice };
 export interface ClientLogos {
   full: string | null; fullDark: string | null; icon: string | null; iconDark: string | null;
   display: LogoDisplay | null; updatedAt: string | null;
+  // INT-15: which files have the uploaded original kept beside them (background removed).
+  originals?: Partial<Record<FileKey, true>>;
 }
 
 const COLUMNS = { full: "logo_full", fullDark: "logo_full_dark", icon: "logo_icon", iconDark: "logo_icon_dark" } as const;
@@ -63,10 +65,27 @@ export function logoChoice(display: LogoDisplay | null | undefined, kind: "full"
   return d;
 }
 
-export const mapLogos = (r: any): ClientLogos => ({
-  full: r.logo_full || null, fullDark: r.logo_full_dark || null, icon: r.logo_icon || null, iconDark: r.logo_icon_dark || null,
-  display: r.logo_display || null, updatedAt: r.logos_updated_at ? new Date(r.logos_updated_at).toISOString() : null,
-});
+export const mapLogos = (r: any): ClientLogos => {
+  const originals: Partial<Record<FileKey, true>> = {};
+  for (const key of LOGO_FILE_KEYS) if (r[`${COLUMNS[key]}_original`] && r[COLUMNS[key]]) originals[key] = true;
+  return {
+    full: r.logo_full || null, fullDark: r.logo_full_dark || null, icon: r.logo_icon || null, iconDark: r.logo_icon_dark || null,
+    display: r.logo_display || null, updatedAt: r.logos_updated_at ? new Date(r.logos_updated_at).toISOString() : null,
+    ...(Object.keys(originals).length ? { originals } : {}),
+  };
+};
+
+// For lists: whether each original is there, without sending the files themselves.
+export const LOGO_ORIGINAL_FLAGS = LOGO_FILE_KEYS.map((k) => `(${COLUMNS[k]}_original IS NOT NULL) AS ${COLUMNS[k]}_original`).join(", ");
+
+// INT-15: the kept originals, for an admin switching a logo back. Only those still kept.
+export async function clientLogoOriginals(clientId: string): Promise<Partial<Record<FileKey, string>> | null> {
+  const r = (await pool.query(`SELECT ${LOGO_FILE_KEYS.map((k) => `${COLUMNS[k]}, ${COLUMNS[k]}_original`).join(", ")} FROM clients WHERE id::text = $1`, [clientId])).rows[0];
+  if (!r) return null;
+  const out: Partial<Record<FileKey, string>> = {};
+  for (const key of LOGO_FILE_KEYS) if (r[COLUMNS[key]] && r[`${COLUMNS[key]}_original`]) out[key] = r[`${COLUMNS[key]}_original`];
+  return out;
+}
 export const hasLogos = (l: ClientLogos) => !!(l.full || l.fullDark || l.icon || l.iconDark);
 
 // Saves a client's logos from EEST's form (stamped now). Returns the saved set.
@@ -75,8 +94,14 @@ export async function saveClientLogos(clientId: string, input: any): Promise<Cli
   const labels: Record<FileKey, string> = { full: "The full logo (light)", fullDark: "The full logo (dark)", icon: "The icon (light)", iconDark: "The icon (dark)" };
   for (const key of LOGO_FILE_KEYS) {
     if (!(key in (input ?? {}))) continue;
-    values.push(cleanLogoFile(input[key], labels[key]));
+    const file = cleanLogoFile(input[key], labels[key]);
+    values.push(file);
     sets.push(`${COLUMNS[key]} = $${values.length}`);
+    // INT-15: a new file replaces the kept original; the original comes along only when the new
+    // file is the original with its background removed.
+    const orig = file && input.originals && typeof input.originals === "object" ? cleanLogoFile(input.originals[key], `${labels[key]}, as uploaded,`) : null;
+    values.push(orig);
+    sets.push(`${COLUMNS[key]}_original = $${values.length}`);
   }
   if ("display" in (input ?? {})) {
     const d = cleanLogoDisplay(input.display);
@@ -104,7 +129,8 @@ export async function applyCamsLogos(clientId: string, logos: any): Promise<bool
     display = cleanLogoDisplay(logos.display);
   } catch { return false; }
   const r = await pool.query(
-    `UPDATE clients SET logo_full = $2, logo_full_dark = $3, logo_icon = $4, logo_icon_dark = $5, logo_display = $6, logos_updated_at = $7
+    `UPDATE clients SET logo_full = $2, logo_full_dark = $3, logo_icon = $4, logo_icon_dark = $5, logo_display = $6, logos_updated_at = $7,
+       logo_full_original = NULL, logo_full_dark_original = NULL, logo_icon_original = NULL, logo_icon_dark_original = NULL
      WHERE id = $1 AND (logos_updated_at IS NULL OR logos_updated_at < $7)`,
     [clientId, ...files, display ? JSON.stringify(display) : null, at]
   );

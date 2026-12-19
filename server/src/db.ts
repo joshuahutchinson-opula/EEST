@@ -1138,6 +1138,9 @@ export async function initDB() {
     for (const col of ["logo_full", "logo_full_dark", "logo_icon", "logo_icon_dark"]) await client.query(`ALTER TABLE clients ADD COLUMN IF NOT EXISTS ${col} TEXT`);
     await client.query(`ALTER TABLE clients ADD COLUMN IF NOT EXISTS logo_display JSONB`);
     await client.query(`ALTER TABLE clients ADD COLUMN IF NOT EXISTS logos_updated_at TIMESTAMPTZ`);
+    // INT-15: the file as uploaded, kept beside a logo whose background was removed, so an admin
+    // can switch back to it. EEST only (not sent to CAMS).
+    for (const col of ["logo_full_original", "logo_full_dark_original", "logo_icon_original", "logo_icon_dark_original"]) await client.query(`ALTER TABLE clients ADD COLUMN IF NOT EXISTS ${col} TEXT`);
     await client.query(`CREATE UNIQUE INDEX IF NOT EXISTS clients_cams_client_id_key ON clients (cams_client_id) WHERE cams_client_id IS NOT NULL`);
     if (!hadCamsClientId) {
       await client.query(`

@@ -147,7 +147,7 @@ export function ClientFormModal({ client, onClose, onSaved }: { client?: ClientS
           </div>
         </div>
         <SlaFields value={sla} onChange={setSla} />
-        <ClientLogoFields value={logos} onChange={setLogos} />
+        <ClientLogoFields clientId={client?.id} value={logos} onChange={setLogos} />
         {!editing && (
           <div>
             <p className="text-white text-body font-extrabold mb-2">Sites</p>

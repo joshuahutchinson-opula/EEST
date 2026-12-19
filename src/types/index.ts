@@ -385,8 +385,10 @@ export interface ClientSlaInput { has: boolean; start?: string | null; end?: str
 export type LogoMode = "original" | "dark" | "invert" | "recolour" | "backing";
 export interface LogoChoice { mode: LogoMode; color?: string }
 export interface LogoDisplay { full?: { light?: LogoChoice; dark?: LogoChoice }; icon?: { light?: LogoChoice; dark?: LogoChoice } }
-export interface ClientLogos { full: string | null; fullDark: string | null; icon: string | null; iconDark: string | null; display: LogoDisplay | null; updatedAt: string | null }
-export type ClientLogosInput = Partial<{ full: string | null; fullDark: string | null; icon: string | null; iconDark: string | null; display: LogoDisplay | null }>;
+// INT-15: originals says which files have the upload kept beside them (background removed).
+export type LogoFileKey = "full" | "fullDark" | "icon" | "iconDark";
+export interface ClientLogos { full: string | null; fullDark: string | null; icon: string | null; iconDark: string | null; display: LogoDisplay | null; updatedAt: string | null; originals?: Partial<Record<LogoFileKey, true>> }
+export type ClientLogosInput = Partial<{ full: string | null; fullDark: string | null; icon: string | null; iconDark: string | null; display: LogoDisplay | null; originals: Partial<Record<LogoFileKey, string>> }>;
 
 export interface ClientSummary {
   id: string; name: string; code?: string; archived: boolean; isDemo?: boolean; maintenanceSla?: boolean; sla?: ClientSla; camsLinked?: boolean; fullNameNeeded?: boolean; contacts: ClientContact[]; mainContact?: ClientContact; sites: ClientSiteRef[];

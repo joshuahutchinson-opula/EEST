@@ -8,7 +8,7 @@ import { queueCams } from "../lib/camsSync";
 import { isCamsConfigured } from "../lib/cams";
 import { mapSla, parseSla, SlaError, slaRunning, type SlaInput } from "../lib/sla";
 import { addClientDemo, demoProjectCount, DemoError, removeClientDemo } from "../lib/clientDemo";
-import { hasLogos, LogoError, mapLogos, saveClientLogos } from "../lib/clientLogos";
+import { clientLogoOriginals, hasLogos, LOGO_ORIGINAL_FLAGS, LogoError, mapLogos, saveClientLogos } from "../lib/clientLogos";
 
 // Client records: name and short code, contacts, sites, with the client's projects, summary numbers
 // and recent activity. Tech sees only clients they have a project with (Projects pipeline), never
@@ -137,7 +137,7 @@ async function contractValueOf(p: { id: string; value: unknown; approved_co_tota
 router.get("/logos", async (req: Request, res: Response) => {
   try {
     const rows = (await pool.query(
-      `SELECT id, logo_full, logo_full_dark, logo_icon, logo_icon_dark, logo_display, logos_updated_at FROM clients c
+      `SELECT id, logo_full, logo_full_dark, logo_icon, logo_icon_dark, logo_display, logos_updated_at, ${LOGO_ORIGINAL_FLAGS} FROM clients c
        WHERE (logo_full IS NOT NULL OR logo_full_dark IS NOT NULL OR logo_icon IS NOT NULL OR logo_icon_dark IS NOT NULL)${demoClause(req, "c.is_demo")}`
     )).rows;
     res.json(Object.fromEntries(rows.map((r) => [r.id, mapLogos(r)]).filter(([, l]) => hasLogos(l as any))));
@@ -147,8 +147,23 @@ router.get("/logos", async (req: Request, res: Response) => {
   }
 });
 
+// GET /api/clients/:id/logos/originals — INT-15, admins only: the files as uploaded, kept beside
+// logos whose background was removed, { full?, fullDark?, icon?, iconDark? }.
+router.get("/:id/logos/originals", requireAdmin, async (req: Request, res: Response) => {
+  try {
+    const o = await clientLogoOriginals(req.params.id);
+    if (!o) return res.status(404).json({ error: "Client not found" });
+    res.json(o);
+  } catch (err) {
+    console.error("GET /clients/:id/logos/originals error:", err);
+    res.status(500).json({ error: "Failed to fetch the original logos" });
+  }
+});
+
 // PUT /api/clients/:id/logos { full?, fullDark?, icon?, iconDark?, display? } — INT-7, admins only.
-// Files are PNG data URLs (null removes one). Goes to the linked CAMS client.
+// Files are PNG data URLs (null removes one). INT-15: originals { [file]: PNG } keeps the upload
+// beside a file whose background was removed; any file sent without one drops its kept original.
+// Goes to the linked CAMS client (without the originals).
 router.put("/:id/logos", requireAdmin, async (req: Request, res: Response) => {
   try {
     const saved = await saveClientLogos(req.params.id, req.body);
