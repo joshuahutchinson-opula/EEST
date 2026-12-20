@@ -103,7 +103,7 @@ function colLetter(n: number) {
   return s;
 }
 
-export async function buildForecastXlsx(rows: ForecastRow[], year: number): Promise<Buffer> {
+export async function buildForecastXlsx(rows: ForecastRow[], _year: number): Promise<Buffer> {
   const book = new ExcelJS.Workbook();
   book.creator = "E-Tech Systems — Operations Center";
   const money0 = "#,##0"; // Potential Opportunity / Weighted Forecast

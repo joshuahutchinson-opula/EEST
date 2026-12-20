@@ -21,6 +21,8 @@ const MAX = 150;
 
 export function cleanNamePart(s: string | null | undefined): string {
   return String(s ?? "")
+    // Control characters are not allowed in file names, so stripping them is intended.
+    // oxlint-disable-next-line no-control-regex
     .replace(/[\\/:*?"<>|\u0000-\u001f\u007f]+/g, " ")
     .replace(/\s+/g, " ")
     .trim()

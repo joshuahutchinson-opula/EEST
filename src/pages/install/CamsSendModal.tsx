@@ -26,6 +26,8 @@ export function CamsSendModal({ projectId, projectName, onClose, onSent, onFixSi
       .then(([c, p]) => { setClients(c); setPlan(p); setClientId(p.camsClientId && c.some((x) => x.id === p.camsClientId) ? p.camsClientId : null); })
       .catch((err) => { toast.error(errorText(err, "Couldn't reach CAMS")); onClose(); })
       .finally(() => setLoading(false));
+    // Runs once per project; onClose is only called on failure and needn't trigger a reload.
+    // oxlint-disable-next-line react-hooks/exhaustive-deps
   }, [projectId]);
 
   // On picking another client: the plan for it.

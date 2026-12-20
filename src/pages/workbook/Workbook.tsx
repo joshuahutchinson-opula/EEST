@@ -1,7 +1,7 @@
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { setUrl } from "../../lib/router";
 import { toast } from "sonner";
-import { Building2, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, DollarSign, FileDown, History, Loader2, AlertTriangle, Share2 } from "lucide-react";
+import { Building2, CheckCircle2, ChevronDown, DollarSign, FileDown, History, Loader2, AlertTriangle, Share2 } from "lucide-react";
 import { clsx } from "clsx";
 import { computeWorkbookTotals, isImportSection } from "../../../server/src/lib/workbookTotals";
 import { API, ApiError, downloadBlob } from "../../api";
@@ -52,7 +52,7 @@ export const SYSTEM_CATEGORIES: Record<SystemType, { sectionNumber: number; name
   ],
 };
 
-export function Workbook({ navigate }: { navigate: (p: Page) => void }) {
+export function Workbook(_props: { navigate: (p: Page) => void }) {
   const { fmt } = useCurrency();
   const sessionUser = useSessionUser();
   const [projects, setProjects] = useState<Project[]>([]);
@@ -122,6 +122,8 @@ export function Workbook({ navigate }: { navigate: (p: Page) => void }) {
       }
     } catch { setProjects([]); setQuotes([]); }
     finally { setLoading(false); }
+    // First load only: the remembered project is picked when nothing is selected yet.
+    // oxlint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   useEffect(() => { fetchData(); }, [fetchData]);
   useEffect(() => { if (!selectedProjectId && projects.length > 0) { setShowProjectSelect(true); } }, [projects, selectedProjectId]);
@@ -189,7 +191,7 @@ export function Workbook({ navigate }: { navigate: (p: Page) => void }) {
     }
     return { unpriced, lowMargin, total: unpriced + lowMargin };
   }, [selectedQuote, minMargin]);
-  const quoteCategories = selectedQuote?.categories || [];
+  const quoteCategories = useMemo(() => selectedQuote?.categories || [], [selectedQuote]);
 
   // Rows added here stay local until they get a description, so empty rows never reach the quote.
   const draftItemIds = useRef<Set<string>>(new Set());
@@ -510,7 +512,6 @@ export function Workbook({ navigate }: { navigate: (p: Page) => void }) {
   ];
   const activeTabIndex = wbTabs.findIndex(t => t.id === activeTab);
 
-  const fullTotals = useMemo(() => computeWorkbookTotals(quoteCategories, synthesisOverrides), [quoteCategories, synthesisOverrides]);
   // Project assets already sync into line items, so the line items alone are the whole picture.
   const workbookTotals = useMemo(() => {
     const t = computeWorkbookTotals(quoteCategories, synthesisOverrides);

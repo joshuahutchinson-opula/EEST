@@ -5,7 +5,7 @@ import { isTech, requireAdmin, techMayAccessProject } from "../lib/roles";
 import { getWorkingQuote, syncAssetLineItem } from "../lib/assetSync";
 import { requireWorkbook } from "../lib/features";
 import { synthesisOverridesHandler } from "./workbook";
-import { latestQuoteId, quoteIdForCategory, quoteIdForLineItem, reviseQuoteStandalone } from "../lib/quoteRevisions";
+import { latestQuoteId, reviseQuoteStandalone } from "../lib/quoteRevisions";
 
 function mapQuote(q: any, categories: any[]) {
   return {
@@ -377,7 +377,6 @@ router.patch("/line-items/:itemId", requireAdmin, async (req: Request, res: Resp
     if (description !== undefined && (typeof description !== "string" || !description.trim())) return res.status(400).json({ error: "description can't be empty" });
     const labour = parseLabour(req.body.labour);
     if (labour === false) return res.status(400).json({ error: "labour must be { role, hours, rate }" });
-    const itemQuoteId = await quoteIdForLineItem(pool, itemId);
     // Editing the cost of an asset-synced line marks it as a manual override (see lib/assetSync.ts).
     const result = await pool.query(
       `UPDATE quote_line_items SET
@@ -415,7 +414,6 @@ router.delete("/line-items/:itemId", requireAdmin, async (req: Request, res: Res
     const current = await loadLineItem(itemId);
     if (!current) return res.status(404).json({ error: "Line item not found" });
     if (current.projectAssetId) return res.status(400).json({ error: "This line comes from a project asset — remove the asset instead" });
-    const itemQuoteId = await quoteIdForLineItem(pool, itemId);
     const result = await pool.query(`DELETE FROM quote_line_items WHERE id::text = $1 AND version = $2 RETURNING id`, [itemId, version]);
     if (result.rows.length === 0) return res.status(409).json({ error: "This line item was changed by someone else", current: await loadLineItem(itemId) });
     res.json({ success: true });
@@ -431,7 +429,6 @@ router.put("/categories/:categoryId/order", requireAdmin, async (req: Request, r
   const { categoryId } = req.params;
   const { itemIds } = req.body;
   if (!Array.isArray(itemIds) || itemIds.some((id) => typeof id !== "string")) return res.status(400).json({ error: "itemIds must be an array of ids" });
-  const categoryQuoteId = await quoteIdForCategory(pool, categoryId);
   const client = await pool.connect();
   try {
     const existing = await client.query(`SELECT id FROM quote_line_items WHERE category_id::text = $1`, [categoryId]);

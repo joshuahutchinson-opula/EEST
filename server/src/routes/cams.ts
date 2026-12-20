@@ -17,9 +17,6 @@ import { siteMatchingReport } from "../lib/installSites";
 const router = Router();
 router.param("projectId", requireProjectAccess());
 
-const isoDate = (v: unknown) => (v ? new Date(v as string).toISOString().slice(0, 10) : null);
-// A timestamp as its calendar date in Jamaica (en-CA formats as YYYY-MM-DD).
-const jamaicaDate = (v: unknown) => (v ? new Date(v as string).toLocaleDateString("en-CA", { timeZone: "America/Jamaica" }) : null);
 
 function sendError(res: Response, err: unknown, what: string) {
   if (err instanceof CamsError) return res.status(err.status).json({ error: err.message });

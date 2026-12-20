@@ -5,7 +5,6 @@ import pool from "../db";
 import { requireAdmin, sessionUserName } from "../lib/roles";
 import { buildFullWorkbookXlsx } from "../lib/workbookXlsxFull";
 import { loadProjectWorkbook } from "../lib/workbookData";
-import { buildSectionRows } from "../lib/workbookTotals";
 import { latestQuoteId } from "../lib/quoteRevisions";
 import { buildQuickbooksCsv } from "../lib/quickbooksCsv";
 import { isDemoProject } from "../lib/demo";

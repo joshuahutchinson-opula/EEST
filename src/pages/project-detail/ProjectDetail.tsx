@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
-import { motion } from "motion/react";
-import { Activity, AlertTriangle, Building2, Calendar, Camera, CheckCircle2, CheckSquare, ChevronRight, Clock, CloudUpload, Copy, DollarSign, FileDown, Fingerprint, FolderOpen, History, MapPin, Package, Plus, FileText, ExternalLink } from "lucide-react";
+import { Activity, AlertTriangle, Building2, Calendar, Camera, CheckCircle2, CheckSquare, ChevronRight, Clock, CloudUpload, DollarSign, FileDown, Fingerprint, FolderOpen, History, MapPin, Package, Plus, FileText, ExternalLink } from "lucide-react";
 import { clsx } from "clsx";
 import { API, downloadBlob } from "../../api";
 import { DocumentList } from "../../components/DocumentList";
@@ -13,7 +12,7 @@ import { ClientLogo } from "../../components/ClientLogo";
 import { TaskPlanner } from "../../components/tasks/TaskPlanner";
 import { G, SUPPORT_TYPE_LABELS, TEAM } from "../../lib/constants";
 import { isTechRole, useAutoTutorial, useCurrency, useRole } from "../../lib/contexts";
-import { computeSynthesisTotal, contractValue, fmtDateFull, fmtDay, getDeduplicatedTeam, projectStageBadge, stageBadge, latestQuoteFor } from "../../lib/utils";
+import { computeSynthesisTotal, contractValue, fmtDateFull, fmtDay, projectStageBadge, stageBadge, latestQuoteFor } from "../../lib/utils";
 import { ExportsTab } from "./ExportsTab";
 import { CamsSendModal } from "../install/CamsSendModal";
 import { INSTALL_EXPAND_PROJECT_KEY } from "../install/InstallTracker";
@@ -121,7 +120,7 @@ export function ProjectDetail({ navigate }: { navigate: (p: Page) => void }) {
         if (!tech) API.quotes.overrides(project.id).then(setSynthOverrides).catch(() => setSynthOverrides([]));
       }
     }
-  }, [project]);
+  }, [project, tech]);
 
   const sendCOToClient = async (co: ChangeOrder) => {
     if (!project) return;
@@ -148,7 +147,6 @@ export function ProjectDetail({ navigate }: { navigate: (p: Page) => void }) {
   const p = project!;
   const isProjPipe = p.pipelineType === "project";
   const badge = isProjPipe ? projectStageBadge(p.projectStage || "planning") : stageBadge(p.stage);
-  const team = getDeduplicatedTeam(p);
   // Five tabs with sub-tabs (EEST-005); every tab is visible to techs, as before (money stays hidden inside).
   const activeGroup = groupOfTab(activeTab);
   const waitingCOs = changeOrders.filter((co) => co.status === "submitted").length;

@@ -9,7 +9,6 @@ import { signFileUrls, toStoredFileUrl, toStoredFileUrls } from "../lib/uploads"
 import { mapAsBuilt, parseAsBuilt } from "../lib/asBuilt";
 import { camsDetailSets, camsKindOf, DEVICE_KIND_COLUMNS, DEVICE_KIND_SQL, mapCamsDetails } from "../lib/camsDevices";
 import { DoorInputError, doorPartOf, doorsByDevice, doorsByZone, setDeviceDoors } from "../lib/installDoors";
-import { sessionUserName } from "../lib/roles";
 
 const withSignedPhotos = (row: any) => ({ ...row, photos: signFileUrls(row.photos) });
 

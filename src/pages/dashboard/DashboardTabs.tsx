@@ -310,13 +310,12 @@ function DueChip({ due }: { due: string | null }) {
   return <span className={clsx(chipClass(tone), "w-14 text-center flex-shrink-0")} title={`Due ${shortDay(due)}`}>{text}</span>;
 }
 
-export function ProjectsTab({ data, navigate, animate, calendar, me }: { data: Data; navigate: Nav; animate: boolean; calendar?: boolean; me?: string }) {
+export function ProjectsTab({ data, navigate, calendar, me }: { data: Data; navigate: Nav; animate: boolean; calendar?: boolean; me?: string }) {
   const p = data?.projects;
   const loading = !data;
   const k = p?.kpis;
   const [allAttention, setAllAttention] = useState(false);
   const pipeline = () => openPipeline(navigate, "project");
-  const anim = { isAnimationActive: animate, animationDuration: ANIMATION_MS };
   const pctDelta = (n: number) => `${Math.round(n * 100)} pts`;
   const ribbonTotal = (p?.byStage ?? []).reduce((t, x) => t + x.count, 0);
   // Needs attention (EEST-014): overdue and behind projects first; a tech sees only the project rows

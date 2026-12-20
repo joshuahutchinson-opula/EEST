@@ -10,7 +10,7 @@ import { patchSets } from "../lib/patch";
 import { logProjectAudit } from "../lib/audit";
 import { notifyAdmins, notifyTeamMembers } from "../lib/notify";
 import { isTeamName } from "../lib/team";
-import { applyAction, defaultLocationId } from "../lib/inventory";
+import { applyAction } from "../lib/inventory";
 import { demoClause } from "../lib/demo";
 import { checkHandoverPacks } from "../lib/handoverPack";
 import { camsPublicUrl } from "../lib/camsPublicUrl";

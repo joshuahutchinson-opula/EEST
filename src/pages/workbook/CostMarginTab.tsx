@@ -18,7 +18,6 @@ export function CostMarginTab({ quoteCategories, fmt: _fmt, onLineItemUpdate, on
   const { fmtCents: shown } = useCurrency();
   const { handleProps, rowProps } = useLineItemReorder(onReorderLineItems);
   const filteredCategories = quoteCategories.filter(c => c.system === systemFilter && c.sectionNumber !== 800 && c.sectionNumber !== 1300 && c.sectionNumber !== 1800);
-  const importCategories = quoteCategories.filter(c => c.system === systemFilter && (c.sectionNumber === 800 || c.sectionNumber === 1300 || c.sectionNumber === 1800));
 
   const systemCostTotal = filteredCategories.reduce((s, c) => s + c.lineItems.reduce((ls, li) => ls + recalcLineItem(li).costTotal, 0), 0);
   const systemSellTotal = filteredCategories.reduce((s, c) => s + c.lineItems.reduce((ls, li) => ls + recalcLineItem(li).sellTotal, 0), 0);

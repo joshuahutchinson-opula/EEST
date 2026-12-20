@@ -46,7 +46,7 @@ const DEVICE_STATUS: Record<string, string> = { complete: "Complete", "in-progre
 
 // A project's Equipment (EEST-040): one list for what the project needs, what's in stock for it,
 // on order and installed. It replaced the Assets, Inventory and Procurement sub-tabs.
-export function ProjectAssetsTab({ projectId, projectName }: { projectId: string; projectName: string; clientName?: string }) {
+export function ProjectAssetsTab({ projectId }: { projectId: string; projectName: string; clientName?: string }) {
   const { fmt } = useCurrency();
   const tech = isTechRole(useRole());
   useAutoTutorial("project-detail.assets", ASSETS_TAB_STEPS);

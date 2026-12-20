@@ -139,7 +139,6 @@ router.get("/client/projects/:id", onlyRole("client"), async (req: Request, res:
         : Promise.resolve({ rows: [] as any[] }),
       teamCard(p.client_id, p.assignee_name),
     ]);
-    const day = (v: any) => (v ? new Date(v).toISOString().slice(0, 10) : null);
     res.json({
       id: p.id, name: p.name, location: p.location || "", stage: p.project_stage, dueDate: p.due_date, summary: p.summary || "",
       progress: progress.get(p.id),

@@ -10,7 +10,6 @@ import { SELECTION_CHANGED } from "../../components/GlobalSearch";
 import { DemoChip } from "../../components/DemoChip";
 import { ClientLogo } from "../../components/ClientLogo";
 import { Skeleton } from "../../components/Skeleton";
-import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { ContractorCompaniesPanel } from "./PortalAccess";
 import { CamsRequestsPanel } from "./CamsRequests";
 import { ClientPortalUsers } from "./PortalUsers";

@@ -31,7 +31,7 @@ export function DeviceLibrary({ navigate: _navigate }: { navigate: (p: Page) => 
   const [systemFilter, setSystemFilter] = useState<SystemType | "all">("all");
   const [selectedDevice, setSelectedDevice] = useState<CatalogDevice | null>(null);
   const [devices, setDevices] = useState<CatalogDevice[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [, setLoading] = useState(true);
   const { fmt } = useCurrency();
   const [csvUploading, setCsvUploading] = useState(false);
 
