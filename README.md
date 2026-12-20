@@ -172,7 +172,7 @@ A project's CAMS client is its client's link; `cams_project_clients` keeps a per
 Each device is sent once (`install_devices.cams_sent_at`) unless "Resend all" is ticked; a resend updates it in CAMS.
 
 **CAMS → EEST (CAMS mobile app).** The CAMS server calls the endpoints below on behalf of a tech
-using the CAMS mobile app's Installation tab.
+using the CAMS mobile app (its Install, My Tasks and More screens).
 
 ### Headers (every request)
 
@@ -281,6 +281,44 @@ curl -X POST https://<eest-api-host>/api/integrations/cams/devices/9ede82b8-…/
 
 Response `201`: the updated device with the new link in `photos`. `400` if there's no file or it
 isn't an image; `404` as for `PATCH`.
+
+### Send to CAMS from the phone
+
+`GET /api/integrations/cams/send-to-cams` → `{ configured, projects: [{ id, ready, linked }] }` for
+the tech's jobs: `ready` is how many installed devices Send to CAMS would send, `linked` whether the
+project has a CAMS client. `POST /api/integrations/cams/send-to-cams` with `{ "projectId": "…" }`
+runs the same send as the Installation page's Send to CAMS button (`400` when the client isn't
+linked to CAMS yet).
+
+### Tasks (CAMS mobile app's My Tasks)
+
+The tech's view of Projects-pipeline tasks (live, non-demo projects; private tasks are left out).
+Changes go through the same code as EEST's own task routes, so activity, @mention notifications,
+maintenance ticks and closing the linked CAMS request all happen as they do in EEST.
+
+- `GET /api/integrations/cams/tasks` → `{ tech: { name, email, role }, team: [names], tasks }`.
+  Every task that isn't complete; `mine` marks the tech's own. Each task has `id`, `projectId`,
+  `projectName`, `clientName`, `clientCode`, `site`, `title`, `notes`, `status`, `priority`,
+  `dueDate`, `dueAt` (only when a time is set), `assignees`, `maintenance`, `checklist`
+  (`{ id, text, done }`; a maintenance visit's devices have ids starting `mt:`) and `request`
+  (`{ id, code, status }` of the linked CAMS service request, or null).
+- `GET /tasks/:id` adds `comments` (`{ id, author, body, createdAt }`) and `attachments`
+  (`{ id, name, url, image }`, signed links).
+- `PATCH /tasks/:id` with `status` and/or `notes` (the task's description). `complete` on a task
+  linked to a CAMS request resolves it in CAMS.
+- `PATCH /tasks/:id/checklist/:itemId` with `{ "done": true }`. An `mt:` item marks the device
+  serviced.
+- `POST /tasks/:id/comments` with `{ "body": "…" }` (@Name mentions notify as in EEST).
+- `POST /tasks/:id/photos`: `multipart/form-data`, images in the field `files`.
+
+`404` when the task isn't on a live Projects-pipeline project.
+
+### Stock and Device Library (read-only)
+
+- `GET /api/integrations/cams/stock`: inventory whose location is the tech's vehicle (the
+  Technician vehicle location with the tech's name). No costs.
+- `GET /api/integrations/cams/device-library`: the Device Library as the Tech role sees it (no
+  prices).
 
 ### Service requests (CAMS ↔ support tasks)
 

@@ -51,6 +51,18 @@ async function projectDevices(projectId: string) {
   });
 }
 
+// What Send to CAMS sends: completed devices CAMS tracks and that haven't been sent before.
+const sendable = (devices: Awaited<ReturnType<typeof projectDevices>>, resendAll = false) =>
+  devices.filter((d) => d.status === "complete" && (resendAll || !d.cams_sent_at) && "type" in d.cams);
+export const readyForCams = async (projectId: string) => sendable(await projectDevices(projectId));
+
+// A project's CAMS client: a per-project override, else its client's CAMS link (INT-1).
+export async function projectCamsClient(projectId: string): Promise<number | null> {
+  return (await pool.query(
+    `SELECT COALESCE((SELECT cams_client_id FROM cams_project_clients WHERE project_id = p.id), c.cams_client_id) AS cams_client_id
+     FROM projects p LEFT JOIN clients c ON c.id = p.client_id WHERE p.id::text = $1`, [projectId])).rows[0]?.cams_client_id ?? null;
+}
+
 // Zone names CAMS already knows for a client: its zones table plus names in use on its assets.
 async function camsZoneNames(clientId: number): Promise<string[]> {
   const [zones, discovered] = await Promise.all([
@@ -88,11 +100,7 @@ router.get("/zones", async (req: Request, res: Response) => {
 // each device goes to its site.
 router.get("/projects/:projectId/plan", async (req: Request, res: Response) => {
   try {
-    // A per-project override, else the project's client's CAMS link (INT-1).
-    const remembered = (await pool.query(
-      `SELECT COALESCE((SELECT cams_client_id FROM cams_project_clients WHERE project_id = p.id), c.cams_client_id) AS cams_client_id
-       FROM projects p LEFT JOIN clients c ON c.id = p.client_id WHERE p.id::text = $1`, [req.params.projectId])).rows[0]?.cams_client_id ?? null;
-    const clientId = clientIdParam(req.query.clientId) ?? remembered;
+    const clientId = clientIdParam(req.query.clientId) ?? (await projectCamsClient(req.params.projectId));
     const devices = await projectDevices(req.params.projectId);
     const zones = new Map<string, { id: string; name: string; devices: unknown[] }>();
     for (const d of devices) {
@@ -118,7 +126,7 @@ router.post("/projects/:projectId/send", async (req: Request, res: Response) => 
     const devices = await projectDevices(projectId);
     // Only completed devices, and by default only those not sent before. CAMS matches each on its
     // EEST id (INT-2), so sending again updates the asset there instead of adding it twice.
-    const toSend = devices.filter((d) => d.status === "complete" && (resendAll || !d.cams_sent_at) && "type" in d.cams);
+    const toSend = sendable(devices, resendAll);
     if (toSend.length === 0) return res.status(400).json({ error: "Nothing to send: no completed devices that CAMS tracks and that haven't been sent" });
 
     const clients = await cams<{ id: number; name: string }[]>("GET", "/clients");
