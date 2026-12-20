@@ -33,7 +33,7 @@ export async function upcomingInstalls(clientId: string) {
     `SELECT p.id, p.name, COALESCE(s.name, p.location, '') AS site, s.cams_zone_id, p.client_access_answer, ${INSTALL_START_SQL} AS start
      FROM projects p LEFT JOIN client_sites s ON s.id = p.site_id
      WHERE p.client_id = $1 AND p.deleted_at IS NULL AND p.pipeline_type = 'project' AND NOT COALESCE(p.is_demo, FALSE) AND ${NOT_SUPPORT}
-       AND COALESCE(p.project_stage, 'planning') NOT IN ('complete', 'support', 'sla')`, [clientId])).rows;
+       AND COALESCE(p.project_stage, 'planning') NOT IN ('complete', 'support') AND NOT COALESCE(p.is_sla_item, FALSE)`, [clientId])).rows;
   const last = addDays(today, INSTALL_NOTICE_DAYS);
   return rows
     .map((r) => ({ ...r, start: isoDay(r.start) }))

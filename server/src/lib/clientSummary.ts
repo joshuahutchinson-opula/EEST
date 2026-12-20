@@ -31,7 +31,7 @@ export async function clientSummary(clientId: string, month: string) {
             (SELECT COUNT(*) FROM install_devices d JOIN install_zones z ON z.id = d.zone_id WHERE z.project_id = p.id AND d.status = 'complete') AS installed
      FROM projects p LEFT JOIN client_sites s ON s.id = p.site_id
      WHERE p.client_id = $1 AND p.pipeline_type = 'project' AND p.deleted_at IS NULL AND NOT COALESCE(p.is_demo, FALSE) AND ${NOT_SUPPORT}
-       AND COALESCE(p.project_stage, 'planning') NOT IN ('complete', 'support', 'sla')
+       AND COALESCE(p.project_stage, 'planning') NOT IN ('complete', 'support') AND NOT COALESCE(p.is_sla_item, FALSE)
      ORDER BY p.name`, [clientId])).rows;
   const waiting = active.length ? (await pool.query(
     `SELECT project_id, title, COALESCE(submitted_at, updated_at) AS sent FROM change_orders

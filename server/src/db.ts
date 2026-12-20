@@ -727,6 +727,10 @@ export async function initDB() {
     // put back if the deal moves out of Win. Deals already at Win get 100% (once; safe to rerun).
     await client.query(`ALTER TABLE projects ADD COLUMN IF NOT EXISTS chance_before_win NUMERIC`);
     await client.query(`ALTER TABLE projects ADD COLUMN IF NOT EXISTS chance_saved_at_win BOOLEAN NOT NULL DEFAULT FALSE`);
+    // A client's Client SLA item ("<code> – SLA", made from its maintenance SLA), as opposed to a real
+    // project dragged into the Client SLA column. The ones made so far carry this summary.
+    await client.query(`ALTER TABLE projects ADD COLUMN IF NOT EXISTS is_sla_item BOOLEAN NOT NULL DEFAULT FALSE`);
+    await client.query(`UPDATE projects SET is_sla_item = TRUE WHERE NOT is_sla_item AND summary = 'Maintenance visits under the client''s SLA.'`);
     await client.query(
       `UPDATE projects SET chance_before_win = chance_of_sale, chance_saved_at_win = TRUE, chance_of_sale = 1
        WHERE stage = 'win' AND COALESCE(pipeline_type, 'sales') = 'sales' AND chance_of_sale IS DISTINCT FROM 1 AND NOT chance_saved_at_win`

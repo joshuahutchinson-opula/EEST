@@ -174,9 +174,9 @@ const PROJECT_STAGES = ["support", "sla", "planning", "procurement", "installati
 async function projectsData(req: Request) {
   const demo = demoClause(req, "p.is_demo");
   const PROJ = `p.pipeline_type = 'project' AND p.deleted_at IS NULL${demo}`;
-  const ACTIVE = `${PROJ} AND COALESCE(p.project_stage, 'planning') NOT IN ('complete', 'support', 'sla')`;
+  const ACTIVE = `${PROJ} AND COALESCE(p.project_stage, 'planning') NOT IN ('complete', 'support') AND NOT COALESCE(p.is_sla_item, FALSE)`;
   // Overdue tasks and the team's workload leave out Support items (they're on the Support tab).
-  const WORK = `${PROJ} AND COALESCE(p.project_stage, 'planning') NOT IN ('support', 'sla')`;
+  const WORK = `${PROJ} AND COALESCE(p.project_stage, 'planning') <> 'support' AND NOT COALESCE(p.is_sla_item, FALSE)`;
 
   const active = (await pool.query(
     `SELECT p.id, p.name, p.client, COALESCE(p.project_stage, 'planning') AS stage, p.due_date,
@@ -187,7 +187,7 @@ async function projectsData(req: Request) {
      FROM projects p LEFT JOIN install_zones z ON z.project_id = p.id LEFT JOIN install_devices d ON d.zone_id = z.id
      WHERE ${ACTIVE} GROUP BY p.id ORDER BY p.due_date NULLS LAST, p.name`
   )).rows.map((p) => ({ id: p.id as string, name: p.name as string, client: (p.client || "") as string, stage: p.stage as string, due: iso(p.due_date), devices: p.devices as number, installed: p.installed as number, commissioned: p.commissioned as number }));
-  const byStage = PROJECT_STAGES.filter((s) => s !== "support" && s !== "sla" && s !== "complete").map((stage) => ({ stage, count: active.filter((p) => p.stage === stage).length }));
+  const byStage = PROJECT_STAGES.filter((s) => s !== "support" && s !== "complete").map((stage) => ({ stage, count: active.filter((p) => p.stage === stage).length }));
 
   // Weekly series. Active projects use each project's stage history; device and commissioning
   // progress are over today's active projects; tasks and orders use their own dates.
@@ -203,7 +203,7 @@ async function projectsData(req: Request) {
      SELECT wk.w, wk.x,
        (SELECT COUNT(*) FROM projects p WHERE ${PROJ} AND ${localDate("p.created_at")} <= wk.x AND
           COALESCE((SELECT h.stage FROM hist h WHERE h.id = p.id AND h.stage = ANY($1) AND h.d <= wk.x ORDER BY h.d DESC, h.n DESC LIMIT 1),
-                   (SELECT h.stage FROM hist h WHERE h.id = p.id AND h.stage = ANY($1) ORDER BY h.d, h.n LIMIT 1), p.project_stage, 'planning') NOT IN ('complete', 'support', 'sla'))::int AS active,
+                   (SELECT h.stage FROM hist h WHERE h.id = p.id AND h.stage = ANY($1) ORDER BY h.d, h.n LIMIT 1), p.project_stage, 'planning') NOT IN ('complete', 'support') AND NOT COALESCE(p.is_sla_item, FALSE))::int AS active,
        (SELECT COUNT(*) FROM devs)::int AS devices,
        (SELECT COUNT(*) FROM devs WHERE status = 'complete' AND (done IS NULL OR done <= wk.x))::int AS installed,
        (SELECT COUNT(*) FROM devs WHERE comm <= wk.x)::int AS commissioned,
@@ -345,7 +345,7 @@ async function projectsData(req: Request) {
 
 async function supportData(req: Request) {
   const demo = demoClause(req, "p.is_demo");
-  const SUPPORT = `p.pipeline_type = 'project' AND p.project_stage IN ('support', 'sla') AND p.deleted_at IS NULL${demo}`;
+  const SUPPORT = `p.pipeline_type = 'project' AND (p.project_stage = 'support' OR p.is_sla_item) AND p.deleted_at IS NULL${demo}`;
   const TK = `tk AS (SELECT t.id, t.status, t.assignee, p.client, ${localDate("t.created_at")} AS created, ${localDate("t.completed_at")} AS done, ${localDate("t.due_date")} AS due,
                        EXTRACT(EPOCH FROM t.completed_at - t.created_at) / 86400 AS took
                      FROM tasks t JOIN projects p ON p.id = t.project_id WHERE ${SUPPORT})`;

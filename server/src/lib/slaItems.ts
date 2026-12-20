@@ -2,7 +2,8 @@ import pool from "../db";
 import { SLA_RUNNING_SQL, ymd } from "./sla";
 import { syncTaskToCalendar } from "./calendarSync";
 
-// Client SLA items (the "sla" project stage, Pipeline › Projects › Client SLA). A client on a
+// Client SLA items (is_sla_item, made in the "sla" stage, Pipeline › Projects › Client SLA). A
+// real project dragged into that column stays a normal client project. A client on a
 // running maintenance SLA has one "<Client code> – SLA" item; CAMS Service Due maintenance visits
 // are booked on it (service requests stay on the Support item). Like Support items they aren't
 // client projects: the CAMS client portal and the client's Projects list leave them out and they
@@ -10,7 +11,9 @@ import { syncTaskToCalendar } from "./calendarSync";
 // when the SLA starts, and when the SLA ends it stays until its open tasks are done, then moves to
 // Complete. Nothing is deleted.
 
-const LIVE_SLA = `pipeline_type = 'project' AND project_stage = 'sla' AND deleted_at IS NULL AND NOT is_demo`;
+// The client's SLA item (is_sla_item), wherever it sits on the board until it's Complete. Real
+// projects dragged into the Client SLA column are never used for visits or auto-completed.
+const LIVE_SLA = `is_sla_item AND pipeline_type = 'project' AND COALESCE(project_stage, '') <> 'complete' AND deleted_at IS NULL AND NOT is_demo`;
 
 // The client's SLA item: its latest live one, or a new "<code> – SLA".
 export async function slaProjectFor(clientId: string): Promise<string> {
@@ -19,8 +22,8 @@ export async function slaProjectFor(clientId: string): Promise<string> {
   const client = (await pool.query(`SELECT name, code FROM clients WHERE id = $1`, [clientId])).rows[0];
   const label = String(client.code || "").trim() || client.name;
   const created = (await pool.query(
-    `INSERT INTO projects (name, client, client_id, stage, risk, pipeline_type, project_stage, summary, stage_history)
-     VALUES ($1, $2, $3, 'win', 'low', 'project', 'sla', 'Maintenance visits under the client''s SLA.', $4) RETURNING id`,
+    `INSERT INTO projects (name, client, client_id, stage, risk, pipeline_type, project_stage, is_sla_item, summary, stage_history)
+     VALUES ($1, $2, $3, 'win', 'low', 'project', 'sla', TRUE, 'Maintenance visits under the client''s SLA.', $4) RETURNING id`,
     [`${label} – SLA`, client.name, clientId, JSON.stringify([{ stage: "sla", date: new Date().toISOString().slice(0, 10) }])]
   )).rows[0];
   await pool.query(`INSERT INTO audit_logs (project_id, event, details, user_name) VALUES ($1, 'SLA item', $2, 'System')`,
@@ -60,7 +63,7 @@ export async function keepSlaItemsInStep(clientId?: string): Promise<Record<stri
   }
   const ended = (await pool.query(
     `SELECT p.id, p.stage_history FROM projects p JOIN clients c ON c.id = p.client_id
-     WHERE p.pipeline_type = 'project' AND p.project_stage = 'sla' AND p.deleted_at IS NULL AND NOT p.is_demo AND NOT (${SLA_RUNNING_SQL("c")} AND NOT c.archived) ${one}
+     WHERE p.is_sla_item AND p.pipeline_type = 'project' AND COALESCE(p.project_stage, '') <> 'complete' AND p.deleted_at IS NULL AND NOT p.is_demo AND NOT (${SLA_RUNNING_SQL("c")} AND NOT c.archived) ${one}
        AND NOT EXISTS (SELECT 1 FROM tasks t WHERE t.project_id = p.id AND t.status <> 'complete')`, args)).rows;
   for (const p of ended) {
     const history = [...(Array.isArray(p.stage_history) ? p.stage_history : []), { stage: "complete", date: new Date().toISOString().slice(0, 10) }];

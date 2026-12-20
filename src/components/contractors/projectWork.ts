@@ -9,7 +9,7 @@ export const emptyWork = (projectId: string): ContractorProjectWork => ({ projec
 export function useActiveProjects(): Project[] | null {
   const [projects, setProjects] = useState<Project[] | null>(null);
   useEffect(() => {
-    API.projects.list().then((ps) => setProjects(ps.filter((p) => p.pipelineType === "project" && !["complete", "support", "sla"].includes(String(p.projectStage ?? "planning")) && !p.isDemo).sort((a, b) => a.name.localeCompare(b.name)))).catch(() => setProjects([]));
+    API.projects.list().then((ps) => setProjects(ps.filter((p) => p.pipelineType === "project" && !["complete", "support"].includes(String(p.projectStage ?? "planning")) && !p.isSlaItem && !p.isDemo).sort((a, b) => a.name.localeCompare(b.name)))).catch(() => setProjects([]));
   }, []);
   return projects;
 }

@@ -11,11 +11,11 @@ import { siteLabel } from "./installSites";
 // margins, suppliers, PO numbers, tracking or internal notes.
 
 // Support items (the Support stage: CAMS service-request tasks, maintenance visits and other
-// support work, or anything with a support type) and Client SLA items (the sla stage) are not
-// client projects (EEST-021). Every list of
+// support work, or anything with a support type) and Client SLA items (is_sla_item; a real project
+// in the Client SLA column is still a client project) are not client projects (EEST-021). Every list of
 // a client's projects for CAMS (Projects tab, dashboard card, counts, Needs your attention, monthly
 // report) leaves them out; they reach the client as service requests and maintenance visits.
-export const NOT_SUPPORT = `COALESCE(p.project_stage, '') NOT IN ('support', 'sla') AND NULLIF(TRIM(COALESCE(p.support_type, '')), '') IS NULL`;
+export const NOT_SUPPORT = `COALESCE(p.project_stage, '') <> 'support' AND NOT COALESCE(p.is_sla_item, FALSE) AND NULLIF(TRIM(COALESCE(p.support_type, '')), '') IS NULL`;
 
 export type ZoneProgress = { name: string; devices: number; installed: number; commissioned: number };
 

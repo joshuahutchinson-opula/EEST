@@ -90,7 +90,9 @@ export interface Project {
   pipelineType?: PipelineType;
   projectStage?: ProjectStage | string;
   supportType?: SupportType;
-  // Client SLA items (the sla stage): what the card shows. No money.
+  // A client's Client SLA item (not a real project dragged into that column), and what its card
+  // shows. No money.
+  isSlaItem?: boolean;
   sla?: { code: string; start: string | null; end: string | null; visitsPerYear: number; nextVisit: string | null; openVisits: number };
   // When installation starts (CAMS FEAT-006), and the client's site access answer from CAMS.
   installStart?: string | null;

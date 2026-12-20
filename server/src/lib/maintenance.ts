@@ -33,7 +33,7 @@ const dateText = (iso: string | null) => (iso ? new Date(`${iso}T12:00:00`).toLo
 async function usualTechnician(clientId: string): Promise<string | null> {
   const r = (await pool.query(
     `SELECT t.assignee, COUNT(*) AS n FROM tasks t JOIN projects p ON p.id = t.project_id
-     WHERE p.client_id = $1 AND p.project_stage IN ('support', 'sla') AND t.status = 'complete' AND COALESCE(t.assignee, '') <> ''
+     WHERE p.client_id = $1 AND (p.project_stage = 'support' OR p.is_sla_item) AND t.status = 'complete' AND COALESCE(t.assignee, '') <> ''
        AND t.completed_at > NOW() - INTERVAL '365 days'
      GROUP BY t.assignee ORDER BY n DESC, MAX(t.completed_at) DESC LIMIT 1`, [clientId])).rows[0];
   return r?.assignee ?? null;

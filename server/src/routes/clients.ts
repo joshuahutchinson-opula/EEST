@@ -49,7 +49,7 @@ const conflict = (err: any) => {
 const OPEN_DEAL = `p.pipeline_type = 'sales' AND COALESCE(p.stage, '') NOT IN ('win', 'lose')`;
 // Active projects: Projects pipeline, not Complete, not a Support or Client SLA item (same rule as
 // the dashboard, contractor work and portal admin).
-const ACTIVE_PROJECT = `p.pipeline_type = 'project' AND COALESCE(p.project_stage, 'planning') NOT IN ('complete', 'support', 'sla')`;
+const ACTIVE_PROJECT = `p.pipeline_type = 'project' AND COALESCE(p.project_stage, 'planning') NOT IN ('complete', 'support') AND NOT COALESCE(p.is_sla_item, FALSE)`;
 const LIVE = `p.deleted_at IS NULL`;
 const techScope = (tech: boolean) => (tech ? "AND p.pipeline_type = 'project'" : "");
 
@@ -260,7 +260,7 @@ router.get("/:id", requireAdmin, async (req: Request, res: Response) => {
     const projects = await pool.query(
       `SELECT p.id, p.name, p.value, p.stage, p.project_stage, p.pipeline_type, p.location, p.site_id, p.due_date, p.assignee_name, p.created_at, p.is_demo,
               (SELECT COALESCE(SUM(co.cost_impact), 0) FROM change_orders co WHERE co.project_id = p.id AND co.status = 'approved') AS approved_co_total
-       FROM projects p WHERE p.client_id = $1 AND ${LIVE} ${scope} AND COALESCE(p.project_stage, '') <> 'sla'
+       FROM projects p WHERE p.client_id = $1 AND ${LIVE} ${scope} AND NOT COALESCE(p.is_sla_item, FALSE)
        ORDER BY p.created_at DESC`,
       [client.id]
     );

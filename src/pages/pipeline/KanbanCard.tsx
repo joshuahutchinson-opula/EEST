@@ -26,8 +26,9 @@ export function KanbanCard({ project, column, dragging, onDragStart, onDragEnd, 
   const [showNotes, setShowNotes] = useState(false);
   const allCollaborators = project.collaborators || [];
   const psBadge = isProjectPipeline ? projectStageBadge(project.projectStage || "planning") : null;
-  // Client SLA cards (sla stage) show the client's SLA details and can't be deleted.
-  const slaCard = isProjectPipeline && project.projectStage === "sla";
+  // A client's SLA item shows its SLA details and can't be deleted; a real project in the Client
+  // SLA column is a normal card.
+  const slaCard = isProjectPipeline && !!project.isSlaItem;
 
   return (
     <>

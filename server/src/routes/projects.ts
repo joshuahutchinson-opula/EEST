@@ -52,6 +52,8 @@ function mapRow(row: any) {
     pipelineType: row.pipeline_type || "sales",
     projectStage: row.project_stage || null,
     supportType: row.support_type || undefined,
+    // A client's Client SLA item (not a real project dragged into that column).
+    isSlaItem: row.is_sla_item === true || undefined,
     isDemo: row.is_demo === true || undefined,
     // When installation starts (FEAT-006: the client is asked to confirm site access 7 days before),
     // and the client's answer from CAMS.
@@ -108,7 +110,7 @@ router.get("/", async (req: Request, res: Response) => {
     let projects = result.rows.map(mapRow);
     if (tech) projects = projects.filter((p) => p.pipelineType === "project").map(redactForTech);
     // Client SLA cards: the client's code, SLA dates and visits, next visit and open visits (no money).
-    const sla = await slaCardDetails(projects.filter((p) => p.projectStage === "sla").map((p) => p.id));
+    const sla = await slaCardDetails(projects.filter((p) => p.isSlaItem).map((p) => p.id));
     res.json(projects.map((p) => (sla.has(p.id) ? { ...p, sla: sla.get(p.id) } : p)));
   } catch (err) {
     console.error("GET /projects error:", err);
@@ -310,7 +312,9 @@ router.delete("/:id", requireAdmin, async (req: Request, res: Response) => {
     const client = await pool.connect();
     try {
       await client.query("BEGIN");
-      const deleted = await client.query("SELECT id FROM projects WHERE id::text=$1 AND deleted_at IS NULL FOR UPDATE", [id]);
+      const deleted = await client.query("SELECT id, is_sla_item FROM projects WHERE id::text=$1 AND deleted_at IS NULL FOR UPDATE", [id]);
+      // A client's SLA item follows its SLA and isn't deleted.
+      if (deleted.rows[0]?.is_sla_item) { await client.query("ROLLBACK"); return res.status(400).json({ error: "A client's SLA item can't be deleted" }); }
       // Inventory units tied to the project are released, each logged as a transaction: reserved
       // ones go back to storage, installed ones are marked to be returned.
       let released = 0;
