@@ -26,7 +26,7 @@ export const STATUS_META: Record<InstallStatus, { label: string; color: string; 
 };
 
 export const INSTALL_TRACKER_STEPS: TutorialStep[] = [
-  { target: "it-progress", title: "Overall Progress", description: "Percent complete across every project listed here (every project at the Installation or Commissioning stage, in one A–Z list)." },
+  { target: "it-progress", title: "Overall Progress", description: "Percent complete across every project listed here (every project at the Installation, Commissioning or Client SLA stage, in one A–Z list)." },
   { target: "it-filter", title: "Search and filters", description: "Search by device name, model, serial or IP, and filter by project, site, status or who it's assigned to (Only mine shows yours). Your filters and the projects you have open are remembered for next time. Reset clears them." },
   { target: "it-project-row", title: "Projects & Sites", description: "Each project shows its client, % complete and counts. Click it to open its sites; each site has its own progress and can be collapsed. Send to CAMS sends the project's Complete devices to CAMS. Tasks are added from the project's Tasks or from My Tasks." },
   { target: "it-device-row", title: "Devices", description: "Tap Not started, In progress or Complete to set a device's status. Click the row for its details: assignee, as-built details (serial, MAC, IP, the camera login for cameras, staff only, and door details for door parts), the inventory unit, as-installed photos, In CAMS and notes. Tick rows (or a whole site) to set the status or assign them all at once. Devices go to CAMS only when you press Send to CAMS, and only Complete ones; press it again to send changed details." },
@@ -36,6 +36,7 @@ export const INSTALL_TRACKER_STEPS: TutorialStep[] = [
 export const INSTALL_PAGE_STAGES = [
   { id: "installation", label: "Installation" },
   { id: "commissioning", label: "Commissioning" },
+  { id: "sla", label: "Client SLA" },
 ] as const;
 const onInstallPage = (p: Project) => p.pipelineType === "project" && INSTALL_PAGE_STAGES.some((s) => s.id === p.projectStage);
 // Project Detail's "Installation" quick action sets this so the page opens with that project expanded.
@@ -336,7 +337,7 @@ export function InstallTracker({ navigate: _navigate }: { navigate: (p: Page) =>
           <button onClick={() => setNoSiteOpen(true)} className="text-blue-400 font-bold underline cursor-pointer">Fix</button>
         </div>
       )}
-      {projects.length === 0 ? <EmptyState icon={CheckSquare} title="No active installs" description="Projects at the Installation or Commissioning stage appear here, in one list." /> : (
+      {projects.length === 0 ? <EmptyState icon={CheckSquare} title="No active installs" description="Projects at the Installation, Commissioning or Client SLA stage appear here, in one list." /> : (
         <>
           <div data-tour="it-progress" className="rounded-2xl p-4 md:p-5 mb-4" style={G.card}>
             <div className="flex flex-col md:flex-row md:items-center justify-between mb-4 gap-3">

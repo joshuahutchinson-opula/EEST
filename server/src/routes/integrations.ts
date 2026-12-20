@@ -35,11 +35,11 @@ router.use((req: Request, res: Response, next: NextFunction) => {
 // SQL that is true when the text column matches the tech: their name (or "Name Surname"), or email.
 const matchesMember = (col: string) => `(lower(${col}) = lower($1) OR lower(${col}) LIKE lower($1) || ' %' OR lower(${col}) = $2)`;
 
-// Projects that are the tech's installation work: Projects pipeline, Installation or
-// Commissioning stage, where they're on the project team or assigned to one of its devices.
+// Projects that are the tech's installation work: Projects pipeline, Installation,
+// Commissioning or Client SLA stage, where they're on the project team or assigned to one of its devices.
 const JOB_PROJECTS_SQL = `
   SELECT p.id FROM projects p
-  WHERE p.pipeline_type = 'project' AND p.deleted_at IS NULL AND NOT p.is_demo AND p.project_stage IN ('installation', 'commissioning')
+  WHERE p.pipeline_type = 'project' AND p.deleted_at IS NULL AND NOT p.is_demo AND p.project_stage IN ('installation', 'commissioning', 'sla')
     AND (${matchesMember("p.assignee_name")}
       OR EXISTS (SELECT 1 FROM jsonb_array_elements(COALESCE(p.collaborators, '[]'::jsonb)) c WHERE ${matchesMember("c->>'name'")})
       OR EXISTS (SELECT 1 FROM install_devices d2 JOIN install_zones z2 ON z2.id = d2.zone_id WHERE z2.project_id = p.id AND ${matchesMember("d2.assignee")}))`;
