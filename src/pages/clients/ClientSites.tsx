@@ -1,9 +1,9 @@
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { Archive, ArchiveRestore, ChevronDown, ChevronRight, Cpu, ExternalLink, Loader2, MapPin, Pencil, Plus, Trash2 } from "lucide-react";
-import { clsx } from "clsx";
+import { ChevronDown, ChevronRight, Cpu, ExternalLink, Loader2, MapPin, Pencil, Plus, Trash2 } from "lucide-react";
 import { API } from "../../api";
 import { ContactLinks } from "../../components/ContactLinks";
+import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { G } from "../../lib/constants";
 import type { CamsSiteDevice, ClientContact, ClientDetail, ClientSite } from "../../types";
 import { apiErrorText, inputCls } from "./ClientModals";
@@ -12,15 +12,15 @@ import { siteNameCase } from "../../lib/utils";
 interface SiteDraft { name: string; address: string; notes: string; contacts: ClientContact[] }
 
 // A client's site records, each marked with its CAMS zone when it has one. Selecting one shows its address, contacts, projects and installed
-// equipment (and makes New deal / New project pre-fill it). Admins add, edit and archive sites.
+// equipment (and makes New deal / New project pre-fill it). Admins add, edit and remove sites (a CAMS site is removed in CAMS).
 export function ClientSites({ detail, tech, selectedId, onSelect, onChanged, openProject }: {
   detail: ClientDetail; tech: boolean; selectedId: string | null; onSelect: (id: string | null) => void; onChanged: () => void; openProject: (id: string) => void;
 }) {
   const [editing, setEditing] = useState<{ id: string | null; draft: SiteDraft } | null>(null);
   const [saving, setSaving] = useState(false);
-  const [showArchived, setShowArchived] = useState(false);
-  const sites = detail.siteRecords.filter((s) => showArchived || !s.archived);
-  const archivedCount = detail.siteRecords.filter((s) => s.archived).length;
+  // FEAT-022: sites aren't archived; removing one moves what points at it first.
+  const sites = detail.siteRecords.filter((s) => !s.archived);
+  const [removing, setRemoving] = useState<ClientSite | null>(null);
   // INT-26: installed devices come from CAMS (the devices at each linked site), read on each load.
   const [camsDevices, setCamsDevices] = useState<{ state: "loading" | "ok" | "error"; camsUrl?: string; sites: Record<string, CamsSiteDevice[]> }>({ state: "loading", sites: {} });
   useEffect(() => {
@@ -41,9 +41,14 @@ export function ClientSites({ detail, tech, selectedId, onSelect, onChanged, ope
     } catch (err) { toast.error(apiErrorText(err, "Failed to save site")); }
     finally { setSaving(false); }
   };
-  const setArchived = async (s: ClientSite, archived: boolean) => {
-    try { await API.clients.updateSite(s.id, { archived }); if (archived && selectedId === s.id) onSelect(null); onChanged(); toast.success(archived ? "Site archived" : "Site restored"); }
-    catch (err) { toast.error(apiErrorText(err, "Failed to update site")); }
+  const removeSite = async (s: ClientSite) => {
+    setRemoving(null);
+    try {
+      const r = await API.clients.removeSite(s.id);
+      if (selectedId === s.id) onSelect(null);
+      onChanged();
+      toast.success(`Site ${s.name} removed`, { description: r.movedTo ? `What pointed at it moved to ${r.movedTo}.` : r.noSite.length ? `Left with no site: ${r.noSite.join("; ")}` : undefined });
+    } catch (err) { toast.error(apiErrorText(err, "Failed to remove site")); }
   };
 
   const form = editing && (
@@ -73,7 +78,6 @@ export function ClientSites({ detail, tech, selectedId, onSelect, onChanged, ope
       <div className="flex items-center justify-between mb-3">
         <p className="text-ink text-[15px] font-extrabold flex items-center gap-1.5"><MapPin className="w-4 h-4 text-muted" /> Sites ({sites.length})</p>
         <div className="flex items-center gap-3">
-          {!tech && archivedCount > 0 && <label className="flex items-center gap-1.5 text-muted text-meta cursor-pointer"><input type="checkbox" checked={showArchived} onChange={(e) => setShowArchived(e.target.checked)} /> Archived ({archivedCount})</label>}
           {!tech && !editing && <button onClick={() => setEditing({ id: null, draft: { name: "", address: "", notes: "", contacts: [] } })} className="text-blue-400 text-meta font-bold cursor-pointer flex items-center gap-1"><Plus className="w-3 h-3" /> Add site</button>}
         </div>
       </div>
@@ -87,7 +91,7 @@ export function ClientSites({ detail, tech, selectedId, onSelect, onChanged, ope
               <div key={s.id} className="rounded-xl" style={open ? { background: "rgba(59,130,246,0.08)", border: "1px solid rgba(59,130,246,0.25)" } : G.subtle}>
                 <button onClick={() => onSelect(open ? null : s.id)} className="w-full flex items-center gap-2 px-3 py-2 text-left cursor-pointer">
                   {open ? <ChevronDown className="w-3.5 h-3.5 text-muted" /> : <ChevronRight className="w-3.5 h-3.5 text-muted" />}
-                  <span className="min-w-0 flex-1"><span className={clsx("block text-[14px] font-bold truncate", s.archived ? "text-muted" : "text-ink")}>{s.name}{s.archived && " · archived"}</span>{s.address && <span className="block text-muted text-meta truncate">{s.address}</span>}</span>
+                  <span className="min-w-0 flex-1"><span className="block text-[14px] font-bold truncate text-ink">{s.name}</span>{s.address && <span className="block text-muted text-meta truncate">{s.address}</span>}</span>
                   {!tech && s.camsZoneId != null && <span className="text-meta font-bold px-1.5 py-0.5 rounded-full bg-cyan-500/15 text-cyan-300 flex-shrink-0" title={`This site is linked to CAMS (site #${s.camsZoneId} there)`}>In CAMS</span>}
                   <span className="text-muted text-meta flex-shrink-0">{projects.length} project{projects.length === 1 ? "" : "s"}{s.camsZoneId != null && camsDevices.state === "ok" && ` · ${(camsDevices.sites[s.id] || []).length} installed`}</span>
                 </button>
@@ -95,7 +99,7 @@ export function ClientSites({ detail, tech, selectedId, onSelect, onChanged, ope
                   <div className="px-3 pb-3 space-y-3">
                     {!tech && <div className="flex gap-2">
                       <button onClick={() => setEditing({ id: s.id, draft: { name: s.name, address: s.address, notes: s.notes, contacts: s.contacts } })} className="h-7 px-2.5 rounded-lg text-ink text-meta font-bold cursor-pointer flex items-center gap-1" style={G.btn}><Pencil className="w-3 h-3" /> Edit</button>
-                      <button onClick={() => setArchived(s, !s.archived)} className="h-7 px-2.5 rounded-lg text-muted text-meta font-bold cursor-pointer flex items-center gap-1" style={G.btn}>{s.archived ? <><ArchiveRestore className="w-3 h-3" /> Restore</> : <><Archive className="w-3 h-3" /> Archive</>}</button>
+                      {s.camsZoneId == null && <button onClick={() => setRemoving(s)} className="h-7 px-2.5 rounded-lg text-rose-400 text-meta font-bold cursor-pointer flex items-center gap-1" style={G.btn}><Trash2 className="w-3 h-3" /> Remove</button>}
                     </div>}
                     {s.notes && <p className="text-fg-2 text-body whitespace-pre-wrap">{s.notes}</p>}
                     {!tech && s.contacts.length > 0 && <div><p className="text-muted text-label font-extrabold uppercase tracking-widest mb-1">Contacts</p>{s.contacts.map((c, i) => <div key={i} className="mb-1"><p className="text-ink text-body font-bold">{c.name}{c.title && <span className="text-muted font-normal"> · {c.title}</span>}</p><ContactLinks email={c.email} phone={c.phone} /></div>)}</div>}
@@ -108,6 +112,7 @@ export function ClientSites({ detail, tech, selectedId, onSelect, onChanged, ope
           })}
         </div>
       )}
+      {removing && <ConfirmDialog open title={`Remove ${removing.name}?`} message="The site is deleted. Anything pointing at it (devices, projects, requests, inventory with the client) moves to the client's site of the same name, otherwise to No site." confirmLabel="Remove" onConfirm={() => removeSite(removing)} onCancel={() => setRemoving(null)} />}
     </div>
   );
 }

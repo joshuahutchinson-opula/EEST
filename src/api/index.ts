@@ -223,7 +223,8 @@ export const API = {
     create: (data: { name: string; code?: string; contacts?: ClientContact[]; sla?: ClientSlaInput; sites?: { name: string; address?: string }[] }) => apiFetch<ClientSummary>("/clients", { method: "POST", body: JSON.stringify(data) }),
     update: (id: string, data: Partial<{ name: string; code: string; contacts: ClientContact[]; archived: boolean; maintenanceSla: boolean; sla: ClientSlaInput }>) => apiFetch<ClientSummary>(`/clients/${id}`, { method: "PATCH", body: JSON.stringify(data) }),
     addSite: (id: string, data: { name: string; address?: string; notes?: string; contacts?: ClientContact[] }) => apiFetch<ClientSite>(`/clients/${id}/sites`, { method: "POST", body: JSON.stringify(data) }),
-    updateSite: (siteId: string, data: Partial<{ name: string; address: string; notes: string; contacts: ClientContact[]; archived: boolean }>) => apiFetch<ClientSite>(`/clients/sites/${siteId}`, { method: "PATCH", body: JSON.stringify(data) }),
+    updateSite: (siteId: string, data: Partial<{ name: string; address: string; notes: string; contacts: ClientContact[] }>) => apiFetch<ClientSite>(`/clients/sites/${siteId}`, { method: "PATCH", body: JSON.stringify(data) }),
+    removeSite: (siteId: string) => apiFetch<{ success: boolean; movedTo: string | null; noSite: string[] }>(`/clients/sites/${siteId}`, { method: "DELETE" }),
     mergePreview: (id: string, fromId: string) => apiFetch<ClientMergePreview>(`/clients/${id}/merge-preview?from=${encodeURIComponent(fromId)}`),
     merge: (id: string, fromId: string) => apiFetch<{ success: boolean; movedProjects: number; movedSites: number; addedContacts: number }>(`/clients/${id}/merge`, { method: "POST", body: JSON.stringify({ from: fromId }) }),
     // INT-7: every client's logos (clients without any are left out), and saving one client's.

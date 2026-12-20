@@ -10,6 +10,7 @@ import { cams, isCamsConfigured } from "../lib/cams";
 import { camsPublicUrl } from "../lib/camsPublicUrl";
 import { mapSla, parseSla, SlaError, slaRunning, type SlaInput } from "../lib/sla";
 import { linkLeads, listLeads } from "../lib/leads";
+import { removeSite, type ClientSiteResult } from "../lib/camsSites";
 import { clientLogoOriginals, hasLogos, LOGO_ORIGINAL_FLAGS, LogoError, mapLogos, saveClientLogos } from "../lib/clientLogos";
 
 // Client records: name and short code, contacts, sites, with the client's projects, summary numbers
@@ -440,7 +441,7 @@ router.post("/:id/sites", requireAdmin, async (req: Request, res: Response) => {
   }
 });
 
-// PATCH /api/clients/sites/:siteId { name?, address?, notes?, contacts?, archived? } — a renamed
+// PATCH /api/clients/sites/:siteId { name?, address?, notes?, contacts? } — a renamed
 // site renames the location on its projects.
 router.patch("/sites/:siteId", requireAdmin, async (req: Request, res: Response) => {
   const raw = text(req.body.name, 200);
@@ -453,10 +454,10 @@ router.patch("/sites/:siteId", requireAdmin, async (req: Request, res: Response)
     const result = await db.query(
       `UPDATE client_sites SET name = COALESCE($2, name),
               address = CASE WHEN $3 THEN $4 ELSE address END, notes = CASE WHEN $5 THEN $6 ELSE notes END,
-              contacts = COALESCE($7, contacts), archived = COALESCE($8, archived), updated_at = NOW()
+              contacts = COALESCE($7, contacts), updated_at = NOW()
        WHERE id::text = $1 RETURNING *`,
       [req.params.siteId, name ?? null, req.body.address !== undefined, text(req.body.address, 500) || null, req.body.notes !== undefined, text(req.body.notes, 2000) || null,
-        contacts ? JSON.stringify(contacts) : null, typeof req.body.archived === "boolean" ? req.body.archived : null]
+        contacts ? JSON.stringify(contacts) : null]
     );
     if (result.rows.length === 0) { await db.query("ROLLBACK"); return res.status(404).json({ error: "Site not found" }); }
     if (name) await db.query(`UPDATE projects SET location = $2, updated_at = NOW() WHERE site_id = $1`, [result.rows[0].id, name]);
@@ -472,6 +473,31 @@ router.patch("/sites/:siteId", requireAdmin, async (req: Request, res: Response)
     if (msg) return res.status(409).json({ error: msg });
     console.error("PATCH /clients/sites/:siteId error:", err);
     res.status(500).json({ error: "Failed to save site" });
+  } finally {
+    db.release();
+  }
+});
+
+// DELETE /api/clients/sites/:siteId — FEAT-022: removes a site (sites aren't archived). What points
+// at it moves to the client's site of the same name, otherwise to "No site" (returned). A site
+// linked to CAMS is changed in CAMS, which is the truth for its sites.
+router.delete("/sites/:siteId", requireAdmin, async (req: Request, res: Response) => {
+  const db = await pool.connect();
+  try {
+    const site = (await db.query(`SELECT s.id, s.name, s.cams_zone_id, c.cams_client_id FROM client_sites s JOIN clients c ON c.id = s.client_id WHERE s.id::text = $1`, [req.params.siteId])).rows[0];
+    if (!site) return res.status(404).json({ error: "Site not found" });
+    if (site.cams_zone_id != null && site.cams_client_id != null) return res.status(409).json({ error: "This site is in CAMS: remove it there and it goes here too" });
+    await db.query("BEGIN");
+    const out: ClientSiteResult = { client: "", matched: [], renamed: [], created: [], merged: [], retired: [], devicesMoved: 0, noSite: [] };
+    const done = await removeSite(db, site.id, out);
+    await db.query(`INSERT INTO audit_logs (project_id, event, details, user_name) VALUES (NULL, 'Site removed', $1, $2)`,
+      [`Site ${site.name} removed${done?.into ? `; what pointed at it moved to ${done.into}` : ""}${out.noSite.length ? `; left with no site: ${out.noSite.join("; ")}` : ""}`, sessionUserName(req)]);
+    await db.query("COMMIT");
+    res.json({ success: true, movedTo: done?.into ?? null, noSite: out.noSite });
+  } catch (err) {
+    await db.query("ROLLBACK").catch(() => {});
+    console.error("DELETE /clients/sites/:siteId error:", err);
+    res.status(500).json({ error: "Failed to remove site" });
   } finally {
     db.release();
   }

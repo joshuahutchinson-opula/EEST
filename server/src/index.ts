@@ -44,7 +44,7 @@ import { startCamsOutbox } from "./lib/camsSync";
 import { runInt9CodeFix } from "./lib/int9Codes";
 import { runInt16NameResync } from "./lib/int16Names";
 import { matchInstallZonesToSites } from "./lib/installSites";
-import { useCamsSitesForLinkedClients } from "./lib/camsSites";
+import { removeArchivedSitesOnce, useCamsSitesForLinkedClients } from "./lib/camsSites";
 import { unlinkedClientsToLeadsOnce } from "./lib/leads";
 import { capitaliseSiteNamesOnce } from "./lib/siteName";
 import camsServiceRequestsRouter from "./routes/camsServiceRequests";
@@ -127,6 +127,8 @@ initDB()
   // INT-21: once, existing site names start with a capital letter.
   .then(() => capitaliseSiteNamesOnce().catch((err) => console.error("[int21] Capitalising site names failed; it runs again at the next start:", err)))
   // Once, clients not linked to CAMS are removed; their deals stay as leads.
+  // FEAT-022: once, archived sites are removed (what points at them moves first).
+  .then(() => removeArchivedSitesOnce().catch((err) => console.error("[feat022] Removing archived sites failed; it runs again at the next start:", err)))
   .then(() => unlinkedClientsToLeadsOnce().catch((err) => console.error("[leads] Turning unlinked clients into leads failed; it runs again at the next start:", err)))
   .then(() => {
     // INT-24: once, linked clients' sites are made to match CAMS's (CAMS is asked, so not awaited).

@@ -7,7 +7,7 @@ import { siteNameCase } from "./siteName";
 // client sites are made to match them exactly:
 //   - each CAMS site has an Operations Center site linked by cams_zone_id, with CAMS's name;
 //   - an Operations Center site CAMS doesn't have is merged into the CAMS site of the same name
-//     (ignoring case and spaces), or else retired (archived: hidden from pickers, never deleted);
+//     (ignoring case and spaces), or else retired (FEAT-022: removed, once what points at it has moved);
 //   - everything pointing at a merged or retired site moves to the right CAMS site: install zones
 //     (with their devices, doors and equipment), projects' sites, constraints and inventory "With
 //     client" locations. What can't be placed safely is left on "No site" and listed, never guessed.
@@ -121,7 +121,7 @@ export async function reconcileClientSites(clientId: string): Promise<ClientSite
         const clash = sites.find((x) => x.id !== s!.id && !used.has(x.id) && !pending.has(x.id) && x.name.trim().toLowerCase() === name.toLowerCase());
         if (clash) {
           await moveSiteRefs(db, clash, { id: s.id, name }, c.cams_client_id, zoneSites, out);
-          await db.query(`UPDATE client_sites SET name = $2, cams_zone_id = NULL, archived = TRUE, updated_at = NOW() WHERE id = $1`, [clash.id, `${clash.name} (merged)`.slice(0, 200)]);
+          await db.query(`DELETE FROM client_sites WHERE id = $1`, [clash.id]);
           used.add(clash.id);
           out.merged.push(`${clash.name} → ${name}`);
         }
@@ -140,9 +140,8 @@ export async function reconcileClientSites(clientId: string): Promise<ClientSite
       if (used.has(s.id) || pending.has(s.id)) continue;
       if (s.cams_zone_id) await db.query(`UPDATE client_sites SET cams_zone_id = NULL WHERE id = $1`, [s.id]);
       const into = zoneSites.get(squash(s.name)) || null;
-      if (!into && s.archived) continue;
       await moveSiteRefs(db, s, into, c.cams_client_id, zoneSites, out);
-      await db.query(`UPDATE client_sites SET archived = TRUE, updated_at = NOW() WHERE id = $1`, [s.id]);
+      await db.query(`DELETE FROM client_sites WHERE id = $1`, [s.id]);
       if (into) out.merged.push(`${s.name} → ${into.name}`); else out.retired.push(s.name);
     }
     await db.query("COMMIT");
@@ -155,6 +154,56 @@ export async function reconcileClientSites(clientId: string): Promise<ClientSite
   // CAMS learns which Operations Center site each of its sites is (after the commit).
   for (const l of linkInCams) await cams("PUT", `/zones/${l.zoneId}`, { eest_site_id: l.siteId }, "Operations Center (INT-24)").catch((err) => console.error("[int24] Linking a CAMS site failed:", err));
   return out;
+}
+
+// FEAT-022: retiring a site removes it. Everything pointing at it (install zones and their devices,
+// projects, constraints, inventory "With client" locations) first moves to the client's active
+// site of the same name, otherwise to "No site" (listed in out.noSite); then the site is deleted.
+export async function removeSite(db: Db, siteId: string, out: ClientSiteResult): Promise<{ name: string; into: string | null } | null> {
+  const s = (await db.query(`SELECT s.id, s.name, s.client_id, c.cams_client_id FROM client_sites s JOIN clients c ON c.id = s.client_id WHERE s.id::text = $1 FOR UPDATE OF s`, [siteId])).rows[0];
+  if (!s) return null;
+  const into = (await db.query(
+    `SELECT id, name FROM client_sites WHERE client_id = $1 AND id <> $2 AND NOT archived AND lower(trim(name)) = lower(trim($3)) ORDER BY created_at LIMIT 1`, [s.client_id, s.id, s.name])).rows[0] || null;
+  await moveSiteRefs(db, s, into, s.cams_client_id ?? 0, new Map(), out);
+  await db.query(`DELETE FROM client_sites WHERE id = $1`, [s.id]);
+  return { name: s.name, into: into?.name ?? null };
+}
+
+// FEAT-022, once at start-up: every archived site is removed (after the same move). The report,
+// sites removed and anything moved per client, is kept in app_settings and on the audit log.
+const REMOVE_ARCHIVED_KEY = "feat022_remove_archived_sites";
+export async function removeArchivedSitesOnce(): Promise<void> {
+  if ((await pool.query(`SELECT 1 FROM app_settings WHERE key = $1`, [REMOVE_ARCHIVED_KEY])).rows.length) return;
+  const db = await pool.connect();
+  const report: { client: string; removed: string[]; mergedInto: string[]; devicesMoved: number; noSite: string[] }[] = [];
+  try {
+    await db.query("BEGIN");
+    const sites = (await db.query(
+      `SELECT s.id, COALESCE(NULLIF(c.code, '') || ' · ', '') || c.name AS client FROM client_sites s JOIN clients c ON c.id = s.client_id WHERE s.archived ORDER BY lower(c.name), lower(s.name)`)).rows;
+    for (const s of sites) {
+      let r = report.find((x) => x.client === s.client);
+      if (!r) { r = { client: s.client, removed: [], mergedInto: [], devicesMoved: 0, noSite: [] }; report.push(r); }
+      const out: ClientSiteResult = { client: s.client, matched: [], renamed: [], created: [], merged: [], retired: [], devicesMoved: 0, noSite: [] };
+      const done = await removeSite(db, s.id, out);
+      if (!done) continue;
+      r.removed.push(done.name);
+      if (done.into) r.mergedInto.push(`${done.name} → ${done.into}`);
+      r.devicesMoved += out.devicesMoved;
+      r.noSite.push(...out.noSite);
+    }
+    await db.query(`INSERT INTO app_settings (key, value, updated_by, updated_at) VALUES ($1, $2::jsonb, 'FEAT-022', NOW())`, [REMOVE_ARCHIVED_KEY, JSON.stringify({ at: new Date().toISOString(), clients: report })]);
+    await db.query("COMMIT");
+  } catch (err) {
+    await db.query("ROLLBACK").catch(() => {});
+    throw err;
+  } finally {
+    db.release();
+  }
+  for (const r of report) {
+    const line = `${r.client}: ${r.removed.length} archived site${r.removed.length === 1 ? "" : "s"} removed (${r.removed.join(", ")})${r.mergedInto.length ? `; moved to ${r.mergedInto.join(", ")}` : ""}${r.devicesMoved ? `; ${r.devicesMoved} device${r.devicesMoved === 1 ? "" : "s"} moved` : ""}${r.noSite.length ? `; left with no site: ${r.noSite.join("; ")}` : "; nothing pointed at them"}.`;
+    await logCamsLink("FEAT-022 sites", line);
+    console.log(`[feat022] ${line}`);
+  }
 }
 
 export function describeSiteResult(r: ClientSiteResult): string {
