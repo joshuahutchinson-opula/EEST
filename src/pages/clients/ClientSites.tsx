@@ -1,11 +1,11 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { Archive, ArchiveRestore, ChevronDown, ChevronRight, Cpu, Loader2, MapPin, Pencil, Plus, Trash2 } from "lucide-react";
+import { Archive, ArchiveRestore, ChevronDown, ChevronRight, Cpu, ExternalLink, Loader2, MapPin, Pencil, Plus, Trash2 } from "lucide-react";
 import { clsx } from "clsx";
 import { API } from "../../api";
 import { ContactLinks } from "../../components/ContactLinks";
 import { G } from "../../lib/constants";
-import type { ClientContact, ClientDetail, ClientSite } from "../../types";
+import type { CamsSiteDevice, ClientContact, ClientDetail, ClientSite } from "../../types";
 import { apiErrorText, inputCls } from "./ClientModals";
 import { siteNameCase } from "../../lib/utils";
 
@@ -21,6 +21,14 @@ export function ClientSites({ detail, tech, selectedId, onSelect, onChanged, ope
   const [showArchived, setShowArchived] = useState(false);
   const sites = detail.siteRecords.filter((s) => showArchived || !s.archived);
   const archivedCount = detail.siteRecords.filter((s) => s.archived).length;
+  // INT-26: installed devices come from CAMS (the devices at each linked site), read on each load.
+  const [camsDevices, setCamsDevices] = useState<{ state: "loading" | "ok" | "error"; camsUrl?: string; sites: Record<string, CamsSiteDevice[]> }>({ state: "loading", sites: {} });
+  useEffect(() => {
+    let live = true;
+    setCamsDevices({ state: "loading", sites: {} });
+    API.clients.camsDevices(detail.id).then((r) => { if (live) setCamsDevices({ state: "ok", camsUrl: r.camsUrl, sites: r.sites }); }).catch(() => { if (live) setCamsDevices({ state: "error", sites: {} }); });
+    return () => { live = false; };
+  }, [detail]);
 
   const save = async () => {
     if (!editing || !editing.draft.name.trim()) return;
@@ -81,7 +89,7 @@ export function ClientSites({ detail, tech, selectedId, onSelect, onChanged, ope
                   {open ? <ChevronDown className="w-3.5 h-3.5 text-muted" /> : <ChevronRight className="w-3.5 h-3.5 text-muted" />}
                   <span className="min-w-0 flex-1"><span className={clsx("block text-[14px] font-bold truncate", s.archived ? "text-muted" : "text-ink")}>{s.name}{s.archived && " · archived"}</span>{s.address && <span className="block text-muted text-meta truncate">{s.address}</span>}</span>
                   {!tech && s.camsZoneId != null && <span className="text-meta font-bold px-1.5 py-0.5 rounded-full bg-cyan-500/15 text-cyan-300 flex-shrink-0" title={`This site is linked to CAMS (site #${s.camsZoneId} there)`}>In CAMS</span>}
-                  <span className="text-muted text-meta flex-shrink-0">{projects.length} project{projects.length === 1 ? "" : "s"} · {s.installed.length} installed</span>
+                  <span className="text-muted text-meta flex-shrink-0">{projects.length} project{projects.length === 1 ? "" : "s"}{s.camsZoneId != null && camsDevices.state === "ok" && ` · ${(camsDevices.sites[s.id] || []).length} installed`}</span>
                 </button>
                 {open && (editing?.id === s.id ? <div className="px-3 pb-3">{form}</div> : (
                   <div className="px-3 pb-3 space-y-3">
@@ -92,9 +100,7 @@ export function ClientSites({ detail, tech, selectedId, onSelect, onChanged, ope
                     {s.notes && <p className="text-fg-2 text-body whitespace-pre-wrap">{s.notes}</p>}
                     {!tech && s.contacts.length > 0 && <div><p className="text-muted text-label font-extrabold uppercase tracking-widest mb-1">Contacts</p>{s.contacts.map((c, i) => <div key={i} className="mb-1"><p className="text-ink text-body font-bold">{c.name}{c.title && <span className="text-muted font-normal"> · {c.title}</span>}</p><ContactLinks email={c.email} phone={c.phone} /></div>)}</div>}
                     <div><p className="text-muted text-label font-extrabold uppercase tracking-widest mb-1">Projects</p>{projects.length === 0 ? <p className="text-muted text-body">None</p> : projects.map((p) => <button key={p.id} onClick={() => openProject(p.id)} className="block text-blue-300 hover:text-ink text-body font-bold cursor-pointer text-left">{p.name}</button>)}</div>
-                    <div><p className="text-muted text-label font-extrabold uppercase tracking-widest mb-1">Installed equipment ({s.installed.length})</p>{s.installed.length === 0 ? <p className="text-muted text-body">None yet</p> : (
-                      <div className="max-h-56 overflow-y-auto space-y-0.5">{s.installed.map((d) => <div key={d.id} className="flex items-center gap-2 text-meta"><Cpu className="w-3 h-3 text-muted flex-shrink-0" /><span className="text-ink font-bold truncate">{d.name}</span>{d.serialNumber && <span className="text-muted font-mono truncate">{d.serialNumber}</span>}<span className="text-muted truncate ml-auto">{d.projectName}</span></div>)}</div>
-                    )}</div>
+                    {s.camsZoneId != null && <SiteCamsDevices state={camsDevices.state} camsUrl={camsDevices.camsUrl} devices={camsDevices.sites[s.id] || []} />}
                   </div>
                 ))}
               </div>
@@ -102,6 +108,19 @@ export function ClientSites({ detail, tech, selectedId, onSelect, onChanged, ope
           })}
         </div>
       )}
+    </div>
+  );
+}
+
+// INT-26: a linked site's installed equipment, as CAMS has it: name, type and serial, with a link to CAMS.
+function SiteCamsDevices({ state, camsUrl, devices }: { state: "loading" | "ok" | "error"; camsUrl?: string; devices: CamsSiteDevice[] }) {
+  return (
+    <div><p className="text-muted text-label font-extrabold uppercase tracking-widest mb-1">Installed equipment{state === "ok" && ` (${devices.length})`}</p>
+      {state === "loading" ? <p className="text-muted text-body flex items-center gap-1.5"><Loader2 className="w-3 h-3 animate-spin" /> Loading devices from CAMS…</p>
+        : state === "error" ? <p className="text-amber-400 text-body">Couldn't load devices from CAMS</p>
+        : devices.length === 0 ? <p className="text-muted text-body">None yet</p> : (
+          <div className="max-h-56 overflow-y-auto space-y-0.5">{devices.map((d) => <div key={d.id} className="flex items-center gap-2 text-meta"><Cpu className="w-3 h-3 text-muted flex-shrink-0" /><span className="text-ink font-bold truncate">{d.name}</span><span className="text-muted truncate">{d.type}</span>{d.serialNumber && <span className="text-muted font-mono truncate">{d.serialNumber}</span>}{camsUrl && <a href={camsUrl} target="_blank" rel="noopener noreferrer" className="text-c-link hover:underline flex items-center gap-0.5 ml-auto flex-shrink-0">Open in CAMS <ExternalLink className="w-2.5 h-2.5" /></a>}</div>)}</div>
+        )}
     </div>
   );
 }

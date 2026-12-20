@@ -415,6 +415,8 @@ export interface ClientSummary {
   id: string; name: string; code?: string; archived: boolean; isDemo?: boolean; maintenanceSla?: boolean; sla?: ClientSla; camsLinked?: boolean; fullNameNeeded?: boolean; contacts: ClientContact[]; mainContact?: ClientContact; sites: ClientSiteRef[];
   projectCount: number; activeProjects: number; openDeals: number; openDealValue?: number; lastActivity: string | null;
 }
+// INT-26: a device CAMS has at a client site.
+export interface CamsSiteDevice { id: string; name: string; type: string; model?: string; serialNumber?: string }
 export interface ClientInstalledDevice { id: string; name: string; type: string; serialNumber?: string; projectId: string; projectName: string }
 export interface ClientSite { id: string; clientId: string; name: string; address: string; notes: string; contacts: ClientContact[]; archived: boolean; camsZoneId?: number | null; projectIds: string[]; installed: ClientInstalledDevice[] }
 export interface ClientActivity { id: string; kind: "audit" | "task"; title: string; details: string; user: string; at: string; projectId: string; projectName: string }

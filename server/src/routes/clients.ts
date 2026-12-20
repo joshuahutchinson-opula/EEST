@@ -6,7 +6,8 @@ import { TECH_HIDDEN_AUDIT_EVENTS, TECH_HIDDEN_AUDIT_FIELDS } from "./audit";
 import { demoClause } from "../lib/demo";
 import { queueCams } from "../lib/camsSync";
 import { siteNameCase } from "../lib/siteName";
-import { isCamsConfigured } from "../lib/cams";
+import { cams, isCamsConfigured } from "../lib/cams";
+import { camsPublicUrl } from "../lib/camsPublicUrl";
 import { mapSla, parseSla, SlaError, slaRunning, type SlaInput } from "../lib/sla";
 import { linkLeads, listLeads } from "../lib/leads";
 import { clientLogoOriginals, hasLogos, LOGO_ORIGINAL_FLAGS, LogoError, mapLogos, saveClientLogos } from "../lib/clientLogos";
@@ -199,6 +200,31 @@ router.post("/:id/link-leads", requireAdmin, async (req: Request, res: Response)
   } catch (err) {
     console.error("POST /clients/:id/link-leads error:", err);
     res.status(500).json({ error: "Failed to link leads" });
+  }
+});
+
+// INT-26: GET /api/clients/:id/cams-devices — the devices CAMS has at each of the client's sites
+// (linked by cams_zone_id), all types, read from CAMS on each load. Sites not linked to CAMS are
+// left out. 502 when CAMS can't be reached, so no wrong number is shown.
+const CAMS_TYPE_LABEL: Record<string, string> = { cameras: "Camera", doors: "Door", servers: "Server", switches: "Switch", storage: "Storage", intrusion: "Intrusion", stations: "Station", monitors: "Monitor", other_equipment: "Other equipment", software: "Software" };
+router.get("/:id/cams-devices", requireAdmin, async (req: Request, res: Response) => {
+  try {
+    const client = (await pool.query(`SELECT id, cams_client_id FROM clients WHERE id::text = $1`, [req.params.id])).rows[0];
+    if (!client) return res.status(404).json({ error: "Client not found" });
+    if (!client.cams_client_id || !isCamsConfigured()) return res.json({ camsUrl: camsPublicUrl(), sites: {} });
+    const sites = (await pool.query(`SELECT id, cams_zone_id FROM client_sites WHERE client_id = $1 AND cams_zone_id IS NOT NULL`, [client.id])).rows;
+    let assets: { type: string; id: number; name: string; model: string | null; serial: string | null; zone_id: number | null }[];
+    try { assets = await cams("GET", `/site-assets?client_id=${encodeURIComponent(client.cams_client_id)}`); }
+    catch { return res.status(502).json({ error: "Couldn't load devices from CAMS" }); }
+    res.json({
+      camsUrl: camsPublicUrl(),
+      sites: Object.fromEntries(sites.map((s) => [s.id, assets.filter((a) => a.zone_id === s.cams_zone_id).map((a) => ({
+        id: `${a.type}:${a.id}`, name: a.name, type: CAMS_TYPE_LABEL[a.type] || a.type, model: a.model || undefined, serialNumber: a.serial || undefined,
+      }))])),
+    });
+  } catch (err) {
+    console.error("GET /clients/:id/cams-devices error:", err);
+    res.status(500).json({ error: "Couldn't load devices from CAMS" });
   }
 });
 
