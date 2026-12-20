@@ -112,15 +112,15 @@ html.light-theme {
   --color-c-blue-200: #1e3a8a;
   --color-c-emerald-500: #065f46;
   --color-c-emerald-400: #065f46;
-  --color-c-green-400: #15803d;
+  --color-c-green-400: #166534;
   --color-c-violet-500: #6d28d9;
   --color-c-violet-400: #6d28d9;
   --color-c-purple-400: #7e22ce;
-  --color-c-amber-400: #b45309;
-  --color-c-amber-500: #b45309;
+  --color-c-amber-400: #92400e;
+  --color-c-amber-500: #92400e;
   --color-c-yellow-400: #a16207;
   --color-c-yellow-500: #a16207;
-  --color-c-amber-600: #b45309;
+  --color-c-amber-600: #92400e;
   --color-c-red-400: #b91c1c;
   --color-c-rose-500: #be123c;
   --color-c-rose-600: #be123c;
@@ -142,7 +142,7 @@ html.light-theme {
   --color-teal-300: #115e59; --color-teal-400: #0f766e;
   --color-emerald-200: #065f46; --color-emerald-300: #065f46; --color-emerald-400: #065f46;
   --color-green-300: #166534; --color-green-400: #15803d;
-  --color-amber-200: #78350f; --color-amber-300: #92400e; --color-amber-400: #b45309;
+  --color-amber-200: #78350f; --color-amber-300: #92400e; --color-amber-400: #92400e;
   --color-yellow-200: #713f12; --color-yellow-300: #854d0e; --color-yellow-400: #a16207;
   --color-orange-300: #9a3412; --color-orange-400: #9a3412;
   --color-red-300: #991b1b; --color-red-400: #b91c1c;
