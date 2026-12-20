@@ -6,7 +6,7 @@ import { clsx } from "clsx";
 import { API } from "../../api";
 import { DocumentList } from "../../components/DocumentList";
 import { TaskList } from "../../components/TaskList";
-import { G, leadSourceStyle, SUPPORT_TYPE_LABELS } from "../../lib/constants";
+import { G, SUPPORT_TYPE_LABELS } from "../../lib/constants";
 import { isTechRole, useCurrency, useRole, useWorkbookEnabled } from "../../lib/contexts";
 import { fmtDay, getDeduplicatedTeam, projectStageBadge } from "../../lib/utils";
 import { WorkbookSynthesisPreview } from "./WorkbookSynthesisPreview";
@@ -62,7 +62,6 @@ export function DealModal({ project, column, onClose, navigate, onUpdate, onDele
   // Only Support-stage projects get a support type by default.
   const [editSupportType, setEditSupportType] = useState<SupportType | "">(project.supportType || (project.projectStage === "support" ? "contract-support" : ""));
   const [saving, setSaving] = useState(false);
-  const ls = project.leadSource ? leadSourceStyle(project.leadSource) : null;
   const team = getDeduplicatedTeam(project);
   const isProjectPipeline = pipelineType === "project" || project.pipelineType === "project";
   const psBadge = isProjectPipeline ? projectStageBadge(project.projectStage || "planning") : null;
@@ -124,7 +123,6 @@ export function DealModal({ project, column, onClose, navigate, onUpdate, onDele
                 ) : (
                   <>
                     <span className="inline-flex items-center gap-1.5 text-label font-extrabold uppercase tracking-[0.14em] px-2.5 py-1 rounded-full" style={{ background: `color-mix(in srgb, ${column.color} 13.3%, transparent)`, color: themed(column.color), border: `1px solid color-mix(in srgb, ${column.color} 26.7%, transparent)` }}><span className="w-1.5 h-1.5 rounded-full" style={{ background: column.color }} />{column.label}</span>
-                    {ls && <span className="text-meta font-extrabold px-2 py-0.5 rounded-full" style={{ background: ls.bg, color: themed(ls.text) }}>{project.leadSource}</span>}
                   </>
                 )}
                 {isProjectPipeline && project.supportType && <span className="text-meta font-extrabold px-2 py-0.5 rounded-full" style={{ background: "rgba(139,92,246,0.15)", color: "var(--color-c-violet-400)" }}>{SUPPORT_TYPE_LABELS[project.supportType]}</span>}

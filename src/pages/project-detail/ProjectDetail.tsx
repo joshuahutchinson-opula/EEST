@@ -11,7 +11,7 @@ import { Skeleton } from "../../components/Skeleton";
 import { DemoChip } from "../../components/DemoChip";
 import { ClientLogo } from "../../components/ClientLogo";
 import { TaskPlanner } from "../../components/tasks/TaskPlanner";
-import { G, leadSourceStyle, SUPPORT_TYPE_LABELS, TEAM } from "../../lib/constants";
+import { G, SUPPORT_TYPE_LABELS, TEAM } from "../../lib/constants";
 import { isTechRole, useAutoTutorial, useCurrency, useRole } from "../../lib/contexts";
 import { computeSynthesisTotal, contractValue, fmtDateFull, fmtDay, getDeduplicatedTeam, projectStageBadge, stageBadge, latestQuoteFor } from "../../lib/utils";
 import { ExportsTab } from "./ExportsTab";
@@ -148,7 +148,6 @@ export function ProjectDetail({ navigate }: { navigate: (p: Page) => void }) {
   const p = project!;
   const isProjPipe = p.pipelineType === "project";
   const badge = isProjPipe ? projectStageBadge(p.projectStage || "planning") : stageBadge(p.stage);
-  const ls = p.leadSource ? leadSourceStyle(p.leadSource) : null;
   const team = getDeduplicatedTeam(p);
   // Five tabs with sub-tabs (EEST-005); every tab is visible to techs, as before (money stays hidden inside).
   const activeGroup = groupOfTab(activeTab);
@@ -181,7 +180,6 @@ export function ProjectDetail({ navigate }: { navigate: (p: Page) => void }) {
         <div className="min-w-0">
           <div className="flex items-center gap-2 mb-2 flex-wrap">
             <span className={clsx("text-meta font-extrabold px-2 py-0.5 rounded-full", badge.cls)}>{badge.label}</span>
-            {!isProjPipe && ls && <span className="text-meta font-extrabold px-2 py-0.5 rounded-full" style={{ background: ls.bg, color: themed(ls.text) }}>{p.leadSource}</span>}
             {!isProjPipe && <span className="text-rose-400 text-meta font-extrabold px-2 py-0.5 rounded-full bg-rose-500/12">{p.risk.toUpperCase()} RISK</span>}
             {isProjPipe && p.supportType && <span className="text-meta font-extrabold px-2 py-0.5 rounded-full" style={{ background: "rgba(139,92,246,0.15)", color: "var(--color-c-violet-400)" }}>{SUPPORT_TYPE_LABELS[p.supportType]}</span>}
             {waitingCOs > 0 && <button onClick={() => setActiveTab("change-orders")} className="text-meta font-extrabold px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-300 hover:brightness-125 cursor-pointer" title="Change orders sent to the client and not yet approved or declined">Waiting on client · {waitingCOs}</button>}

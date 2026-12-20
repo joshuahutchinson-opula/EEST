@@ -4,14 +4,14 @@ import { motion } from "motion/react";
 import { Building2, Calendar, CalendarClock, Camera, Eye, Fingerprint, MoreHorizontal, Repeat, StickyNote, Trash2, Wrench } from "lucide-react";
 import { clsx } from "clsx";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
-import { leadSourceStyle, SUPPORT_TYPE_LABELS } from "../../lib/constants";
+import { SUPPORT_TYPE_LABELS } from "../../lib/constants";
 import { isTechRole, useCurrency, useRole } from "../../lib/contexts";
 import { fmtDay, projectStageBadge } from "../../lib/utils";
 import { daysUntil } from "../dashboard/shared";
 import type { Column, Project, ProjectColumn } from "../../types";
 import { DemoChip } from "../../components/DemoChip";
 import { ClientLogo, useClientLogos } from "../../components/ClientLogo";
-import { solidFill, themed } from "../../lib/contrast";
+import { solidFill } from "../../lib/contrast";
 
 export function KanbanCard({ project, column, dragging, onDragStart, onDragEnd, onClick, onQuickView, onDelete, onMoveToProjects }: { project: Project; column: Column | ProjectColumn; dragging: string | null; onDragStart: (e: React.DragEvent<HTMLDivElement>, id: string) => void; onDragEnd: () => void; onClick: () => void; onQuickView: () => void; onDelete: (id: string) => void; onMoveToProjects?: (id: string) => void; }) {
   const { fmt } = useCurrency();
@@ -20,7 +20,6 @@ export function KanbanCard({ project, column, dragging, onDragStart, onDragEnd, 
   const clientLogos = useClientLogos();
   const [menuOpen, setMenuOpen] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
-  const ls = project.leadSource ? leadSourceStyle(project.leadSource) : null;
   const isProjectPipeline = project.pipelineType === "project";
   const isOverdue = project.dueDate ? daysUntil(project.dueDate) < 0 && !["win","lose","complete"].includes(project.stage) && project.projectStage !== "complete" : false;
   const isDueSoon = project.dueDate && !isOverdue ? daysUntil(project.dueDate) < 7 && !["win","lose","complete"].includes(project.stage) && project.projectStage !== "complete" : false;
@@ -64,7 +63,6 @@ export function KanbanCard({ project, column, dragging, onDragStart, onDragEnd, 
               </>
             ) : (
               <>
-                {ls && <span className="text-meta font-extrabold px-1.5 py-0.5 rounded-full" style={{ background: ls.bg, color: themed(ls.text) }}>{project.leadSource}</span>}
                 <span className={clsx("text-label md:text-label font-bold px-1.5 py-0.5 rounded-full uppercase tracking-wide", project.risk === "high" ? "bg-rose-500/20 text-rose-400" : project.risk === "medium" ? "bg-amber-500/20 text-amber-400" : "bg-emerald-500/20 text-emerald-400")}>{project.risk}</span>
               </>
             )}
