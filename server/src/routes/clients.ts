@@ -212,7 +212,8 @@ router.post("/:id/link-leads", requireAdmin, async (req: Request, res: Response)
 // left out. INT-27: total is every device CAMS has for the client; unsited are those at no site
 // here, so the sites' counts plus unsited equal total. 502 when CAMS can't be reached, so no wrong
 // number is shown.
-type CamsSiteAsset = { type: string; id: number; name: string; model: string | null; serial: string | null; zone_id: number | null };
+type CamsSiteAsset = { type: string; id: number; name: string; model: string | null; serial: string | null; status?: string | null; zone_id: number | null };
+const isOffline = (a: { status?: string | null }) => String(a.status || "").trim().toLowerCase() === "offline";
 const camsDeviceOut = (a: CamsSiteAsset) => ({ id: `${a.type}:${a.id}`, name: a.name, type: CAMS_TYPE_LABEL[a.type] || a.type, model: a.model || undefined, serialNumber: a.serial || undefined });
 const CAMS_TYPE_LABEL: Record<string, string> = { cameras: "Camera", doors: "Door", servers: "Server", switches: "Switch", storage: "Storage", intrusion: "Intrusion", stations: "Station", monitors: "Monitor", other_equipment: "Other equipment", software: "Software" };
 router.get("/:id/cams-devices", requireAdmin, async (req: Request, res: Response) => {
@@ -230,6 +231,8 @@ router.get("/:id/cams-devices", requireAdmin, async (req: Request, res: Response
       linked: true,
       camsUrl: camsPublicUrl(),
       total: assets.length,
+      // Devices CAMS shows as Offline (all types, all sites).
+      offline: assets.filter(isOffline).length,
       sites: Object.fromEntries(sites.map((s) => [s.id, assets.filter((a) => a.zone_id === s.cams_zone_id).map(camsDeviceOut)])),
       unsited: assets.filter((a) => a.zone_id == null || !zoneIds.has(a.zone_id)).map(camsDeviceOut),
     });

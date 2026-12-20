@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { Bar, BarChart, CartesianGrid, Cell, ComposedChart, LabelList, Line, Pie, PieChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { AlertTriangle, CheckSquare, FolderKanban, LifeBuoy, PackageMinus, Truck } from "lucide-react";
+import { AlertTriangle, CheckSquare, ExternalLink, FolderKanban, LifeBuoy, PackageMinus, Truck } from "lucide-react";
 import { clsx } from "clsx";
 import { API } from "../../api";
 import { ANIMATION_MS, Avatar, BentoGrid, CHART, ChancePill, KpiStrip, KpiTile, LegendDot, ListRow, Widget, axisProps, pct, tooltipProps, usd, usdFull } from "../../components/charts";
@@ -9,7 +9,7 @@ import { FORECAST_FILTER_KEY, PIPELINE_FILTER_KEY } from "../../lib/utils";
 import { COLUMNS } from "../pipeline/shared";
 import { CalendarSection } from "./CalendarSection";
 import { goTo, projectPath } from "../../lib/router";
-import type { DashAttention, DashboardCharts, DashLoad, Page } from "../../types";
+import type { CamsOffline, DashAttention, DashboardCharts, DashLoad, Page } from "../../types";
 
 // The dashboards (F36): dense bento grids. A strip of six KPI tiles, then fixed-height widgets on a
 // 12-column grid. Every title and figure opens its list; lists show a fixed number of rows.
@@ -489,6 +489,10 @@ export function SupportTab({ data, navigate, animate, me }: { data: Data; naviga
   const loading = !data;
   const k = s?.kpis;
   const [camsOpen, setCamsOpen] = useState(false);
+  // Devices CAMS shows as Offline (linked clients), read from CAMS on each load.
+  const [offline, setOffline] = useState<CamsOffline | "error" | null>(null);
+  useEffect(() => { let live = true; API.dashboard.camsOffline().then((r) => { if (live) setOffline(r); }).catch(() => { if (live) setOffline("error"); }); return () => { live = false; }; }, []);
+  const off = offline && offline !== "error" ? offline : null;
   const anim = { isAnimationActive: animate, animationDuration: ANIMATION_MS };
   const weekly = (s?.weekly ?? []).map((w) => ({ ...w, label: shortDay(w.week) }));
   const ages = (s?.ages ?? []).map((a, i) => ({ ...a, color: AGE_COLORS[i], share: s?.openCount ? a.count / s.openCount : 0 }));
@@ -576,6 +580,21 @@ export function SupportTab({ data, navigate, animate, me }: { data: Data; naviga
                 <Avatar name={t.assignee} highlight={!!me && t.assignee === me} />
               </ListRow>
             ))}
+          </Rows>
+        </Widget>
+
+        <Widget span={12} size="small" title="Devices offline (CAMS)" loading={offline === null}
+          figure={offline === "error" ? "–" : off ? `${off.total} offline` : undefined}
+          action={off ? <a href={off.camsUrl} target="_blank" rel="noreferrer" className="text-meta font-bold text-blue-400 hover:underline flex items-center gap-1">Open in CAMS <ExternalLink className="w-3 h-3" /></a> : undefined}
+          empty={offline === "error" || (!!off && off.total === 0)} emptyText={offline === "error" ? "Couldn't load from CAMS" : "No devices offline in CAMS"}>
+          <Rows>
+            {(off?.clients ?? []).flatMap((c) => c.sites.map((site) => (
+              <ListRow key={`${c.id}:${site.name}`} className="h-[30px]">
+                <span className="flex-1 min-w-0 truncate text-meta" title={site.devices.map((d) => d.name).join(", ")}><span className="text-ink font-bold">{c.code}</span> <span className="text-muted">· {site.name} · {site.devices.slice(0, 4).map((d) => d.name).join(", ")}{site.devices.length > 4 ? ` +${site.devices.length - 4}` : ""}</span></span>
+                <span className={chipClass("red")}>{site.devices.length} offline</span>
+                <a href={off!.camsUrl} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()} className="text-meta font-bold text-blue-400 hover:underline flex items-center gap-1 flex-shrink-0">Open in CAMS <ExternalLink className="w-3 h-3" /></a>
+              </ListRow>
+            )))}
           </Rows>
         </Widget>
       </BentoGrid>

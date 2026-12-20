@@ -78,7 +78,7 @@ export function ClientsPage({ navigate }: { navigate: (p: Page) => void }) {
     let live = true;
     setCamsDevices({ state: "loading", sites: {}, unsited: [], total: null });
     API.clients.camsDevices(detail.id)
-      .then((r) => { if (live) setCamsDevices(r.linked ? { state: "ok", camsUrl: r.camsUrl, sites: r.sites, unsited: r.unsited, total: r.total } : { state: "unlinked", sites: {}, unsited: [], total: null }); })
+      .then((r) => { if (live) setCamsDevices(r.linked ? { state: "ok", camsUrl: r.camsUrl, sites: r.sites, unsited: r.unsited, total: r.total, offline: r.offline } : { state: "unlinked", sites: {}, unsited: [], total: null }); })
       .catch(() => { if (live) setCamsDevices({ state: "error", sites: {}, unsited: [], total: null }); });
     return () => { live = false; };
   }, [detail, tech]);
@@ -144,7 +144,9 @@ export function ClientsPage({ navigate }: { navigate: (p: Page) => void }) {
     { label: "Open support tasks", value: String(s.openSupportTasks), icon: LifeBuoy, color: "var(--color-c-amber-500)" },
     // INT-27: every device CAMS has for the client (all types, all sites).
     { label: "Installed devices", value: camsDevices.state === "ok" && camsDevices.total != null ? String(camsDevices.total) : camsDevices.state === "loading" ? "…" : "–", icon: Cpu, color: "var(--color-c-cyan-500)",
-      note: camsDevices.state === "error" ? "Couldn't load from CAMS" : camsDevices.state === "unlinked" ? "Not linked to CAMS" : undefined },
+      note: camsDevices.state === "error" ? "Couldn't load from CAMS" : camsDevices.state === "unlinked" ? "Not linked to CAMS" : undefined,
+      // Devices CAMS shows as Offline, when there are any.
+      extra: camsDevices.state === "ok" && camsDevices.offline ? `${camsDevices.offline} offline` : undefined },
   ] : [];
 
   const viewToggle = !tech && (
@@ -271,7 +273,7 @@ export function ClientsPage({ navigate }: { navigate: (p: Page) => void }) {
               {cards.map((c) => (
                 <div key={c.label} className="rounded-2xl p-3 md:p-4" style={G.card}>
                   <div className="flex items-center justify-between mb-2"><span className="text-muted text-label font-extrabold uppercase">{c.label}</span><div className="w-6 h-6 rounded-lg flex items-center justify-center" style={{ background: `color-mix(in srgb, ${c.color} 9.4%, transparent)` }}><c.icon className="w-3 h-3" style={{ color: themed(c.color) }} /></div></div>
-                  <p className="text-ink text-xl md:text-2xl font-extrabold">{c.value}</p>
+                  <p className="text-ink text-xl md:text-2xl font-extrabold flex items-baseline gap-2 flex-wrap">{c.value}{"extra" in c && c.extra && <span className="text-rose-400 text-body font-bold">{c.extra}</span>}</p>
                   {"note" in c && c.note && <p className="text-amber-400 text-meta font-bold mt-0.5">{c.note}</p>}
                 </div>
               ))}

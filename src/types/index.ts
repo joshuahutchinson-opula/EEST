@@ -424,7 +424,9 @@ export interface ClientSummary {
 // INT-26: a device CAMS has at a client site.
 export interface CamsSiteDevice { id: string; name: string; type: string; model?: string; serialNumber?: string }
 // INT-27: a client's devices in CAMS, as the client page shows them (state "error": couldn't load).
-export interface CamsClientDevices { state: "loading" | "ok" | "error" | "unlinked"; camsUrl?: string; sites: Record<string, CamsSiteDevice[]>; unsited: CamsSiteDevice[]; total: number | null }
+export interface CamsClientDevices { state: "loading" | "ok" | "error" | "unlinked"; camsUrl?: string; sites: Record<string, CamsSiteDevice[]>; unsited: CamsSiteDevice[]; total: number | null; offline?: number }
+// Dashboard › Support: linked clients' devices CAMS shows as Offline, by site.
+export interface CamsOffline { camsUrl: string; total: number; clients: { id: string; code: string; name: string; offline: number; sites: { name: string; devices: { name: string; type: string }[] }[] }[] }
 // INT-27: what CAMS has now for a device sent to it.
 export interface CamsDeviceNow { inCams: boolean; removed?: boolean; camsUrl?: string; updated?: string[]; status?: string | null; site?: string | null; zoneId?: string; asBuilt?: AsBuilt }
 export interface ClientInstalledDevice { id: string; name: string; type: string; serialNumber?: string; projectId: string; projectName: string }
