@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { toast } from "sonner";
 import { clsx } from "clsx";
 import { KeyRound, Loader2, MailPlus, MapPin, MoreHorizontal, Pencil, Power, RotateCcw, Send, Trash2, X, ShieldOff } from "lucide-react";
@@ -106,19 +107,35 @@ function useActions(reload: () => void) {
   return { userMenu, inviteMenu, dialog };
 }
 
+// The menu is drawn over the page (not inside the list's card, which clips it), lined up with
+// the button's right edge, and opens upwards when there isn't room below.
 function RowMenu({ items }: { items: { icon: typeof Power; label: string; act: () => void }[] }) {
-  const [open, setOpen] = useState(false);
+  const [pos, setPos] = useState<{ right: number; top?: number; bottom?: number } | null>(null);
+  const toggle = (e: React.MouseEvent<HTMLButtonElement>) => {
+    if (pos) { setPos(null); return; }
+    const r = e.currentTarget.getBoundingClientRect();
+    const height = items.length * 32 + 8;
+    const right = window.innerWidth - r.right;
+    setPos(r.bottom + 4 + height > window.innerHeight - 8 && r.top - 4 - height > 8 ? { right, bottom: window.innerHeight - r.top + 4 } : { right, top: r.bottom + 4 });
+  };
+  useEffect(() => {
+    if (!pos) return;
+    const close = () => setPos(null);
+    window.addEventListener("resize", close);
+    window.addEventListener("scroll", close, true);
+    return () => { window.removeEventListener("resize", close); window.removeEventListener("scroll", close, true); };
+  }, [pos]);
   return (
     <div className="relative">
-      <button onClick={() => setOpen((o) => !o)} className="h-7 w-7 rounded-lg flex items-center justify-center cursor-pointer hover:bg-ink/[0.08]" aria-label="More actions"><MoreHorizontal className="w-4 h-4 text-muted" /></button>
-      {open && (<>
-        <div className="fixed inset-0 z-40" onClick={() => setOpen(false)} />
-        <div className="absolute right-0 top-8 z-50 min-w-[190px] rounded-xl p-1" style={{ ...G.panel, background: "rgba(var(--panel),0.97)" }}>
+      <button onClick={toggle} className="h-7 w-7 rounded-lg flex items-center justify-center cursor-pointer hover:bg-ink/[0.08]" aria-label="More actions" aria-expanded={!!pos}><MoreHorizontal className="w-4 h-4 text-muted" /></button>
+      {pos && createPortal(<>
+        <div className="fixed inset-0 z-[300]" onClick={() => setPos(null)} />
+        <div className="fixed z-[310] min-w-[190px] rounded-xl p-1" style={{ ...G.panel, background: "rgba(var(--panel),0.97)", right: pos.right, top: pos.top, bottom: pos.bottom }}>
           {items.map((it) => (
-            <button key={it.label} onClick={() => { setOpen(false); it.act(); }} className="w-full flex items-center gap-2 px-3 h-8 rounded-lg text-body text-fg-2 hover:bg-ink/[0.06] cursor-pointer text-left"><it.icon className="w-3.5 h-3.5" /> {it.label}</button>
+            <button key={it.label} onClick={() => { setPos(null); it.act(); }} className="w-full flex items-center gap-2 px-3 h-8 rounded-lg text-body text-fg-2 hover:bg-ink/[0.06] cursor-pointer text-left"><it.icon className="w-3.5 h-3.5" /> {it.label}</button>
           ))}
         </div>
-      </>)}
+      </>, document.body)}
     </div>
   );
 }
