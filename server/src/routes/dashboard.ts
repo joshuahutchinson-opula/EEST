@@ -12,7 +12,7 @@ router.get("/ops", async (req: Request, res: Response) => {
   try {
     const closed = await pool.query(
       `SELECT COUNT(*)::int AS n FROM tasks t JOIN projects p ON p.id = t.project_id
-       WHERE p.pipeline_type = 'project' AND p.deleted_at IS NULL${demoClause(req, "p.is_demo")} AND p.project_stage = 'support'
+       WHERE p.pipeline_type = 'project' AND p.deleted_at IS NULL${demoClause(req, "p.is_demo")} AND p.project_stage IN ('support', 'sla')
          AND t.status = 'complete' AND t.completed_at >= NOW() - INTERVAL '30 days'`
     );
     res.json({ supportTasksClosed30d: closed.rows[0].n });

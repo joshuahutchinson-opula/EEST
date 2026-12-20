@@ -22,7 +22,7 @@ export type Page = "login" | "ops-dashboard" | "pipeline" | "project-detail" | "
 
 export type Stage = "lead" | "opportunity" | "assessment-scheduled" | "assessment-completed" | "proposal" | "negotiation" | "win" | "lose";
 
-export type ProjectStage = "support" | "planning" | "procurement" | "installation" | "commissioning" | "complete";
+export type ProjectStage = "support" | "sla" | "planning" | "procurement" | "installation" | "commissioning" | "complete";
 
 export type PipelineType = "sales" | "project";
 
@@ -90,6 +90,8 @@ export interface Project {
   pipelineType?: PipelineType;
   projectStage?: ProjectStage | string;
   supportType?: SupportType;
+  // Client SLA items (the sla stage): what the card shows. No money.
+  sla?: { code: string; start: string | null; end: string | null; visitsPerYear: number; nextVisit: string | null; openVisits: number };
   // When installation starts (CAMS FEAT-006), and the client's site access answer from CAMS.
   installStart?: string | null;
   clientAccess?: ClientAnswer | null;

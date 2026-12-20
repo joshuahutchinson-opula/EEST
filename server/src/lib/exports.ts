@@ -18,7 +18,7 @@ export const SALES_STAGE_LABELS: Record<string, string> = {
   proposal: "Proposal", negotiation: "Negotiating", win: "Won", lose: "Lost", design: "Design",
 };
 export const PROJECT_STAGE_LABELS: Record<string, string> = {
-  support: "Support", planning: "Planning", procurement: "Procurement", installation: "Installation", commissioning: "Commissioning", complete: "Complete",
+  support: "Support", sla: "Client SLA", planning: "Planning", procurement: "Procurement", installation: "Installation", commissioning: "Commissioning", complete: "Complete",
 };
 const STATUS_LABELS: Record<string, string> = { pending: "Pending", "in-progress": "In progress", complete: "Complete", failed: "Failed", todo: "To do", review: "Review", pass: "Pass", fail: "Fail" };
 const label = (map: Record<string, string>, v: unknown) => map[String(v)] ?? (v ? String(v) : "");

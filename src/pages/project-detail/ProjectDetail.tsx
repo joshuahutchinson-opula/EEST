@@ -158,7 +158,7 @@ export function ProjectDetail({ navigate }: { navigate: (p: Page) => void }) {
   const openGroup = (gid: string) => setActiveTab(tabFromSegment(gid));
   const Badge = ({ b }: { b: { n: number; warn?: boolean } }) => b.n ? <span className="ml-1.5 min-w-[18px] h-[18px] px-1 rounded-full text-[11px] font-extrabold inline-flex items-center justify-center" style={b.warn ? { background: "rgba(244,63,94,0.18)", color: "var(--color-c-rose-400)" } : { background: "rgba(59,130,246,0.18)", color: "var(--color-c-blue-300)" }}>{b.n}</span> : null;
   const stageHistory = p.stageHistory || [{ stage: isProjPipe ? (p.projectStage || "planning") : p.stage, date: p.createdAt?.slice(0,10) || new Date().toISOString().slice(0,10) }];
-  const PROJECT_STAGE_VALUES = new Set<string>(["support", "planning", "procurement", "installation", "commissioning", "complete"]);
+  const PROJECT_STAGE_VALUES = new Set<string>(["support", "sla", "planning", "procurement", "installation", "commissioning", "complete"]);
   const currentPipelineHistory = stageHistory.filter((e) => typeof e.stage !== "string" || (isProjPipe ? PROJECT_STAGE_VALUES.has(e.stage) : !PROJECT_STAGE_VALUES.has(e.stage)));
   const priorPipelineHistory = stageHistory.filter((e) => typeof e.stage === "string" && (isProjPipe ? !PROJECT_STAGE_VALUES.has(e.stage) : PROJECT_STAGE_VALUES.has(e.stage)));
   const liveCameraCount = projectAssets.filter(a => a.category === "camera").reduce((s, a) => s + a.quantity, 0);

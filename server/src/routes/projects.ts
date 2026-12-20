@@ -14,6 +14,7 @@ import { applyAction, defaultLocationId } from "../lib/inventory";
 import { demoClause } from "../lib/demo";
 import { checkHandoverPacks } from "../lib/handoverPack";
 import { camsPublicUrl } from "../lib/camsPublicUrl";
+import { slaCardDetails } from "../lib/slaItems";
 
 const router = Router();
 
@@ -106,7 +107,9 @@ router.get("/", async (req: Request, res: Response) => {
     );
     let projects = result.rows.map(mapRow);
     if (tech) projects = projects.filter((p) => p.pipelineType === "project").map(redactForTech);
-    res.json(projects);
+    // Client SLA cards: the client's code, SLA dates and visits, next visit and open visits (no money).
+    const sla = await slaCardDetails(projects.filter((p) => p.projectStage === "sla").map((p) => p.id));
+    res.json(projects.map((p) => (sla.has(p.id) ? { ...p, sla: sla.get(p.id) } : p)));
   } catch (err) {
     console.error("GET /projects error:", err);
     res.status(500).json({ error: "Failed to fetch projects" });
@@ -142,6 +145,8 @@ router.post("/", async (req: Request, res: Response) => {
   try {
     const tech = isTech(req);
     const { name, value, stage, risk, assignee, dueDate, cameras, devices, location, contacts, summary, notes, collaborators, leadSource, stageHistory, projectStage, supportType } = stripTechWriteFields(req.body, tech);
+    // Client SLA items are made from the client's SLA only.
+    if (projectStage === "sla") return res.status(400).json({ error: "Client SLA items are made when a client's SLA starts" });
     const client = (await clientNameFor(req.body.clientId)) ?? req.body.client;
     // Tech can't see the Sales pipeline, so anything they create belongs to Projects.
     const pipelineType = tech ? "project" : req.body.pipelineType;
@@ -210,7 +215,10 @@ router.patch("/:id", async (req: Request, res: Response) => {
     const pickedName = await clientNameFor(body.clientId);
     if (pickedName) body.client = pickedName;
     const { client, assignee } = body;
-    const before = (await pool.query("SELECT assignee_name, collaborators, contacts, stage, chance_of_sale, chance_before_win, chance_saved_at_win FROM projects WHERE id = $1 AND deleted_at IS NULL", [id])).rows[0];
+    const before = (await pool.query("SELECT assignee_name, collaborators, contacts, stage, project_stage, chance_of_sale, chance_before_win, chance_saved_at_win FROM projects WHERE id = $1 AND deleted_at IS NULL", [id])).rows[0];
+    // The Client SLA column can't be moved into or out of: its items follow the client's SLA.
+    if (before && body.projectStage !== undefined && body.projectStage !== before.project_stage && (body.projectStage === "sla" || before.project_stage === "sla"))
+      return res.status(400).json({ error: "Client SLA items move with the client's SLA, not by hand" });
     // Owners and collaborators are team members, recorded by team name. Someone already on the team
     // under an older name may stay.
     const onProject = (name: unknown) => (Array.isArray(before?.collaborators) ? before.collaborators : []).some((c: any) => c?.name === name);

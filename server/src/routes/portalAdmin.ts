@@ -146,7 +146,7 @@ router.post("/contractors", async (req: Request, res: Response) => {
     const workProjects = await activeProjects(work);
     const ids = work.length ? work.map((w) => w.projectId) : Array.isArray(b.projectIds) ? [...new Set(b.projectIds.filter((x: unknown) => typeof x === "string"))] as string[] : [];
     const projects = work.length ? [...workProjects.values()] : ids.length ? (await pool.query(
-      `SELECT id, name FROM projects WHERE id::text = ANY($1) AND deleted_at IS NULL AND pipeline_type = 'project' AND COALESCE(project_stage, 'planning') NOT IN ('complete', 'support') AND NOT is_demo`, [ids]
+      `SELECT id, name FROM projects WHERE id::text = ANY($1) AND deleted_at IS NULL AND pipeline_type = 'project' AND COALESCE(project_stage, 'planning') NOT IN ('complete', 'support', 'sla') AND NOT is_demo`, [ids]
     )).rows : [];
     if (projects.length !== ids.length) throw new PortalError("One of the projects isn't an active project");
     fields = { others: otherContacts(b.otherContacts), insurance: dateOrNull(b.insuranceExpiry, "Insurance expiry"), domains, people, projects: ids.map((id) => projects.find((p) => String(p.id) === id)!), work, buckets: await bucketsForWork(work) };

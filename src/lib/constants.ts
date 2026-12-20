@@ -32,6 +32,7 @@ export const SYSTEM_DISPLAY: Record<WorkbookSystem, { label: string; short: stri
 
 export const PROJECT_COLUMNS: ProjectColumn[] = [
   { id: "support", label: "Support Tasks", color: "#f59e0b" },
+  { id: "sla", label: "Client SLA", color: "#14b8a6" },
   { id: "planning", label: "Planning", color: "#3b82f6" },
   { id: "procurement", label: "Procurement", color: "#8b5cf6" },
   { id: "installation", label: "Installation", color: "#f97316" },

@@ -58,6 +58,7 @@ import { startLateOrderChecks } from "./lib/procurement";
 import { startClientReminderChecks } from "./lib/clientReminders";
 import { startInsuranceReminders } from "./lib/contractorInsurance";
 import { startSlaChecks } from "./lib/sla";
+import { startSlaItems } from "./lib/slaItems";
 import { startCamsCloseRetries } from "./lib/camsRequests";
 import constraintsRouter from "./routes/constraints";
 import handoverRouter from "./routes/handover";
@@ -139,6 +140,7 @@ initDB()
     startClientReminderChecks();
     startInsuranceReminders();
     startSlaChecks();
+    startSlaItems();
     startCamsOutbox();
     // INT-27: linked clients' sites follow CAMS every 15 minutes.
     startCamsSiteSync();

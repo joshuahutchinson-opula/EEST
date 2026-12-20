@@ -161,7 +161,7 @@ export function NewProjectModal({ onClose, onAdd, pipelineType, prefill }: { onC
                   <label className={labelCls}>Stage</label>
                   <div className="relative">
                     <select value={projectStage} onChange={(e) => setProjectStage(e.target.value as ProjectStage)} className={`${inputCls} appearance-none cursor-pointer pr-7`} style={selectStyle}>
-                      {PROJECT_COLUMNS.map((c) => (<option key={c.id} value={c.id} style={{ background: "var(--color-canvas)", color: "var(--color-fg)" }}>{c.label}</option>))}
+                      {PROJECT_COLUMNS.filter((c) => c.id !== "sla").map((c) => (<option key={c.id} value={c.id} style={{ background: "var(--color-canvas)", color: "var(--color-fg)" }}>{c.label}</option>))}
                     </select>
                     <ChevronDown className="absolute right-2.5 top-1/2 -translate-y-1/2 w-3 h-3 text-muted" />
                   </div>

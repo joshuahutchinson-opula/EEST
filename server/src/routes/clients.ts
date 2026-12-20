@@ -9,6 +9,7 @@ import { siteNameCase } from "../lib/siteName";
 import { cams, isCamsConfigured } from "../lib/cams";
 import { camsPublicUrl } from "../lib/camsPublicUrl";
 import { mapSla, parseSla, SlaError, slaRunning, type SlaInput } from "../lib/sla";
+import { keepSlaItemsInStep } from "../lib/slaItems";
 import { linkLeads, listLeads } from "../lib/leads";
 import { keepClientSitesInStep, removeSite, type ClientSiteResult } from "../lib/camsSites";
 import { clientLogoOriginals, hasLogos, LOGO_ORIGINAL_FLAGS, LogoError, mapLogos, saveClientLogos } from "../lib/clientLogos";
@@ -46,7 +47,7 @@ const conflict = (err: any) => {
 
 // "Open" sales deals: in the Sales pipeline, neither won nor lost.
 const OPEN_DEAL = `p.pipeline_type = 'sales' AND COALESCE(p.stage, '') NOT IN ('win', 'lose')`;
-const ACTIVE_PROJECT = `p.pipeline_type = 'project' AND COALESCE(p.project_stage, '') <> 'complete'`;
+const ACTIVE_PROJECT = `p.pipeline_type = 'project' AND COALESCE(p.project_stage, '') NOT IN ('complete', 'sla')`;
 const LIVE = `p.deleted_at IS NULL`;
 const techScope = (tech: boolean) => (tech ? "AND p.pipeline_type = 'project'" : "");
 
@@ -257,7 +258,7 @@ router.get("/:id", requireAdmin, async (req: Request, res: Response) => {
     const projects = await pool.query(
       `SELECT p.id, p.name, p.value, p.stage, p.project_stage, p.pipeline_type, p.location, p.site_id, p.due_date, p.assignee_name, p.created_at, p.is_demo,
               (SELECT COALESCE(SUM(co.cost_impact), 0) FROM change_orders co WHERE co.project_id = p.id AND co.status = 'approved') AS approved_co_total
-       FROM projects p WHERE p.client_id = $1 AND ${LIVE} ${scope}
+       FROM projects p WHERE p.client_id = $1 AND ${LIVE} ${scope} AND COALESCE(p.project_stage, '') <> 'sla'
        ORDER BY p.created_at DESC`,
       [client.id]
     );
@@ -359,6 +360,8 @@ router.post("/", requireAdmin, async (req: Request, res: Response) => {
       sites.push((await db.query(`INSERT INTO client_sites (client_id, name, address) VALUES ($1, $2, $3) RETURNING *`, [result.rows[0].id, site.name, site.address])).rows[0]);
     }
     await db.query("COMMIT");
+    // A running SLA gets its Client SLA item.
+    if (sla?.has) void keepSlaItemsInStep(result.rows[0].id).catch((e) => console.error("[sla] SLA item failed:", e));
     // A new client is created in CAMS too, linked (INT-1); each of its sites follows once the link exists.
     queueCams("client", result.rows[0].id, sessionUserName(req));
     for (const site of sites) queueCams("site", site.id, sessionUserName(req));
@@ -414,6 +417,8 @@ router.patch("/:id", requireAdmin, async (req: Request, res: Response) => {
       [`${result.rows[0].name}: maintenance SLA ${maintenanceSla ? "on" : "off"}`, sessionUserName(req)]);
     if (name) await db.query(`UPDATE projects SET client = $2, updated_at = NOW() WHERE client_id = $1`, [result.rows[0].id, name]);
     await db.query("COMMIT");
+    // An SLA that starts gets its Client SLA item; one that ends moves to Complete once its visits are done.
+    if (sla || maintenanceSla !== null || archived !== null) void keepSlaItemsInStep(result.rows[0].id).catch((e) => console.error("[sla] SLA item failed:", e));
     // EEST owns the name: a linked client is renamed in CAMS too (INT-1). An unlinked one isn't sent
     // (it would make a second client there); it's matched on Clients › CAMS first.
     // Its SLA goes to CAMS too (EEST-015).

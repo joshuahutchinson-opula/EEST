@@ -1,7 +1,7 @@
 import pool from "../db";
 import { cams } from "./cams";
 import { Permanent, logCamsLink, queueCams, registerCamsSender } from "./camsSync";
-import { supportProjectFor } from "./camsRequests";
+import { slaProjectFor } from "./slaItems";
 import { syncTaskToCalendar } from "./calendarSync";
 import { notifyTeamMembers } from "./notify";
 import { taskLink } from "./links";
@@ -11,7 +11,7 @@ import { slaRunning } from "./sla";
 // service in the next 21 days (and any overdue), grouped by client and zone.
 // - Clients on a maintenance SLA that is running (clients.maintenance_sla, not past sla_end,
 //   EEST-015): one maintenance task per client site on
-//   the client's Support item, listing the devices, due on the earliest device date, assigned to
+//   the client's SLA item (Client SLA column; service requests stay on its Support item), listing the devices, due on the earliest device date, assigned to
 //   the client's usual technician (the person who completed most of its support tasks in the last
 //   year; unassigned when there's none). A site with an open maintenance task gets the new devices
 //   added to it. The task is on the Calendar like any task with a due date.
@@ -33,7 +33,7 @@ const dateText = (iso: string | null) => (iso ? new Date(`${iso}T12:00:00`).toLo
 async function usualTechnician(clientId: string): Promise<string | null> {
   const r = (await pool.query(
     `SELECT t.assignee, COUNT(*) AS n FROM tasks t JOIN projects p ON p.id = t.project_id
-     WHERE p.client_id = $1 AND p.project_stage = 'support' AND t.status = 'complete' AND COALESCE(t.assignee, '') <> ''
+     WHERE p.client_id = $1 AND p.project_stage IN ('support', 'sla') AND t.status = 'complete' AND COALESCE(t.assignee, '') <> ''
        AND t.completed_at > NOW() - INTERVAL '365 days'
      GROUP BY t.assignee ORDER BY n DESC, MAX(t.completed_at) DESC LIMIT 1`, [clientId])).rows[0];
   return r?.assignee ?? null;
@@ -68,7 +68,7 @@ export async function ingestServiceDue(clients: DueClient[]): Promise<{ tasksCre
       continue;
     }
 
-    let supportId: string | null = null;
+    let slaId: string | null = null;
     for (const z of zones) {
       // The site: linked to the CAMS zone, else of the same name; otherwise keyed by the zone name.
       const site = (await pool.query(
@@ -83,15 +83,15 @@ export async function ingestServiceDue(clients: DueClient[]): Promise<{ tasksCre
         [z.assets.map((a) => `${a.type}:${a.id}`)])).rows.map((r) => r.k));
       const fresh = z.assets.filter((a) => !onOpen.has(`${a.type}:${a.id}`));
       if (!fresh.length) continue;
-      supportId ??= await supportProjectFor(client.id);
-      let task = (await pool.query(`SELECT id, assignee FROM tasks WHERE project_id = $1 AND maintenance_key = $2 AND status <> 'complete' ORDER BY created_at LIMIT 1`, [supportId, key])).rows[0];
+      slaId ??= await slaProjectFor(client.id);
+      let task = (await pool.query(`SELECT id, assignee FROM tasks WHERE project_id = $1 AND maintenance_key = $2 AND status <> 'complete' ORDER BY created_at LIMIT 1`, [slaId, key])).rows[0];
       const earliest = fresh.map((a) => a.next_service_due).filter(Boolean).sort()[0] || null;
       let created = false;
       if (!task) {
         const assignee = await usualTechnician(client.id);
         task = (await pool.query(
           `INSERT INTO tasks (project_id, title, description, assignee, status, priority, due_date, maintenance_key) VALUES ($1, $2, '', $3, 'todo', 'medium', $4, $5) RETURNING id, assignee`,
-          [supportId, `Maintenance visit: ${label}`, assignee, earliest, key])).rows[0];
+          [slaId, `Maintenance visit: ${label}`, assignee, earliest, key])).rows[0];
         created = true;
         out.tasksCreated++;
       }
@@ -110,10 +110,10 @@ export async function ingestServiceDue(clients: DueClient[]): Promise<{ tasksCre
       if (!created) out.tasksUpdated++;
       void syncTaskToCalendar(task.id);
       if (created && task.assignee) {
-        void notifyTeamMembers([task.assignee], { type: "task-assigned", title: "Maintenance visit assigned to you", details: `Maintenance visit for ${client.name}, ${label}: ${fresh.length} device${fresh.length === 1 ? "" : "s"} due.`, projectId: supportId, link: taskLink(supportId, task.id) });
+        void notifyTeamMembers([task.assignee], { type: "task-assigned", title: "Maintenance visit assigned to you", details: `Maintenance visit for ${client.name}, ${label}: ${fresh.length} device${fresh.length === 1 ? "" : "s"} due.`, projectId: slaId, link: taskLink(slaId, task.id) });
       }
       await pool.query(`INSERT INTO audit_logs (project_id, event, details, user_name) VALUES ($1, 'Maintenance visit', $2, 'CAMS (via CAMS)')`,
-        [supportId, `${created ? "Booked" : "Added to"} maintenance visit for ${label}: ${fresh.length} device${fresh.length === 1 ? "" : "s"} due for service.`]);
+        [slaId, `${created ? "Booked" : "Added to"} maintenance visit for ${label}: ${fresh.length} device${fresh.length === 1 ? "" : "s"} due for service.`]);
     }
   }
   return out;

@@ -69,6 +69,7 @@ export function stageBadge(stage: Stage | string) {
 export function projectStageBadge(stage: ProjectStage | string) {
   const map: Record<string, { label: string; cls: string; color: string }> = {
     "support": { label: "Support", cls: "bg-amber-500/15 text-amber-400", color: "#f59e0b" },
+    "sla": { label: "Client SLA", cls: "bg-teal-500/15 text-teal-400", color: "#14b8a6" },
     "planning": { label: "Planning", cls: "bg-blue-500/15 text-blue-400", color: "#3b82f6" },
     "procurement": { label: "Procurement", cls: "bg-violet-500/15 text-violet-400", color: "#8b5cf6" },
     "installation": { label: "Installation", cls: "bg-orange-500/15 text-orange-400", color: "#f97316" },

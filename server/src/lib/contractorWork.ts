@@ -46,7 +46,7 @@ export function parseWork(v: unknown): ProjectWork[] {
   return out;
 }
 
-const ACTIVE_PROJECT = `deleted_at IS NULL AND pipeline_type = 'project' AND COALESCE(project_stage, 'planning') NOT IN ('complete', 'support') AND NOT is_demo`;
+const ACTIVE_PROJECT = `deleted_at IS NULL AND pipeline_type = 'project' AND COALESCE(project_stage, 'planning') NOT IN ('complete', 'support', 'sla') AND NOT is_demo`;
 
 // The projects named, checked as active (no demo or support items, as the old tick list).
 export async function activeProjects(work: ProjectWork[]): Promise<Map<string, { id: string; name: string }>> {

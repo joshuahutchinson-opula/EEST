@@ -91,7 +91,7 @@ router.post("/me/welcome", async (req: Request, res: Response) => {
 });
 
 const demoFilter = (u: PortalUser) => (u.showDemo ? "" : " AND NOT p.is_demo");
-const ACTIVE = `p.deleted_at IS NULL AND p.pipeline_type = 'project' AND COALESCE(p.project_stage, 'planning') <> 'complete'`;
+const ACTIVE = `p.deleted_at IS NULL AND p.pipeline_type = 'project' AND COALESCE(p.project_stage, 'planning') NOT IN ('complete', 'sla')`;
 
 // ── Client ─────────────────────────────────────────────────────────────────
 // GET /api/portal/client/projects — the company's active projects and its Support item.

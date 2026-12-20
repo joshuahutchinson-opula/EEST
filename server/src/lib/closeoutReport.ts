@@ -14,7 +14,7 @@ import { buildFileName } from "./fileNames";
 // tasks, subcontractors and procurement. Admin only — it shows cost and margin.
 
 const STAGE_LABEL: Record<string, string> = {
-  support: "Support", planning: "Planning", procurement: "Procurement", installation: "Installation", commissioning: "Commissioning", complete: "Complete",
+  support: "Support", sla: "Client SLA", planning: "Planning", procurement: "Procurement", installation: "Installation", commissioning: "Commissioning", complete: "Complete",
   lead: "Lead", opportunity: "Opportunity", "assessment-scheduled": "Assessment Scheduled", "assessment-completed": "Assessment Completed", proposal: "Proposal", negotiation: "Negotiation", win: "Win", lose: "Lose",
 };
 const fmtDate = (d: unknown) => (d ? new Date(String(d)).toLocaleDateString() : "—");
