@@ -101,7 +101,7 @@ export function Dashboard({ navigate }: { navigate: (p: Page) => void }) {
   const valued = activeSales.filter((p) => p.value != null);
   const avgDeal = valued.length ? Math.round(pipeline / valued.length) : null;
 
-  const activeProjects = projectProjects.filter(p => p.projectStage !== "complete" && p.projectStage !== "sla").length;
+  const activeProjects = projectProjects.filter(p => !["complete", "support", "sla"].includes(String(p.projectStage ?? "planning"))).length;
   const inInstallation = projectProjects.filter(p => p.projectStage === "installation").length;
   const overdueProjects = projectProjects.filter(p => p.dueDate && daysUntil(p.dueDate) < 0 && p.projectStage !== "complete" && p.projectStage !== "sla").length;
   // Tasks on Support and Client SLA items completed in the last 30 days (computed on the server).

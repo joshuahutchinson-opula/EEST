@@ -47,7 +47,9 @@ const conflict = (err: any) => {
 
 // "Open" sales deals: in the Sales pipeline, neither won nor lost.
 const OPEN_DEAL = `p.pipeline_type = 'sales' AND COALESCE(p.stage, '') NOT IN ('win', 'lose')`;
-const ACTIVE_PROJECT = `p.pipeline_type = 'project' AND COALESCE(p.project_stage, '') NOT IN ('complete', 'sla')`;
+// Active projects: Projects pipeline, not Complete, not a Support or Client SLA item (same rule as
+// the dashboard, contractor work and portal admin).
+const ACTIVE_PROJECT = `p.pipeline_type = 'project' AND COALESCE(p.project_stage, 'planning') NOT IN ('complete', 'support', 'sla')`;
 const LIVE = `p.deleted_at IS NULL`;
 const techScope = (tech: boolean) => (tech ? "AND p.pipeline_type = 'project'" : "");
 
