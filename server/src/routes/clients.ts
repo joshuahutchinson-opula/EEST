@@ -10,7 +10,7 @@ import { cams, isCamsConfigured } from "../lib/cams";
 import { camsPublicUrl } from "../lib/camsPublicUrl";
 import { mapSla, parseSla, SlaError, slaRunning, type SlaInput } from "../lib/sla";
 import { linkLeads, listLeads } from "../lib/leads";
-import { removeSite, type ClientSiteResult } from "../lib/camsSites";
+import { keepClientSitesInStep, removeSite, type ClientSiteResult } from "../lib/camsSites";
 import { clientLogoOriginals, hasLogos, LOGO_ORIGINAL_FLAGS, LogoError, mapLogos, saveClientLogos } from "../lib/clientLogos";
 
 // Client records: name and short code, contacts, sites, with the client's projects, summary numbers
@@ -206,26 +206,45 @@ router.post("/:id/link-leads", requireAdmin, async (req: Request, res: Response)
 
 // INT-26: GET /api/clients/:id/cams-devices — the devices CAMS has at each of the client's sites
 // (linked by cams_zone_id), all types, read from CAMS on each load. Sites not linked to CAMS are
-// left out. 502 when CAMS can't be reached, so no wrong number is shown.
+// left out. INT-27: total is every device CAMS has for the client; unsited are those at no site
+// here, so the sites' counts plus unsited equal total. 502 when CAMS can't be reached, so no wrong
+// number is shown.
+type CamsSiteAsset = { type: string; id: number; name: string; model: string | null; serial: string | null; zone_id: number | null };
+const camsDeviceOut = (a: CamsSiteAsset) => ({ id: `${a.type}:${a.id}`, name: a.name, type: CAMS_TYPE_LABEL[a.type] || a.type, model: a.model || undefined, serialNumber: a.serial || undefined });
 const CAMS_TYPE_LABEL: Record<string, string> = { cameras: "Camera", doors: "Door", servers: "Server", switches: "Switch", storage: "Storage", intrusion: "Intrusion", stations: "Station", monitors: "Monitor", other_equipment: "Other equipment", software: "Software" };
 router.get("/:id/cams-devices", requireAdmin, async (req: Request, res: Response) => {
   try {
     const client = (await pool.query(`SELECT id, cams_client_id FROM clients WHERE id::text = $1`, [req.params.id])).rows[0];
     if (!client) return res.status(404).json({ error: "Client not found" });
-    if (!client.cams_client_id || !isCamsConfigured()) return res.json({ camsUrl: camsPublicUrl(), sites: {} });
+    if (!client.cams_client_id || !isCamsConfigured()) return res.json({ linked: false, camsUrl: camsPublicUrl(), sites: {}, unsited: [], total: null });
     const sites = (await pool.query(`SELECT id, cams_zone_id FROM client_sites WHERE client_id = $1 AND cams_zone_id IS NOT NULL`, [client.id])).rows;
-    let assets: { type: string; id: number; name: string; model: string | null; serial: string | null; zone_id: number | null }[];
+    let assets: CamsSiteAsset[];
     try { assets = await cams("GET", `/site-assets?client_id=${encodeURIComponent(client.cams_client_id)}`); }
-    catch { return res.status(502).json({ error: "Couldn't load devices from CAMS" }); }
+    catch { return res.status(502).json({ error: "Couldn't load from CAMS" }); }
+    if (!Array.isArray(assets)) return res.status(502).json({ error: "Couldn't load from CAMS" });
+    const zoneIds = new Set(sites.map((s) => s.cams_zone_id));
     res.json({
+      linked: true,
       camsUrl: camsPublicUrl(),
-      sites: Object.fromEntries(sites.map((s) => [s.id, assets.filter((a) => a.zone_id === s.cams_zone_id).map((a) => ({
-        id: `${a.type}:${a.id}`, name: a.name, type: CAMS_TYPE_LABEL[a.type] || a.type, model: a.model || undefined, serialNumber: a.serial || undefined,
-      }))])),
+      total: assets.length,
+      sites: Object.fromEntries(sites.map((s) => [s.id, assets.filter((a) => a.zone_id === s.cams_zone_id).map(camsDeviceOut)])),
+      unsited: assets.filter((a) => a.zone_id == null || !zoneIds.has(a.zone_id)).map(camsDeviceOut),
     });
   } catch (err) {
     console.error("GET /clients/:id/cams-devices error:", err);
-    res.status(500).json({ error: "Couldn't load devices from CAMS" });
+    res.status(500).json({ error: "Couldn't load from CAMS" });
+  }
+});
+
+// INT-27: POST /api/clients/:id/sync-sites — run when a client's page opens (the page doesn't wait
+// for it): the client's sites are brought in step with CAMS. changed: reload the page's sites.
+router.post("/:id/sync-sites", requireAdmin, async (req: Request, res: Response) => {
+  try {
+    const client = (await pool.query(`SELECT id FROM clients WHERE id::text = $1 AND cams_client_id IS NOT NULL`, [req.params.id])).rows[0];
+    res.json({ changed: client ? await keepClientSitesInStep(client.id) : false });
+  } catch (err) {
+    console.error("POST /clients/:id/sync-sites error:", err);
+    res.status(500).json({ error: "Couldn't sync sites with CAMS" });
   }
 });
 

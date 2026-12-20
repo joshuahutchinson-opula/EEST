@@ -17,7 +17,7 @@ import { ClientPortalUsers } from "./PortalUsers";
 import { G } from "../../lib/constants";
 import { isTechRole, useAutoTutorial, useCurrency, useRole } from "../../lib/contexts";
 import { clientLabel, clientMatches, fmtDateFull, NEW_PROJECT_PREFILL_KEY, projectStageBadge, stageBadge } from "../../lib/utils";
-import type { ClientDetail, ClientSummary, NewProjectPrefill, Page, PipelineType, TutorialStep } from "../../types";
+import type { CamsClientDevices, ClientDetail, ClientSummary, NewProjectPrefill, Page, PipelineType, TutorialStep } from "../../types";
 import { apiErrorText, ClientFormModal } from "./ClientModals";
 import { ClientSites } from "./ClientSites";
 import { themed } from "../../lib/contrast";
@@ -71,6 +71,17 @@ export function ClientsPage({ navigate }: { navigate: (p: Page) => void }) {
   const loadList = useCallback(() => API.clients.list({ archived: showArchived }).then(setClients).catch(() => toast.error("Failed to load clients")).finally(() => setLoading(false)), [showArchived]);
   useEffect(() => { loadList(); }, [loadList]);
   const loadDetail = useCallback((id: string) => API.clients.get(id).then(setDetail).catch(() => { setDetail(null); setSelectedId(null); localStorage.removeItem("active_client_id"); }), []);
+  // INT-27: the client's devices in CAMS (the Installed devices tile and Sites), read on each load.
+  const [camsDevices, setCamsDevices] = useState<CamsClientDevices>({ state: "loading", sites: {}, unsited: [], total: null });
+  useEffect(() => {
+    if (!detail || tech) return;
+    let live = true;
+    setCamsDevices({ state: "loading", sites: {}, unsited: [], total: null });
+    API.clients.camsDevices(detail.id)
+      .then((r) => { if (live) setCamsDevices(r.linked ? { state: "ok", camsUrl: r.camsUrl, sites: r.sites, unsited: r.unsited, total: r.total } : { state: "unlinked", sites: {}, unsited: [], total: null }); })
+      .catch(() => { if (live) setCamsDevices({ state: "error", sites: {}, unsited: [], total: null }); });
+    return () => { live = false; };
+  }, [detail, tech]);
   useEffect(() => {
     // Each client has its own address, /clients/<id> (EEST-004).
     if (!selectedId) { setDetail(null); localStorage.removeItem("active_client_id"); setUrl("/clients"); return; }
@@ -78,7 +89,10 @@ export function ClientsPage({ navigate }: { navigate: (p: Page) => void }) {
     setUrl(`/clients/${selectedId}`);
     setSelectedSiteId(null); setClientMenu(false);
     loadDetail(selectedId);
-  }, [selectedId, loadDetail]);
+    // INT-27: the client's sites are brought in step with CAMS in the background; the page doesn't
+    // wait, and reloads when anything changed.
+    if (!tech) { const id = selectedId; API.clients.syncSites(id).then((r) => { if (r.changed) loadDetail(id); }).catch(() => {}); }
+  }, [selectedId, loadDetail, tech]);
 
   const shown = useMemo(() => {
     // Only CAMS-linked clients, always (a client just added stays in view while it links).
@@ -128,7 +142,9 @@ export function ClientsPage({ navigate }: { navigate: (p: Page) => void }) {
       { label: "Open pipeline", value: fmt(s.openPipeline ?? 0, true), icon: TrendingUp, color: "var(--color-c-blue-500)" },
     ] : []),
     { label: "Open support tasks", value: String(s.openSupportTasks), icon: LifeBuoy, color: "var(--color-c-amber-500)" },
-    { label: "Installed devices", value: String(s.installedDevices), icon: Cpu, color: "var(--color-c-cyan-500)" },
+    // INT-27: every device CAMS has for the client (all types, all sites).
+    { label: "Installed devices", value: camsDevices.state === "ok" && camsDevices.total != null ? String(camsDevices.total) : camsDevices.state === "loading" ? "…" : "–", icon: Cpu, color: "var(--color-c-cyan-500)",
+      note: camsDevices.state === "error" ? "Couldn't load from CAMS" : camsDevices.state === "unlinked" ? "Not linked to CAMS" : undefined },
   ] : [];
 
   const viewToggle = !tech && (
@@ -256,6 +272,7 @@ export function ClientsPage({ navigate }: { navigate: (p: Page) => void }) {
                 <div key={c.label} className="rounded-2xl p-3 md:p-4" style={G.card}>
                   <div className="flex items-center justify-between mb-2"><span className="text-muted text-label font-extrabold uppercase">{c.label}</span><div className="w-6 h-6 rounded-lg flex items-center justify-center" style={{ background: `color-mix(in srgb, ${c.color} 9.4%, transparent)` }}><c.icon className="w-3 h-3" style={{ color: themed(c.color) }} /></div></div>
                   <p className="text-ink text-xl md:text-2xl font-extrabold">{c.value}</p>
+                  {"note" in c && c.note && <p className="text-amber-400 text-meta font-bold mt-0.5">{c.note}</p>}
                 </div>
               ))}
             </div>
@@ -279,7 +296,7 @@ export function ClientsPage({ navigate }: { navigate: (p: Page) => void }) {
                     ))}
                   </div>
                 )}
-                <ClientSites detail={detail} tech={tech} selectedId={selectedSiteId} onSelect={setSelectedSiteId} onChanged={refresh} openProject={openProject} />
+                <ClientSites detail={detail} camsDevices={camsDevices} tech={tech} selectedId={selectedSiteId} onSelect={setSelectedSiteId} onChanged={refresh} openProject={openProject} />
               </div>
             )}
 

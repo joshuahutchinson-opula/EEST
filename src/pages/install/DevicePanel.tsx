@@ -1,9 +1,9 @@
-import { useEffect } from "react";
-import { AlertCircle, AlertTriangle, CheckCircle2, ClipboardList, Clock, Loader2, Package, Trash2, Upload, X } from "lucide-react";
+import { useEffect, useState } from "react";
+import { AlertCircle, AlertTriangle, CheckCircle2, ClipboardList, Clock, ExternalLink, Loader2, Package, Trash2, Upload, X } from "lucide-react";
 import { clsx } from "clsx";
-import { fileHref } from "../../api";
+import { API, fileHref } from "../../api";
 import { G } from "../../lib/constants";
-import type { CommissioningItem, InstallDevice, InstallStatus, Subcontractor } from "../../types";
+import type { CamsDeviceNow, CommissioningItem, InstallDevice, InstallStatus, Subcontractor } from "../../types";
 import { CommissioningControls, type CommissioningCtl } from "./Commissioning";
 
 // EEST-047: the three one-tap statuses, in work order. "Failed" is no longer offered (EEST-045) but a
@@ -45,7 +45,10 @@ export interface DevicePanelProps {
   commItem?: CommissioningItem;
   ctl: CommissioningCtl;
   projectId: string;
+  zoneId: string;
   uploading: boolean;
+  // INT-27: what CAMS has now was read (differences already saved); the parent updates the device.
+  onCamsSync: (now: CamsDeviceNow) => void;
   onStatus: (s: InstallStatus) => void;
   onAssign: (name: string) => void;
   onContractor: (subcontractorId: string) => void;
@@ -65,6 +68,20 @@ export function DevicePanel(p: DevicePanelProps) {
     return () => window.removeEventListener("keydown", onKey);
   }, [p]);
   const ab = device.asBuilt;
+  // INT-27: a device sent to CAMS shows what CAMS has now (read when the panel opens).
+  const [cams, setCams] = useState<{ state: "loading" | "ok" | "error"; now?: CamsDeviceNow }>({ state: "loading" });
+  const onCamsSync = p.onCamsSync;
+  useEffect(() => {
+    if (!device.camsSentAt) return;
+    let live = true;
+    setCams({ state: "loading" });
+    API.install.camsDevice(p.zoneId, device.id)
+      .then((now) => { if (!live) return; setCams({ state: "ok", now }); if (now.updated?.length) onCamsSync(now); })
+      .catch(() => { if (live) setCams({ state: "error" }); });
+    return () => { live = false; };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [device.id, device.camsSentAt]);
+  const fromCams = (field: string) => cams.now?.updated?.includes(field) ? <span className="ml-1.5 text-meta font-bold text-sky-300">Updated in CAMS</span> : null;
   const row = (label: string, value: React.ReactNode) => <div className="flex justify-between gap-3 text-body"><span className="text-muted">{label}</span><span className="text-fg text-right break-all">{value}</span></div>;
   return (
     <div className="fixed inset-0 z-50 flex justify-end" onClick={p.onClose}>
@@ -97,15 +114,32 @@ export function DevicePanel(p: DevicePanelProps) {
               </select>
             )}
           </section>
+          {device.camsSentAt && (
+            <section className="space-y-2">
+              <p className="text-muted text-label font-extrabold uppercase tracking-widest">In CAMS</p>
+              <div className="rounded-xl p-3 space-y-1.5" style={G.subtle}>
+                {cams.state === "loading" ? <p className="text-muted text-body flex items-center gap-1.5"><Loader2 className="w-3 h-3 animate-spin" /> Loading from CAMS…</p>
+                  : cams.state === "error" ? <p className="text-amber-400 text-body">Couldn't load from CAMS</p>
+                  : cams.now?.removed ? <p className="text-amber-400 text-body font-bold">Removed in CAMS</p>
+                  : !cams.now?.inCams ? <p className="text-muted text-body">Not in CAMS yet</p>
+                  : <>
+                    {row("Status", <>{cams.now.status || "—"}{fromCams("Status")}</>)}
+                    {row("Site", <>{cams.now.site || "—"}{fromCams("Site")}</>)}
+                    {!!cams.now.updated?.length && <p className="text-sky-300 text-meta font-bold">Updated in CAMS: {cams.now.updated.join(", ")} (saved here)</p>}
+                  </>}
+                {cams.state === "ok" && cams.now?.camsUrl && <a href={cams.now.camsUrl} target="_blank" rel="noopener noreferrer" className="text-c-link text-body font-bold hover:underline inline-flex items-center gap-1">Open in CAMS <ExternalLink className="w-3 h-3" /></a>}
+              </div>
+            </section>
+          )}
           <section className="space-y-2">
             <p className="text-muted text-label font-extrabold uppercase tracking-widest">Details</p>
             <div className="rounded-xl p-3 space-y-1.5" style={G.subtle}>
               {row("Type", TYPE_LABEL[device.type] ?? device.type)}
               {device.model && row("Model", device.model)}
               {device.door && row(device.door.part === "controller" ? "Doors" : "Door", device.door.doors.length ? device.door.doors.join(", ") : <span className="text-amber-400">No door yet</span>)}
-              {row("Serial", ab?.serialNumber || "—")}
-              {row("MAC", ab?.macAddress || "—")}
-              {row("IP", ab?.ipAddress || "—")}
+              {row("Serial", <>{ab?.serialNumber || "—"}{fromCams("Serial")}</>)}
+              {row("MAC", <>{ab?.macAddress || "—"}{fromCams("MAC")}</>)}
+              {row("IP", <>{ab?.ipAddress || "—"}{fromCams("IP")}</>)}
               {ab?.firmware && row("Firmware", ab.firmware)}
               {ab?.warrantyExpiry && row("Warranty until", ab.warrantyExpiry)}
             </div>

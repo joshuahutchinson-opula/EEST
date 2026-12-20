@@ -240,14 +240,32 @@ export async function useCamsSitesForLinkedClients(): Promise<void> {
   if (report.skipped.length) await logCamsLink("INT-24 sites", `Not checked (CAMS didn't answer): ${report.skipped.join("; ")}.`);
 }
 
-// On each client sync: CAMS's list wins if they differ. Only changes are logged.
-export async function keepClientSitesInStep(clientId: string): Promise<void> {
+// On each client sync, when a client's page is opened and every 15 minutes (INT-27): CAMS's list
+// wins if they differ. Only changes are logged. Returns whether anything changed.
+export async function keepClientSitesInStep(clientId: string): Promise<boolean> {
   try {
     const r = await reconcileClientSites(clientId);
-    if (r && changed(r)) await logCamsLink("INT-24 sites", describeSiteResult(r));
+    if (r && changed(r)) { await logCamsLink("INT-24 sites", describeSiteResult(r)); return true; }
   } catch (err) {
     console.error("[int24] Keeping client sites in step with CAMS failed:", err);
   }
+  return false;
+}
+
+// INT-27: every 15 minutes, every linked client's sites are brought in step with CAMS (one client
+// at a time; a run still going is not started again).
+let siteSyncRunning = false;
+export function startCamsSiteSync(): void {
+  const run = async () => {
+    if (siteSyncRunning || !isCamsConfigured()) return;
+    siteSyncRunning = true;
+    try {
+      const clients = (await pool.query(`SELECT id FROM clients WHERE cams_client_id IS NOT NULL AND NOT is_demo ORDER BY lower(name)`)).rows;
+      for (const c of clients) await keepClientSitesInStep(c.id);
+    } catch (err) { console.error("[int27] Site sync with CAMS failed:", err); }
+    finally { siteSyncRunning = false; }
+  };
+  setInterval(() => { void run(); }, 15 * 60 * 1000);
 }
 
 export async function camsSitesReport(): Promise<CamsSitesReport | null> {

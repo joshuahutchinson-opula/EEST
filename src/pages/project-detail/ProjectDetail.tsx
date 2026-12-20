@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { motion } from "motion/react";
-import { Activity, AlertTriangle, Building2, Calendar, Camera, CheckCircle2, CheckSquare, ChevronRight, Clock, CloudUpload, Copy, DollarSign, FileDown, Fingerprint, FolderOpen, History, MapPin, Package, Plus, FileText } from "lucide-react";
+import { Activity, AlertTriangle, Building2, Calendar, Camera, CheckCircle2, CheckSquare, ChevronRight, Clock, CloudUpload, Copy, DollarSign, FileDown, Fingerprint, FolderOpen, History, MapPin, Package, Plus, FileText, ExternalLink } from "lucide-react";
 import { clsx } from "clsx";
 import { API, downloadBlob } from "../../api";
 import { DocumentList } from "../../components/DocumentList";
@@ -187,7 +187,7 @@ export function ProjectDetail({ navigate }: { navigate: (p: Page) => void }) {
             {waitingCOs > 0 && <button onClick={() => setActiveTab("change-orders")} className="text-meta font-extrabold px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-300 hover:brightness-125 cursor-pointer" title="Change orders sent to the client and not yet approved or declined">Waiting on client · {waitingCOs}</button>}
           </div>
           <h1 className="text-ink font-extrabold text-3xl md:text-4xl tracking-tight mb-1 flex items-center gap-3 flex-wrap"><ClientLogo clientId={p.clientId} kind="full" height={36} maxWidth={200} />{p.name}<DemoChip show={!!p.isDemo} /></h1>
-          <p className="text-muted text-[14px] md:text-[15px] flex items-center gap-1.5"><Building2 className="w-3.5 h-3.5" /> {p.clientId && !tech ? <button onClick={() => { localStorage.setItem("active_client_id", p.clientId!); navigate("clients"); }} className="hover:text-ink underline-offset-2 hover:underline cursor-pointer">{p.client}</button> : p.client} · <MapPin className="w-3.5 h-3.5 ml-1" /> {p.location}</p>
+          <p className="text-muted text-[14px] md:text-[15px] flex items-center gap-1.5"><Building2 className="w-3.5 h-3.5" /> {p.clientId && !tech ? <button onClick={() => { localStorage.setItem("active_client_id", p.clientId!); navigate("clients"); }} className="hover:text-ink underline-offset-2 hover:underline cursor-pointer">{p.client}</button> : p.client}{!tech && p.cams?.client && <a href={p.cams.url} target="_blank" rel="noopener noreferrer" className="text-c-link text-meta font-bold hover:underline inline-flex items-center gap-0.5" title={`Open ${p.client} in CAMS`}>Open in CAMS <ExternalLink className="w-2.5 h-2.5" /></a>} · <MapPin className="w-3.5 h-3.5 ml-1" /> {p.location}{!tech && p.cams?.site && <a href={p.cams.url} target="_blank" rel="noopener noreferrer" className="text-c-link text-meta font-bold hover:underline inline-flex items-center gap-0.5" title={`Open ${p.location} in CAMS`}>Open in CAMS <ExternalLink className="w-2.5 h-2.5" /></a>}</p>
         </div>
         <div data-tour="pd-quick-actions" className="flex items-center gap-2 flex-shrink-0 flex-wrap">
           {[{ label: "Equipment", icon: Package, action: () => setActiveTab("equipment") },{ label: "Installation", icon: CheckSquare, action: () => { localStorage.setItem(INSTALL_EXPAND_PROJECT_KEY, p.id); navigate("install-tracker"); } }].map(({ label, icon: Icon, action }) => (

@@ -999,6 +999,8 @@ export async function initDB() {
     await client.query(`ALTER TABLE install_devices ADD COLUMN IF NOT EXISTS camera_password TEXT`);
     await client.query(`ALTER TABLE install_devices ADD COLUMN IF NOT EXISTS cams_asset_type TEXT`);
     await client.query(`ALTER TABLE install_devices ADD COLUMN IF NOT EXISTS cams_asset_id INTEGER`);
+    // INT-27: the device's status in CAMS (Online/Offline), as last read from CAMS.
+    await client.query(`ALTER TABLE install_devices ADD COLUMN IF NOT EXISTS cams_status TEXT`);
 
     // Doors (Item A): a door isn't a device. Readers, locks, controllers and other door hardware are,
     // and each belongs to a door by name in its zone (a controller to one or more). The door keeps

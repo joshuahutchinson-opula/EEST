@@ -44,7 +44,7 @@ import { startCamsOutbox } from "./lib/camsSync";
 import { runInt9CodeFix } from "./lib/int9Codes";
 import { runInt16NameResync } from "./lib/int16Names";
 import { matchInstallZonesToSites } from "./lib/installSites";
-import { removeArchivedSitesOnce, useCamsSitesForLinkedClients } from "./lib/camsSites";
+import { removeArchivedSitesOnce, startCamsSiteSync, useCamsSitesForLinkedClients } from "./lib/camsSites";
 import { unlinkedClientsToLeadsOnce } from "./lib/leads";
 import { capitaliseSiteNamesOnce } from "./lib/siteName";
 import camsServiceRequestsRouter from "./routes/camsServiceRequests";
@@ -140,6 +140,8 @@ initDB()
     startInsuranceReminders();
     startSlaChecks();
     startCamsOutbox();
+    // INT-27: linked clients' sites follow CAMS every 15 minutes.
+    startCamsSiteSync();
     startCamsCloseRetries();
     // INT-13: a reminder to the client 3 days before a constraint is needed.
     startConstraintReminders();

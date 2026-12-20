@@ -1,11 +1,11 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { toast } from "sonner";
 import { ChevronDown, ChevronRight, Cpu, ExternalLink, Loader2, MapPin, Pencil, Plus, Trash2 } from "lucide-react";
 import { API } from "../../api";
 import { ContactLinks } from "../../components/ContactLinks";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { G } from "../../lib/constants";
-import type { CamsSiteDevice, ClientContact, ClientDetail, ClientSite } from "../../types";
+import type { CamsClientDevices, CamsSiteDevice, ClientContact, ClientDetail, ClientSite } from "../../types";
 import { apiErrorText, inputCls } from "./ClientModals";
 import { siteNameCase } from "../../lib/utils";
 
@@ -13,22 +13,16 @@ interface SiteDraft { name: string; address: string; notes: string; contacts: Cl
 
 // A client's site records, each marked with its CAMS zone when it has one. Selecting one shows its address, contacts, projects and installed
 // equipment (and makes New deal / New project pre-fill it). Admins add, edit and remove sites (a CAMS site is removed in CAMS).
-export function ClientSites({ detail, tech, selectedId, onSelect, onChanged, openProject }: {
-  detail: ClientDetail; tech: boolean; selectedId: string | null; onSelect: (id: string | null) => void; onChanged: () => void; openProject: (id: string) => void;
+export function ClientSites({ detail, camsDevices, tech, selectedId, onSelect, onChanged, openProject }: {
+  detail: ClientDetail; camsDevices: CamsClientDevices; tech: boolean; selectedId: string | null; onSelect: (id: string | null) => void; onChanged: () => void; openProject: (id: string) => void;
 }) {
   const [editing, setEditing] = useState<{ id: string | null; draft: SiteDraft } | null>(null);
   const [saving, setSaving] = useState(false);
   // FEAT-022: sites aren't archived; removing one moves what points at it first.
   const sites = detail.siteRecords.filter((s) => !s.archived);
   const [removing, setRemoving] = useState<ClientSite | null>(null);
-  // INT-26: installed devices come from CAMS (the devices at each linked site), read on each load.
-  const [camsDevices, setCamsDevices] = useState<{ state: "loading" | "ok" | "error"; camsUrl?: string; sites: Record<string, CamsSiteDevice[]> }>({ state: "loading", sites: {} });
-  useEffect(() => {
-    let live = true;
-    setCamsDevices({ state: "loading", sites: {} });
-    API.clients.camsDevices(detail.id).then((r) => { if (live) setCamsDevices({ state: "ok", camsUrl: r.camsUrl, sites: r.sites }); }).catch(() => { if (live) setCamsDevices({ state: "error", sites: {} }); });
-    return () => { live = false; };
-  }, [detail]);
+  // INT-26/27: installed devices come from CAMS (read by the client page on each load).
+  const [unsitedOpen, setUnsitedOpen] = useState(false);
 
   const save = async () => {
     if (!editing || !editing.draft.name.trim()) return;
@@ -104,12 +98,22 @@ export function ClientSites({ detail, tech, selectedId, onSelect, onChanged, ope
                     {s.notes && <p className="text-fg-2 text-body whitespace-pre-wrap">{s.notes}</p>}
                     {!tech && s.contacts.length > 0 && <div><p className="text-muted text-label font-extrabold uppercase tracking-widest mb-1">Contacts</p>{s.contacts.map((c, i) => <div key={i} className="mb-1"><p className="text-ink text-body font-bold">{c.name}{c.title && <span className="text-muted font-normal"> · {c.title}</span>}</p><ContactLinks email={c.email} phone={c.phone} /></div>)}</div>}
                     <div><p className="text-muted text-label font-extrabold uppercase tracking-widest mb-1">Projects</p>{projects.length === 0 ? <p className="text-muted text-body">None</p> : projects.map((p) => <button key={p.id} onClick={() => openProject(p.id)} className="block text-blue-300 hover:text-ink text-body font-bold cursor-pointer text-left">{p.name}</button>)}</div>
-                    {s.camsZoneId != null && <SiteCamsDevices state={camsDevices.state} camsUrl={camsDevices.camsUrl} devices={camsDevices.sites[s.id] || []} />}
+                    {s.camsZoneId != null && <SiteCamsDevices state={camsDevices.state === "unlinked" ? "error" : camsDevices.state} camsUrl={camsDevices.camsUrl} devices={camsDevices.sites[s.id] || []} />}
                   </div>
                 ))}
               </div>
             );
           })}
+          {camsDevices.state === "ok" && camsDevices.unsited.length > 0 && (
+            <div className="rounded-xl" style={G.subtle}>
+              <button onClick={() => setUnsitedOpen(!unsitedOpen)} className="w-full flex items-center gap-2 px-3 py-2 text-left cursor-pointer">
+                {unsitedOpen ? <ChevronDown className="w-3.5 h-3.5 text-muted" /> : <ChevronRight className="w-3.5 h-3.5 text-muted" />}
+                <span className="min-w-0 flex-1 block text-[14px] font-bold truncate text-muted" title="Devices CAMS has for this client with no site there">No site in CAMS</span>
+                <span className="text-muted text-meta flex-shrink-0">{camsDevices.unsited.length} installed</span>
+              </button>
+              {unsitedOpen && <div className="px-3 pb-3"><SiteCamsDevices state="ok" camsUrl={camsDevices.camsUrl} devices={camsDevices.unsited} /></div>}
+            </div>
+          )}
         </div>
       )}
       {removing && <ConfirmDialog open title={`Remove ${removing.name}?`} message="The site is deleted. Anything pointing at it (devices, projects, requests, inventory with the client) moves to the client's site of the same name, otherwise to No site." confirmLabel="Remove" onConfirm={() => removeSite(removing)} onCancel={() => setRemoving(null)} />}
@@ -121,8 +125,8 @@ export function ClientSites({ detail, tech, selectedId, onSelect, onChanged, ope
 function SiteCamsDevices({ state, camsUrl, devices }: { state: "loading" | "ok" | "error"; camsUrl?: string; devices: CamsSiteDevice[] }) {
   return (
     <div><p className="text-muted text-label font-extrabold uppercase tracking-widest mb-1">Installed equipment{state === "ok" && ` (${devices.length})`}</p>
-      {state === "loading" ? <p className="text-muted text-body flex items-center gap-1.5"><Loader2 className="w-3 h-3 animate-spin" /> Loading devices from CAMS…</p>
-        : state === "error" ? <p className="text-amber-400 text-body">Couldn't load devices from CAMS</p>
+      {state === "loading" ? <p className="text-muted text-body flex items-center gap-1.5"><Loader2 className="w-3 h-3 animate-spin" /> Loading from CAMS…</p>
+        : state === "error" ? <p className="text-amber-400 text-body">Couldn't load from CAMS</p>
         : devices.length === 0 ? <p className="text-muted text-body">None yet</p> : (
           <div className="max-h-56 overflow-y-auto space-y-0.5">{devices.map((d) => <div key={d.id} className="flex items-center gap-2 text-meta"><Cpu className="w-3 h-3 text-muted flex-shrink-0" /><span className="text-ink font-bold truncate">{d.name}</span><span className="text-muted truncate">{d.type}</span>{d.serialNumber && <span className="text-muted font-mono truncate">{d.serialNumber}</span>}{camsUrl && <a href={camsUrl} target="_blank" rel="noopener noreferrer" className="text-c-link hover:underline flex items-center gap-0.5 ml-auto flex-shrink-0">Open in CAMS <ExternalLink className="w-2.5 h-2.5" /></a>}</div>)}</div>
         )}

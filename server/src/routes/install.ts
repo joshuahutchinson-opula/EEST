@@ -4,6 +4,8 @@ import pool from "../db";
 import { isTech, requireAdmin, requireProjectAccess, sessionUserName, techMayAccessProject } from "../lib/roles";
 import { findOrCreateClientSite, siteMatchingReport, zoneForSite } from "../lib/installSites";
 import { noSiteDevices } from "../lib/camsSites";
+import { cams, CamsError } from "../lib/cams";
+import { camsPublicUrl } from "../lib/camsPublicUrl";
 import { siteNameCase } from "../lib/siteName";
 import { signFileUrls, toStoredFileUrl } from "../lib/uploads";
 import { mapAsBuilt, parseAsBuilt } from "../lib/asBuilt";
@@ -392,6 +394,50 @@ router.post("/devices/bulk", async (req: Request, res: Response) => {
   } catch (err) {
     console.error("POST /install/devices/bulk error:", err);
     res.status(500).json({ error: "Failed to update the devices" });
+  }
+});
+
+// INT-27: GET /api/install/zones/:zoneId/devices/:deviceId/cams — for a device sent to CAMS, what
+// CAMS has now (serial, MAC, IP, status, site). Values that differ are saved here and listed in
+// updated (a different site moves the device to the project's place for that site). removed: CAMS
+// no longer has it. 502 when CAMS can't be reached. Camera logins aren't read.
+router.get("/zones/:zoneId/devices/:deviceId/cams", async (req: Request, res: Response) => {
+  try {
+    const { zoneId, deviceId } = req.params;
+    const d = (await pool.query(
+      `SELECT d.*, z.project_id, z.site_id, s.cams_zone_id, s.name AS site_name, p.client_id
+       FROM install_devices d JOIN install_zones z ON z.id = d.zone_id LEFT JOIN client_sites s ON s.id = z.site_id LEFT JOIN projects p ON p.id = z.project_id
+       WHERE d.id::text = $1 AND d.zone_id::text = $2`, [deviceId, zoneId])).rows[0];
+    if (!d) return res.status(404).json({ error: "Device not found" });
+    if (isTech(req) && !(await techMayAccessProject(d.project_id))) return res.status(403).json({ error: "Forbidden for this role" });
+    if (!d.cams_asset_id || !d.cams_asset_type) return res.json({ inCams: false });
+    let a: { serial: string | null; mac: string | null; ip: string | null; status: string | null; zone: string | null; zone_id: number | null };
+    try { a = await cams("GET", `/assets/${encodeURIComponent(d.cams_asset_type)}/${d.cams_asset_id}`); }
+    catch (err) {
+      if (err instanceof CamsError && err.status === 404) return res.json({ inCams: true, removed: true, camsUrl: camsPublicUrl() });
+      return res.status(502).json({ error: "Couldn't load from CAMS" });
+    }
+    const updated: string[] = [];
+    const same = (x: unknown, y: unknown) => String(x ?? "").trim().toLowerCase() === String(y ?? "").trim().toLowerCase();
+    const sets: string[] = []; const vals: unknown[] = [d.id];
+    const take = (label: string, column: string, value: string | null) => { if (!same(d[column], value)) { updated.push(label); vals.push(value || null); sets.push(`${column} = $${vals.length}`); } };
+    take("Serial", "serial_number", a.serial); take("MAC", "mac_address", a.mac); take("IP", "ip_address", a.ip);
+    if (!same(d.cams_status, a.status)) { if (d.cams_status != null) updated.push("Status"); vals.push(a.status || null); sets.push(`cams_status = $${vals.length}`); }
+    // The site: CAMS's site, matched to this client's site linked to it.
+    let site: { id: string; name: string } | null = d.site_id ? { id: d.site_id, name: d.site_name } : null;
+    let movedTo: string | null = null;
+    if (a.zone_id != null && a.zone_id !== d.cams_zone_id && d.client_id && d.project_id) {
+      const s = (await pool.query(`SELECT id, name FROM client_sites WHERE client_id = $1 AND cams_zone_id = $2 AND NOT archived`, [d.client_id, a.zone_id])).rows[0];
+      if (s) { site = s; movedTo = (await zoneForSite(pool, d.project_id, s.id)).id; updated.push("Site"); }
+    }
+    if (sets.length) await pool.query(`UPDATE install_devices SET ${sets.join(", ")} WHERE id = $1`, vals);
+    if (movedTo) await pool.query(`UPDATE install_devices SET zone_id = $2 WHERE id = $1`, [d.id, movedTo]);
+    if (updated.length) await logProjectAudit(req, d.project_id, "Device updated", `${d.name}: ${updated.join(", ")} updated from CAMS`);
+    const row = (await pool.query(`SELECT * FROM install_devices WHERE id = $1`, [d.id])).rows[0];
+    res.json({ inCams: true, removed: false, camsUrl: camsPublicUrl(), updated, status: a.status || null, site: site?.name ?? (a.zone || null), zoneId: row.zone_id, asBuilt: mapAsBuilt(row) });
+  } catch (err) {
+    console.error("GET /install/zones/:zoneId/devices/:deviceId/cams error:", err);
+    res.status(502).json({ error: "Couldn't load from CAMS" });
   }
 });
 

@@ -52,6 +52,8 @@ export interface ChangeOrder {
 export interface ChangeOrderDocument { id: string; filename: string; fileUrl: string; fileType?: string; fileSize?: number; uploadedBy?: string; createdAt: string; sharedWithClient: boolean; hasPrices: boolean }
 
 export interface Project {
+  // INT-27 (admins): whether the client and site are in CAMS, and CAMS's address.
+  cams?: { url: string; client: boolean; site: boolean };
   id: string;
   name: string;
   // Seeded demo data (F24), shown with a Demo chip.
@@ -417,6 +419,10 @@ export interface ClientSummary {
 }
 // INT-26: a device CAMS has at a client site.
 export interface CamsSiteDevice { id: string; name: string; type: string; model?: string; serialNumber?: string }
+// INT-27: a client's devices in CAMS, as the client page shows them (state "error": couldn't load).
+export interface CamsClientDevices { state: "loading" | "ok" | "error" | "unlinked"; camsUrl?: string; sites: Record<string, CamsSiteDevice[]>; unsited: CamsSiteDevice[]; total: number | null }
+// INT-27: what CAMS has now for a device sent to it.
+export interface CamsDeviceNow { inCams: boolean; removed?: boolean; camsUrl?: string; updated?: string[]; status?: string | null; site?: string | null; zoneId?: string; asBuilt?: AsBuilt }
 export interface ClientInstalledDevice { id: string; name: string; type: string; serialNumber?: string; projectId: string; projectName: string }
 export interface ClientSite { id: string; clientId: string; name: string; address: string; notes: string; contacts: ClientContact[]; archived: boolean; camsZoneId?: number | null; projectIds: string[]; installed: ClientInstalledDevice[] }
 export interface ClientActivity { id: string; kind: "audit" | "task"; title: string; details: string; user: string; at: string; projectId: string; projectName: string }

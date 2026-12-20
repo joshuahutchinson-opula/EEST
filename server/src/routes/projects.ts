@@ -13,6 +13,7 @@ import { isTeamName } from "../lib/team";
 import { applyAction, defaultLocationId } from "../lib/inventory";
 import { demoClause } from "../lib/demo";
 import { checkHandoverPacks } from "../lib/handoverPack";
+import { camsPublicUrl } from "../lib/camsPublicUrl";
 
 const router = Router();
 
@@ -124,8 +125,12 @@ router.get("/:id", async (req: Request, res: Response) => {
     if (isTech(req)) {
       if (project.pipelineType !== "project") return res.status(403).json({ error: "Forbidden for this role" });
       project = redactForTech(project);
+      return res.json(project);
     }
-    res.json(project);
+    // INT-27 (admins): whether the project's client and site are in CAMS, for Open in CAMS links.
+    const links = (await pool.query(
+      `SELECT c.cams_client_id IS NOT NULL AS client, s.cams_zone_id IS NOT NULL AS site FROM projects p LEFT JOIN clients c ON c.id = p.client_id LEFT JOIN client_sites s ON s.id = p.site_id WHERE p.id = $1`, [id])).rows[0];
+    res.json({ ...project, cams: { url: camsPublicUrl(), client: !!links?.client, site: !!(links?.client && links?.site) } });
   } catch (err) {
     console.error("GET /projects/:id error:", err);
     res.status(500).json({ error: "Failed to fetch project" });

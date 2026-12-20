@@ -319,9 +319,10 @@ export function InstallTracker({ navigate: _navigate }: { navigate: (p: Page) =>
       {asBuiltFor && <AsBuiltModal deviceName={asBuiltFor.device.name} value={asBuiltFor.device.asBuilt} camsKind={asBuiltFor.device.door ? "door" : undefined} door={asBuiltFor.device.door} zoneDoors={zones.find((z) => z.id === asBuiltFor.zoneId)?.doors} onClose={() => setAsBuiltFor(null)} onSave={(v, _d, door) => saveAsBuilt(asBuiltFor.zoneId, asBuiltFor.device.id, v, door)} />}
       {panelFor && panelZone && panelDevice && panelProject && !asBuiltFor && !commAsBuilt && !removeFor && (
         <DevicePanel device={panelDevice} siteName={siteLabel(panelZone)} projectName={panelProject.name} tech={tech} technicians={technicians} subs={projectSubs[panelProject.id] ?? []}
-          commItem={commItemFor(panelProject.id, panelDevice.id)} ctl={comm} projectId={panelProject.id} uploading={uploadingDevicePhoto === panelDevice.id}
+          commItem={commItemFor(panelProject.id, panelDevice.id)} ctl={comm} projectId={panelProject.id} zoneId={panelZone.id} uploading={uploadingDevicePhoto === panelDevice.id}
           onStatus={(s) => updateStatus(panelZone.id, panelDevice, s)} onAssign={(n) => assignDevice(panelZone.id, panelDevice, n)} onContractor={(id) => assignContractor(panelZone.id, panelDevice, id)}
           onAsBuilt={() => openAsBuilt(panelProject.id, panelZone.id, panelDevice)}
+          onCamsSync={(now) => { if (now.zoneId && now.zoneId !== panelZone.id) { toast.message(`${panelDevice.name} moved to ${now.site} (updated in CAMS)`); setPanelFor({ zoneId: now.zoneId, deviceId: panelDevice.id }); fetchData(); } else if (now.asBuilt) setDevice(panelZone.id, panelDevice.id, { asBuilt: now.asBuilt }); }}
           onPhoto={(e) => handleDevicePhotoUpload(panelProject.id, panelZone.id, panelDevice.id, e)} onRemove={() => setRemoveFor({ zoneId: panelZone.id, device: panelDevice })} onClose={() => setPanelFor(null)} />
       )}
       <div className="mb-4 md:mb-6 flex items-center justify-between">

@@ -1,4 +1,4 @@
-import type { ConstraintInput, ProjectConstraint, AuditLogEntry, CatalogDevice, ChangeOrder, CommissioningItem, DocumentItem, InstallDevice, InstallStatus, InstallZone, InventoryActionInput, InventoryBatchAction, InventoryCategory, InventoryImportCheck, ProjectInventory, InventoryItem, InventoryItemDetail, ItemLocation, InventoryTransaction, NotificationItem, Project, ProjectAsset, Quote, QuoteLineItem, Subcontractor, SynthesisOverride, Task, MaintenanceItem, CamsTaskMessage, WorkbookAuditEntry, WorkbookSettings, AuditTarget, CalendarEvent, TeamMemberInfo, ClientContact, ClientDetail, ClientSlaInput, ClientMergePreview, ClientSite, ClientSummary, SearchResults, CamsPlan, CamsSendResult, CamsUnmatchedRequest, CamsClientLinks, CamsSyncStatus, ExportInfo, DashboardCharts, OpsDashboardData, ForecastField, ForecastRow, PoStage, PurchaseOrder, PurchaseOrderInput, PurchaseOrderItem, StockGroup, ReceivePreviewLine, OrderInventoryItem, OrderDocument, ContractorCompany, ContractorInput, NewContractorInput, ContractorProjectWork, ProjectWorkOptions, ContractorWorkResult, PortalAccess, PortalReviewUser, PortalUser, PaperworkRequest, CamsPortalUsers, CamsPortalRole, ClientLogos, ClientLogosInput, LogoFileKey, HandoverStatus, OrderDocType, OrderFileRead, OrderFileDiff, OrderFileApply, ImportColumns, ChangeOrderDocument, TaskPlan, TaskBucket, TaskBulkAction, EquipmentList, TaskDetails, TaskChecklistItem, TaskAttachment, TaskComment, MyTasksData, MyTasksHome, PrivateTask, SiteMatchingReport, NoSiteDevices, CamsSiteMatching, Lead, CamsSiteDevice } from "../types";
+import type { ConstraintInput, ProjectConstraint, AuditLogEntry, CatalogDevice, ChangeOrder, CommissioningItem, DocumentItem, InstallDevice, InstallStatus, InstallZone, InventoryActionInput, InventoryBatchAction, InventoryCategory, InventoryImportCheck, ProjectInventory, InventoryItem, InventoryItemDetail, ItemLocation, InventoryTransaction, NotificationItem, Project, ProjectAsset, Quote, QuoteLineItem, Subcontractor, SynthesisOverride, Task, MaintenanceItem, CamsTaskMessage, WorkbookAuditEntry, WorkbookSettings, AuditTarget, CalendarEvent, TeamMemberInfo, ClientContact, ClientDetail, ClientSlaInput, ClientMergePreview, ClientSite, ClientSummary, SearchResults, CamsPlan, CamsSendResult, CamsUnmatchedRequest, CamsClientLinks, CamsSyncStatus, ExportInfo, DashboardCharts, OpsDashboardData, ForecastField, ForecastRow, PoStage, PurchaseOrder, PurchaseOrderInput, PurchaseOrderItem, StockGroup, ReceivePreviewLine, OrderInventoryItem, OrderDocument, ContractorCompany, ContractorInput, NewContractorInput, ContractorProjectWork, ProjectWorkOptions, ContractorWorkResult, PortalAccess, PortalReviewUser, PortalUser, PaperworkRequest, CamsPortalUsers, CamsPortalRole, ClientLogos, ClientLogosInput, LogoFileKey, HandoverStatus, OrderDocType, OrderFileRead, OrderFileDiff, OrderFileApply, ImportColumns, ChangeOrderDocument, TaskPlan, TaskBucket, TaskBulkAction, EquipmentList, TaskDetails, TaskChecklistItem, TaskAttachment, TaskComment, MyTasksData, MyTasksHome, PrivateTask, SiteMatchingReport, NoSiteDevices, CamsSiteMatching, Lead, CamsSiteDevice, CamsDeviceNow } from "../types";
 
 export const API_BASE = import.meta.env.VITE_API_URL || "/api";
 
@@ -136,6 +136,8 @@ export const API = {
     bulk: (devices: Partial<CatalogDevice>[]) => apiFetch<{ imported: number }>("/devices/bulk", { method: "POST", body: JSON.stringify({ devices }) }),
   },
   install: {
+    // INT-27: what CAMS has now for a device sent to it (differences are saved).
+    camsDevice: (zoneId: string, deviceId: string) => apiFetch<CamsDeviceNow>(`/install/zones/${zoneId}/devices/${deviceId}/cams`),
     zones: () => apiFetch<InstallZone[]>("/install/zones"),
     // EEST-053: who install devices can be assigned to (technicians; admins never).
     assignees: () => apiFetch<{ technicians: string[]; admins: string[] }>("/install/assignees"),
@@ -234,7 +236,9 @@ export const API = {
     // Leads (businesses on deals with no client record), and linking some to a client.
     leads: () => apiFetch<Lead[]>("/clients/leads"),
     // INT-26: the devices CAMS has at each linked site (by site id).
-    camsDevices: (id: string) => apiFetch<{ camsUrl: string; sites: Record<string, CamsSiteDevice[]> }>(`/clients/${id}/cams-devices`),
+    camsDevices: (id: string) => apiFetch<{ linked: boolean; camsUrl: string; sites: Record<string, CamsSiteDevice[]>; unsited: CamsSiteDevice[]; total: number | null }>(`/clients/${id}/cams-devices`),
+    // INT-27: bring the client's sites in step with CAMS (changed: reload).
+    syncSites: (id: string) => apiFetch<{ changed: boolean }>(`/clients/${id}/sync-sites`, { method: "POST" }),
     linkLeads: (id: string, names: string[]) => apiFetch<{ linkedDeals: number }>(`/clients/${id}/link-leads`, { method: "POST", body: JSON.stringify({ names }) }),
   },
   calendar: {
