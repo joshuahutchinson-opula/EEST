@@ -21,7 +21,7 @@ import { themed } from "../../lib/contrast";
 export const dashboardSteps = (workbook: boolean): TutorialStep[] => [
   { target: "db-stats", title: "Pipeline Stats", description: "Track pipeline value, win rate, deals in negotiation, and average deal size at a glance — these switch to project-health stats (active projects, in installation, overdue, and support and SLA tasks closed in the last 30 days) when you're viewing the Project pipeline." },
   { target: "db-pipeline-toggle", title: "Sales vs. Project Pipeline", description: "Toggle between the Sales pipeline (Lead through Won) and the Project pipeline (Support Tasks, Client SLA, then Planning through Complete) — two different boards sharing this one screen. Support Tasks holds each client's service requests; Client SLA has one card per client on a running maintenance SLA, with its maintenance visits." },
-  { target: "db-kanban-column", title: "Kanban Columns", description: "Each column is a stage. Drag any card from one column to another to move it through the pipeline — the move saves automatically and logs to the project's audit trail. Client SLA cards can't be dragged: a card appears when a client's SLA starts and moves to Complete once the SLA has ended and its visits are done." },
+  { target: "db-kanban-column", title: "Kanban Columns", description: "Each column is a stage. Drag any card from one column to another to move it through the pipeline — the move saves automatically and logs to the project's audit trail. A Client SLA card appears when a client's SLA starts and moves to Complete once the SLA has ended and its visits are done; you can also drag projects into or out of Client SLA." },
   { target: "db-kanban-card", title: "Card Details", description: "Every card shows the client, value (Sales only), risk, assignee and due date. Click a card to open its Project Detail; the quick-actions menu has a quick view for editing the deal, delete, and (once a sales deal is Won) moving it into the Project pipeline." },
   { target: "db-search", title: "Search the Board", description: "Type a name, client or location to narrow the board to matching cards. Links from the dashboard open the board showing just those deals or projects; click the chip's × to see everything again." },
   { target: "db-new-project", title: "New Project", description: "Add a new lead or project directly from here." },
@@ -113,11 +113,7 @@ export function Dashboard({ navigate }: { navigate: (p: Page) => void }) {
   const handleDragStart = (e: React.DragEvent<HTMLDivElement>, id: string) => { setDragging(id); e.dataTransfer.effectAllowed = "move"; };
   const handleDragEnd = () => { setDragging(null); setDragOverCol(null); };
   const handleDrop = async (colId: string) => {
-    // The Client SLA column can't be dragged into or out of: its cards follow the client's SLA.
-    const draggedFrom = projects.find((p) => p.id === dragging)?.projectStage;
-    if (dragging && pipelineType === "project" && draggedFrom !== colId && (colId === "sla" || draggedFrom === "sla")) {
-      toast.error("Client SLA cards move with the client's SLA");
-    } else if (dragging) {
+    if (dragging) {
       const project = projects.find((p) => p.id === dragging);
       if (project) {
         const oldStage = pipelineType === "sales" ? project.stage : project.projectStage;
@@ -308,7 +304,7 @@ export function Dashboard({ navigate }: { navigate: (p: Page) => void }) {
               {columns.map((col) => {
                 const colProjects = boardProjects.filter((p) => pipelineType === "sales" ? p.stage === col.id : p.projectStage === col.id);
                 const totalValue = pipelineType === "sales" && colProjects.some((p) => p.value != null) ? colProjects.reduce((s, p) => s + (p.value ?? 0), 0) : null;
-                return <KanbanColumn key={col.id} column={col} projects={colProjects} totalValue={totalValue} dragging={dragging} isOver={dragOverCol === col.id} onDragStart={handleDragStart} onDragEnd={handleDragEnd} onDragOver={(e) => { if (pipelineType === "project" && (col.id === "sla" || projects.find((p) => p.id === dragging)?.projectStage === "sla")) return; e.preventDefault(); setDragOverCol(col.id); }} onDragLeave={() => setDragOverCol(null)} onDrop={() => handleDrop(col.id)} onCardClick={(p) => openProject(p.id)} onQuickView={(p) => setSelectedDeal(p)} onDelete={handleDelete} onMoveToProjects={handleMoveToProjects} />;
+                return <KanbanColumn key={col.id} column={col} projects={colProjects} totalValue={totalValue} dragging={dragging} isOver={dragOverCol === col.id} onDragStart={handleDragStart} onDragEnd={handleDragEnd} onDragOver={(e) => { e.preventDefault(); setDragOverCol(col.id); }} onDragLeave={() => setDragOverCol(null)} onDrop={() => handleDrop(col.id)} onCardClick={(p) => openProject(p.id)} onQuickView={(p) => setSelectedDeal(p)} onDelete={handleDelete} onMoveToProjects={handleMoveToProjects} />;
               })}
             </div>
           </div>

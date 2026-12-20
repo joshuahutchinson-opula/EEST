@@ -6,7 +6,7 @@ import { syncTaskToCalendar } from "./calendarSync";
 // running maintenance SLA has one "<Client code> – SLA" item; CAMS Service Due maintenance visits
 // are booked on it (service requests stay on the Support item). Like Support items they aren't
 // client projects: the CAMS client portal and the client's Projects list leave them out and they
-// don't count as active projects. The column can't be dragged into or out of: the item is made
+// don't count as active projects. Projects can be dragged into or out of the column. The item is made
 // when the SLA starts, and when the SLA ends it stays until its open tasks are done, then moves to
 // Complete. Nothing is deleted.
 

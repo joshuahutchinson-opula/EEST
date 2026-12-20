@@ -215,10 +215,7 @@ router.patch("/:id", async (req: Request, res: Response) => {
     const pickedName = await clientNameFor(body.clientId);
     if (pickedName) body.client = pickedName;
     const { client, assignee } = body;
-    const before = (await pool.query("SELECT assignee_name, collaborators, contacts, stage, project_stage, chance_of_sale, chance_before_win, chance_saved_at_win FROM projects WHERE id = $1 AND deleted_at IS NULL", [id])).rows[0];
-    // The Client SLA column can't be moved into or out of: its items follow the client's SLA.
-    if (before && body.projectStage !== undefined && body.projectStage !== before.project_stage && (body.projectStage === "sla" || before.project_stage === "sla"))
-      return res.status(400).json({ error: "Client SLA items move with the client's SLA, not by hand" });
+    const before = (await pool.query("SELECT assignee_name, collaborators, contacts, stage, chance_of_sale, chance_before_win, chance_saved_at_win FROM projects WHERE id = $1 AND deleted_at IS NULL", [id])).rows[0];
     // Owners and collaborators are team members, recorded by team name. Someone already on the team
     // under an older name may stay.
     const onProject = (name: unknown) => (Array.isArray(before?.collaborators) ? before.collaborators : []).some((c: any) => c?.name === name);

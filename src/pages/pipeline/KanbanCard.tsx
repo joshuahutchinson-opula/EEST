@@ -26,13 +26,13 @@ export function KanbanCard({ project, column, dragging, onDragStart, onDragEnd, 
   const [showNotes, setShowNotes] = useState(false);
   const allCollaborators = project.collaborators || [];
   const psBadge = isProjectPipeline ? projectStageBadge(project.projectStage || "planning") : null;
-  // Client SLA cards (sla stage) can't be dragged or deleted: they follow the client's SLA.
+  // Client SLA cards (sla stage) show the client's SLA details and can't be deleted.
   const slaCard = isProjectPipeline && project.projectStage === "sla";
 
   return (
     <>
       {confirmDelete && <ConfirmDialog open={confirmDelete} title="Delete Project" message={`Are you sure you want to delete "${project.name}"? This action cannot be undone.`} onConfirm={() => { onDelete(project.id); setConfirmDelete(false); toast.success("Project deleted"); }} onCancel={() => setConfirmDelete(false)} />}
-      <motion.div data-tour="db-kanban-card" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, scale: 0.95 }} draggable={!slaCard} onDragStart={(e) => { e.stopPropagation(); onDragStart(e as unknown as React.DragEvent<HTMLDivElement>, project.id); }} onDragEnd={onDragEnd} onClick={onClick} className={clsx("group relative rounded-2xl cursor-pointer select-none transition-all duration-200", isDragging ? "opacity-25 scale-[0.96]" : "md:hover:-translate-y-1")} style={{ background: "rgba(var(--ink),0.055)", backdropFilter: "blur(24px)", border: isDragging ? "1px solid rgba(var(--ink),0.05)" : "1px solid rgba(var(--ink),0.11)", borderLeft: `3px solid ${isProjectPipeline ? (psBadge?.color || "#3b82f6") : column.color}`, boxShadow: isDragging ? "none" : "0 2px 16px rgba(0,0,0,0.5), inset 0 1px 0 rgba(255,255,255,0.09)" }}>
+      <motion.div data-tour="db-kanban-card" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, scale: 0.95 }} draggable onDragStart={(e) => { e.stopPropagation(); onDragStart(e as unknown as React.DragEvent<HTMLDivElement>, project.id); }} onDragEnd={onDragEnd} onClick={onClick} className={clsx("group relative rounded-2xl cursor-pointer select-none transition-all duration-200", isDragging ? "opacity-25 scale-[0.96]" : "md:hover:-translate-y-1")} style={{ background: "rgba(var(--ink),0.055)", backdropFilter: "blur(24px)", border: isDragging ? "1px solid rgba(var(--ink),0.05)" : "1px solid rgba(var(--ink),0.11)", borderLeft: `3px solid ${isProjectPipeline ? (psBadge?.color || "#3b82f6") : column.color}`, boxShadow: isDragging ? "none" : "0 2px 16px rgba(0,0,0,0.5), inset 0 1px 0 rgba(255,255,255,0.09)" }}>
         <div className="p-3 md:p-4 md:pl-5">
           <div className="flex items-start justify-between gap-2 mb-2">
             <div className="flex items-center gap-1.5 flex-1 min-w-0">
