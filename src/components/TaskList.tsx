@@ -188,10 +188,10 @@ export function TaskList({ projectId }: { projectId: string }) {
   const priorityColors: Record<TaskPriority, string> = { low: "#94a3b8", medium: "#fbbf24", high: "#f87171", urgent: "#e11d48" };
 
   if (loading) return <div className="space-y-2">{[1,2,3].map(i => <Skeleton key={i} className="h-16 rounded-xl" />)}</div>;
-      {goneTask && <ItemGone what="task" actionLabel="Open the project" onAction={() => { setGoneTask(false); setUrl(projectPath(projectId, "tasks"), "replace"); }} />}
 
   return (
     <div className="space-y-3">
+      {goneTask && <ItemGone what="task" actionLabel="Open the project" onAction={() => { setGoneTask(false); setUrl(projectPath(projectId, "tasks"), "replace"); }} />}
       {closing && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4" style={{ background: "rgba(0,0,0,0.6)" }} onClick={() => setClosing(null)}>
           <div className="w-full max-w-md rounded-2xl p-4 space-y-3" style={{ ...G.card, background: "var(--color-surface)" }} onClick={(e) => e.stopPropagation()}>

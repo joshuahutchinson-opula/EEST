@@ -10,7 +10,7 @@ import { siteNameCase } from "../lib/siteName";
 import { signFileUrls, toStoredFileUrl } from "../lib/uploads";
 import { mapAsBuilt, parseAsBuilt } from "../lib/asBuilt";
 import { INSTALL_STATUSES, SET_INSTALL_STATUS } from "../lib/installStatus";
-import { applyAction, defaultLocationId, InventoryError } from "../lib/inventory";
+import { applyAction, InventoryError } from "../lib/inventory";
 import { logProjectAudit } from "../lib/audit";
 import { installAssignees, isAdminTeamName, isTeamName } from "../lib/team";
 import { notifyTeamMembers } from "../lib/notify";
