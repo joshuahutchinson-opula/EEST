@@ -50,7 +50,6 @@ export interface DevicePanelProps {
   onAssign: (name: string) => void;
   onContractor: (subcontractorId: string) => void;
   onAsBuilt: () => void;
-  onPickUnit: () => void;
   onPhoto: (e: React.ChangeEvent<HTMLInputElement>) => void;
   onRemove: () => void;
   onClose: () => void;
@@ -112,9 +111,7 @@ export function DevicePanel(p: DevicePanelProps) {
             </div>
             <div className="flex flex-wrap gap-2">
               <button onClick={p.onAsBuilt} className="h-10 px-3 rounded-xl text-body font-bold text-violet-300 cursor-pointer flex items-center gap-1.5" style={G.btn} title="Record serial, MAC, IP, firmware and warranty"><ClipboardList className="w-4 h-4" /> As-built details</button>
-              {device.inventoryUnitId
-                ? <span className="h-10 px-3 rounded-xl text-body font-bold text-emerald-400 flex items-center gap-1.5" title="An inventory unit is installed as this device"><Package className="w-4 h-4" /> From inventory</span>
-                : device.status === "complete" && <button onClick={p.onPickUnit} className="h-10 px-3 rounded-xl text-body font-bold text-emerald-400 cursor-pointer flex items-center gap-1.5" style={G.btn}><Package className="w-4 h-4" /> Pick inventory unit</button>}
+              {device.inventoryUnitId && <span className="h-10 px-3 rounded-xl text-body font-bold text-emerald-400 flex items-center gap-1.5" title="An inventory unit is installed as this device"><Package className="w-4 h-4" /> From inventory</span>}
             </div>
           </section>
           <section className="space-y-2">

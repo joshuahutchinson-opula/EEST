@@ -8,7 +8,7 @@ import { siteNameCase } from "../lib/siteName";
 import { signFileUrls, toStoredFileUrl } from "../lib/uploads";
 import { mapAsBuilt, parseAsBuilt } from "../lib/asBuilt";
 import { INSTALL_STATUSES, SET_INSTALL_STATUS } from "../lib/installStatus";
-import { applyAction, defaultLocationId, InventoryError, ITEM_SELECT, mapItem } from "../lib/inventory";
+import { applyAction, defaultLocationId, InventoryError } from "../lib/inventory";
 import { logProjectAudit } from "../lib/audit";
 import { installAssignees, isAdminTeamName, isTeamName } from "../lib/team";
 import { notifyTeamMembers } from "../lib/notify";
@@ -392,84 +392,6 @@ router.post("/devices/bulk", async (req: Request, res: Response) => {
   } catch (err) {
     console.error("POST /install/devices/bulk error:", err);
     res.status(500).json({ error: "Failed to update the devices" });
-  }
-});
-
-// GET /api/install/zones/:zoneId/devices/:deviceId/units — tracked units that can be installed as
-// this device, in storage or reserved for the project: units (the same Device Library model when the
-// device has one, else all) and others (every other available unit, EEST-046).
-router.get("/zones/:zoneId/devices/:deviceId/units", async (req: Request, res: Response) => {
-  try {
-    const { zoneId, deviceId } = req.params;
-    const dev = await pool.query(
-      `SELECT pa.device_store_ref, z.project_id FROM install_devices d JOIN install_zones z ON z.id = d.zone_id LEFT JOIN project_assets pa ON pa.id = d.project_asset_id WHERE d.id::text = $1 AND d.zone_id::text = $2`,
-      [deviceId, zoneId]
-    );
-    if (!dev.rows.length) return res.status(404).json({ error: "Device not found" });
-    const model = dev.rows[0].device_store_ref || null;
-    const result = await pool.query(
-      `${ITEM_SELECT}
-       WHERE ii.kind = 'unit' AND ($1::text IS NULL OR ii.device_id::text = $1)
-         AND (ii.status = 'in_storage' OR (ii.status = 'reserved' AND ii.project_id::text = $2))
-       ORDER BY ii.status = 'reserved' DESC, ii.name, ii.serial_number`,
-      [model, dev.rows[0].project_id ? String(dev.rows[0].project_id) : ""]
-    );
-    // EEST-046: every other available unit too, so the picker can search all of them.
-    const others = model ? (await pool.query(
-      `${ITEM_SELECT}
-       WHERE ii.kind = 'unit' AND (ii.device_id IS NULL OR ii.device_id::text <> $1)
-         AND (ii.status = 'in_storage' OR (ii.status = 'reserved' AND ii.project_id::text = $2))
-       ORDER BY ii.status = 'reserved' DESC, ii.name, ii.serial_number`,
-      [model, dev.rows[0].project_id ? String(dev.rows[0].project_id) : ""]
-    )).rows : [];
-    res.json({ matchedModel: !!model, units: result.rows.map((r) => mapItem(r, isTech(req))), others: others.map((r) => mapItem(r, isTech(req))) });
-  } catch (err) {
-    console.error("GET /install/zones/:zoneId/devices/:deviceId/units error:", err);
-    res.status(500).json({ error: "Failed to fetch units" });
-  }
-});
-
-// POST /api/install/zones/:zoneId/devices/:deviceId/unit { unitId } — installs a tracked unit as
-// this device: copies its serial/MAC into the as-built details, marks it Installed at the project
-// and logs it.
-router.post("/zones/:zoneId/devices/:deviceId/unit", async (req: Request, res: Response) => {
-  const client = await pool.connect();
-  try {
-    const { zoneId, deviceId } = req.params;
-    const unitId = typeof req.body?.unitId === "string" ? req.body.unitId : "";
-    await client.query("BEGIN");
-    const dev = await client.query(
-      `SELECT d.id, d.name, z.project_id, pa.device_store_ref FROM install_devices d JOIN install_zones z ON z.id = d.zone_id
-       LEFT JOIN project_assets pa ON pa.id = d.project_asset_id WHERE d.id::text = $1 AND d.zone_id::text = $2 FOR UPDATE OF d`,
-      [deviceId, zoneId]
-    );
-    const device = dev.rows[0];
-    if (!device) throw new InventoryError("Device not found", 404);
-    if (!device.project_id) throw new InventoryError("Only devices on a project can take an inventory unit");
-    const unit = (await client.query(`SELECT * FROM inventory_items WHERE id::text = $1 AND kind = 'unit'`, [unitId])).rows[0];
-    if (!unit) throw new InventoryError("Unit not found", 404);
-    // EEST-046: any available unit can be picked (the picker searches them all), not only the device's model.
-    const email = String((req as any).user?.email || "").toLowerCase();
-    // EEST-009: a unit in storage, or reserved for this project (not for another one).
-    if (unit.status === "reserved" && String(unit.project_id) !== String(device.project_id)) throw new InventoryError("That unit is reserved for another project", 409);
-    const already = await client.query(`SELECT id FROM inventory_items WHERE install_device_id = $1 AND id <> $2`, [device.id, unit.id]);
-    if (already.rows.length) throw new InventoryError("This device already has a unit installed", 409);
-
-    await applyAction(client, unit.id, { action: "install", projectId: device.project_id, installDeviceId: device.id, destination: device.name }, { name: sessionUserName(req), email: email || null });
-    await client.query(
-      `UPDATE install_devices SET serial_number = COALESCE($2, serial_number), mac_address = COALESCE($3, mac_address), warranty_expiry = COALESCE(warranty_expiry, $4) WHERE id = $1`,
-      [device.id, unit.serial_number || null, unit.mac_address || null, unit.warranty_expiry || null]
-    );
-    await client.query("COMMIT");
-    const updated = (await pool.query(`SELECT * FROM install_devices WHERE id = $1`, [device.id])).rows[0];
-    res.json({ asBuilt: mapAsBuilt(updated), inventoryUnitId: unit.id });
-  } catch (err) {
-    await client.query("ROLLBACK").catch(() => {});
-    if (err instanceof InventoryError) return res.status(err.status).json({ error: err.message });
-    console.error("POST /install/zones/:zoneId/devices/:deviceId/unit error:", err);
-    res.status(500).json({ error: "Failed to install unit" });
-  } finally {
-    client.release();
   }
 });
 

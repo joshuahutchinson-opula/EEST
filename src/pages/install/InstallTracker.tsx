@@ -8,14 +8,13 @@ import { EmptyState } from "../../components/EmptyState";
 import { Skeleton } from "../../components/Skeleton";
 import { G } from "../../lib/constants";
 import { isTechRole, useAutoTutorial, useRole, useSessionUser } from "../../lib/contexts";
-import type { ProjectConstraint, IconType, InstallStatus, InstallZone, InventoryItem, Page, Project, TutorialStep, AsBuilt, InstallDevice, Subcontractor, DoorInput, CommissioningItem } from "../../types";
+import type { ProjectConstraint, IconType, InstallStatus, InstallZone, Page, Project, TutorialStep, AsBuilt, InstallDevice, Subcontractor, DoorInput, CommissioningItem } from "../../types";
 import { cacheData, isNetworkError, readCachedData, submit } from "../../lib/offlineQueue";
 import { AsBuiltModal } from "../../components/AsBuiltModal";
 import { CamsSendModal } from "./CamsSendModal";
 import { ConstraintsPanel } from "../../components/Constraints";
 import { RemoveDeviceModal } from "./RemoveDeviceModal";
 import { NoSiteDevicesModal } from "./NoSiteDevicesModal";
-import { UnitPickerModal } from "./UnitPickerModal";
 import { HandAddedDevices, useCommissioning } from "./Commissioning";
 import { DevicePanel, STATUS_BUTTONS, STATUS_LABEL, StatusButtons, TYPE_LABEL } from "./DevicePanel";
 
@@ -187,30 +186,6 @@ export function InstallTracker({ navigate: _navigate }: { navigate: (p: Page) =>
   const setDevice = (zoneId: string, deviceId: string, patch: Partial<InstallDevice>) =>
     setZones((prev) => prev.map((z) => z.id !== zoneId ? z : { ...z, devices: z.devices.map((d) => d.id !== deviceId ? d : { ...d, ...patch }) }));
 
-  // Picking the inventory unit installed as a device (from its panel, or offered when it's completed).
-  const [unitPick, setUnitPick] = useState<{ zoneId: string; device: InstallDevice; units: InventoryItem[]; others: InventoryItem[]; matchedModel: boolean } | null>(null);
-  const [unitBusy, setUnitBusy] = useState(false);
-  const offerUnits = async (zoneId: string, device: InstallDevice, openNow: boolean) => {
-    try {
-      const { units, others = [], matchedModel } = await API.install.unitCandidates(zoneId, device.id);
-      const pick = { zoneId, device, units, others, matchedModel };
-      if (openNow) setUnitPick(pick);
-      // A one-tap Complete isn't interrupted: the offer waits in a toast.
-      else if (units.length > 0) toast.message(`${device.name} is complete`, { description: "Pick the inventory unit installed as it?", action: { label: "Pick unit", onClick: () => setUnitPick(pick) } });
-    } catch { if (openNow) toast.error("Couldn't load inventory units"); }
-  };
-  const pickUnit = async (unit: InventoryItem) => {
-    if (!unitPick) return;
-    setUnitBusy(true);
-    try {
-      const r = await API.install.installUnit(unitPick.zoneId, unitPick.device.id, unit.id);
-      setDevice(unitPick.zoneId, unitPick.device.id, { asBuilt: r.asBuilt, inventoryUnitId: r.inventoryUnitId });
-      toast.success(`S/N ${unit.serialNumber || "—"} marked installed`);
-      setUnitPick(null);
-    } catch (err) { toast.error(errorText(err, "Failed to install unit")); }
-    finally { setUnitBusy(false); }
-  };
-
   const [removeFor, setRemoveFor] = useState<{ zoneId: string; device: InstallDevice } | null>(null);
   const [removing, setRemoving] = useState(false);
   const removeDevice = async (returnUnit: boolean) => {
@@ -229,8 +204,7 @@ export function InstallTracker({ navigate: _navigate }: { navigate: (p: Page) =>
   const updateStatus = async (zoneId: string, device: InstallDevice, status: InstallStatus) => {
     setDevice(zoneId, device.id, { status });
     try {
-      const result = await submit({ kind: "request", label: "install status", path: `/install/zones/${zoneId}/devices/${device.id}`, method: "PATCH", body: { status } });
-      if (status === "complete" && !device.inventoryUnitId && !result.queued) offerUnits(zoneId, device, false);
+      await submit({ kind: "request", label: "install status", path: `/install/zones/${zoneId}/devices/${device.id}`, method: "PATCH", body: { status } });
     } catch { toast.error("Failed to save device status"); fetchData(); }
   };
 
@@ -340,15 +314,14 @@ export function InstallTracker({ navigate: _navigate }: { navigate: (p: Page) =>
       {goneDevice && <ItemGone what="device" actionLabel="See the installation list" onAction={() => setGoneDevice(false)} />}
       {camsProject && <CamsSendModal projectId={camsProject.id} projectName={camsProject.name} onClose={() => setCamsProject(null)} onSent={() => { API.install.zones().then(setZones).catch(() => {}); }} onFixSites={() => { setCamsProject(null); setNoSiteOpen(true); }} />}
       {noSiteOpen && <NoSiteDevicesModal onClose={() => setNoSiteOpen(false)} onSaved={() => { setNoSiteOpen(false); loadNoSite(); fetchData(); }} />}
-      {unitPick && <UnitPickerModal deviceName={unitPick.device.name} units={unitPick.units} others={unitPick.others} matchedModel={unitPick.matchedModel} busy={unitBusy} onPick={pickUnit} onClose={() => setUnitPick(null)} />}
       {removeFor && <RemoveDeviceModal device={removeFor.device} busy={removing} onConfirm={removeDevice} onClose={() => setRemoveFor(null)} />}
       {commAsBuilt && <AsBuiltModal deviceName={commAsBuilt.item.deviceName} value={commAsBuilt.item.asBuilt} camsKind={commAsBuilt.item.camsKind} camsDetails={commAsBuilt.item.camsDetails} door={commAsBuilt.item.door} zoneDoors={commAsBuilt.item.zoneDoors} onClose={() => setCommAsBuilt(null)} onSave={(v, d, dr) => saveCommAsBuilt(v, d, dr)} />}
       {asBuiltFor && <AsBuiltModal deviceName={asBuiltFor.device.name} value={asBuiltFor.device.asBuilt} camsKind={asBuiltFor.device.door ? "door" : undefined} door={asBuiltFor.device.door} zoneDoors={zones.find((z) => z.id === asBuiltFor.zoneId)?.doors} onClose={() => setAsBuiltFor(null)} onSave={(v, _d, door) => saveAsBuilt(asBuiltFor.zoneId, asBuiltFor.device.id, v, door)} />}
-      {panelFor && panelZone && panelDevice && panelProject && !asBuiltFor && !commAsBuilt && !unitPick && !removeFor && (
+      {panelFor && panelZone && panelDevice && panelProject && !asBuiltFor && !commAsBuilt && !removeFor && (
         <DevicePanel device={panelDevice} siteName={siteLabel(panelZone)} projectName={panelProject.name} tech={tech} technicians={technicians} subs={projectSubs[panelProject.id] ?? []}
           commItem={commItemFor(panelProject.id, panelDevice.id)} ctl={comm} projectId={panelProject.id} uploading={uploadingDevicePhoto === panelDevice.id}
           onStatus={(s) => updateStatus(panelZone.id, panelDevice, s)} onAssign={(n) => assignDevice(panelZone.id, panelDevice, n)} onContractor={(id) => assignContractor(panelZone.id, panelDevice, id)}
-          onAsBuilt={() => openAsBuilt(panelProject.id, panelZone.id, panelDevice)} onPickUnit={() => offerUnits(panelZone.id, panelDevice, true)}
+          onAsBuilt={() => openAsBuilt(panelProject.id, panelZone.id, panelDevice)}
           onPhoto={(e) => handleDevicePhotoUpload(panelProject.id, panelZone.id, panelDevice.id, e)} onRemove={() => setRemoveFor({ zoneId: panelZone.id, device: panelDevice })} onClose={() => setPanelFor(null)} />
       )}
       <div className="mb-4 md:mb-6 flex items-center justify-between">
