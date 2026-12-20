@@ -1005,6 +1005,12 @@ export async function initDB() {
     await client.query(`ALTER TABLE install_devices ADD COLUMN IF NOT EXISTS cams_asset_id INTEGER`);
     // INT-27: the device's status in CAMS (Online/Offline), as last read from CAMS.
     await client.query(`ALTER TABLE install_devices ADD COLUMN IF NOT EXISTS cams_status TEXT`);
+    // Inventory follows installation (lib/installStock.ts): a Complete device with no reserved stock
+    // to take; where a unit was before it was installed (to undo); counted stock moved from reserved
+    // to installed (and back) without touching what's on the shelf.
+    await client.query(`ALTER TABLE install_devices ADD COLUMN IF NOT EXISTS no_stock_reserved BOOLEAN NOT NULL DEFAULT FALSE`);
+    await client.query(`ALTER TABLE inventory_items ADD COLUMN IF NOT EXISTS install_undo JSONB`);
+    await client.query(`ALTER TABLE inventory_transactions ADD COLUMN IF NOT EXISTS from_reserved BOOLEAN NOT NULL DEFAULT FALSE`);
 
     // Doors (Item A): a door isn't a device. Readers, locks, controllers and other door hardware are,
     // and each belongs to a door by name in its zone (a controller to one or more). The door keeps

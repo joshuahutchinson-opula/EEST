@@ -1,3 +1,4 @@
+import { releaseDeviceStock } from "./installStock";
 import type { PoolClient } from "pg";
 import { installTypeFor } from "./categories";
 import { queueDeviceRemovals } from "./camsDevices";
@@ -36,6 +37,8 @@ const numberOf = (name: string) => Number(/#(\d+)$/.exec(name)?.[1] ?? 0);
 
 async function removeDevices(client: PoolClient, ids: string[]) {
   if (!ids.length) return;
+  // Stock a removed device took goes back to Reserved for the project (inventory follows installation).
+  for (const id of ids) await releaseDeviceStock(client, id, { name: "Equipment list change", email: null });
   // Devices already in CAMS are flagged for review there (INT-2).
   await queueDeviceRemovals(client, "idv.id = ANY($1::uuid[])", [ids]);
   await client.query(`DELETE FROM commissioning_checklists WHERE device_id = ANY($1::text[])`, [ids]);

@@ -146,6 +146,7 @@ export function DevicePanel(p: DevicePanelProps) {
             <div className="flex flex-wrap gap-2">
               <button onClick={p.onAsBuilt} className="h-10 px-3 rounded-xl text-body font-bold text-violet-300 cursor-pointer flex items-center gap-1.5" style={G.btn} title="Record serial, MAC, IP, firmware and warranty"><ClipboardList className="w-4 h-4" /> As-built details</button>
               {device.inventoryUnitId && <span className="h-10 px-3 rounded-xl text-body font-bold text-emerald-400 flex items-center gap-1.5" title="An inventory unit is installed as this device"><Package className="w-4 h-4" /> From inventory</span>}
+              {device.noStockReserved && <span className="h-10 px-3 rounded-xl text-body font-bold text-amber-400 flex items-center gap-1.5" title="No inventory reserved to this project matched this device, so none was marked installed"><Package className="w-4 h-4" /> No stock reserved</span>}
             </div>
           </section>
           <section className="space-y-2">

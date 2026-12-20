@@ -205,7 +205,9 @@ export function InstallTracker({ navigate: _navigate }: { navigate: (p: Page) =>
   const updateStatus = async (zoneId: string, device: InstallDevice, status: InstallStatus) => {
     setDevice(zoneId, device.id, { status });
     try {
-      await submit({ kind: "request", label: "install status", path: `/install/zones/${zoneId}/devices/${device.id}`, method: "PATCH", body: { status } });
+      const r = await submit({ kind: "request", label: "install status", path: `/install/zones/${zoneId}/devices/${device.id}`, method: "PATCH", body: { status } });
+      // Inventory follows installation: reload the devices to show what stock was taken (or none).
+      if (!r.queued && (status === "complete" || device.status === "complete")) API.install.zones().then(setZones).catch(() => {});
     } catch { toast.error("Failed to save device status"); fetchData(); }
   };
 
@@ -260,6 +262,7 @@ export function InstallTracker({ navigate: _navigate }: { navigate: (p: Page) =>
       const r = await API.install.bulk({ devices, ...change });
       const ids = new Set(devices.map((d) => d.deviceId));
       setZones((prev) => prev.map((z) => ({ ...z, devices: z.devices.map((d) => (ids.has(d.id) ? { ...d, ...change } : d)) })));
+      if (change.status) API.install.zones().then(setZones).catch(() => {});
       toast.success(change.status ? `${r.updated} device${r.updated === 1 ? "" : "s"} set to ${STATUS_LABEL[change.status]}` : change.assignee ? `${r.updated} device${r.updated === 1 ? "" : "s"} assigned to ${change.assignee}` : `${r.updated} device${r.updated === 1 ? "" : "s"} unassigned`);
       setSelected({});
     } catch (err) { toast.error(errorText(err, "Failed to update the devices")); fetchData(); }

@@ -6,6 +6,7 @@ import { storeUpload } from "../lib/storage";
 import { teamDirectory, TeamMember } from "../lib/team";
 import { mapAsBuilt, parseAsBuilt } from "../lib/asBuilt";
 import { INSTALL_STATUSES, SET_INSTALL_STATUS } from "../lib/installStatus";
+import { stockFollowsStatus } from "../lib/installStock";
 import { signFileUrls } from "../lib/uploads";
 import { documentUpload } from "./documents";
 import { setServiced } from "../lib/maintenance";
@@ -175,6 +176,7 @@ router.patch("/devices/:id", async (req: Request, res: Response) => {
     }
     if (status !== undefined && status !== device.status) {
       await pool.query(`UPDATE install_devices SET ${SET_INSTALL_STATUS} WHERE id = $2`, [status, device.id]);
+      await stockFollowsStatus([device.id], { name: auditName(member), email: member.email || null });
       changes.push(`status ${device.status} → ${status}`);
     }
     if (changes.length) await logChange(member, device.project_id, `${device.zone_name} / ${device.name}: ${changes.join("; ")}`);

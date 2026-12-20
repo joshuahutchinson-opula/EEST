@@ -146,20 +146,22 @@ function parseItemFields(body: any) {
 
 // For counted (bulk) stock: how many are assigned to each project and installed there, from the
 // log (EEST-009). Returned stock comes off what's assigned. Old check-outs count as assigned.
+// Stock installed from what was reserved (a device set to Complete) moves from reserved to installed.
 export async function bulkByProject(itemIds?: string[]): Promise<Map<string, { projectId: string; projectName: string; reserved: number; installed: number }[]>> {
   const rows = (await pool.query(
     `SELECT it.item_id, it.project_id, p.name AS project_name,
             -COALESCE(SUM(it.quantity) FILTER (WHERE it.action IN ('reserve', 'check_out')), 0)::int AS out,
-            -COALESCE(SUM(it.quantity) FILTER (WHERE it.action = 'install'), 0)::int AS installed,
-            COALESCE(SUM(it.quantity) FILTER (WHERE it.action = 'check_in'), 0)::int AS returned
+            -COALESCE(SUM(it.quantity) FILTER (WHERE it.action IN ('install', 'remove_from_site')), 0)::int AS installed,
+            COALESCE(SUM(it.quantity) FILTER (WHERE it.action = 'check_in'), 0)::int AS returned,
+            -COALESCE(SUM(it.quantity) FILTER (WHERE it.from_reserved AND it.action IN ('install', 'remove_from_site')), 0)::int AS installed_from_reserved
      FROM inventory_transactions it JOIN inventory_items ii ON ii.id = it.item_id JOIN projects p ON p.id = it.project_id
-     WHERE ii.kind = 'bulk' AND it.action IN ('reserve', 'check_out', 'install', 'check_in')${itemIds ? " AND it.item_id = ANY($1::uuid[])" : ""}
+     WHERE ii.kind = 'bulk' AND it.action IN ('reserve', 'check_out', 'install', 'remove_from_site', 'check_in')${itemIds ? " AND it.item_id = ANY($1::uuid[])" : ""}
      GROUP BY it.item_id, it.project_id, p.name`,
     itemIds ? [itemIds] : []
   )).rows;
   const map = new Map<string, { projectId: string; projectName: string; reserved: number; installed: number }[]>();
   for (const r of rows) {
-    const reserved = Math.max(0, r.out - r.returned);
+    const reserved = Math.max(0, r.out - r.returned - r.installed_from_reserved);
     if (!reserved && !r.installed) continue;
     map.set(r.item_id, [...(map.get(r.item_id) || []), { projectId: r.project_id, projectName: r.project_name, reserved, installed: r.installed }]);
   }

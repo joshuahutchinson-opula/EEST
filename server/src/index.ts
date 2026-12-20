@@ -45,6 +45,7 @@ import { runInt9CodeFix } from "./lib/int9Codes";
 import { runInt16NameResync } from "./lib/int16Names";
 import { matchInstallZonesToSites } from "./lib/installSites";
 import { removeArchivedSitesOnce, startCamsSiteSync, useCamsSitesForLinkedClients } from "./lib/camsSites";
+import { catchUpInstalledStockOnce } from "./lib/installStock";
 import { unlinkedClientsToLeadsOnce } from "./lib/leads";
 import { capitaliseSiteNamesOnce } from "./lib/siteName";
 import camsServiceRequestsRouter from "./routes/camsServiceRequests";
@@ -130,6 +131,7 @@ initDB()
   // Once, clients not linked to CAMS are removed; their deals stay as leads.
   // FEAT-022: once, archived sites are removed (what points at them moves first).
   .then(() => removeArchivedSitesOnce().catch((err) => console.error("[feat022] Removing archived sites failed; it runs again at the next start:", err)))
+  .then(() => catchUpInstalledStockOnce())
   .then(() => unlinkedClientsToLeadsOnce().catch((err) => console.error("[leads] Turning unlinked clients into leads failed; it runs again at the next start:", err)))
   .then(() => {
     // INT-24: once, linked clients' sites are made to match CAMS's (CAMS is asked, so not awaited).

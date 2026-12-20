@@ -11,6 +11,7 @@ import { signFileUrls, toStoredFileUrl } from "../lib/uploads";
 import { mapAsBuilt, parseAsBuilt } from "../lib/asBuilt";
 import { INSTALL_STATUSES, SET_INSTALL_STATUS } from "../lib/installStatus";
 import { applyAction, InventoryError } from "../lib/inventory";
+import { releaseDeviceStock, stockFollowsStatus } from "../lib/installStock";
 import { logProjectAudit } from "../lib/audit";
 import { installAssignees, isAdminTeamName, isTeamName } from "../lib/team";
 import { notifyTeamMembers } from "../lib/notify";
@@ -83,6 +84,8 @@ router.get("/zones", async (req: Request, res: Response) => {
           asBuilt: mapAsBuilt(d),
           camsSentAt: d.cams_sent_at || undefined,
           inventoryUnitId: unitByDevice.get(d.id) || undefined,
+          // Complete, but no stock reserved to the project matched it (inventory follows installation).
+          noStockReserved: (d.status === "complete" && d.no_stock_reserved === true) || undefined,
           projectAssetId: d.project_asset_id || undefined,
           subcontractorId: d.subcontractor_id || undefined,
           ...(camsKindOf(d) === "doors" ? { door: { part: doorPartOf({ door_part: d.door_part, name: d.name, model: d.catalog_model }), doors: (doorOf.get(d.id) || []).map((x) => x.name) } } : {}),
@@ -334,7 +337,9 @@ router.patch("/zones/:zoneId/devices/:deviceId", async (req: Request, res: Respo
       // EEST-045: a device already in CAMS is updated there when Send to CAMS is pressed again.
     }
     if (status) {
-      await pool.query(`UPDATE install_devices SET ${SET_INSTALL_STATUS} WHERE id = $2 AND zone_id = $3`, [status, deviceId, zoneId]);
+      const set = await pool.query(`UPDATE install_devices SET ${SET_INSTALL_STATUS} WHERE id::text = $2 AND zone_id::text = $3 RETURNING id`, [status, deviceId, zoneId]);
+      // Inventory follows installation; never blocks the status change.
+      await stockFollowsStatus(set.rows.map((r) => r.id), { name: sessionUserName(req), email: (req as any).user?.email || null });
     }
     if (typeof addPhoto === "string" && addPhoto) {
       await pool.query(
@@ -376,6 +381,7 @@ router.post("/devices/bulk", async (req: Request, res: Response) => {
     const ids = found.rows.map((r) => r.id);
     if (status !== undefined && ids.length) {
       await pool.query(`UPDATE install_devices SET ${SET_INSTALL_STATUS} WHERE id = ANY($2::uuid[])`, [status, ids]);
+      await stockFollowsStatus(ids, { name: sessionUserName(req), email: (req as any).user?.email || null });
     }
     if (assignee !== undefined) {
       const changed = found.rows.filter((r) => (r.assignee || "") !== assignee);
@@ -453,11 +459,11 @@ router.delete("/zones/:zoneId/devices/:deviceId", async (req: Request, res: Resp
     if (!dev.rows.length) throw new InventoryError("Device not found", 404);
     const by = { name: sessionUserName(req), email: (req as any).user?.email || null };
     const returnUnit = req.query.returnUnit === "1";
-    const unit = (await client.query(`SELECT id FROM inventory_items WHERE install_device_id = $1 AND status = 'installed'`, [dev.rows[0].id])).rows[0];
-    if (unit) {
-      await applyAction(client, unit.id, { action: "remove_from_site", installDeviceId: dev.rows[0].id }, by);
-      if (returnUnit) await applyAction(client, unit.id, { action: "check_in", purpose: "Returned from site", location: { type: "storage" } }, by);
-    }
+    // Its stock goes back to Reserved for the project (a unit where it was before), and with
+    // returnUnit the unit then goes back to storage.
+    const unitId = await releaseDeviceStock(client, dev.rows[0].id, by);
+    const unit = unitId ? { id: unitId } : null;
+    if (unit && returnUnit) await applyAction(client, unit.id, { action: "check_in", purpose: "Returned from site", location: { type: "storage" } }, by);
     await queueDeviceRemovals(client, "idv.id = $1", [dev.rows[0].id], by.name);
     await client.query(`DELETE FROM commissioning_checklists WHERE device_id = $1`, [String(dev.rows[0].id)]);
     await client.query(`DELETE FROM install_devices WHERE id = $1`, [dev.rows[0].id]);
