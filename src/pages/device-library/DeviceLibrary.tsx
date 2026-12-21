@@ -7,6 +7,8 @@ import { G } from "../../lib/constants";
 import { isTechRole, useAutoTutorial, useCurrency, useRole } from "../../lib/contexts";
 import { DeviceImage } from "./DeviceImage";
 import { DeviceSpecModal } from "./DeviceSpecModal";
+import { CompareTick, DeviceCompare } from "./DeviceCompare";
+import { MAX_COMPARE } from "./compare";
 import { CAT_COLOR_DS, deviceTags, tagStyle } from "./shared";
 import { NewFromSuppliers, PossiblyDiscontinuedBadge, SuppliersPanel } from "./Suppliers";
 import type { CatalogDevice, DeviceTag, Page, SystemType, TutorialStep } from "../../types";
@@ -41,6 +43,16 @@ export function DeviceLibrary({ navigate: _navigate }: { navigate: (p: Page) => 
   const fetchDevices = useCallback(async () => { setLoading(true); try { const data = await API.devices.list(); setDevices(data); } catch { setDevices([]); } finally { setLoading(false); } }, []);
   useEffect(() => { fetchDevices(); }, [fetchDevices]);
   useEffect(() => { if (!tech) API.deviceSuppliers.newProducts().then((r) => setNewCount(r.length)).catch(() => {}); }, [tech]);
+  // EEST-066: up to four devices of one type ticked to compare.
+  const [compareIds, setCompareIds] = useState<string[]>([]);
+  const [comparing, setComparing] = useState(false);
+  const compared = compareIds.map((id) => devices.find((d) => d.id === id)).filter((d): d is CatalogDevice => !!d);
+  const toggleCompare = (id: string) => setCompareIds((ids) => (ids.includes(id) ? ids.filter((x) => x !== id) : ids.length >= MAX_COMPARE ? ids : [...ids, id]));
+  const compareTick = (d: CatalogDevice) => {
+    const checked = compareIds.includes(d.id);
+    const why = checked ? undefined : compared[0] && compared[0].category !== d.category ? "Different type" : compareIds.length >= MAX_COMPARE ? `Up to ${MAX_COMPARE}` : undefined;
+    return <CompareTick checked={checked} disabledReason={why} onToggle={() => toggleCompare(d.id)} label={`${d.manufacturer} ${d.model}`} />;
+  };
   const onDeviceChanged = (d: CatalogDevice) => { setDevices((ds) => ds.map((x) => (x.id === d.id ? d : x))); setSelectedDevice(d); };
 
   const handleCSVUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -76,7 +88,8 @@ export function DeviceLibrary({ navigate: _navigate }: { navigate: (p: Page) => 
 
   return (
     <div className="px-3 md:px-5 py-4 md:py-6">
-      {selectedDevice && <DeviceSpecModal device={selectedDevice} onClose={() => setSelectedDevice(null)} onChanged={onDeviceChanged} />}
+      {selectedDevice && <DeviceSpecModal device={selectedDevice} onClose={() => setSelectedDevice(null)} onChanged={onDeviceChanged} compareTick={compareTick(selectedDevice)} />}
+      {comparing && compared.length > 0 && <DeviceCompare devices={compared} onRemove={(id) => setCompareIds((ids) => ids.filter((x) => x !== id))} onClose={() => setComparing(false)} />}
       <div className="flex items-center justify-between mb-4 md:mb-6">
         <div><h1 className="text-ink font-extrabold text-2xl md:text-3xl tracking-tight">Device Library</h1><p className="text-muted text-body mt-0.5">{filtered.length} products</p></div>
       </div>
@@ -111,11 +124,22 @@ export function DeviceLibrary({ navigate: _navigate }: { navigate: (p: Page) => 
                   <p className="text-ink text-[14px] font-extrabold mt-0.5 truncate">{device.model}</p>
                   {device.possiblyDiscontinued && !device.discontinued && <div className="mt-1"><PossiblyDiscontinuedBadge title={device.possiblyDiscontinuedReason} /></div>}
                   <div className="flex flex-wrap gap-1 mt-2">{deviceTags(device).slice(0,3).map((tag) => { const ts = tagStyle(tag, device.category); return <span key={tag} className="inline-block px-1.5 py-0.5 rounded-md text-label font-extrabold uppercase" style={{ background: ts.bg, color: themed(ts.text) }}>{tag}</span>; })}</div>
+                  <div className="mt-2">{compareTick(device)}</div>
                   <div className="flex items-center justify-between mt-2 pt-2" style={{ borderTop: "1px solid rgba(var(--ink),0.06)" }}><span className="text-muted text-meta font-mono">{device.sku}</span><span className="font-extrabold text-body" style={{ color: themed(cc.text) }}>{device.price ? fmt(device.price) : "—"}</span></div>
                 </div>
               </div>
             );
           })}
+        </div>
+      )}
+      {compareIds.length > 0 && <div className="h-16" aria-hidden />}
+      {compareIds.length > 0 && (
+        <div role="region" aria-label="Devices to compare" className="fixed bottom-3 left-1/2 -translate-x-1/2 z-[200] flex items-center gap-2 h-12 pl-4 pr-2 rounded-2xl max-w-[calc(100vw-24px)]" style={{ ...G.panel, background: "rgba(var(--panel),0.96)" }}>
+          <span className="text-ink text-body font-extrabold whitespace-nowrap">Comparing {compareIds.length}</span>
+          <span className="text-muted" aria-hidden>·</span>
+          <button onClick={() => setComparing(true)} disabled={compareIds.length < 2} title={compareIds.length < 2 ? "Tick at least 2 devices" : undefined} className="h-8 px-3 rounded-xl text-on-solid text-body font-extrabold cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed" style={{ background: "var(--color-solid-blue)" }}>Compare</button>
+          <span className="text-muted" aria-hidden>·</span>
+          <button onClick={() => { setCompareIds([]); setComparing(false); }} className="h-8 px-3 rounded-xl text-muted text-body font-bold hover:text-ink cursor-pointer" style={G.btn}>Clear</button>
         </div>
       )}
       </>}

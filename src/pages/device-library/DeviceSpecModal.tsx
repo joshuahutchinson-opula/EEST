@@ -11,7 +11,7 @@ import { CAT_COLOR_DS, deviceTags, tagStyle } from "./shared";
 import type { CatalogDevice } from "../../types";
 import { themed } from "../../lib/contrast";
 
-export function DeviceSpecModal({ device, onClose, onChanged }: { device: CatalogDevice; onClose: () => void; onChanged?: (d: CatalogDevice) => void }) {
+export function DeviceSpecModal({ device, onClose, onChanged, compareTick }: { device: CatalogDevice; onClose: () => void; onChanged?: (d: CatalogDevice) => void; compareTick?: React.ReactNode }) {
   const admin = !isTechRole(useRole());
   const [saving, setSaving] = useState(false);
   // EEST-058: an admin confirms "Possibly discontinued" (sets Discontinued) or clears the flag.
@@ -54,7 +54,7 @@ export function DeviceSpecModal({ device, onClose, onChanged }: { device: Catalo
         </div>
         <div className="flex-1 flex flex-col overflow-hidden">
           <div className="px-5 md:px-6 pt-5 md:pt-6 pb-4 flex items-start justify-between flex-shrink-0" style={{ borderBottom: "1px solid rgba(var(--ink),0.07)" }}>
-            <div><p className="text-muted text-body font-bold">{device.manufacturer}</p><h2 className="text-ink text-[1.3rem] font-extrabold mt-0.5">{device.model}</h2>{device.discontinued ? <p className="text-meta font-extrabold uppercase mt-1" style={{ color: "var(--color-c-red-400)" }}>Discontinued</p> : device.possiblyDiscontinued && <div className="mt-1"><PossiblyDiscontinuedBadge title={device.possiblyDiscontinuedReason} /></div>}{device.price && <p className="text-[1.1rem] font-extrabold mt-1" style={{ color: themed(cc.text) }}>{fmt(device.price)} <span className="text-muted text-meta font-medium">/ unit</span></p>}</div>
+            <div><p className="text-muted text-body font-bold">{device.manufacturer}</p><h2 className="text-ink text-[1.3rem] font-extrabold mt-0.5">{device.model}</h2>{compareTick && <div className="mt-1">{compareTick}</div>}{device.discontinued ? <p className="text-meta font-extrabold uppercase mt-1" style={{ color: "var(--color-c-red-400)" }}>Discontinued</p> : device.possiblyDiscontinued && <div className="mt-1"><PossiblyDiscontinuedBadge title={device.possiblyDiscontinuedReason} /></div>}{device.price && <p className="text-[1.1rem] font-extrabold mt-1" style={{ color: themed(cc.text) }}>{fmt(device.price)} <span className="text-muted text-meta font-medium">/ unit</span></p>}</div>
             <button onClick={onClose} className="w-8 h-8 rounded-xl flex items-center justify-center hover:bg-ink/[0.08] cursor-pointer min-w-[44px] min-h-[44px]" style={{ border: "1px solid rgba(var(--ink),0.10)" }}><X className="w-4 h-4 text-muted" /></button>
           </div>
           <div className="flex-1 overflow-y-auto px-5 md:px-6 py-4">
