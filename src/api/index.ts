@@ -133,6 +133,8 @@ export const API = {
     get: (id: string) => apiFetch<CatalogDevice>(`/devices/${id}`),
     create: (data: Partial<CatalogDevice>) => apiFetch<CatalogDevice>("/devices", { method: "POST", body: JSON.stringify(data) }),
     update: (id: string, data: Partial<CatalogDevice>) => apiFetch<CatalogDevice>(`/devices/${id}`, { method: "PATCH", body: JSON.stringify(data) }),
+    // EEST-067: the photo as stored instead of its cut-out (original: true), or back to the cut-out.
+    photo: (id: string, original: boolean) => apiFetch<CatalogDevice>(`/devices/${id}/photo`, { method: "PATCH", body: JSON.stringify({ original }) }),
     bulk: (devices: Partial<CatalogDevice>[]) => apiFetch<{ imported: number }>("/devices/bulk", { method: "POST", body: JSON.stringify({ devices }) }),
   },
   // EEST-058: the Device Library's suppliers (admins only).

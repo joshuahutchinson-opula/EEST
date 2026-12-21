@@ -75,6 +75,8 @@
 
 /* Colours used inside rgba() and styles. Dark (the default). */
 :root {
+  /* EEST-067: the soft neutral tile behind a cut-out device photo, light enough that dark products show. */
+  --photo-tile: #d6dae1;
   --ink: 255,255,255;        /* rgba(var(--ink),a): the white tints and borders of the glass look */
   --panel: 7,12,26;          /* rgba(var(--panel),a): menus, popovers, modals, toasts */
   --glass-card: rgba(255,255,255,0.055);
@@ -92,6 +94,7 @@
 /* Light: CAMS's Light palette (page #f0f2f5, white cards, text #1a1a2e). Text and icons keep at
    least 4.5:1 on their backgrounds, so the -200..-400 text shades become their dark counterparts. */
 html.light-theme {
+  --photo-tile: #eceef2;
   --color-background: #f0f2f5;
   --color-foreground: #1a1a2e;
   --color-ink: #1a1a2e;
@@ -170,6 +173,7 @@ html.light-theme {
 
 /* Jet Black: CAMS's Jet Black (pure black page and surfaces); text and accents as Dark. */
 html.jet-black-theme {
+  --photo-tile: #c9ced6;
   --color-background: #000000;
   --color-ground: #000000;
   --color-canvas: #0a0a0a;

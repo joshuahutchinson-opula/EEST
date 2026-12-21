@@ -1464,6 +1464,8 @@ export async function initDB() {
     // Where a model's photo came from: its page, or its datasheet PDF.
     await client.query(`ALTER TABLE supplier_products ADD COLUMN IF NOT EXISTS photo_source TEXT`);
     await client.query(`ALTER TABLE devices ADD COLUMN IF NOT EXISTS photo_source TEXT`);
+    // EEST-067: an admin chose the photo as stored over its cut-out (kept through syncs).
+    await client.query(`ALTER TABLE devices ADD COLUMN IF NOT EXISTS photo_original BOOLEAN NOT NULL DEFAULT FALSE`);
     // Models imported once from the web rather than read by a sync (lib/hidImport.ts): import_source 'web',
     // the maker's own page, the page the photo came from, and "Specs not found" where none were confirmed.
     for (const col of ["import_source TEXT", "official_url TEXT", "photo_page_url TEXT", "specs_note TEXT"]) {

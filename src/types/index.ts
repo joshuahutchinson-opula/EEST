@@ -355,6 +355,9 @@ export interface CatalogDevice {
   supplierChangeNote?: string;
   possiblyDiscontinued?: boolean;
   possiblyDiscontinuedReason?: string;
+  // EEST-067: the photo is a cut-out (plain background taken out), or an admin chose the original over one.
+  photoCutOut?: boolean;
+  photoOriginal?: boolean;
 }
 
 // EEST-058: the Device Library's suppliers and what their sites list.

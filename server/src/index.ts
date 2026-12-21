@@ -68,6 +68,7 @@ import { startHandoverPacks } from "./lib/handoverPack";
 import { startConstraintReminders } from "./lib/constraints";
 import { startSupplierSyncs } from "./lib/supplierSync";
 import { importHidReaders } from "./lib/hidImport";
+import { cleanPhotoBackgrounds } from "./lib/photoCleanup";
 import { requireWorkbook } from "./lib/features";
 
 dotenv.config();
@@ -159,6 +160,8 @@ initDB()
     startSupplierSyncs();
     // EEST-058: once, HID's readers join "New from suppliers" from the web (HID's site blocks the sync).
     importHidReaders().catch((err) => console.error("[eest-058] HID import failed:", err));
+    // EEST-067: once, every current device photo has its plain background taken out.
+    cleanPhotoBackgrounds().catch((err) => console.error("[eest-067] photo clean-up failed:", err));
     // INT-9: once, CAMS's client names are set back to the clients' codes.
     setTimeout(() => { runInt9CodeFix().catch((err) => console.error("[int9] Client code fix failed:", err)); }, 15_000);
     // INT-16: once, every linked client's code and full name go to CAMS again.

@@ -66,6 +66,10 @@ export function DeviceSpecModal({ device, onClose, onChanged, compareTick }: { d
                 <button disabled={saving} onClick={() => decide({ possiblyDiscontinued: false }, "Flag cleared")} className="h-8 px-3 rounded-xl text-muted text-body font-bold hover:text-ink cursor-pointer disabled:opacity-60" style={G.btn}>Not discontinued</button>
               </div>
             </div>}
+            {admin && (device.photoCutOut || device.photoOriginal) && <div className="flex items-center gap-2 flex-wrap mb-3">
+              <span className="text-muted text-meta">{device.photoCutOut ? "Photo background removed." : "Showing the original photo."}</span>
+              <button disabled={saving} onClick={async () => { setSaving(true); try { const d = await API.devices.photo(device.id, !!device.photoCutOut); onChanged?.(d); toast.success(device.photoCutOut ? "Using the original photo" : "Using the cut-out photo"); } catch { toast.error("Couldn't change the photo"); } finally { setSaving(false); } }} className="h-7 px-2.5 rounded-lg text-meta font-bold text-fg cursor-pointer disabled:opacity-60" style={G.btn}>{device.photoCutOut ? "Use original photo" : "Use cut-out photo"}</button>
+            </div>}
             {device.description && <p className="text-fg text-body mb-3">{device.description}</p>}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-2 md:gap-3">{specs.map((s) => (<div key={s.label} className="rounded-xl p-3" style={G.subtle}><p className="text-muted text-label font-extrabold uppercase tracking-widest mb-1">{s.label}</p><p className="text-ink text-body font-bold">{s.value}</p></div>))}</div>
             <SourceLinks sourceUrl={device.sourceUrl} datasheetUrl={device.datasheetUrl} />

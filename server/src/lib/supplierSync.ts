@@ -3,6 +3,7 @@ import path from "path";
 import crypto from "crypto";
 import sharp from "sharp";
 import pool from "../db";
+import { cutOutStored, originalOf } from "./photoBackground";
 import { UPLOAD_ROOT } from "./uploads";
 import { addWork, checkRun, holdBrowser, newSyncRun, readFile, readPage, remember, remembered, SiteError, SyncStopped, syncRun, workDone, type SyncRun } from "./supplierFetch";
 import {
@@ -603,7 +604,7 @@ export async function storePhoto(sourceUrl: string | undefined, picture?: RawPic
   if (!sourceUrl) return null;
   const name = crypto.createHash("sha1").update(picture ? `${sourceUrl}#datasheet` : sourceUrl).digest("hex").slice(0, 24) + ".webp";
   const file = path.join(PHOTO_DIR, name);
-  if (fs.existsSync(file)) return `/uploads/device-library/${name}`;
+  if (fs.existsSync(file)) return withCutOut(`/uploads/device-library/${name}`);
   let input: sharp.Sharp;
   if (picture) input = sharp(picture.data, { raw: { width: picture.width, height: picture.height, channels: picture.channels }, limitInputPixels: 80_000_000 });
   else {
@@ -615,14 +616,24 @@ export async function storePhoto(sourceUrl: string | undefined, picture?: RawPic
     .flatten({ background: "#ffffff" }).webp({ quality: 82 }).toBuffer();
   fs.mkdirSync(PHOTO_DIR, { recursive: true });
   fs.writeFileSync(file, data);
-  return `/uploads/device-library/${name}`;
+  return withCutOut(`/uploads/device-library/${name}`);
 }
+
+// EEST-067: a stored photo with its plain background taken out (lib/photoBackground.ts), or as it is
+// when the background isn't plain or the cut-out fails. The original stays beside it.
+export async function withCutOut(url: string): Promise<string> {
+  try { return (await cutOutStored(PHOTO_DIR, url)).url ?? url; } catch (err) {
+    console.error("[eest-067] background not removed:", url, err instanceof Error ? err.message : err);
+    return url;
+  }
+}
+export const photoDir = () => PHOTO_DIR;
 
 // A photo from the model's datasheet PDF (never from another website). A datasheet found to have
 // none isn't read again while its link stays the same (up to a year).
 export async function photoFromDatasheet(datasheetUrl: string): Promise<string | null> {
   const name = crypto.createHash("sha1").update(`${datasheetUrl}#datasheet`).digest("hex").slice(0, 24) + ".webp";
-  if (fs.existsSync(path.join(PHOTO_DIR, name))) return `/uploads/device-library/${name}`;
+  if (fs.existsSync(path.join(PHOTO_DIR, name))) return withCutOut(`/uploads/device-library/${name}`);
   if (await remembered<null>("datasheet-photo", datasheetUrl, 365 * 24)) return null;
   const pdf = await readFile(datasheetUrl, "pdf");
   const picture = pdf && pdf.data.subarray(0, 5).toString("latin1") === "%PDF-" ? await largestPicture(pdf.data) : null;
@@ -666,8 +677,10 @@ async function updateDevice(db: import("pg").PoolClient, deviceId: string, s: Su
   const adminFields: string[] = row.source_supplier_id ? row.admin_fields || [] : [...new Set([...(row.admin_fields || []), ...filledColumns(row)])];
   const sets: string[] = [], values: unknown[] = [deviceId], changes: string[] = [];
   const set = (col: string, value: unknown) => { values.push(value); sets.push(`${col} = $${values.length}`); };
-  if (p.photo && row.image_url !== p.photo && !adminFields.includes("imageUrl")) {
-    set("image_url", p.photo); set("source_image_url", p.imageUrl ?? null); set("photo_source", p.photoSource); changes.push("photo");
+  // EEST-067: an admin who chose the original photo keeps getting originals.
+  const photo = p.photo && row.photo_original ? originalOf(p.photo) : p.photo;
+  if (photo && row.image_url !== photo && !adminFields.includes("imageUrl")) {
+    set("image_url", photo); set("source_image_url", p.imageUrl ?? null); set("photo_source", p.photoSource); changes.push("photo");
   }
   if (p.specs.length && !sameJson(row.specs, p.specs)) { set("specs", JSON.stringify(p.specs)); changes.push("specs"); }
   const specCols: string[] = [];
