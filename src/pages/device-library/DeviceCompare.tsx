@@ -1,10 +1,9 @@
 import { useMemo, useState } from "react";
 import { motion } from "motion/react";
 import { X } from "lucide-react";
-import { G } from "../../lib/constants";
 import { useCurrency, useRole } from "../../lib/contexts";
 import type { CatalogDevice } from "../../types";
-import { DeviceImage } from "./DeviceImage";
+import { DeviceImage, PHOTO_TILE } from "./DeviceImage";
 import { SourceLinks } from "./Suppliers";
 import { CAT_COLOR_DS } from "./shared";
 import { compareRows } from "./compare";
@@ -54,7 +53,7 @@ export function DeviceCompare({ devices, onRemove, onClose }: { devices: Catalog
                 {devices.map((d) => (
                   <th key={d.id} scope="col" className="sticky top-0 z-10 px-3 py-3 text-left align-top font-normal" style={{ background: "rgb(var(--panel))", borderBottom: "1px solid rgba(var(--ink),0.08)" }}>
                     <div className="flex items-start gap-2">
-                      <div className="w-16 h-16 flex-shrink-0 rounded-xl overflow-hidden" style={G.subtle}><DeviceImage device={d} className="w-full h-full object-contain p-1" iconClassName="w-6 h-6 text-muted" /></div>
+                      <div className="w-16 h-16 flex-shrink-0 rounded-xl overflow-hidden" style={PHOTO_TILE}><DeviceImage device={d} className="w-full h-full object-contain p-1" iconClassName="w-6 h-6 text-muted" /></div>
                       <button onClick={() => onRemove(d.id)} aria-label={`Remove ${d.model} from comparison`} title="Remove" className="ml-auto w-7 h-7 rounded-lg flex items-center justify-center hover:bg-ink/[0.08] cursor-pointer" style={{ border: "1px solid rgba(var(--ink),0.10)" }}><X className="w-3.5 h-3.5 text-muted" /></button>
                     </div>
                     <p className="text-ink text-body font-extrabold mt-2 break-words">{d.model}</p>

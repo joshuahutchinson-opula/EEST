@@ -5,7 +5,7 @@ import { ExternalLink, Loader2, Pencil, Plus, RefreshCw, X } from "lucide-react"
 import { API, ApiError, fileHref } from "../../api";
 import { G } from "../../lib/constants";
 import { CAT_COLOR_DS } from "./shared";
-import { photoTile } from "./DeviceImage";
+import { PHOTO_TILE } from "./DeviceImage";
 import type { DeviceSupplier, SupplierMethod, SupplierProduct } from "../../types";
 
 // EEST-058: the Device Library's suppliers (admins only): the Suppliers list with Sync now,
@@ -18,9 +18,10 @@ const RED = "var(--color-c-red-400)";
 const AMBER = "var(--color-c-amber-400)";
 const GREEN = "var(--color-c-emerald-400)";
 const BLUE = "var(--color-c-blue-400)";
-// Photos are copied onto white, so their frame stays white in both themes.
-const PHOTO_BG = "#ffffff"; // colour-ok
-const PHOTO_TEXT = "#475569"; // colour-ok
+// EEST-069: the same backdrop as the library's photo tiles; photos are multiplied onto it.
+const PHOTO_BG = PHOTO_TILE.background as string;
+const PHOTO_TEXT = "var(--photo-tile-text)";
+const PHOTO_IMG: React.CSSProperties = { mixBlendMode: "multiply" };
 const selectStyle = { ...G.input, background: "var(--color-canvas)", color: "var(--color-fg)" } as React.CSSProperties;
 
 export function PossiblyDiscontinuedBadge({ title }: { title?: string }) {
@@ -211,7 +212,7 @@ export function NewFromSuppliers({ onChanged, onCount }: { onChanged: () => void
               return (
                 <div key={p.id} className="rounded-2xl overflow-hidden flex flex-col" style={G.card}>
                   <button onClick={() => setOpen(p)} className="relative h-28 cursor-pointer" style={{ background: PHOTO_BG }} aria-label={`Details of ${p.model}`}>
-                    {p.imageUrl ? <img src={fileHref(p.imageUrl)} alt={p.model} className="w-full h-full object-contain p-2" style={photoTile(p.imageUrl)} /> : <span className="text-meta font-bold" style={{ color: PHOTO_TEXT }}>No photo</span>}
+                    {p.imageUrl ? <img src={fileHref(p.imageUrl)} alt={p.model} className="w-full h-full object-contain p-2" style={PHOTO_IMG} /> : <span className="text-meta font-bold" style={{ color: PHOTO_TEXT }}>No photo</span>}
                     <span className="absolute top-2 left-2 inline-block px-2 py-0.5 rounded-lg text-label font-extrabold uppercase" style={{ background: "rgba(15,23,42,0.85)", color: "var(--color-on-solid)" }}>{cc.label}</span>
                   </button>
                   <div className="p-3 flex-1 flex flex-col">
@@ -241,7 +242,7 @@ function ProductDetail({ p, busy, onAdd, onIgnore, onClose }: { p: SupplierProdu
     <Modal title={p.model} onClose={onClose} wide>
       <div className="flex flex-col md:flex-row gap-4">
         <div className="md:w-56 flex-shrink-0 rounded-2xl flex items-center justify-center" style={{ background: PHOTO_BG, minHeight: 180 }}>
-          {p.imageUrl ? <img src={fileHref(p.imageUrl)} alt={p.model} className="max-h-60 object-contain p-3" style={photoTile(p.imageUrl)} /> : <span className="text-meta font-bold" style={{ color: PHOTO_TEXT }}>No photo</span>}
+          {p.imageUrl ? <img src={fileHref(p.imageUrl)} alt={p.model} className="max-h-60 object-contain p-3" style={PHOTO_IMG} /> : <span className="text-meta font-bold" style={{ color: PHOTO_TEXT }}>No photo</span>}
         </div>
         <div className="flex-1 min-w-0">
           <p className="text-muted text-body font-bold">{p.manufacturer}{p.supplierCategory ? ` · ${p.supplierCategory}` : ""}{p.partNumber ? ` · ${p.partNumber}` : ""}</p>

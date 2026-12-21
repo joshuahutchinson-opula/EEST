@@ -75,8 +75,9 @@
 
 /* Colours used inside rgba() and styles. Dark (the default). */
 :root {
-  /* EEST-067: the soft neutral tile behind a cut-out device photo, light enough that dark products show. */
+  /* EEST-069: the soft neutral backdrop of every device photo tile, light enough that dark products show. */
   --photo-tile: #d6dae1;
+  --photo-tile-text: #475569; /* text and icons on that backdrop (at least 4.5:1 on all three) */
   --ink: 255,255,255;        /* rgba(var(--ink),a): the white tints and borders of the glass look */
   --panel: 7,12,26;          /* rgba(var(--panel),a): menus, popovers, modals, toasts */
   --glass-card: rgba(255,255,255,0.055);

@@ -1466,8 +1466,8 @@ export async function initDB() {
     await client.query(`ALTER TABLE devices ADD COLUMN IF NOT EXISTS photo_source TEXT`);
     // EEST-067: an admin chose the photo as stored over its cut-out (kept through syncs).
     await client.query(`ALTER TABLE devices ADD COLUMN IF NOT EXISTS photo_original BOOLEAN NOT NULL DEFAULT FALSE`);
-    // EEST-068: each stored photo's cut-out result (cut, or the original kept and why), and whether an
-    // admin has checked a device's cut-out.
+    // EEST-068: each stored photo's cut-out result, and whether an admin checked a device's cut-out.
+    // Unused since EEST-069 (photos are shown as stored); kept so existing data isn't dropped.
     await client.query(`CREATE TABLE IF NOT EXISTS photo_cutouts (name TEXT PRIMARY KEY, status TEXT NOT NULL, reason TEXT, removed_share REAL, algo INTEGER NOT NULL, checked_at TIMESTAMPTZ DEFAULT NOW())`);
     await client.query(`ALTER TABLE devices ADD COLUMN IF NOT EXISTS photo_reviewed BOOLEAN NOT NULL DEFAULT FALSE`);
     // Models imported once from the web rather than read by a sync (lib/hidImport.ts): import_source 'web',

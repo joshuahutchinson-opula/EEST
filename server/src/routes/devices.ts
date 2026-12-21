@@ -3,9 +3,7 @@ import pool from "../db";
 import { isTech, requireAdmin } from "../lib/roles";
 import { signFileUrl } from "../lib/uploads";
 import { SPEC_COLUMNS } from "../lib/supplierParse";
-import { cutUrlOf, isCutOut, originalOf, photoName } from "../lib/photoBackground";
 import { localPhoto } from "../lib/photoCleanup";
-import { withCutOut } from "../lib/supplierSync";
 
 // EEST-058: what a device row looks like to the app. Photos copied from a supplier are in the app's
 // own storage (signed link); the supplier's page, datasheet and photo links are kept. Price only for admins.
@@ -47,23 +45,15 @@ function mapDevice(row: any, tech: boolean) {
     supplierChangeNote: row.supplier_change_note || undefined,
     possiblyDiscontinued: row.possibly_discontinued || undefined,
     possiblyDiscontinuedReason: row.possibly_discontinued_reason || undefined,
-    // EEST-067: the photo is a cut-out (its plain background taken out), or the admin chose the original
-    // over a cut-out that exists.
-    photoCutOut: isCutOut(row.image_url) || undefined,
-    photoOriginal: row.photo_original && row.cut_status === "cut" ? true : undefined,
-    // EEST-068: why the original was kept instead of a cut-out ("Kept original: …").
-    photoKeptReason: row.cut_status === "kept" && row.cut_reason ? row.cut_reason : undefined,
   };
 }
-// EEST-068: each photo's cut-out result, by its stored name.
-const CUT_JOIN = `LEFT JOIN photo_cutouts pc ON pc.name = substring(d.image_url from '^/uploads/device-library/([a-f0-9]+)\\.')`;
-const DEVICE_SELECT = `SELECT d.*, s.name AS supplier_name, pc.status AS cut_status, pc.reason AS cut_reason FROM devices d LEFT JOIN device_suppliers s ON s.id = d.source_supplier_id ${CUT_JOIN}`;
+const DEVICE_SELECT = `SELECT d.*, s.name AS supplier_name FROM devices d LEFT JOIN device_suppliers s ON s.id = d.source_supplier_id`;
 // The spec columns an admin set in this request: a supplier sync won't change them afterwards.
 const FIELD_OF_BODY: Record<string, SpecField> = Object.fromEntries(SPEC_COLUMNS.map((f) => [f, f]));
 const typedFields = (body: any) => Object.keys(FIELD_OF_BODY).filter((f) => typeof body?.[f] === "string" && body[f].trim() !== "");
 // Only stored device photos (/uploads/device-library/…) or a web link may be saved as a photo.
-const photoValue = (v: unknown) => (typeof v === "string" && (/^https?:\/\//.test(v) || /^\/uploads\/device-library\/[a-f0-9]+\.(webp|cut\.png|cutv2\.png)$/.test(v)) ? v : undefined);
-// EEST-067: a photo added by hand is stored like a synced one, with its plain background taken out.
+const photoValue = (v: unknown) => (typeof v === "string" && (/^https?:\/\//.test(v) || /^\/uploads\/device-library\/[a-f0-9]+\.webp$/.test(v)) ? v : undefined);
+// A photo added by hand is stored like a synced one.
 const storedPhoto = async (v: unknown) => { const u = photoValue(v); return u ? localPhoto(u) : undefined; };
 
 const router = Router();
@@ -90,29 +80,6 @@ router.get("/", async (req: Request, res: Response) => {
   } catch (err) {
     console.error("GET /devices error:", err);
     res.status(500).json({ error: "Failed to fetch devices" });
-  }
-});
-
-// GET /api/devices/cutouts — EEST-068: Check cut-outs. Every library device with a stored photo: its
-// original and cut-out side by side, or why the original was kept, and the admin's choice so far.
-router.get("/cutouts", requireAdmin, async (_req: Request, res: Response) => {
-  try {
-    const rows = (await pool.query(
-      `SELECT d.id, d.model, d.manufacturer, d.image_url, d.photo_original, d.photo_reviewed, pc.status, pc.reason, pc.removed_share
-       FROM devices d ${CUT_JOIN} WHERE d.image_url LIKE '/uploads/device-library/%' ORDER BY pc.status NULLS LAST, d.manufacturer, d.model`
-    )).rows;
-    res.json(rows.map((r) => {
-      const name = photoName(r.image_url)!;
-      return {
-        id: r.id, model: r.model, manufacturer: r.manufacturer || "",
-        originalUrl: signFileUrl(originalOf(r.image_url)), cutUrl: r.status === "cut" ? signFileUrl(cutUrlOf(name)) : null,
-        status: r.status || null, reason: r.reason || null, removedShare: r.removed_share ?? null,
-        usingOriginal: !isCutOut(r.image_url), reviewed: !!r.photo_reviewed,
-      };
-    }));
-  } catch (err) {
-    console.error("GET /devices/cutouts error:", err);
-    res.status(500).json({ error: "Failed to list cut-outs" });
   }
 });
 
@@ -172,7 +139,7 @@ router.patch("/:id", requireAdmin, async (req: Request, res: Response) => {
         night_vision=COALESCE($8,night_vision), weather_rating=COALESCE($9,weather_rating), power_input=COALESCE($10,power_input),
         storage=COALESCE($11,storage), channels=COALESCE($12,channels), readers=COALESCE($13,readers),
         authentication=COALESCE($14,authentication), price=COALESCE($15,price), sku=COALESCE($16,sku),
-        image_url=COALESCE(CASE WHEN photo_original THEN $26 ELSE $17 END,image_url), frame_rate=COALESCE($18,frame_rate), compression=COALESCE($19,compression),
+        image_url=COALESCE($17,image_url), frame_rate=COALESCE($18,frame_rate), compression=COALESCE($19,compression),
         fov=COALESCE($20,fov), operating_temp=COALESCE($21,operating_temp), tags=COALESCE($22,tags),
         discontinued=COALESCE($23,discontinued),
         possibly_discontinued = CASE WHEN $24 THEN FALSE ELSE possibly_discontinued END,
@@ -180,7 +147,7 @@ router.patch("/:id", requireAdmin, async (req: Request, res: Response) => {
         admin_fields = ARRAY(SELECT DISTINCT unnest(admin_fields || $25::text[]))
        WHERE id=$1 RETURNING *`,
       [id, model, manufacturer, category, resolution, lens, sensor, nightVision, weatherRating, powerInput, storage, channels, readers, authentication, price, sku, photo ?? null, frameRate, compression, fov, operatingTemp, tags, discontinued,
-       clearFlag, [...typedFields(req.body), ...(photo ? ["imageUrl"] : [])], originalOf(photo) ?? null]
+       clearFlag, [...typedFields(req.body), ...(photo ? ["imageUrl"] : [])]]
     );
     if (result.rows.length === 0) return res.status(404).json({ error: "Device not found" });
     const row = result.rows[0];
@@ -190,24 +157,6 @@ router.patch("/:id", requireAdmin, async (req: Request, res: Response) => {
   } catch (err) {
     console.error("PATCH /devices/:id error:", err);
     res.status(500).json({ error: "Failed to update device" });
-  }
-});
-
-// PATCH /api/devices/:id/photo {original: boolean} — EEST-067: an admin chooses the photo as stored
-// over its cut-out (or goes back to the cut-out). The choice is kept through later syncs.
-router.patch("/:id/photo", requireAdmin, async (req: Request, res: Response) => {
-  try {
-    const original = req.body?.original === true;
-    const row = (await pool.query(`SELECT image_url FROM devices WHERE id = $1`, [req.params.id])).rows[0];
-    if (!row) return res.status(404).json({ error: "Device not found" });
-    const stored = originalOf(row.image_url as string | null);
-    const image = !stored ? null : original ? stored : await withCutOut(stored);
-    await pool.query(`UPDATE devices SET photo_original = $2, image_url = $3, photo_reviewed = TRUE WHERE id = $1`, [req.params.id, original, image]);
-    const full = (await pool.query(`${DEVICE_SELECT} WHERE d.id = $1`, [req.params.id])).rows[0];
-    res.json(mapDevice(full, false));
-  } catch (err) {
-    console.error("PATCH /devices/:id/photo error:", err);
-    res.status(500).json({ error: "Failed to change the photo" });
   }
 });
 
@@ -232,14 +181,13 @@ router.post("/bulk", requireAdmin, async (req: Request, res: Response) => {
       count++;
     }
     res.status(201).json({ imported: count });
-    // EEST-067: photo links from the CSV are stored with their plain background taken out, one a
-    // second, after the import has answered.
+    // Photo links from the CSV are copied into storage, one a second, after the import has answered.
     void (async () => {
       for (const d of devices) {
         const url = photoValue(d?.imageUrl);
         if (!url || !/^https?:\/\//.test(url)) continue;
         const stored = await localPhoto(url);
-        if (stored !== url) await pool.query(`UPDATE devices SET image_url = CASE WHEN photo_original THEN $3 ELSE $2 END WHERE image_url = $1`, [url, stored, originalOf(stored)]).catch(() => {});
+        if (stored !== url) await pool.query(`UPDATE devices SET image_url = $2 WHERE image_url = $1`, [url, stored]).catch(() => {});
         await new Promise((r) => setTimeout(r, 1000));
       }
     })();

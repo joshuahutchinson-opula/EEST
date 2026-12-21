@@ -355,17 +355,6 @@ export interface CatalogDevice {
   supplierChangeNote?: string;
   possiblyDiscontinued?: boolean;
   possiblyDiscontinuedReason?: string;
-  // EEST-067: the photo is a cut-out (plain background taken out), or an admin chose the original over one.
-  photoCutOut?: boolean;
-  photoOriginal?: boolean;
-  // EEST-068: the original was kept instead of a cut-out, and why.
-  photoKeptReason?: string;
-}
-
-// EEST-068: Check cut-outs: a library device's original photo and cut-out side by side.
-export interface PhotoCutout {
-  id: string; model: string; manufacturer: string; originalUrl: string; cutUrl: string | null;
-  status: "cut" | "kept" | null; reason: string | null; removedShare: number | null; usingOriginal: boolean; reviewed: boolean;
 }
 
 // EEST-058: the Device Library's suppliers and what their sites list.
