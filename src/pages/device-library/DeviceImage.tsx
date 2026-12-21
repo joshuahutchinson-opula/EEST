@@ -4,7 +4,7 @@ import { fileHref } from "../../api";
 
 // EEST-067: a cut-out photo (its plain background taken out) sits on a soft neutral tile, so a dark
 // product still shows in Dark theme.
-export const photoTile = (url?: string | null): React.CSSProperties | undefined => (url && /\.cut\.png(\?|$)/.test(url) ? { background: "var(--photo-tile)", borderRadius: 12 } : undefined);
+export const photoTile = (url?: string | null): React.CSSProperties | undefined => (url && /\.cut(v2)?\.png(\?|$)/.test(url) ? { background: "var(--photo-tile)", borderRadius: 12 } : undefined);
 
 // Catalog image URLs are external (manufacturer sites) and go dead over time — falls back to
 // the same placeholder used for devices with no image at all, instead of a broken-image icon.

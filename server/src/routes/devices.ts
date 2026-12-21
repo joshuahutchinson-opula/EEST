@@ -3,11 +3,9 @@ import pool from "../db";
 import { isTech, requireAdmin } from "../lib/roles";
 import { signFileUrl } from "../lib/uploads";
 import { SPEC_COLUMNS } from "../lib/supplierParse";
-import fs from "fs";
-import path from "path";
-import { isCutOut, originalOf } from "../lib/photoBackground";
+import { cutUrlOf, isCutOut, originalOf, photoName } from "../lib/photoBackground";
 import { localPhoto } from "../lib/photoCleanup";
-import { photoDir, withCutOut } from "../lib/supplierSync";
+import { withCutOut } from "../lib/supplierSync";
 
 // EEST-058: what a device row looks like to the app. Photos copied from a supplier are in the app's
 // own storage (signed link); the supplier's page, datasheet and photo links are kept. Price only for admins.
@@ -52,16 +50,19 @@ function mapDevice(row: any, tech: boolean) {
     // EEST-067: the photo is a cut-out (its plain background taken out), or the admin chose the original
     // over a cut-out that exists.
     photoCutOut: isCutOut(row.image_url) || undefined,
-    photoOriginal: row.photo_original && hasCutOut(row.image_url) ? true : undefined,
+    photoOriginal: row.photo_original && row.cut_status === "cut" ? true : undefined,
+    // EEST-068: why the original was kept instead of a cut-out ("Kept original: …").
+    photoKeptReason: row.cut_status === "kept" && row.cut_reason ? row.cut_reason : undefined,
   };
 }
-const hasCutOut = (url: string | null) => !!url && /\.webp$/.test(url) && fs.existsSync(path.join(photoDir(), path.basename(url).replace(/\.webp$/, ".cut.png")));
-const DEVICE_SELECT = `SELECT d.*, s.name AS supplier_name FROM devices d LEFT JOIN device_suppliers s ON s.id = d.source_supplier_id`;
+// EEST-068: each photo's cut-out result, by its stored name.
+const CUT_JOIN = `LEFT JOIN photo_cutouts pc ON pc.name = substring(d.image_url from '^/uploads/device-library/([a-f0-9]+)\\.')`;
+const DEVICE_SELECT = `SELECT d.*, s.name AS supplier_name, pc.status AS cut_status, pc.reason AS cut_reason FROM devices d LEFT JOIN device_suppliers s ON s.id = d.source_supplier_id ${CUT_JOIN}`;
 // The spec columns an admin set in this request: a supplier sync won't change them afterwards.
 const FIELD_OF_BODY: Record<string, SpecField> = Object.fromEntries(SPEC_COLUMNS.map((f) => [f, f]));
 const typedFields = (body: any) => Object.keys(FIELD_OF_BODY).filter((f) => typeof body?.[f] === "string" && body[f].trim() !== "");
 // Only stored device photos (/uploads/device-library/…) or a web link may be saved as a photo.
-const photoValue = (v: unknown) => (typeof v === "string" && (/^https?:\/\//.test(v) || /^\/uploads\/device-library\/[a-f0-9]+\.(webp|cut\.png)$/.test(v)) ? v : undefined);
+const photoValue = (v: unknown) => (typeof v === "string" && (/^https?:\/\//.test(v) || /^\/uploads\/device-library\/[a-f0-9]+\.(webp|cut\.png|cutv2\.png)$/.test(v)) ? v : undefined);
 // EEST-067: a photo added by hand is stored like a synced one, with its plain background taken out.
 const storedPhoto = async (v: unknown) => { const u = photoValue(v); return u ? localPhoto(u) : undefined; };
 
@@ -89,6 +90,29 @@ router.get("/", async (req: Request, res: Response) => {
   } catch (err) {
     console.error("GET /devices error:", err);
     res.status(500).json({ error: "Failed to fetch devices" });
+  }
+});
+
+// GET /api/devices/cutouts — EEST-068: Check cut-outs. Every library device with a stored photo: its
+// original and cut-out side by side, or why the original was kept, and the admin's choice so far.
+router.get("/cutouts", requireAdmin, async (_req: Request, res: Response) => {
+  try {
+    const rows = (await pool.query(
+      `SELECT d.id, d.model, d.manufacturer, d.image_url, d.photo_original, d.photo_reviewed, pc.status, pc.reason, pc.removed_share
+       FROM devices d ${CUT_JOIN} WHERE d.image_url LIKE '/uploads/device-library/%' ORDER BY pc.status NULLS LAST, d.manufacturer, d.model`
+    )).rows;
+    res.json(rows.map((r) => {
+      const name = photoName(r.image_url)!;
+      return {
+        id: r.id, model: r.model, manufacturer: r.manufacturer || "",
+        originalUrl: signFileUrl(originalOf(r.image_url)), cutUrl: r.status === "cut" ? signFileUrl(cutUrlOf(name)) : null,
+        status: r.status || null, reason: r.reason || null, removedShare: r.removed_share ?? null,
+        usingOriginal: !isCutOut(r.image_url), reviewed: !!r.photo_reviewed,
+      };
+    }));
+  } catch (err) {
+    console.error("GET /devices/cutouts error:", err);
+    res.status(500).json({ error: "Failed to list cut-outs" });
   }
 });
 
@@ -178,7 +202,7 @@ router.patch("/:id/photo", requireAdmin, async (req: Request, res: Response) => 
     if (!row) return res.status(404).json({ error: "Device not found" });
     const stored = originalOf(row.image_url as string | null);
     const image = !stored ? null : original ? stored : await withCutOut(stored);
-    await pool.query(`UPDATE devices SET photo_original = $2, image_url = $3 WHERE id = $1`, [req.params.id, original, image]);
+    await pool.query(`UPDATE devices SET photo_original = $2, image_url = $3, photo_reviewed = TRUE WHERE id = $1`, [req.params.id, original, image]);
     const full = (await pool.query(`${DEVICE_SELECT} WHERE d.id = $1`, [req.params.id])).rows[0];
     res.json(mapDevice(full, false));
   } catch (err) {

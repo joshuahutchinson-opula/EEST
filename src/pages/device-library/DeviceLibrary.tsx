@@ -11,6 +11,7 @@ import { CompareTick, DeviceCompare } from "./DeviceCompare";
 import { MAX_COMPARE } from "./compare";
 import { CAT_COLOR_DS, deviceTags, tagStyle } from "./shared";
 import { NewFromSuppliers, PossiblyDiscontinuedBadge, SuppliersPanel } from "./Suppliers";
+import { CutoutReview } from "./CutoutReview";
 import type { CatalogDevice, DeviceTag, Page, SystemType, TutorialStep } from "../../types";
 import { SELECTION_CHANGED } from "../../components/GlobalSearch";
 import { themed } from "../../lib/contrast";
@@ -37,7 +38,7 @@ export function DeviceLibrary({ navigate: _navigate }: { navigate: (p: Page) => 
   const { fmt } = useCurrency();
   const [csvUploading, setCsvUploading] = useState(false);
   // EEST-058 (admins): the library, models new on suppliers' sites, and the suppliers list.
-  const [tab, setTab] = useState<"library" | "new" | "suppliers">("library");
+  const [tab, setTab] = useState<"library" | "new" | "suppliers" | "cutouts">("library");
   const [newCount, setNewCount] = useState<number | null>(null);
 
   const fetchDevices = useCallback(async () => { setLoading(true); try { const data = await API.devices.list(); setDevices(data); } catch { setDevices([]); } finally { setLoading(false); } }, []);
@@ -94,12 +95,13 @@ export function DeviceLibrary({ navigate: _navigate }: { navigate: (p: Page) => 
         <div><h1 className="text-ink font-extrabold text-2xl md:text-3xl tracking-tight">Device Library</h1><p className="text-muted text-body mt-0.5">{filtered.length} products</p></div>
       </div>
       {!tech && <div role="tablist" className="flex gap-1.5 mb-4 flex-wrap">
-        {([["library", "Library"], ["new", `New from suppliers${newCount ? ` (${newCount})` : ""}`], ["suppliers", "Suppliers"]] as const).map(([id, label]) => (
+        {([["library", "Library"], ["new", `New from suppliers${newCount ? ` (${newCount})` : ""}`], ["suppliers", "Suppliers"], ["cutouts", "Check cut-outs"]] as const).map(([id, label]) => (
           <button key={id} role="tab" aria-selected={tab === id} onClick={() => setTab(id)} className="h-8 px-3 rounded-xl text-body font-bold cursor-pointer whitespace-nowrap" style={tab === id ? { background: "rgba(59,130,246,0.15)", color: "var(--color-c-blue-400)", border: "1px solid rgba(59,130,246,0.35)" } : { ...G.btn, color: "var(--color-muted)" }}>{label}</button>
         ))}
       </div>}
       {!tech && tab === "new" && <NewFromSuppliers onChanged={fetchDevices} onCount={setNewCount} />}
       {!tech && tab === "suppliers" && <SuppliersPanel onChanged={fetchDevices} />}
+      {!tech && tab === "cutouts" && <CutoutReview onChanged={fetchDevices} />}
       {(tech || tab === "library") && <>
       <div className="mb-4 md:mb-5 flex items-center gap-2 flex-wrap">
         <div data-tour="dl-search" className="relative flex-1 min-w-[160px] max-w-sm"><Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted" /><input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search model, SKU, tags…" className="h-9 rounded-xl pl-9 w-full text-[14px] text-fg focus:outline-none" style={G.input} /></div>
