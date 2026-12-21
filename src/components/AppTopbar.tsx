@@ -25,9 +25,9 @@ export const NAV_ITEMS: { id: Page; label: string }[] = [
 const TECH_NAV: { id: Page; label: string }[] = [
   { id: "my-tasks", label: "My Tasks" },
   { id: "pipeline", label: "Projects" },
-  { id: "install-tracker", label: "Installation" },
   { id: "procurement", label: "Procurement" },
   { id: "inventory", label: "Inventory" },
+  { id: "install-tracker", label: "Installation" },
   { id: "device-library", label: "Device Library" },
 ];
 
