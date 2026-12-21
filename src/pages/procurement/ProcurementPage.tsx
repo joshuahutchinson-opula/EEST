@@ -26,6 +26,11 @@ export const PROCUREMENT_STEPS: TutorialStep[] = [
   { target: "proc-views", title: "Board or list", description: "The board has a column per stage; the list is a sortable table. Your choice is remembered." },
   { target: "proc-new", title: "New order", description: "Add an order for a project, or for warehouse stock with no project. Attach files at the top of the form: a QuickBooks PO or a supplier's quote or confirmation fills in the order for you to check, and every file is attached when you save. Open any order to log updates, tick items received, attach more papers, or Read a file to update it from a confirmation, invoice, shipping document or packing list." },
 ];
+// EEST-070: a technician's tour: no New order, no files or costs (an admin's only).
+const PROCUREMENT_TECH_STEPS: TutorialStep[] = [
+  ...PROCUREMENT_STEPS.filter((s) => s.target !== "proc-new"),
+  { target: "proc-views", title: "Open an order", description: "Open any order to see its items, where it is and its tracking. Log an update as it moves, or tick items received into inventory." },
+];
 
 type Summary = "open" | "arriving" | "delivered" | null;
 type SortKey = "po" | "project" | "client" | "supplier" | "stage" | "ordered" | "expected";
@@ -42,8 +47,8 @@ const onSiteThisMonth = (o: PurchaseOrder) => {
 const selectStyle = { ...G.input, background: "var(--color-canvas)", color: "var(--color-fg)" };
 
 export function ProcurementPage({ navigate }: { navigate: (p: Page) => void }) {
-  useAutoTutorial("procurement", PROCUREMENT_STEPS);
   const admin = !isTechRole(useRole());
+  useAutoTutorial("procurement", admin ? PROCUREMENT_STEPS : PROCUREMENT_TECH_STEPS);
   const { email } = useSessionUser();
   const [orders, setOrders] = useState<PurchaseOrder[] | null>(null);
   // A dashboard click hands over a filter once ({ stage }); the address can too (?stage=). There's no

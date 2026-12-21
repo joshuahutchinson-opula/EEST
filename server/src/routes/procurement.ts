@@ -17,7 +17,7 @@ import { CARRIERS, PO_STAGE_LABELS, isPoStage, isReceivedStage, stageIndex, type
 import { isTech, requireAdmin, requireProjectAccess, sessionUserName, techMayAccessProject } from "../lib/roles";
 
 // Procurement tracking (F27). Admins do everything. Tech sees orders, items, stages and dates on
-// Projects-pipeline projects, with no costs (lib/procurement.ts mapOrder), and may log stages forward
+// Projects-pipeline projects and stock orders, with no costs (lib/procurement.ts mapOrder) and no files, and may log stages forward
 // and mark Received; only an admin may move an order back a stage, to correct a mistake.
 
 const router = Router();
@@ -88,12 +88,12 @@ async function loadOrder(id: string) {
   return (await pool.query(`${ORDER_SELECT} WHERE po.id::text = $1`, [id])).rows[0];
 }
 
-// Order routes: Tech only on Projects-pipeline projects' orders (a project's materials). Stock
-// orders (no project) belong to the Procurement page, which is admin only (EEST-030).
+// Order routes: Tech on stock orders (no project) and Projects-pipeline projects' orders, the ones
+// the Procurement page lists for them (EEST-070), never with costs or files.
 async function orderAccess(req: Request, res: Response): Promise<any | null> {
   const row = await loadOrder(req.params.id);
   if (!row) { res.status(404).json({ error: "Order not found" }); return null; }
-  if (isTech(req) && (!row.project_id || !(await techMayAccessProject(row.project_id)))) { res.status(403).json({ error: "Forbidden for this role" }); return null; }
+  if (isTech(req) && row.project_id && !(await techMayAccessProject(row.project_id))) { res.status(403).json({ error: "Forbidden for this role" }); return null; }
   return row;
 }
 
@@ -103,8 +103,9 @@ async function auditOrder(req: Request, projectId: string | null, event: string,
 }
 
 // GET /api/procurement?projectId=&stage=&late=1 — every order across projects and stock orders
-// (the Procurement page, EEST-001), newest first. Admins only (EEST-030).
-router.get("/", requireAdmin, async (req: Request, res: Response) => {
+// (the Procurement page, EEST-001), newest first. EEST-070: Tech too, with Projects-pipeline and stock
+// orders only and no costs (mapOrder).
+router.get("/", async (req: Request, res: Response) => {
   try {
     const where: string[] = ["(po.project_id IS NULL OR p.deleted_at IS NULL)"];
     const params: unknown[] = [];

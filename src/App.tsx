@@ -28,7 +28,8 @@ import type { CurrencyCtx, Page, Role, SessionUserInfo } from "./types";
 import { themed } from "./lib/contrast";
 
 // EEST-030: the pages a technician can open.
-const TECH_PAGES: Page[] = ["my-tasks", "pipeline", "project-detail", "install-tracker", "inventory", "device-library"];
+// EEST-070: Procurement too, with no money and no order files.
+const TECH_PAGES: Page[] = ["my-tasks", "pipeline", "project-detail", "install-tracker", "procurement", "inventory", "device-library"];
 // EEST-042: the Workbook is archived (no tab, no links; its address opens the Dashboard). Its code,
 // routes and data are kept: set this to false to bring it back.
 const WORKBOOK_ARCHIVED = true;
