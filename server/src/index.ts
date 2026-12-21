@@ -154,7 +154,7 @@ initDB()
     // INT-13: a reminder to the client 3 days before a constraint is needed.
     startConstraintReminders();
     startHandoverPacks();
-    // EEST-058: each supplier set to Weekly sync is read once a week.
+    // EEST-058: each supplier set to Monthly sync is read once a month.
     startSupplierSyncs();
     // INT-9: once, CAMS's client names are set back to the clients' codes.
     setTimeout(() => { runInt9CodeFix().catch((err) => console.error("[int9] Client code fix failed:", err)); }, 15_000);

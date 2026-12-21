@@ -1387,7 +1387,7 @@ export async function initDB() {
     await client.query(`ALTER TABLE inventory_transactions ADD COLUMN IF NOT EXISTS location_label TEXT`);
     await moveLegacyInventoryLocations(client);
 
-    // EEST-058: the Device Library fills itself from suppliers' websites. A supplier is read weekly
+    // EEST-058: the Device Library fills itself from suppliers' websites. A supplier is read monthly
     // (method 'sync': its pages and categories), by pasted link ('link'), or not at all ('off').
     await client.query(`
       CREATE TABLE IF NOT EXISTS device_suppliers (

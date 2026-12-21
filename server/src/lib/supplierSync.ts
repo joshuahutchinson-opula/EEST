@@ -10,7 +10,7 @@ import {
   type ParsedProduct, type Spec, SPEC_COLUMNS,
 } from "./supplierParse";
 
-// EEST-058: the weekly supplier sync. Each supplier's reader collects the products on its site;
+// EEST-058: the monthly supplier sync. Each supplier's reader collects the products on its site;
 // only when that worked does anything change here: new models wait on the "New from suppliers"
 // list for an admin, models already in the library get the supplier's photo, specs and links
 // (never price, nor anything an admin typed), and models gone from the site for 2 syncs, or marked
@@ -439,18 +439,18 @@ export async function runSupplierSync(supplierId: string): Promise<{ ok: boolean
   }
 }
 
-// Each 'sync' supplier once a week (checked hourly), one after another.
+// Each 'sync' supplier once a month (checked hourly), one after another.
 let running = false;
 export async function runDueSupplierSyncs() {
   if (running) return;
   running = true;
   try {
     const due = (await pool.query(
-      `SELECT id FROM device_suppliers WHERE method = 'sync' AND (last_sync_at IS NULL OR last_sync_at < now() - interval '7 days') ORDER BY sort_order, name`
+      `SELECT id FROM device_suppliers WHERE method = 'sync' AND (last_sync_at IS NULL OR last_sync_at < now() - interval '1 month') ORDER BY sort_order, name`
     )).rows;
     for (const d of due) await runSupplierSync(d.id);
   } catch (err) {
-    console.error(`${LOG} weekly supplier sync failed:`, err);
+    console.error(`${LOG} monthly supplier sync failed:`, err);
   } finally {
     running = false;
   }

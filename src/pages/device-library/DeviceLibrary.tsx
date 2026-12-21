@@ -15,7 +15,7 @@ import { themed } from "../../lib/contrast";
 
 export const DEVICE_LIBRARY_STEPS: TutorialStep[] = [
   { target: "dl-search", title: "Search & Filter", description: "Search by model, SKU, or tag, or narrow down by category and system (VSS, EAC, Intercom)." },
-  { target: "dl-import", title: "Bulk CSV Import", description: "Bring devices in as a CSV with Model, Manufacturer, Category, System, Price, SKU, and Image URL columns, or use Add from link to fill a device from its product page. Suppliers' weekly syncs list new models under New from suppliers." },
+  { target: "dl-import", title: "Bulk CSV Import", description: "Bring devices in as a CSV with Model, Manufacturer, Category, System, Price, SKU, and Image URL columns, or use Add from link to fill a device from its product page. Suppliers' monthly syncs list new models under New from suppliers." },
   { target: "dl-card", title: "Device Cards", description: "Click any device to see its full spec sheet." },
 ];
 

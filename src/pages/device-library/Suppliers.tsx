@@ -12,7 +12,7 @@ import type { CatalogDevice, DeviceSupplier, SupplierDraft, SupplierMethod, Supp
 
 const errText = (e: unknown, fallback: string) => (e instanceof ApiError ? (e.body as { error?: string } | null)?.error : null) || fallback;
 export const shortDate = (d: string | null | undefined) => (d ? new Date(d).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }) : "");
-const METHOD_LABEL: Record<SupplierMethod, string> = { sync: "Weekly sync", link: "Paste a link", off: "Off" };
+const METHOD_LABEL: Record<SupplierMethod, string> = { sync: "Monthly sync", link: "Paste a link", off: "Off" };
 const RED = "var(--color-c-red-400)";
 const AMBER = "var(--color-c-amber-400)";
 const GREEN = "var(--color-c-emerald-400)";
@@ -79,7 +79,7 @@ export function SuppliersPanel({ onChanged }: { onChanged: () => void }) {
     <div>
       {editing && <SupplierForm supplier={editing === "new" ? null : editing} readers={readers} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); load(); }} />}
       <div className="flex items-center justify-between mb-3">
-        <p className="text-muted text-body">Weekly syncs read each supplier's product pages. New models wait in "New from suppliers" for an admin.</p>
+        <p className="text-muted text-body">Monthly syncs read each supplier's product pages. New models wait in "New from suppliers" for an admin.</p>
         <button onClick={() => setEditing("new")} className="flex items-center gap-1.5 h-8 px-3 rounded-xl text-muted text-body font-bold hover:text-ink cursor-pointer whitespace-nowrap" style={G.btn}><Plus className="w-3.5 h-3.5" /> Add supplier</button>
       </div>
       <div className="rounded-2xl overflow-hidden" style={G.card}>

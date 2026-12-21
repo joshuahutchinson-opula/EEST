@@ -78,9 +78,9 @@ Frontend (build time):
 Admins see three tabs in the Device Library: **Library**, **New from suppliers** and
 **Suppliers**, plus an **Add from link** button. Techs see only the library, without prices.
 
-- **Suppliers**: each supplier has a name, website and method: *Weekly sync* (with the pages and
+- **Suppliers**: each supplier has a name, website and method: *Monthly sync* (with the pages and
   categories to read), *Paste a link* or *Off*. The defaults are seeded once, into an empty table.
-- **Weekly sync**: the server checks hourly and syncs a supplier 7 days after its last sync;
+- **Monthly sync**: the server checks hourly and syncs a supplier a month after its last sync;
   **Sync now** starts one at once. It reads each listing page, then each product page. It takes
   the page's structured data (JSON-LD Product, Open Graph) first, then its spec table. It reads
   politely: its user agent is `EEST-OperationsCenter-DeviceLibrary/1.0`; it obeys robots.txt;

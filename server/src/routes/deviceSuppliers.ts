@@ -50,7 +50,7 @@ function readBody(body: any, partial: boolean): { error?: string; values?: Recor
     v.website = w || null;
   }
   if (body.method !== undefined) {
-    if (!METHODS.includes(body.method)) return { error: "Method must be Weekly sync, Paste a link or Off." };
+    if (!METHODS.includes(body.method)) return { error: "Method must be Monthly sync, Paste a link or Off." };
     v.method = body.method;
   }
   if (body.reader !== undefined) {
@@ -64,7 +64,7 @@ function readBody(body: any, partial: boolean): { error?: string; values?: Recor
     v.pages = pages;
   }
   if (body.categories !== undefined) v.categories = list(body.categories);
-  if (v.method === "sync" && body.pages !== undefined && !(v.pages as string[]).length) return { error: "A weekly sync needs at least one page to read." };
+  if (v.method === "sync" && body.pages !== undefined && !(v.pages as string[]).length) return { error: "A monthly sync needs at least one page to read." };
   return { values: v };
 }
 
@@ -102,7 +102,7 @@ router.patch("/:id", wrap(async (req: Request, res: Response) => {
   }
   const row = (await pool.query(`${SUPPLIER_SELECT} WHERE s.id::text = $1`, [req.params.id])).rows[0];
   if (!row) return res.status(404).json({ error: "Supplier not found" });
-  if (row.method === "sync" && !(row.pages || []).length) return res.status(400).json({ error: "A weekly sync needs at least one page to read." });
+  if (row.method === "sync" && !(row.pages || []).length) return res.status(400).json({ error: "A monthly sync needs at least one page to read." });
   res.json(mapSupplier(row));
 }));
 
@@ -110,7 +110,7 @@ router.patch("/:id", wrap(async (req: Request, res: Response) => {
 router.post("/:id/sync", wrap(async (req: Request, res: Response) => {
   const s = (await pool.query(`SELECT id, method, sync_started_at FROM device_suppliers WHERE id::text = $1`, [req.params.id])).rows[0];
   if (!s) return res.status(404).json({ error: "Supplier not found" });
-  if (s.method !== "sync") return res.status(400).json({ error: "Only suppliers set to Weekly sync can be synced." });
+  if (s.method !== "sync") return res.status(400).json({ error: "Only suppliers set to Monthly sync can be synced." });
   if (s.sync_started_at && Date.now() - new Date(s.sync_started_at).getTime() < 3 * 3600_000) return res.status(409).json({ error: "This supplier is already syncing." });
   void runSupplierSync(s.id).catch((err) => console.error("[eest-058] sync failed:", err));
   res.status(202).json({ started: true });
