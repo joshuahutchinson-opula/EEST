@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { toast, Toaster } from "sonner";
+import { Toaster } from "sonner";
 import { AnimatePresence, motion } from "motion/react";
 import { BarChart3, FileText, Layers, Loader2, Sparkles, Zap } from "lucide-react";
 import { API, getSessionEmail, setUnauthorizedHandler, ApiError, UnauthorizedError } from "./api";
@@ -7,7 +7,7 @@ import { AppTopbar } from "./components/AppTopbar";
 import { ViewAsBanner } from "./components/UserMenu";
 import { SpotlightTour } from "./components/SpotlightTour";
 import { G } from "./lib/constants";
-import { appIntroSteps, CurrencyContext, QuoteContext, RoleContext, SessionUserContext, TutorialContext, WorkbookEnabledContext, isTechRole, useTutorialState } from "./lib/contexts";
+import { appIntroSteps, CurrencyContext, RoleContext, SessionUserContext, TutorialContext, WorkbookEnabledContext, isTechRole, useTutorialState } from "./lib/contexts";
 import { makeFmt } from "./lib/utils";
 import { PENDING_PATH_KEY, pathFor, readLocation, setUrl } from "./lib/router";
 import { NoAccess } from "./components/NoAccess";
@@ -24,7 +24,7 @@ import { ProjectDetail } from "./pages/project-detail/ProjectDetail";
 import { PortalApp, PortalMoved } from "./portal/PortalApp";
 import { Workbook } from "./pages/workbook/Workbook";
 import { applyPersonTheme, clearTheme, useTheme } from "./lib/theme";
-import type { CatalogDevice, CurrencyCtx, Page, Quote, QuoteCtx, QuoteLineItem, Role, SessionUserInfo } from "./types";
+import type { CurrencyCtx, Page, Role, SessionUserInfo } from "./types";
 import { themed } from "./lib/contrast";
 
 // EEST-030: the pages a technician can open.
@@ -91,7 +91,6 @@ export function AuthenticatedApp() {
   // it's still valid, so authenticated-only children (NotificationBell's polling, etc.) never
   // mount against a dead token.
   const [authChecking, setAuthChecking] = useState(() => !!(localStorage.getItem("auth_token") || localStorage.getItem("app_logged_in")));
-  const [currentQuote, setCurrentQuote] = useState<Quote | null>(null);
   const onboardingKey = useMemo(() => `onboarding_complete:${getSessionEmail() || "local"}`, []);
   const [showOnboarding, setShowOnboarding] = useState(() => !localStorage.getItem(onboardingKey));
   const [role, setRole] = useState<Role>("admin");
@@ -161,33 +160,6 @@ export function AuthenticatedApp() {
 
   const currencyCtx: CurrencyCtx = useMemo(() => ({ fmt: makeFmt(), fmtCents: makeFmt(2) }), []);
 
-  const addToQuote = (device: CatalogDevice) => {
-    const price = device.price;
-    if (!price || !currentQuote) return;
-    setCurrentQuote((prev) => {
-      if (!prev) return prev;
-      const firstCat = prev.categories[0];
-      if (!firstCat) return prev;
-      const sellPrice = price * 1.35;
-      const newItem: QuoteLineItem = {
-        id: crypto.randomUUID?.() || `li${Date.now()}`,
-        itemNumber: String(firstCat.lineItems.length + 1).padStart(2, "0"),
-        description: `${device.manufacturer} ${device.model}`,
-        unitCost: price,
-        quantity: 1,
-        markupPercent: 0.35,
-        sellPrice,
-        costTotal: price,
-        sellTotal: sellPrice,
-        profit: sellPrice - price,
-      };
-      return { ...prev, categories: prev.categories.map((c, i) => i === 0 ? { ...c, lineItems: [...c.lineItems, newItem] } : c) };
-    });
-    toast.success(`${device.model} added to quote`);
-  };
-
-  const quoteCtx: QuoteCtx = { currentQuote, setCurrentQuote, addToQuote };
-
   if (authChecking) return (
     <CurrencyContext.Provider value={currencyCtx}>
       <div className="min-h-screen bg-background flex items-center justify-center"><Loader2 className="w-6 h-6 text-blue-400 animate-spin" /></div>
@@ -204,7 +176,6 @@ export function AuthenticatedApp() {
     <WorkbookEnabledContext.Provider value={workbookOn}>
     <SessionUserContext.Provider value={sessionUser}>
     <CurrencyContext.Provider value={currencyCtx}>
-      <QuoteContext.Provider value={quoteCtx}>
       <TutorialContext.Provider value={tutorialState}>
         <div className="min-h-screen bg-background">
           <Toaster position="bottom-right" theme={theme === "light" ? "light" : "dark"} toastOptions={{ style: { background: "rgba(var(--panel),0.95)", border: "1px solid rgba(var(--ink),0.12)", color: "var(--color-fg)", backdropFilter: "blur(20px)" } }} />
@@ -257,7 +228,6 @@ export function AuthenticatedApp() {
         )}
         {tutorialState.current && <SpotlightTour steps={tutorialState.current.steps} onFinish={tutorialState.complete} />}
       </TutorialContext.Provider>
-      </QuoteContext.Provider>
     </CurrencyContext.Provider>
     </SessionUserContext.Provider>
     </WorkbookEnabledContext.Provider>

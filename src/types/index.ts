@@ -272,12 +272,6 @@ export interface Quote {
   updatedAt?: string;
 }
 
-export interface QuoteCtx {
-  currentQuote: Quote | null;
-  setCurrentQuote: (q: Quote | null) => void;
-  addToQuote: (device: CatalogDevice) => void;
-}
-
 export type InstallStatus = "pending" | "in-progress" | "complete" | "failed";
 
 export interface InstallDevice { id: string; name: string; type: "camera" | "access" | "nvr" | "door" | "panel" | "power" | "server" | "intercom" | "software"; model?: string; location: string; status: InstallStatus; assignee: string; notes?: string; installedPhotos?: string[]; asBuilt?: AsBuilt; projectAssetId?: string; camsSentAt?: string; inventoryUnitId?: string; noStockReserved?: boolean; subcontractorId?: string; door?: DoorAssignment; }

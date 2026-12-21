@@ -1,7 +1,7 @@
 import { motion } from "motion/react";
-import { Plus, X } from "lucide-react";
+import { X } from "lucide-react";
 import { G } from "../../lib/constants";
-import { isTechRole, useCurrency, useQuote, useRole } from "../../lib/contexts";
+import { isTechRole, useCurrency, useRole } from "../../lib/contexts";
 import { useState } from "react";
 import { toast } from "sonner";
 import { API } from "../../api";
@@ -19,7 +19,6 @@ export function DeviceSpecModal({ device, onClose, onChanged }: { device: Catalo
     setSaving(true);
     try { const d = await API.devices.update(device.id, data); onChanged?.(d); toast.success(done); } catch { toast.error("Couldn't save"); } finally { setSaving(false); }
   };
-  const { addToQuote } = useQuote();
   const { fmt } = useCurrency();
   const cc = CAT_COLOR_DS[device.category] ?? CAT_COLOR_DS.other;
   const specs: { label: string; value?: string }[] = [
@@ -73,7 +72,6 @@ export function DeviceSpecModal({ device, onClose, onChanged }: { device: Catalo
             <SpecList specs={device.specs} />
             {admin && device.supplierChangeNote && <p className="text-muted text-meta mt-3">{device.supplierChangeNote}</p>}
           </div>
-          <div className="px-5 md:px-6 py-4 flex items-center gap-3 flex-shrink-0" style={{ borderTop: "1px solid rgba(var(--ink),0.07)" }}><button onClick={() => { addToQuote(device); onClose(); }} className="flex items-center gap-2 h-9 px-4 rounded-xl text-on-solid text-body font-extrabold cursor-pointer min-h-[44px]" style={{ background: "var(--color-solid-blue)", boxShadow: "0 4px 16px rgba(59,130,246,0.35)" }}><Plus className="w-3.5 h-3.5" /> Add to Quote</button></div>
         </div>
       </motion.div>
     </div>

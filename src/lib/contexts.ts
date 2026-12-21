@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { API } from "../api";
 import { makeFmt } from "./utils";
-import type { CurrencyCtx, QuoteCtx, Role, SessionUserInfo, TutorialCtxValue, TutorialRequest, TutorialStep } from "../types";
+import type { CurrencyCtx, Role, SessionUserInfo, TutorialCtxValue, TutorialRequest, TutorialStep } from "../types";
 
 // Money formatting. The app is USD only.
 export const CurrencyContext = createContext<CurrencyCtx>({ fmt: makeFmt(), fmtCents: makeFmt(2) });
@@ -22,10 +22,6 @@ export const useWorkbookEnabled = () => useContext(WorkbookEnabledContext);
 export const SessionUserContext = createContext<SessionUserInfo>({ name: "", email: "" });
 
 export const useSessionUser = () => useContext(SessionUserContext);
-
-export const QuoteContext = createContext<QuoteCtx>({ currentQuote: null, setCurrentQuote: () => {}, addToQuote: () => {} });
-
-export const useQuote = () => useContext(QuoteContext);
 
 export const appIntroSteps = (workbook: boolean, tech = false): TutorialStep[] => tech ? [
   // EEST-030: a technician's tabs.
