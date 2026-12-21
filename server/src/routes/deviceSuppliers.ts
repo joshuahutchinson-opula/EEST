@@ -2,23 +2,25 @@ import { Router, Request, Response, NextFunction } from "express";
 import pool from "../db";
 import { requireAdmin } from "../lib/roles";
 import { signFileUrl } from "../lib/uploads";
-import { SiteError } from "../lib/supplierFetch";
-import { addSupplierProducts, draftFromLink, READER_NAMES, runSupplierSync } from "../lib/supplierSync";
+import { addSupplierProducts, READER_NAMES, runSupplierSync, SYNC_EVERY_DAYS } from "../lib/supplierSync";
 
-// EEST-058: the Device Library's suppliers (admins only): the list, Sync now, the "New from
-// suppliers" list (Add, Add all, Ignore) and Add from link. Nothing here shows a price.
+// EEST-058: the Device Library's suppliers (admins only): the list, Sync now, and the "New from
+// suppliers" list (Add, Add all, Ignore). Nothing here shows a price.
 const router = Router();
 router.use(requireAdmin);
 // Errors go to Express's error handler instead of being lost.
 const wrap = (fn: (req: Request, res: Response) => Promise<unknown>) => (req: Request, res: Response, next: NextFunction) => { fn(req, res).catch(next); };
 
-const METHODS = ["sync", "link", "off"];
+const METHODS = ["sync", "off"];
 const list = (v: unknown) => (Array.isArray(v) ? v : typeof v === "string" ? v.split(/\r?\n/) : []).map((x) => String(x).trim()).filter(Boolean).slice(0, 60);
 const isWebLink = (v: string) => { try { return ["http:", "https:"].includes(new URL(v).protocol); } catch { return false; } };
 
 function mapSupplier(r: any) {
   return {
     id: r.id, name: r.name, website: r.website || "", method: r.method, reader: r.reader, pages: r.pages || [], categories: r.categories || [],
+    needsBrowser: !!r.needs_browser,
+    // Due SYNC_EVERY_DAYS after the last sync (checked hourly); never synced: due now.
+    nextSyncAt: r.method !== "sync" ? null : r.last_sync_at ? new Date(new Date(r.last_sync_at).getTime() + SYNC_EVERY_DAYS * 86_400_000).toISOString() : new Date().toISOString(),
     syncing: !!r.sync_started_at && Date.now() - new Date(r.sync_started_at).getTime() < 3 * 3600_000,
     lastSyncAt: r.last_sync_at, lastSyncOk: r.last_sync_ok, lastSyncError: r.last_sync_error, lastSyncSummary: r.last_sync_summary,
     syncCount: r.sync_count, newCount: Number(r.new_count || 0), modelCount: Number(r.model_count || 0), libraryCount: Number(r.library_count || 0),
@@ -50,7 +52,7 @@ function readBody(body: any, partial: boolean): { error?: string; values?: Recor
     v.website = w || null;
   }
   if (body.method !== undefined) {
-    if (!METHODS.includes(body.method)) return { error: "Method must be Monthly sync, Paste a link or Off." };
+    if (!METHODS.includes(body.method)) return { error: "Method must be Monthly sync or Off." };
     v.method = body.method;
   }
   if (body.reader !== undefined) {
@@ -64,6 +66,7 @@ function readBody(body: any, partial: boolean): { error?: string; values?: Recor
     v.pages = pages;
   }
   if (body.categories !== undefined) v.categories = list(body.categories);
+  if (body.needsBrowser !== undefined) v.needs_browser = !!body.needsBrowser;
   if (v.method === "sync" && body.pages !== undefined && !(v.pages as string[]).length) return { error: "A monthly sync needs at least one page to read." };
   return { values: v };
 }
@@ -125,7 +128,7 @@ router.get("/new", wrap(async (_req: Request, res: Response) => {
   res.json(rows.map((r) => ({
     id: r.id, supplierId: r.supplier_id, supplier: r.supplier_name, model: r.model, name: r.name, manufacturer: r.manufacturer,
     category: r.category, supplierCategory: r.supplier_category, description: r.description, partNumber: r.part_number,
-    specs: r.specs || [], fields: r.fields || {}, imageUrl: r.image_url ? signFileUrl(r.image_url) : null, sourceImageUrl: r.source_image_url,
+    specs: r.specs || [], fields: r.fields || {}, imageUrl: r.image_url ? signFileUrl(r.image_url) : null, sourceImageUrl: r.source_image_url, photoSource: r.photo_source || null,
     datasheetUrl: r.datasheet_url, sourceUrl: r.source_url, endOfSale: r.end_of_sale, possiblyDiscontinued: r.end_of_sale || r.missing_syncs >= 2,
     firstSeenAt: r.first_seen_at,
   })));
@@ -148,20 +151,6 @@ router.post("/new/ignore", wrap(async (req: Request, res: Response) => {
   if (!ids.length) return res.status(400).json({ error: "Nothing to ignore." });
   const r = await pool.query(`UPDATE supplier_products SET status = 'ignored' WHERE id::text = ANY($1) AND status = 'new'`, [ids]);
   res.json({ ignored: r.rowCount });
-}));
-
-// POST /api/device-suppliers/from-link  { url } — a draft for the Add form; nothing is saved.
-router.post("/from-link", wrap(async (req: Request, res: Response) => {
-  const url = String(req.body?.url || "").trim();
-  if (!url) return res.status(400).json({ error: "Paste a product page's link." });
-  try {
-    const draft = await draftFromLink(url);
-    res.json({ ...draft, photo: draft.photo, photoUrl: draft.photo ? signFileUrl(draft.photo) : null });
-  } catch (err) {
-    if (err instanceof SiteError) return res.status(422).json({ error: err.message });
-    console.error("[eest-058] Add from link failed:", err);
-    res.status(502).json({ error: "That page couldn't be read." });
-  }
 }));
 
 export default router;

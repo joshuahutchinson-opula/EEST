@@ -38,6 +38,7 @@ function mapDevice(row: any, tech: boolean) {
     datasheetUrl: row.datasheet_url || undefined,
     sourceUrl: row.source_url || undefined,
     sourceImageUrl: row.source_image_url || undefined,
+    photoSource: row.photo_source || undefined,
     sourceSupplier: row.supplier_name || undefined,
     sourceUpdatedAt: row.source_updated_at || undefined,
     supplierChangeNote: row.supplier_change_note || undefined,

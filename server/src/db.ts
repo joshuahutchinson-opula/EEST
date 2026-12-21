@@ -1387,14 +1387,14 @@ export async function initDB() {
     await client.query(`ALTER TABLE inventory_transactions ADD COLUMN IF NOT EXISTS location_label TEXT`);
     await moveLegacyInventoryLocations(client);
 
-    // EEST-058: the Device Library fills itself from suppliers' websites. A supplier is read monthly
-    // (method 'sync': its pages and categories), by pasted link ('link'), or not at all ('off').
+    // EEST-058: the Device Library fills itself from suppliers' websites. A supplier is read every 30
+    // days (method 'sync': its pages and categories) or not at all ('off').
     await client.query(`
       CREATE TABLE IF NOT EXISTS device_suppliers (
         id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
         name TEXT NOT NULL UNIQUE,
         website TEXT,
-        method TEXT NOT NULL DEFAULT 'link',
+        method TEXT NOT NULL DEFAULT 'off',
         reader TEXT NOT NULL DEFAULT 'generic',
         pages TEXT[] NOT NULL DEFAULT '{}',
         categories TEXT[] NOT NULL DEFAULT '{}',
@@ -1454,7 +1454,14 @@ export async function initDB() {
       "admin_fields TEXT[] NOT NULL DEFAULT '{}'"]) {
       await client.query(`ALTER TABLE devices ADD COLUMN IF NOT EXISTS ${col}`);
     }
+    await client.query(`ALTER TABLE device_suppliers ALTER COLUMN method SET DEFAULT 'off'`);
+    // A site built by JavaScript is rendered in headless Chromium.
+    await client.query(`ALTER TABLE device_suppliers ADD COLUMN IF NOT EXISTS needs_browser BOOLEAN NOT NULL DEFAULT FALSE`);
+    // Where a model's photo came from: its page, or its datasheet PDF.
+    await client.query(`ALTER TABLE supplier_products ADD COLUMN IF NOT EXISTS photo_source TEXT`);
+    await client.query(`ALTER TABLE devices ADD COLUMN IF NOT EXISTS photo_source TEXT`);
     await seedDeviceSuppliers(client);
+    await retirePasteALink(client);
 
     await backfillTeamNames(client);
     await backfillAssetDevices(client);
@@ -1470,7 +1477,28 @@ export default pool;
 // EEST-058: the suppliers the Device Library starts with. Added once each by name; an admin's later
 // changes (and deletions) are never undone. reader picks how a supplier's site is read
 // (server/src/lib/supplierSync.ts); categories say which parts of the pages to keep.
-const DEFAULT_SUPPLIERS: { name: string; website: string; method: "sync" | "link" | "off"; reader: string; pages: string[]; categories: string[] }[] = [
+type DefaultSupplier = { name: string; website: string; method: "sync" | "off"; reader: string; pages: string[]; categories: string[]; needsBrowser?: boolean };
+// Once "Paste a link" suppliers, now read monthly; and the suppliers added with them.
+const SWITCHED_TO_SYNC: DefaultSupplier[] = [
+  { name: "INEX Technologies", website: "https://inextechnologies.com", method: "sync", reader: "inex",
+    pages: ["https://inextechnologies.com/parking-access-and-security-alpr-cameras/", "https://inextechnologies.com/toll-road-cameras/",
+      "https://inextechnologies.com/specialized-cameras/", "https://inextechnologies.com/vehicle-analytics-engine/"],
+    categories: ["Parking and access control LPR cameras", "Toll road ALPR cameras", "Specialized cameras", "ALPR engine (processing units)"] },
+  { name: "BST Security", website: "https://en.bstsecurity.com", method: "sync", reader: "bst", needsBrowser: true,
+    pages: ["https://en.bstsecurity.com/products_1"], categories: ["AI analytics", "Standard IP cameras", "Thermal cameras", "VMS"] },
+  { name: "Janus Fire Systems", website: "https://www.janusfiresystems.com", method: "sync", reader: "janus",
+    pages: ["https://www.janusfiresystems.com/products"], categories: ["Fire suppression"] },
+];
+const ADDED_SUPPLIERS: DefaultSupplier[] = [
+  { name: "BioConnect", website: "https://bioconnect.com", method: "sync", reader: "bioconnect",
+    pages: ["https://bioconnect.com/products/biometric-readers", "https://bioconnect.com/supported-suprema-biometric-readers-bioconnect"],
+    categories: ["Arc readers", "Suprema readers", "EyeLock"] },
+  { name: "NASCENT Technology", website: "https://nascent.com", method: "sync", reader: "nascent", pages: ["https://nascent.com/products/"], categories: ["Products"] },
+  { name: "SDC Security", website: "https://www.sdcsecurity.com", method: "sync", reader: "sdc", pages: ["https://www.sdcsecurity.com/products/"],
+    categories: ["electric-strikes", "electromagnetic-locks", "electromagnetic-shear-locks", "delayed-egress-locks", "electrified-locksets",
+      "exit-devices-and-retrofit-elr-kits", "electric-bolt-locks", "power-controllers", "ip-based-controllers"] },
+];
+const DEFAULT_SUPPLIERS: DefaultSupplier[] = [
   { name: "Axis", website: "https://www.axis.com", method: "sync", reader: "axis", pages: ["https://www.axis.com/en-us/products"],
     categories: ["box-cameras", "bullet-cameras", "dome-cameras", "ptz-cameras", "panoramic-cameras", "thermal-cameras", "network-door-controllers", "network-readers", "video-intercoms", "video-recorders"] },
   { name: "HID", website: "https://www.hidglobal.com", method: "sync", reader: "generic",
@@ -1482,9 +1510,8 @@ const DEFAULT_SUPPLIERS: { name: string; website: string; method: "sync" | "link
   { name: "Rasilient", website: "https://rasilient.com", method: "sync", reader: "rasilient",
     pages: ["https://rasilient.com/solutions/servers-video-surveillance/", "https://rasilient.com/solutions/storage-forensic-grade-nfd-video-surveillance/"], categories: ["Servers", "Storage"] },
   { name: "GVision", website: "https://gvision-usa.com", method: "sync", reader: "generic", pages: ["https://gvision-usa.com/product-category/security-cctv-monitors/"], categories: ["Security CCTV Monitors"] },
-  { name: "INEX Technologies", website: "https://inextechnologies.com", method: "link", reader: "generic", pages: [], categories: [] },
-  { name: "BST Security", website: "https://en.bstsecurity.com", method: "link", reader: "generic", pages: [], categories: [] },
-  { name: "Janus Fire Systems", website: "https://janusfiresystems.com", method: "link", reader: "generic", pages: [], categories: [] },
+  ...SWITCHED_TO_SYNC,
+  ...ADDED_SUPPLIERS,
   { name: "EyeLock", website: "https://www.eyelock.com", method: "off", reader: "generic", pages: [], categories: [] },
 ];
 
@@ -1493,10 +1520,31 @@ async function seedDeviceSuppliers(client: import("pg").PoolClient) {
   if (claim.rowCount) return;
   for (const [i, s] of DEFAULT_SUPPLIERS.entries()) {
     await client.query(
-      `INSERT INTO device_suppliers (name, website, method, reader, pages, categories, sort_order) VALUES ($1,$2,$3,$4,$5,$6,$7) ON CONFLICT (name) DO NOTHING`,
-      [s.name, s.website, s.method, s.reader, s.pages, s.categories, i]
+      `INSERT INTO device_suppliers (name, website, method, reader, pages, categories, needs_browser, sort_order) VALUES ($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT (name) DO NOTHING`,
+      [s.name, s.website, s.method, s.reader, s.pages, s.categories, !!s.needsBrowser, i]
     );
   }
+}
+// "Paste a link" is gone: once, where any supplier still uses it, INEX, BST and Janus switch to the
+// monthly sync, BioConnect, NASCENT and SDC are added, and any other "Paste a link" supplier is Off.
+// Suppliers an admin set up otherwise are left as they are.
+async function retirePasteALink(client: import("pg").PoolClient) {
+  const pending = await client.query(`SELECT 1 FROM device_suppliers WHERE method = 'link' LIMIT 1`);
+  if (!pending.rowCount) return;
+  for (const s of SWITCHED_TO_SYNC) {
+    await client.query(
+      `UPDATE device_suppliers SET method = 'sync', website = $2, reader = $3, pages = $4, categories = $5, needs_browser = $6 WHERE name = $1`,
+      [s.name, s.website, s.reader, s.pages, s.categories, !!s.needsBrowser]
+    );
+  }
+  for (const s of ADDED_SUPPLIERS) {
+    await client.query(
+      `INSERT INTO device_suppliers (name, website, method, reader, pages, categories, needs_browser, sort_order)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,(SELECT coalesce(max(sort_order), 0) + 1 FROM device_suppliers)) ON CONFLICT (name) DO NOTHING`,
+      [s.name, s.website, s.method, s.reader, s.pages, s.categories, !!s.needsBrowser]
+    );
+  }
+  await client.query(`UPDATE device_suppliers SET method = 'off' WHERE method = 'link'`);
 }
 // People used to be recorded under their Microsoft display name ("Shanice Vernon") rather than their
 // team name ("Shanice"). Rewrites those to team names wherever the email is known, then carries each

@@ -1,0 +1,5 @@
+# EEST-058: Chromium (with the libraries it needs) for Device Library suppliers whose sites are built
+# by JavaScript ("needs a browser"). It starts only while such a supplier syncs; the server finds it
+# on the PATH (or at CHROMIUM_PATH).
+[phases.setup]
+nixPkgs = ["...", "chromium"]

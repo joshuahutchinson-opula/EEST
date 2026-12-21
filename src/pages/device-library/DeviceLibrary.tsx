@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
-import { Link2, Search, Store, Upload } from "lucide-react";
+import { Search, Store, Upload } from "lucide-react";
 import { API } from "../../api";
 import { EmptyState } from "../../components/EmptyState";
 import { G } from "../../lib/constants";
@@ -8,14 +8,14 @@ import { isTechRole, useAutoTutorial, useCurrency, useRole } from "../../lib/con
 import { DeviceImage } from "./DeviceImage";
 import { DeviceSpecModal } from "./DeviceSpecModal";
 import { CAT_COLOR_DS, TAG_STYLES } from "./shared";
-import { AddFromLinkModal, NewFromSuppliers, PossiblyDiscontinuedBadge, SuppliersPanel } from "./Suppliers";
+import { NewFromSuppliers, PossiblyDiscontinuedBadge, SuppliersPanel } from "./Suppliers";
 import type { CatalogDevice, DeviceTag, Page, SystemType, TutorialStep } from "../../types";
 import { SELECTION_CHANGED } from "../../components/GlobalSearch";
 import { themed } from "../../lib/contrast";
 
 export const DEVICE_LIBRARY_STEPS: TutorialStep[] = [
   { target: "dl-search", title: "Search & Filter", description: "Search by model, SKU, or tag, or narrow down by category and system (VSS, EAC, Intercom)." },
-  { target: "dl-import", title: "Bulk CSV Import", description: "Bring devices in as a CSV with Model, Manufacturer, Category, System, Price, SKU, and Image URL columns, or use Add from link to fill a device from its product page. Suppliers' monthly syncs list new models under New from suppliers." },
+  { target: "dl-import", title: "Bulk CSV Import", description: "Bring devices in as a CSV with Model, Manufacturer, Category, System, Price, SKU, and Image URL columns. Suppliers' monthly syncs list new models under New from suppliers." },
   { target: "dl-card", title: "Device Cards", description: "Click any device to see its full spec sheet." },
 ];
 
@@ -38,7 +38,6 @@ export function DeviceLibrary({ navigate: _navigate }: { navigate: (p: Page) => 
   // EEST-058 (admins): the library, models new on suppliers' sites, and the suppliers list.
   const [tab, setTab] = useState<"library" | "new" | "suppliers">("library");
   const [newCount, setNewCount] = useState<number | null>(null);
-  const [addingFromLink, setAddingFromLink] = useState(false);
 
   const fetchDevices = useCallback(async () => { setLoading(true); try { const data = await API.devices.list(); setDevices(data); } catch { setDevices([]); } finally { setLoading(false); } }, []);
   useEffect(() => { fetchDevices(); }, [fetchDevices]);
@@ -80,10 +79,8 @@ export function DeviceLibrary({ navigate: _navigate }: { navigate: (p: Page) => 
   return (
     <div className="px-3 md:px-5 py-4 md:py-6">
       {selectedDevice && <DeviceSpecModal device={selectedDevice} onClose={() => setSelectedDevice(null)} onChanged={onDeviceChanged} />}
-      {addingFromLink && <AddFromLinkModal onClose={() => setAddingFromLink(false)} onSaved={() => { setAddingFromLink(false); fetchDevices(); }} />}
       <div className="flex items-center justify-between mb-4 md:mb-6">
         <div><h1 className="text-ink font-extrabold text-2xl md:text-3xl tracking-tight">Device Library</h1><p className="text-muted text-body mt-0.5">{filtered.length} products</p></div>
-        {!tech && <button onClick={() => setAddingFromLink(true)} className="flex items-center gap-1.5 h-8 px-3 rounded-xl text-muted text-body font-bold hover:text-ink cursor-pointer" style={G.btn}><Link2 className="w-3.5 h-3.5" /> Add from link</button>}
       </div>
       {!tech && <div role="tablist" className="flex gap-1.5 mb-4 flex-wrap">
         {([["library", "Library"], ["new", `New from suppliers${newCount ? ` (${newCount})` : ""}`], ["suppliers", "Suppliers"]] as const).map(([id, label]) => (

@@ -10,6 +10,9 @@ export type ParsedProduct = {
   description?: string;
   partNumber?: string;
   imageUrl?: string;
+  // The first large picture in the page body: used instead of imageUrl when that turns out to be
+  // the supplier's logo (the same picture on most of its pages).
+  bodyImageUrl?: string;
   datasheetUrl?: string;
   sourceUrl: string;
   specs: Spec[];
@@ -128,6 +131,19 @@ export function dedupeSpecs(specs: Spec[]): Spec[] {
 }
 
 // A datasheet link: a PDF called or labelled a datasheet, else the first PDF naming the model.
+export const logoLike = (u?: string) => !u || /(^|[/_-])(fav(icon)?|logo|icon|site-?icon|placeholder)[^/]*$/i.test(u.split("?")[0]);
+// The first picture at least 200 px wide that isn't a logo or icon (lazy-loaded ones keep it in data-src).
+export function firstLargeImage(html: string): string | undefined {
+  for (const m of html.matchAll(/<img\b[^>]*>/gi)) {
+    const src = m[0].match(/\sdata-(?:lazy-|orig-)?src=["']([^"']+)["']/i)?.[1] || m[0].match(/\ssrc=["']([^"']+)["']/i)?.[1];
+    const w = Number(m[0].match(/\swidth=["']?(\d+)/i)?.[1] || 0);
+    const h = Number(m[0].match(/\sheight=["']?(\d+)/i)?.[1] || 0);
+    // A wide strip (a header logo or banner, e.g. 300×32) isn't a product photo.
+    if (h && w / h > 4) continue;
+    if (src && !src.startsWith("data:") && !logoLike(src) && w >= 200) return decode(src);
+  }
+  return undefined;
+}
 export function datasheetLink(html: string, base: string, model?: string): string | undefined {
   const pdfs = links(html, base).filter((l) => /\.pdf(\?|$)/i.test(l.url));
   const named = pdfs.find((l) => /data[\s_-]*sheet|spec[\s_-]*sheet/i.test(l.url + " " + l.text));
@@ -170,17 +186,9 @@ export function parseProductPage(html: string, url: string): ParsedProduct {
   const model = clean(product?.model && typeof product.model === "string" ? product.model : "") || partNumber || modelFromName(name) || name;
   const brand = clean(firstString(product?.brand) ?? product?.manufacturer?.name ?? "");
   // A site's logo or icon given as the page's picture is skipped for the first large picture in the page body.
-  const logoLike = (u?: string) => !u || /(^|[/_-])(fav(icon)?|logo|icon|site-?icon|placeholder)[^/]*$/i.test(u.split("?")[0]);
   const bodyImage = () => {
     // Themes often wrap a page's hero in <header>, so only scripts and styles are left out here.
-    const body = html.replace(/<(script|style|noscript)\b[\s\S]*?<\/\1>/gi, " ").replace(/<footer\b[\s\S]*$/i, " ");
-    for (const m of body.matchAll(/<img\b[^>]*>/gi)) {
-      // Lazy-loaded pictures keep the real link in data-src.
-      const src = m[0].match(/\sdata-(?:lazy-)?src=["']([^"']+)["']/i)?.[1] || m[0].match(/\ssrc=["']([^"']+)["']/i)?.[1];
-      const w = Number(m[0].match(/\swidth=["']?(\d+)/i)?.[1] || 0);
-      if (src && !src.startsWith("data:") && !logoLike(src) && w >= 200) return decode(src);
-    }
-    return undefined;
+    return firstLargeImage(html.replace(/<(script|style|noscript)\b[\s\S]*?<\/\1>/gi, " ").replace(/<footer\b[\s\S]*$/i, " "));
   };
   const metaImage = firstString(product?.image) || meta["og:image"] || meta["twitter:image"];
   const image = logoLike(metaImage) ? bodyImage() ?? (metaImage && !/fav(icon)?/i.test(metaImage) ? metaImage : undefined) : metaImage;
@@ -198,6 +206,7 @@ export function parseProductPage(html: string, url: string): ParsedProduct {
     description: (clean(product?.description) || meta["og:description"] || meta["description"] || "").slice(0, 600) || undefined,
     partNumber: partNumber || undefined,
     imageUrl: image ? absolute(image, url) ?? undefined : undefined,
+    bodyImageUrl: ((b) => (b ? absolute(b, url) ?? undefined : undefined))(bodyImage()),
     datasheetUrl: datasheetLink(main, url, model),
     sourceUrl: url,
     specs: dedupeSpecs(specs),

@@ -76,16 +76,22 @@ Frontend (build time):
 ## Device Library suppliers
 
 Admins see three tabs in the Device Library: **Library**, **New from suppliers** and
-**Suppliers**, plus an **Add from link** button. Techs see only the library, without prices.
+**Suppliers**. Techs see only the library, without prices.
 
 - **Suppliers**: each supplier has a name, website and method: *Monthly sync* (with the pages and
-  categories to read), *Paste a link* or *Off*. The defaults are seeded once, into an empty table.
-- **Monthly sync**: the server checks hourly and syncs a supplier a month after its last sync;
-  **Sync now** starts one at once. It reads each listing page, then each product page. It takes
-  the page's structured data (JSON-LD Product, Open Graph) first, then its spec table. It reads
-  politely: its user agent is `EEST-OperationsCenter-DeviceLibrary/1.0`; it obeys robots.txt;
-  it sends at most 1 request a second to each site; and it caches pages (`supplier_page_cache`).
+  categories to read) or *Off*. The defaults are seeded once, into an empty table.
+- **Monthly sync**: the server checks hourly and syncs a supplier when its last sync was more than
+  30 days ago; the Suppliers list shows each one's next due date. **Sync now** starts one at once.
+  It reads each listing page, then each product page. It takes the page's structured data
+  (JSON-LD Product, Open Graph) first, then its spec table; some suppliers have their own reader.
+  It reads politely: its user agent is `EEST-OperationsCenter-DeviceLibrary/1.0`; it obeys
+  robots.txt (including a `Crawl-delay`); it sends at most 1 request a second to each site; and
+  it caches pages (`supplier_page_cache`).
   A site behind a bot check (e.g. Cloudflare's "Just a moment…") is reported, not bypassed.
+- **Needs a browser**: a supplier whose site is built by JavaScript (e.g. BST Security) is read
+  with headless Chromium (`playwright-core`). Chromium starts only while such a supplier syncs and
+  closes after. On Railway it comes from `server/nixpacks.toml`; elsewhere set `CHROMIUM_PATH`
+  (or have `chromium` / `google-chrome` on the PATH).
 - New models wait in **New from suppliers** (Add, Add all, Ignore); nothing joins the library
   without an admin. Models already in the library (same maker + model, or SKU) get their photo,
   specs and links updated, with a change note. A sync never changes a price or a field an admin
@@ -94,7 +100,10 @@ Admins see three tabs in the Device Library: **Library**, **New from suppliers**
   discontinued*. An admin confirms it (sets Discontinued) or clears it from the device's card.
   Nothing is deleted.
 - Photos are copied into `UPLOAD_DIR/device-library/` (resized to fit 800×800, WebP); the source
-  link is kept. Datasheets stay as links.
+  link is kept. Datasheets stay as links. A model with no photo but a datasheet PDF gets the
+  largest picture on the PDF's first two pages that is at least 300 px wide (pictures repeated on
+  both pages, such as logos, are skipped), marked *Photo from the datasheet*. Photos never come
+  from other websites.
 - If a site fails or changes layout, the sync logs it (`[eest-058]`), the Suppliers list shows
   *Last sync failed: <reason>*, and the library is left as it was.
 

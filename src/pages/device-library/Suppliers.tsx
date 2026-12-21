@@ -1,18 +1,18 @@
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { motion } from "motion/react";
-import { ExternalLink, Link2, Loader2, Pencil, Plus, RefreshCw, X } from "lucide-react";
+import { ExternalLink, Loader2, Pencil, Plus, RefreshCw, X } from "lucide-react";
 import { API, ApiError, fileHref } from "../../api";
 import { G } from "../../lib/constants";
 import { CAT_COLOR_DS } from "./shared";
-import type { CatalogDevice, DeviceSupplier, SupplierDraft, SupplierMethod, SupplierProduct, SystemType } from "../../types";
+import type { DeviceSupplier, SupplierMethod, SupplierProduct } from "../../types";
 
 // EEST-058: the Device Library's suppliers (admins only): the Suppliers list with Sync now,
-// "New from suppliers" (Add, Add all, Ignore) and Add from link.
+// "New from suppliers" (Add, Add all, Ignore). Suppliers are Monthly sync or Off.
 
 const errText = (e: unknown, fallback: string) => (e instanceof ApiError ? (e.body as { error?: string } | null)?.error : null) || fallback;
 export const shortDate = (d: string | null | undefined) => (d ? new Date(d).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }) : "");
-const METHOD_LABEL: Record<SupplierMethod, string> = { sync: "Monthly sync", link: "Paste a link", off: "Off" };
+const METHOD_LABEL: Record<SupplierMethod, string> = { sync: "Monthly sync", off: "Off" };
 const RED = "var(--color-c-red-400)";
 const AMBER = "var(--color-c-amber-400)";
 const GREEN = "var(--color-c-emerald-400)";
@@ -48,13 +48,13 @@ const inputCls = "w-full h-9 rounded-xl px-3 text-[14px] text-fg focus:outline-n
 
 // ---------- Suppliers list ----------
 function syncStatus(s: DeviceSupplier): { text: string; color?: string } {
-  if (s.method === "link") return { text: "Paste a product link with Add from link" };
   if (s.method === "off") return { text: "Off" };
   if (s.syncing) return { text: "Syncing…", color: BLUE };
-  if (!s.lastSyncAt) return { text: "Not synced yet" };
-  if (s.lastSyncOk === false) return { text: `Last sync failed: ${s.lastSyncError || "unknown reason"}`, color: RED };
+  const next = s.nextSyncAt ? ` · Next sync ${shortDate(s.nextSyncAt)}` : "";
+  if (!s.lastSyncAt) return { text: `Not synced yet${next}` };
+  if (s.lastSyncOk === false) return { text: `Last sync failed: ${s.lastSyncError || "unknown reason"}${next}`, color: RED };
   const m = s.lastSyncSummary;
-  return { text: `Last synced ${shortDate(s.lastSyncAt)}${m ? ` · ${m.found ?? 0} models, ${m.photos ?? 0} photos` : ""}`, color: GREEN };
+  return { text: `Last synced ${shortDate(s.lastSyncAt)}${m ? ` · ${m.found ?? 0} models, ${m.photos ?? 0} photos` : ""}${next}`, color: GREEN };
 }
 
 export function SuppliersPanel({ onChanged }: { onChanged: () => void }) {
@@ -113,14 +113,15 @@ export function SuppliersPanel({ onChanged }: { onChanged: () => void }) {
 function SupplierForm({ supplier, readers, onClose, onSaved }: { supplier: DeviceSupplier | null; readers: string[]; onClose: () => void; onSaved: () => void }) {
   const [name, setName] = useState(supplier?.name ?? "");
   const [website, setWebsite] = useState(supplier?.website ?? "");
-  const [method, setMethod] = useState<SupplierMethod>(supplier?.method ?? "link");
+  const [method, setMethod] = useState<SupplierMethod>(supplier?.method ?? "sync");
+  const [needsBrowser, setNeedsBrowser] = useState(supplier?.needsBrowser ?? false);
   const [reader, setReader] = useState(supplier?.reader ?? "generic");
   const [pages, setPages] = useState((supplier?.pages ?? []).join("\n"));
   const [categories, setCategories] = useState((supplier?.categories ?? []).join("\n"));
   const [saving, setSaving] = useState(false);
   const save = async () => {
     setSaving(true);
-    const data = { name, website, method, reader, pages: pages.split("\n").map((p) => p.trim()).filter(Boolean), categories: categories.split("\n").map((c) => c.trim()).filter(Boolean) };
+    const data = { name, website, method, reader, needsBrowser, pages: pages.split("\n").map((p) => p.trim()).filter(Boolean), categories: categories.split("\n").map((c) => c.trim()).filter(Boolean) };
     try {
       if (supplier) await API.deviceSuppliers.update(supplier.id, data); else await API.deviceSuppliers.create(data);
       toast.success("Supplier saved"); onSaved();
@@ -143,6 +144,10 @@ function SupplierForm({ supplier, readers, onClose, onSaved }: { supplier: Devic
             {readers.map((r) => <option key={r} value={r}>{r === "generic" ? "Product pages (any site)" : r}</option>)}
           </select>
         </Field>
+        <label className="flex items-center gap-2 mb-3 text-fg text-body cursor-pointer">
+          <input type="checkbox" checked={needsBrowser} onChange={(e) => setNeedsBrowser(e.target.checked)} className="w-4 h-4" />
+          Needs a browser (the site is built by JavaScript)
+        </label>
       </>}
       <div className="flex justify-end gap-2 mt-2">
         <button onClick={onClose} className="h-9 px-4 rounded-xl text-muted text-body font-bold hover:text-ink cursor-pointer min-h-[44px]" style={G.btn}>Cancel</button>
@@ -228,6 +233,7 @@ function ProductDetail({ p, busy, onAdd, onIgnore, onClose }: { p: SupplierProdu
           {p.possiblyDiscontinued && <div className="mt-1"><PossiblyDiscontinuedBadge /></div>}
           {p.description && <p className="text-fg text-body mt-2">{p.description}</p>}
           <SourceLinks sourceUrl={p.sourceUrl} datasheetUrl={p.datasheetUrl} />
+          {p.imageUrl && p.photoSource === "datasheet" && <p className="text-muted text-meta mt-1">Photo from the datasheet</p>}
           <SpecList specs={p.specs} />
         </div>
       </div>
@@ -259,80 +265,5 @@ export function SpecList({ specs }: { specs?: { label: string; value: string }[]
         </div>
       ))}
     </dl>
-  );
-}
-
-// ---------- Add from link ----------
-const CATEGORIES: { id: CatalogDevice["category"]; label: string }[] = [
-  { id: "camera", label: "Camera" }, { id: "access-control", label: "Access control" }, { id: "nvr", label: "NVR" }, { id: "server", label: "Server" }, { id: "storage", label: "Storage" },
-  { id: "monitor", label: "Monitor" }, { id: "analytics", label: "VMS" }, { id: "intercom", label: "Intercom" }, { id: "switch", label: "Switch" }, { id: "other", label: "Other" },
-];
-const DRAFT_FIELDS: { key: keyof CatalogDevice; label: string }[] = [
-  { key: "resolution", label: "Resolution" }, { key: "sensor", label: "Sensor" }, { key: "lens", label: "Lens" }, { key: "frameRate", label: "Frame rate" },
-  { key: "fov", label: "Field of view" }, { key: "nightVision", label: "Night vision" }, { key: "weatherRating", label: "Weather rating" }, { key: "powerInput", label: "Power" },
-  { key: "storage", label: "Storage" }, { key: "channels", label: "Channels" }, { key: "readers", label: "Readers" }, { key: "authentication", label: "Authentication" },
-  { key: "compression", label: "Compression" }, { key: "operatingTemp", label: "Operating temp" },
-];
-
-export function AddFromLinkModal({ onClose, onSaved }: { onClose: () => void; onSaved: () => void }) {
-  const [url, setUrl] = useState("");
-  const [reading, setReading] = useState(false);
-  const [draft, setDraft] = useState<SupplierDraft | null>(null);
-  const [saving, setSaving] = useState(false);
-  const set = (k: string, v: unknown) => setDraft((d) => (d ? { ...d, [k]: v } : d));
-  const read = async () => {
-    setReading(true);
-    try { setDraft(await API.deviceSuppliers.fromLink(url.trim())); } catch (e) { toast.error(errText(e, "That page couldn't be read")); } finally { setReading(false); }
-  };
-  const save = async () => {
-    if (!draft) return;
-    setSaving(true);
-    try {
-      const fields = Object.fromEntries(DRAFT_FIELDS.map((f) => [f.key, (draft[f.key] as string | undefined)?.trim() || undefined]));
-      await API.devices.create({
-        model: draft.model, manufacturer: draft.manufacturer, category: draft.category, system: draft.system, sku: draft.sku || undefined, description: draft.description,
-        specs: draft.specs, datasheetUrl: draft.datasheetUrl || undefined, sourceUrl: draft.sourceUrl, sourceImageUrl: draft.sourceImageUrl ?? undefined,
-        sourceSupplierId: draft.supplierId ?? undefined, imageUrl: draft.photo ?? draft.sourceImageUrl ?? undefined, ...fields,
-      });
-      toast.success(`${draft.model} added to the library`); onSaved();
-    } catch (e) { toast.error(errText(e, "Couldn't save the device")); } finally { setSaving(false); }
-  };
-  return (
-    <Modal title="Add from link" onClose={onClose} wide>
-      <div className="flex gap-2 mb-4">
-        <input value={url} onChange={(e) => setUrl(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && url.trim()) read(); }} placeholder="Paste a product page's link" aria-label="Product page link" className={inputCls} style={G.input} />
-        <button onClick={read} disabled={reading || !url.trim()} className="flex items-center gap-1.5 h-9 px-4 rounded-xl text-on-solid text-body font-extrabold cursor-pointer disabled:opacity-60 whitespace-nowrap" style={{ background: "var(--color-solid-blue)" }}>{reading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Link2 className="w-3.5 h-3.5" />} {reading ? "Reading…" : "Fill form"}</button>
-      </div>
-      {draft && <>
-        <div className="flex flex-col md:flex-row gap-4">
-          <div className="md:w-48 flex-shrink-0 rounded-2xl flex items-center justify-center" style={{ background: PHOTO_BG, minHeight: 160 }}>
-            {draft.photoUrl ? <img src={fileHref(draft.photoUrl)} alt={draft.model} className="max-h-52 object-contain p-3" /> : <span className="text-meta font-bold" style={{ color: PHOTO_TEXT }}>No photo</span>}
-          </div>
-          <div className="flex-1 grid grid-cols-1 md:grid-cols-2 gap-x-3">
-            <Field label="Model"><input value={draft.model ?? ""} onChange={(e) => set("model", e.target.value)} className={inputCls} style={G.input} /></Field>
-            <Field label="Manufacturer"><input value={draft.manufacturer ?? ""} onChange={(e) => set("manufacturer", e.target.value)} className={inputCls} style={G.input} /></Field>
-            <Field label="Category">
-              <select value={draft.category} onChange={(e) => set("category", e.target.value)} className={inputCls} style={selectStyle}>{CATEGORIES.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}</select>
-            </Field>
-            <Field label="System">
-              <select value={draft.system} onChange={(e) => set("system", e.target.value as SystemType)} className={inputCls} style={selectStyle}>{["VSS", "EAC", "Intercom"].map((s) => <option key={s} value={s}>{s}</option>)}</select>
-            </Field>
-            <Field label="SKU / part number"><input value={draft.sku ?? ""} onChange={(e) => set("sku", e.target.value)} className={inputCls} style={G.input} /></Field>
-            <Field label="Datasheet link"><input value={draft.datasheetUrl ?? ""} onChange={(e) => set("datasheetUrl", e.target.value)} className={inputCls} style={G.input} /></Field>
-          </div>
-        </div>
-        <Field label="Description"><textarea value={draft.description ?? ""} onChange={(e) => set("description", e.target.value)} rows={3} className="w-full rounded-xl px-3 py-2 text-[14px] text-fg focus:outline-none" style={G.input} /></Field>
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-x-3">
-          {DRAFT_FIELDS.map((f) => <Field key={f.key} label={f.label}><input value={(draft[f.key] as string | undefined) ?? ""} onChange={(e) => set(f.key, e.target.value)} className={inputCls} style={G.input} /></Field>)}
-        </div>
-        <p className="text-muted text-meta">From {draft.supplierName ?? new URL(draft.sourceUrl ?? url).hostname} · {draft.specs?.length ?? 0} specs read from the page{draft.photo ? " · photo copied" : ""}.</p>
-        <SourceLinks sourceUrl={draft.sourceUrl} datasheetUrl={draft.datasheetUrl || null} />
-        <SpecList specs={draft.specs} />
-        <div className="flex justify-end gap-2 mt-4">
-          <button onClick={onClose} className="h-9 px-4 rounded-xl text-muted text-body font-bold hover:text-ink cursor-pointer min-h-[44px]" style={G.btn}>Cancel</button>
-          <button onClick={save} disabled={saving || !draft.model?.trim()} className="h-9 px-4 rounded-xl text-on-solid text-body font-extrabold cursor-pointer disabled:opacity-60 min-h-[44px]" style={{ background: "var(--color-solid-blue)" }}>{saving ? "Saving…" : "Save to library"}</button>
-        </div>
-      </>}
-    </Modal>
   );
 }

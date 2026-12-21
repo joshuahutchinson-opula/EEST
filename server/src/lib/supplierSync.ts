@@ -4,11 +4,12 @@ import crypto from "crypto";
 import sharp from "sharp";
 import pool from "../db";
 import { UPLOAD_ROOT } from "./uploads";
-import { readFile, readPage, SiteError } from "./supplierFetch";
+import { holdBrowser, readFile, readPage, remember, remembered, SiteError } from "./supplierFetch";
 import {
-  absolute, clean, columnsFromSpecs, dedupeSpecs, libraryCategory, links, mainPart, modelKey, parseProductPage, systemFor, textOf,
-  type ParsedProduct, type Spec, SPEC_COLUMNS,
+  absolute, clean, columnsFromSpecs, decode, dedupeSpecs, firstLargeImage, jsonLd, libraryCategory, links, logoLike, mainPart, metaTags, modelKey,
+  parseProductPage, systemFor, textOf, type ParsedProduct, type Spec, SPEC_COLUMNS,
 } from "./supplierParse";
+import { largestPicture } from "./datasheetPhoto";
 
 // EEST-058: the monthly supplier sync. Each supplier's reader collects the products on its site;
 // only when that worked does anything change here: new models wait on the "New from suppliers"
@@ -17,12 +18,13 @@ import {
 // end of sale, are flagged "Possibly discontinued" for an admin to confirm. Nothing is deleted.
 
 export type Supplier = {
-  id: string; name: string; website: string | null; method: string; reader: string; pages: string[]; categories: string[];
+  id: string; name: string; website: string | null; method: string; reader: string; pages: string[]; categories: string[]; needs_browser?: boolean;
 };
 type Collected = { products: ParsedProduct[]; pagesRead: number; pageErrors: string[] };
 
 const LOG = "[eest-058]";
-const PRODUCT_REUSE_HOURS = 6 * 24;   // a product page read this week isn't asked for again
+const PRODUCT_REUSE_HOURS = 6 * 24;   // a product page read in the last 6 days isn't asked for again
+export const SYNC_EVERY_DAYS = 30;
 const MAX_PRODUCTS = 1500;
 
 // ---------- Readers ----------
@@ -193,7 +195,9 @@ export function rasilientTables(html: string, url: string): ParsedProduct[] {
 
 // Any other site: its listing pages (and their next pages) link product pages, which are read
 // with the generic product reader.
-async function readGeneric(s: Supplier): Promise<Collected> {
+// parsePage: how a product page is read (a supplier's own reader); kind keeps its results apart in the cache.
+// wholePage: take listing links from the whole page, menu included (some sites list their products only there).
+async function readGeneric(s: Supplier, parsePage: (html: string, url: string) => ParsedProduct | null = parseProductPage, kind = "page", wholePage = false): Promise<Collected> {
   const out: Collected = { products: [], pagesRead: 0, pageErrors: [] };
   const productUrls = new Set<string>();
   const seen = new Set<string>();
@@ -206,53 +210,419 @@ async function readGeneric(s: Supplier): Promise<Collected> {
       if (seen.has(url)) continue;
       seen.add(url);
       const page: { result: { products: string[]; listings: string[]; next: string | null } } = await readPage(url, (html, finalUrl) => {
-        const all = links(mainPart(html), finalUrl);
+        const isProduct = (u: string) => /\/products?\/[^/]+\/?$/i.test(new URL(u).pathname) && !/categor/i.test(new URL(u).pathname);
+        const all = links(wholePage ? html : mainPart(html), finalUrl);
         const here = new URL(finalUrl).pathname.replace(/\/+$/, "");
-        const products = all.map((l) => l.url.replace(/[?#].*$/, "")).filter((u) => sameSite(u, start) && /\/products?\/[^/]+\/?$/i.test(new URL(u).pathname)
-          && !/categor/i.test(new URL(u).pathname) && new URL(u).pathname.replace(/\/+$/, "") !== here);
-        const listings = all.map((l) => l.url.replace(/[?#].*$/, "")).filter((u) => sameSite(u, start) && new URL(u).pathname.startsWith(startPath) && new URL(u).pathname.replace(/\/+$/, "") !== here);
+        const products = all.map((l) => l.url.replace(/[?#].*$/, "")).filter((u) => sameSite(u, start) && isProduct(u) && new URL(u).pathname.replace(/\/+$/, "") !== here);
+        // Listings under the start page: sub-categories and series, not the product pages themselves.
+        const listings = all.map((l) => l.url.replace(/[?#].*$/, "")).filter((u) => sameSite(u, start) && new URL(u).pathname.startsWith(startPath)
+          && new URL(u).pathname.replace(/\/+$/, "") !== here && !(isProduct(u) && new URL(u).pathname.replace(/\/+$/, "") !== startPath.replace(/\/+$/, "")));
         const nextLink = html.match(/<link[^>]+rel=["']next["'][^>]*href=["']([^"']+)["']/i)?.[1] || html.match(/<a[^>]+rel=["']next["'][^>]*href=["']([^"']+)["']/i)?.[1]
           || all.find((l) => /^(next|›|»|next page)$/i.test(l.text) && sameSite(l.url, start))?.url;
         return { products: [...new Set(products)], listings: [...new Set(listings)], next: nextLink ? absolute(nextLink, finalUrl) : null };
-      });
+      }, { kind: wholePage ? "listing-all" : "listing" });
       out.pagesRead++;
       page.result.products.forEach((u) => productUrls.add(u));
       if (page.result.next && !seen.has(page.result.next)) queue.unshift({ url: page.result.next, depth });
       if (depth < 3) for (const l of page.result.listings) if (!seen.has(l)) queue.push({ url: l, depth: depth + 1 });
     }
   }
-  for (const url of [...productUrls].slice(0, MAX_PRODUCTS)) {
+  for (const url of [...new Set([...productUrls].map((u) => u.replace(/\/+$/, "/")))].slice(0, MAX_PRODUCTS)) {
     await tryProduct(url, out, async () => {
-      const page = await readPage(url, (html, finalUrl) => parseProductPage(html, finalUrl), { reuseHours: PRODUCT_REUSE_HOURS });
+      const page = await readPage(url, (html, finalUrl) => parsePage(html, finalUrl), { reuseHours: PRODUCT_REUSE_HOURS, kind });
       out.pagesRead++;
-      return { ...page.result, manufacturer: page.result.manufacturer || s.name };
+      return page.result ? { ...page.result, manufacturer: page.result.manufacturer || s.name } : null;
     });
   }
   return out;
 }
 
-const READERS: Record<string, (s: Supplier) => Promise<Collected>> = { axis: readAxis, salto: readSalto, rasilient: readRasilient, generic: readGeneric };
+// NASCENT: product pages under /products/; the name is the first part of the page title
+// ("SYNAPSE™ AGS | Automated Gate System | NASCENT Technology"); the headline features are specs.
+// Its products page shows two products; the full list is in the site menu.
+const readNascent = (s: Supplier) => readGeneric(s, nascentPage, "nascent", true);
+export function nascentPage(html: string, url: string): ParsedProduct {
+  const p = parseProductPage(html, url);
+  const meta = metaTags(html);
+  const titled = clean((meta["og:title"] || "").split("|")[0]);
+  const name = titled || p.name;
+  const main = mainPart(html);
+  // Its pages state their key points as headings and short lists.
+  const points = [...main.matchAll(/<(h3|h4|li)\b[^>]*>([\s\S]*?)<\/\1>/gi)].map((m) => textOf(m[2])).filter((t) => t.length >= 4 && t.length <= 160);
+  const specs = p.specs.length ? p.specs : points.slice(0, 20).map((t) => ({ label: "Feature", value: t }));
+  // Its og:image is the site logo on every page; the product's picture is the first large one in the page.
+  // Some pictures point at its WP Engine mirror (nascent.wpengine.com, closed to robots); the same file is on nascent.com.
+  const photo = (firstLargeImage(main) || firstLargeImage(html))?.replace(/^https?:\/\/nascent\.wpengine\.com\//i, "https://nascent.com/");
+  return { ...p, model: name, name, manufacturer: "NASCENT", specs: dedupeSpecs(specs), imageUrl: photo ? absolute(photo, url) ?? p.imageUrl : p.imageUrl };
+}
+
+// INEX: category pages with several models each. A model is a page-builder row whose heading starts
+// with its code ("IZR600M – Radar-Equipped …"), with its own photo, description and datasheet PDF.
+// A processing unit's heading has no code; its datasheet's file name does (IZIDPUG-Technical-Datasheet…).
+async function readInex(s: Supplier): Promise<Collected> {
+  const out: Collected = { products: [], pagesRead: 0, pageErrors: [] };
+  for (const url of s.pages) {
+    try {
+      const page = await readPage(url, (html, finalUrl) => inexModels(html, finalUrl), { kind: "inex" });
+      out.pagesRead++;
+      out.products.push(...page.result);
+    } catch (err) {
+      if (!(err instanceof SiteError)) throw err;
+      out.pageErrors.push(`${url}: ${err.message}`);
+    }
+  }
+  return out;
+}
+const MODEL_CODE = /^(?:[Nn][Ee][Ww]!?\s*)?([A-Z]{2,}[A-Z0-9]*\d[A-Z0-9]*)\b/;
+export function inexModels(html: string, url: string): ParsedProduct[] {
+  const body = html.replace(/<(script|style|noscript|svg)\b[\s\S]*?<\/\1>/gi, " ").replace(/<footer\b[\s\S]*$/i, " ");
+  const category = textOf(body.match(/<h1\b[^>]*>([\s\S]*?)<\/h1>/i)?.[1] || "");
+  const rows = body.split(/<div class="et_pb_row\b/i).slice(1);
+  const out: ParsedProduct[] = [];
+  let current: (ParsedProduct & { pdfs: { url: string; text: string }[] }) | null = null;
+  const finish = () => {
+    if (!current) return;
+    const sheet = current.pdfs.find((l) => /datasheet/i.test(l.url + " " + l.text) && !/quick|guide|install/i.test(l.url + " " + l.text))
+      || current.pdfs.find((l) => !/quick|guide|install|brochure/i.test(l.url + " " + l.text)) || current.pdfs[0];
+    current.datasheetUrl = sheet?.url;
+    const { pdfs: _pdfs, ...p } = current;
+    out.push(p);
+    current = null;
+  };
+  const headingOf = (row: string) => [...row.matchAll(/<h([1-3])\b[^>]*>([\s\S]*?)<\/h\1>/gi)].map((m) => textOf(m[2]).replace(/\ufffd/g, "–")).find(Boolean) || "";
+  const pdfsOf = (row: string) => links(row, url).filter((l) => /\.pdf(\?|$)/i.test(l.url));
+  rows.forEach((row, i) => {
+    const heading = headingOf(row);
+    const pdfs = pdfsOf(row);
+    let code = heading.match(MODEL_CODE)?.[1];
+    if (!code && /appliance|processing unit|processor/i.test(heading)) {
+      // A processing unit's heading has no code; its datasheet (here or in the rows after) is named after it.
+      const following = rows.slice(i + 1, i + 4);
+      const end = following.findIndex((r) => headingOf(r));
+      const near = [...pdfs, ...following.slice(0, end < 0 ? undefined : end).flatMap(pdfsOf)];
+      code = near.map((l) => decodeURIComponent(l.url.split("/").pop() || "").match(/^([A-Z]{2,}[A-Z0-9]{2,})[-_](?:technical|datasheet)/i)?.[1]).find(Boolean)?.toUpperCase();
+    }
+    if (code && heading) {
+      finish();
+      // Several codes in one heading ("IZS2DFC/IZS3DFC") are one product line; the first names it.
+      const title = clean(heading.replace(/^new!?\s*/i, ""));
+      // Feature lines: paragraphs (split at small icons or line breaks), list items and the smaller headings.
+      const blocks = [...row.matchAll(/<(p|li|h[2-6])\b[^>]*>([\s\S]*?)<\/\1>/gi)].map((m) => m[2]);
+      const lines = blocks.flatMap((b) => b.split(/<br\s*\/?>|<img\b[^>]*>/i)).map((t) => textOf(t).replace(/\ufffd/g, "").trim())
+        .filter((t) => t.length >= 6 && t.length <= 200 && t !== heading.replace(/\ufffd/g, "").trim());
+      // A tagline in capitals ("UP TO 70 FT CAPTURE DISTANCE, ALPR AI SYSTEM ON BOARD") is highlights, not description.
+      const tagline = lines[0] && !/[a-z]/.test(lines[0]) ? lines.shift()! : "";
+      const specs: Spec[] = [];
+      const range = tagline.match(/UP TO (\d+)\s*(FT|M)\b[^,]*DISTANCE/i);
+      if (range) specs.push({ label: "Capture distance", value: `Up to ${range[1]} ${range[2].toLowerCase()}` });
+      if (tagline) specs.push({ label: "Highlights", value: tagline });
+      const description = lines.slice(0, 2).join(". ").replace(/\.\./g, ".").slice(0, 600) || undefined;
+      current = {
+        model: code, name: `INEX ${title}`, manufacturer: "INEX Technologies", category: category || undefined, description,
+        imageUrl: ((u) => (u ? absolute(u, url) ?? undefined : undefined))(firstLargeImage(row)),
+        sourceUrl: url, specs: dedupeSpecs([...specs, ...lines.slice(2).map((t) => ({ label: "Feature", value: t }))]), pdfs,
+      };
+      return;
+    }
+    // Rows after a model's heading row (its downloads) belong to it until the next model.
+    if (current) {
+      current.pdfs.push(...pdfs);
+      // Features some models show as captions under icons, in the next row.
+      // A caption can wrap onto two lines ("Speed up to<br>80 mph"); the icons and blocks separate captions.
+      const extra = row.replace(/^[^<]*>/, "").replace(/<br\s*\/?>/gi, " ").split(/<img\b[^>]*>|<\/?(?:p|div|li|h\d)\b[^>]*>/i).map((t) => textOf(t).replace(/\ufffd/g, "").trim())
+        .filter((t) => t.length >= 6 && t.length <= 200 && !/guide|datasheet|manual|brochure|download|\bview\b|\.pdf/i.test(t));
+      current.specs = dedupeSpecs([...(current.specs ?? []), ...extra.map((t) => ({ label: "Feature", value: t }))]);
+      if (!current.imageUrl) current.imageUrl = ((u) => (u ? absolute(u, url) ?? undefined : undefined))(firstLargeImage(row));
+    }
+  });
+  finish();
+  return out;
+}
+
+// Janus Fire Systems: one product per page under /products/. Its downloads are published in the
+// page as data (sheet number, description, file per language); the first datasheet is the link.
+const readJanus = (s: Supplier) => readGeneric(s, janusPage, "janus");
+export function janusPage(html: string, url: string): ParsedProduct {
+  const p = parseProductPage(html, url);
+  const meta = metaTags(html);
+  const name = clean((meta["og:title"] || p.name).replace(/^janus products\s*[–-]\s*/i, ""));
+  const model = name.replace(/\s+(fire\s+)?suppression\s+systems?$/i, "").trim() || name;
+  const specs: Spec[] = [];
+  const main = mainPart(html);
+  for (const m of main.matchAll(/<li\b[^>]*>([\s\S]*?)<\/li>/gi)) {
+    // Not the "Skip to content" links for screen readers.
+    if (/^\s*<a\b[^>]*href=["']#/i.test(m[1])) continue;
+    const t = textOf(m[1]).replace(/^[•·\-\s]+/, "");
+    if (t.length >= 6 && t.length <= 200 && !/^skip to\b/i.test(t)) specs.push({ label: "Feature", value: t });
+  }
+  let datasheetUrl: string | undefined;
+  const sheets = new Set<string>();
+  const data = html.match(/const data = (\{[\s\S]*?\});\s*(?:\n|const|var|let|function|\$)/)?.[1];
+  if (data) {
+    try {
+      const groups = Object.values(JSON.parse(data)).flat() as any[];
+      for (const g of groups) for (const r of g?.records || []) {
+        const eng = (r.downloads || []).find((d: any) => d.lang === "ENG") || (r.downloads || [])[0];
+        // One entry per sheet: the same sheet is listed under several system groups.
+        if (!eng?.url || sheets.has(clean(r.sno))) continue;
+        sheets.add(clean(r.sno));
+        // A catalogue page lists a hundred sheets; the first 30 are kept, the rest are on the page.
+        if (sheets.size > 30) continue;
+        if (!datasheetUrl && /^DS/i.test(String(r.sno))) datasheetUrl = eng.url;
+        specs.push({ label: `Download ${clean(r.sno)}`, value: `${clean(g.title)}: ${clean(r.description)}` });
+      }
+    } catch { /* the page changed; the rest still stands */ }
+    if (sheets.size > 30) specs.push({ label: "More downloads", value: `${sheets.size - 30} more datasheets and manuals on the product page` });
+  }
+  return { ...p, model, name: `Janus ${name}`, manufacturer: "Janus Fire Systems", category: "Fire suppression", datasheetUrl: datasheetUrl || p.datasheetUrl, specs: dedupeSpecs(specs) };
+}
+
+// SDC Security: category pages list product series; each series page is one entry. Its JSON-LD has a
+// Product per family (45, 45F) with properties; its shipQUICK table lists the stocked model numbers.
+async function readSdc(s: Supplier): Promise<Collected> {
+  const out: Collected = { products: [], pagesRead: 0, pageErrors: [] };
+  const index = s.pages[0] || "https://www.sdcsecurity.com/products/";
+  const origin = new URL(index).origin;
+  const productLinks = (html: string, base: string) => [...new Set(links(mainPart(html), base).map((l) => l.url.replace(/[?#].*$/, "").replace(/\/?$/, "/"))
+    .filter((u) => sameSite(u, index) && /^\/products\/[^/]+\/$/.test(new URL(u).pathname)))];
+  const categories = new Set((await readPage(index, productLinks, { kind: "listing" })).result);
+  out.pagesRead++;
+  const series = new Map<string, string>();
+  for (const cat of s.categories) {
+    const catUrl = `${origin}/products/${cat.replace(/^\/|\/$/g, "")}/`;
+    try {
+      const page = await readPage(catUrl, productLinks, { kind: "listing" });
+      out.pagesRead++;
+      for (const u of page.result) if (!categories.has(u) && !series.has(u)) series.set(u, cat);
+    } catch (err) {
+      if (!(err instanceof SiteError)) throw err;
+      out.pageErrors.push(`${catUrl}: ${err.message}`);
+    }
+  }
+  for (const [url, cat] of [...series].slice(0, MAX_PRODUCTS)) {
+    await tryProduct(url, out, async () => {
+      const page = await readPage(url, (html, finalUrl) => sdcSeries(html, finalUrl, cat), { reuseHours: PRODUCT_REUSE_HOURS, kind: "sdc" });
+      out.pagesRead++;
+      return page.result;
+    });
+  }
+  return out;
+}
+export function sdcSeries(html: string, url: string, categorySlug: string): ParsedProduct | null {
+  const products = jsonLd(html).filter((o) => String(o?.["@type"]).toLowerCase() === "product");
+  if (!products.length) return null;
+  const meta = metaTags(html);
+  const h1 = textOf(html.match(/<h1\b[^>]*>([\s\S]*?)<\/h1>/i)?.[1] || "");
+  const series = clean(h1.split(/\s+-\s+/)[0]) || clean(products[0].name);
+  const specs: Spec[] = [];
+  for (const prod of products) {
+    for (const a of [].concat(prod.additionalProperty ?? []) as any[]) {
+      const label = clean(a?.name), value = clean(String(a?.value ?? ""));
+      if (label && value) specs.push({ label, value });
+    }
+  }
+  for (const prod of products) specs.push({ label: `Model ${clean(prod.mpn || prod.name)}`, value: clean(prod.description || "") || clean(prod.name) });
+  // The series' stocked variants (shipQUICK): model number and what it is.
+  for (const t of html.matchAll(/<table\b[\s\S]*?<\/table>/gi)) {
+    for (const r of t[0].matchAll(/<tr\b[\s\S]*?<\/tr>/gi)) {
+      const cells = [...r[0].matchAll(/<t[hd]\b[^>]*>([\s\S]*?)<\/t[hd]>/gi)].map((c) => textOf(c[1]));
+      if (cells.length >= 2 && /^[A-Z0-9][A-Z0-9-]{2,}$/i.test(cells[0]) && /\d/.test(cells[0])) specs.push({ label: `Variant ${cells[0]}`, value: cells[1] });
+    }
+  }
+  const about = textOf(html.match(/<h2\b[^>]*>\s*About[\s\S]*?<\/h2>([\s\S]*?)<h2\b/i)?.[1]?.replace(/<style\b[\s\S]*?<\/style>/gi, " ") || "");
+  const docs = links(html, url).filter((l) => /\.pdf(\?|$)/i.test(l.url));
+  const sheet = docs.find((l) => /\/DS-[^/]+\.pdf/i.test(l.url)) || docs.find((l) => /\/PS-[^/]+\.pdf/i.test(l.url));
+  return {
+    model: series, name: `SDC ${h1 || series}`, manufacturer: "SDC", category: clean(products[0].category) || categorySlug.replace(/-/g, " "),
+    description: (about || clean(products[0].description) || meta["og:description"] || "").slice(0, 600) || undefined,
+    imageUrl: ((u) => (u ? absolute(u, url) ?? undefined : undefined))(meta["og:image"] || (typeof products[0].image === "string" ? products[0].image : undefined)),
+    datasheetUrl: sheet?.url, sourceUrl: url, specs: dedupeSpecs(specs),
+  };
+}
+
+// BioConnect: its own readers (Arc Rex, Arc Vision, Arc Touch, and any EyeLock page it adds) are found
+// in its sitemap and on its readers page; the Suprema readers it sells are headings on one page, each
+// with its BioConnect model number ("Model: BC-BNA").
+async function readBioconnect(s: Supplier): Promise<Collected> {
+  const out: Collected = { products: [], pagesRead: 0, pageErrors: [] };
+  const origin = new URL(s.pages[0] || "https://bioconnect.com/").origin;
+  const isReaderPage = (u: string) => { try { const x = new URL(u); return sameSite(u, origin) && !x.pathname.startsWith("/blog") && /^\/(arc-[a-z0-9-]+|[a-z0-9-]*eyelock[a-z0-9-]*)\/?$/i.test(x.pathname); } catch { return false; } };
+  const pages = new Set<string>();
+  try {
+    const map = await readPage(`${origin}/sitemap.xml`, (xml) => [...xml.matchAll(/<loc>\s*([^<\s]+)\s*<\/loc>/gi)].map((m) => decode(m[1])), { kind: "sitemap" });
+    out.pagesRead++;
+    map.result.filter(isReaderPage).forEach((u) => pages.add(u.replace(/\/$/, "")));
+  } catch (err) {
+    if (!(err instanceof SiteError)) throw err;
+    out.pageErrors.push(`${origin}/sitemap.xml: ${err.message}`);
+  }
+  for (const start of s.pages) {
+    const page = await readPage(start, (html, finalUrl) => ({
+      links: links(html, finalUrl).map((l) => l.url.replace(/[?#].*$/, "")).filter(isReaderPage),
+      suprema: /suprema/i.test(finalUrl) ? supremaReaders(html, finalUrl) : [],
+    }), { kind: "bioconnect" });
+    out.pagesRead++;
+    page.result.links.forEach((u) => pages.add(u.replace(/\/$/, "")));
+    out.products.push(...page.result.suprema);
+  }
+  for (const url of [...pages].slice(0, MAX_PRODUCTS)) {
+    await tryProduct(url, out, async () => {
+      const page = await readPage(url, (html, finalUrl) => {
+        const p = parseProductPage(html, finalUrl);
+        const name = clean(textOf(html.match(/<h1\b[^>]*>([\s\S]*?)<\/h1>/i)?.[1] || "") || p.name.split(/\s[—|]\s/)[0]);
+        const eyelock = /eyelock/i.test(finalUrl + " " + name);
+        // Its pages state their features as headings.
+        const points = [...mainPart(html).matchAll(/<h2\b[^>]*>([\s\S]*?)<\/h2>/gi)].map((m) => textOf(m[1])).filter((t) => t.length >= 4 && t.length <= 120);
+        const brochure = links(html, finalUrl).find((l) => /\.pdf(\?|$)/i.test(l.url))?.url;
+        return {
+          ...p, model: name, name: eyelock ? name : `BioConnect ${name}`, manufacturer: eyelock ? "EyeLock" : "BioConnect", category: "Biometric readers",
+          datasheetUrl: p.datasheetUrl || brochure, specs: p.specs.length ? p.specs : dedupeSpecs(points.map((t) => ({ label: "Feature", value: t }))),
+        };
+      }, { reuseHours: PRODUCT_REUSE_HOURS, kind: "bioconnect-reader" });
+      out.pagesRead++;
+      return page.result;
+    });
+  }
+  return out;
+}
+export function supremaReaders(html: string, url: string): ParsedProduct[] {
+  const body = html.replace(/<(script|style|noscript|svg)\b[\s\S]*?<\/\1>/gi, " ");
+  const out: ParsedProduct[] = [];
+  const heads = [...body.matchAll(/<h([12])\b[^>]*>([\s\S]*?)<\/h\1>/gi)];
+  heads.forEach((h, i) => {
+    const end = i + 1 < heads.length ? heads[i + 1].index! : body.length;
+    const section = body.slice(h.index! + h[0].length, end);
+    const text = textOf(section);
+    const number = text.match(/\bModel:\s*(BC-[A-Z0-9-]+)/i)?.[1];
+    if (!number) return;
+    const name = textOf(h[2]);
+    // The credentials line ("Fingerprint + Card + PIN") comes just before the heading.
+    const before = textOf(body.slice(Math.max(0, h.index! - 600), h.index!).split(/<\/h[12]>/i).pop() || "");
+    const modes = before.match(/((?:Face|Fingerprint|Card|PIN|Mobile|QR)(?:\s*\+\s*(?:Face|Fingerprint|Card|PIN|Mobile|QR))+)\s*$/i)?.[1];
+    const description = clean(text.split(/\bModel:/i)[0]).replace(/\s*(?:Face|Fingerprint|Card|PIN)(?:\s*\+\s*\w+)*\s*$/i, "");
+    const specs: Spec[] = [{ label: "BioConnect model", value: number }];
+    if (modes) specs.push({ label: "Credentials", value: modes });
+    out.push({ model: name, name: `Suprema ${name}`, manufacturer: "Suprema", category: "Biometric readers", partNumber: number, description: description.slice(0, 600) || undefined, sourceUrl: url, specs });
+  });
+  return out;
+}
+
+// BST Security: its products are an app embedded in its Google Sites page, built by JavaScript, so
+// pages are rendered in headless Chromium. The start page's embedded app lists product families;
+// a family page lists models; a model page has its photo, description and a Download Datasheet button.
+// The app's families (?family=…) and the categories the Suppliers list shows for them.
+const BST_FAMILY: Record<string, string> = { "ai-analytics": "AI analytics", "standard-ip": "Standard IP cameras", thermal: "Thermal cameras", vms: "VMS" };
+async function readBst(s: Supplier): Promise<Collected> {
+  const out: Collected = { products: [], pagesRead: 0, pageErrors: [] };
+  const appLinks = (html: string, base: string) => links(html, base).map((l) => l.url.replace(/#.*$/, ""));
+  const families = new Set<string>();
+  for (const start of s.pages) {
+    const page = await readPage(start, (html, finalUrl, rendered) => {
+      // The products live in an embedded frame (another site of BST's); its family links are what's wanted.
+      const all = [{ url: finalUrl, html }, ...(rendered?.frames ?? [])].flatMap((f) => appLinks(f.html, f.url));
+      return all.filter((u) => /\/products\?family=/.test(u));
+    }, { kind: "bst-start", browser: {} });
+    out.pagesRead++;
+    page.result.forEach((u) => families.add(u));
+  }
+  const models = new Map<string, string>();
+  for (const fam of families) {
+    try {
+      const page = await readPage(fam, (html, finalUrl) => ({
+        family: BST_FAMILY[new URL(finalUrl).searchParams.get("family") || ""] || clean((new URL(finalUrl).searchParams.get("family") || "").replace(/-/g, " ")),
+        models: appLinks(html, finalUrl).filter((u) => /\/product\/[^/]+\/[^/?]+$/.test(new URL(u).pathname)),
+      }), { kind: "bst-family", browser: { waitFor: "a[href*='/product/']" } });
+      out.pagesRead++;
+      for (const u of page.result.models) if (!models.has(u)) models.set(u, page.result.family);
+    } catch (err) {
+      if (!(err instanceof SiteError)) throw err;
+      out.pageErrors.push(`${fam}: ${err.message}`);
+    }
+  }
+  for (const [url, family] of [...models].slice(0, MAX_PRODUCTS)) {
+    await tryProduct(url, out, async () => {
+      const page = await readPage(url, (html, finalUrl, rendered) => bstModel(html, finalUrl, family, rendered?.opened ?? []),
+        { reuseHours: PRODUCT_REUSE_HOURS, kind: "bst-model", browser: { waitFor: "h1.model-title", captureClick: "Download Datasheet" } });
+      out.pagesRead++;
+      // The family comes from the listing it was found in (a page read earlier may be reused).
+      return page.result ? { ...page.result, category: family || page.result.category } : null;
+    });
+  }
+  return out;
+}
+export function bstModel(html: string, url: string, family: string, opened: string[]): ParsedProduct | null {
+  // The model's own heading; the app's banner is an h1 too ("BSTsecurity Products").
+  const model = textOf(html.match(/<h1\b[^>]*class="[^"]*model-title[^"]*"[^>]*>([\s\S]*?)<\/h1>/i)?.[1] || "");
+  if (!model) return null;
+  const description = textOf(html.match(/<p\b[^>]*class="[^"]*description[^"]*"[^>]*>([\s\S]*?)<\/p>/i)?.[1] || "");
+  const img = html.match(/<img\b[^>]*class="[^"]*product-image[^"]*"[^>]*>/i)?.[0] || html.match(/<img\b[^>]*alt="[^"]*"[^>]*>/i)?.[0] || "";
+  const src = decode(img.match(/\ssrc="([^"]+)"/i)?.[1] || "");
+  return {
+    model, name: `BST ${model}`, manufacturer: "BST Security", category: family || undefined, description: description.slice(0, 600) || undefined,
+    imageUrl: src && !logoLike(src) ? absolute(src, url) ?? undefined : undefined,
+    datasheetUrl: opened.find((u) => /^https?:/.test(u)), sourceUrl: url, specs: specsFromText(description),
+  };
+}
+// A camera's key figures, when a page only gives them in a sentence ("8MP … 1/2.8\" CMOS … 40m IR").
+export function specsFromText(t: string): Spec[] {
+  const specs: Spec[] = [];
+  const add = (label: string, re: RegExp, fmt: (m: RegExpMatchArray) => string = (m) => m[0]) => { const m = t.match(re); if (m) specs.push({ label, value: clean(fmt(m)) }); };
+  add("Resolution", /\b(\d+(?:\.\d+)?)\s?MP\b/i, (m) => `${m[1]}MP`);
+  add("Image sensor", /\b1\/\d(?:\.\d+)?"?\s*(?:progressive scan\s+)?CMOS\b/i);
+  add("Lens", /\b\d+(?:\.\d+)?\s?[–-]\s?\d+(?:\.\d+)?\s?mm(?:\s+(?:motorized|varifocal|motorized varifocal)(?:\s+(?:zoom|lens))?)?|\b\d+(?:\.\d+)?\s?mm(?:\s+fixed)?\s+lens\b/i);
+  add("IR range", /\b(\d+)\s?m\s+(?:smart\s+)?IR\b|\bIR\s+(?:range\s+)?(?:of\s+|up to\s+)?(\d+)\s?m\b|\bsmart IR up to (\d+)\s?m\b/i, (m) => `${m[1] || m[2] || m[3]} m`);
+  add("Minimum illumination", /\b0\.\d+\s?Lux\b/i);
+  add("WDR", /\b(\d+)\s?dB\s+(?:true\s+)?WDR\b/i, (m) => `${m[1]} dB`);
+  add("Thermal resolution", /\b\d{3}\s?[x×]\s?\d{3}\b/);
+  add("Ingress protection", /\bIP6\d\b/);
+  add("Vandal resistance", /\bIK\d{2}\b/);
+  add("Edge storage", /microSD[^,.;]*?(?:up to\s+)?\d+\s?(?:GB|TB)/i);
+  return specs;
+}
+
+const READERS: Record<string, (s: Supplier) => Promise<Collected>> = {
+  axis: readAxis, salto: readSalto, rasilient: readRasilient, inex: readInex, bst: readBst, janus: readJanus, sdc: readSdc,
+  bioconnect: readBioconnect, nascent: readNascent, generic: (s) => readGeneric(s),
+};
 export const READER_NAMES = Object.keys(READERS);
 
 // ---------- Photos: copied into the app's own storage, resized ----------
 const PHOTO_DIR = path.join(UPLOAD_ROOT, "device-library");
-export async function storePhoto(sourceUrl: string | undefined): Promise<string | null> {
+// source: the photo's web address; or, with picture, where it was taken from (a datasheet).
+type RawPicture = { data: Buffer; width: number; height: number; channels: 1 | 3 | 4 };
+export async function storePhoto(sourceUrl: string | undefined, picture?: RawPicture): Promise<string | null> {
   if (!sourceUrl) return null;
-  const name = crypto.createHash("sha1").update(sourceUrl).digest("hex").slice(0, 24) + ".webp";
+  const name = crypto.createHash("sha1").update(picture ? `${sourceUrl}#datasheet` : sourceUrl).digest("hex").slice(0, 24) + ".webp";
   const file = path.join(PHOTO_DIR, name);
   if (fs.existsSync(file)) return `/uploads/device-library/${name}`;
-  const got = await readFile(sourceUrl);
-  if (!got) return null;
-  const data = await sharp(got.data, { limitInputPixels: 80_000_000 }).rotate()
-    .resize({ width: 800, height: 800, fit: "inside", withoutEnlargement: true })
+  let input: sharp.Sharp;
+  if (picture) input = sharp(picture.data, { raw: { width: picture.width, height: picture.height, channels: picture.channels }, limitInputPixels: 80_000_000 });
+  else {
+    const got = await readFile(sourceUrl);
+    if (!got) return null;
+    input = sharp(got.data, { limitInputPixels: 80_000_000 }).rotate();
+  }
+  const data = await input.resize({ width: 800, height: 800, fit: "inside", withoutEnlargement: true })
     .flatten({ background: "#ffffff" }).webp({ quality: 82 }).toBuffer();
   fs.mkdirSync(PHOTO_DIR, { recursive: true });
   fs.writeFileSync(file, data);
   return `/uploads/device-library/${name}`;
 }
 
+// A photo from the model's datasheet PDF (never from another website). A datasheet found to have
+// none isn't read again for 25 days.
+export async function photoFromDatasheet(datasheetUrl: string): Promise<string | null> {
+  const name = crypto.createHash("sha1").update(`${datasheetUrl}#datasheet`).digest("hex").slice(0, 24) + ".webp";
+  if (fs.existsSync(path.join(PHOTO_DIR, name))) return `/uploads/device-library/${name}`;
+  if (await remembered<null>("datasheet-photo", datasheetUrl, 25 * 24)) return null;
+  const pdf = await readFile(datasheetUrl, "pdf");
+  const picture = pdf && pdf.data.subarray(0, 5).toString("latin1") === "%PDF-" ? await largestPicture(pdf.data) : null;
+  if (!picture) { await remember("datasheet-photo", datasheetUrl, null); return null; }
+  return storePhoto(datasheetUrl, picture);
+}
+
 // ---------- Applying a sync ----------
-type Prepared = ParsedProduct & { key: string; libraryCategory: string; fields: Record<string, string>; photo: string | null };
+type Prepared = ParsedProduct & { key: string; libraryCategory: string; fields: Record<string, string>; photo: string | null; photoSource: "page" | "datasheet" | null; logoDropped?: boolean };
 
 const COLUMN_SQL: Record<string, string> = {
   resolution: "resolution", lens: "lens", sensor: "sensor", nightVision: "night_vision", weatherRating: "weather_rating", powerInput: "power_input",
@@ -272,6 +642,7 @@ function prepare(s: Supplier, p: ParsedProduct): Prepared {
     libraryCategory: libraryCategory(p.category, p.name),
     fields: columnsFromSpecs(p.specs) as Record<string, string>,
     photo: null,
+    photoSource: null,
   };
 }
 
@@ -286,7 +657,9 @@ async function updateDevice(db: import("pg").PoolClient, deviceId: string, s: Su
   const adminFields: string[] = row.source_supplier_id ? row.admin_fields || [] : [...new Set([...(row.admin_fields || []), ...filledColumns(row)])];
   const sets: string[] = [], values: unknown[] = [deviceId], changes: string[] = [];
   const set = (col: string, value: unknown) => { values.push(value); sets.push(`${col} = $${values.length}`); };
-  if (p.photo && row.image_url !== p.photo && !adminFields.includes("imageUrl")) { set("image_url", p.photo); set("source_image_url", p.imageUrl ?? null); changes.push("photo"); }
+  if (p.photo && row.image_url !== p.photo && !adminFields.includes("imageUrl")) {
+    set("image_url", p.photo); set("source_image_url", p.imageUrl ?? null); set("photo_source", p.photoSource); changes.push("photo");
+  }
   if (p.specs.length && !sameJson(row.specs, p.specs)) { set("specs", JSON.stringify(p.specs)); changes.push("specs"); }
   const specCols: string[] = [];
   for (const [field, value] of Object.entries(p.fields)) {
@@ -337,6 +710,8 @@ export async function runSupplierSync(supplierId: string): Promise<{ ok: boolean
   const s: Supplier | undefined = claim.rows[0];
   if (!s) return { ok: false, error: "A sync of this supplier is already running." };
   const started = new Date();
+  // A site built by JavaScript: Chromium runs only while this sync does.
+  const releaseBrowser = s.needs_browser ? holdBrowser() : null;
   const fail = async (message: string) => {
     console.error(`${LOG} ${s.name} sync failed: ${message}`);
     await pool.query(`UPDATE device_suppliers SET sync_started_at = NULL, last_sync_at = now(), last_sync_ok = FALSE, last_sync_error = $2 WHERE id = $1`, [s.id, message]);
@@ -362,16 +737,37 @@ export async function runSupplierSync(supplierId: string): Promise<{ ok: boolean
     const partCount = new Map<string, number>();
     for (const p of prepared.values()) if (p.partNumber) partCount.set(p.partNumber.toLowerCase(), (partCount.get(p.partNumber.toLowerCase()) ?? 0) + 1);
     for (const p of prepared.values()) if (p.partNumber && (partCount.get(p.partNumber.toLowerCase())! > 1 || !/\d/.test(p.partNumber))) p.partNumber = undefined;
-    // Photos first (network), then the library in one transaction.
-    let photos = 0, photoErrors = 0;
+    // The same "photo" on most of a supplier's pages is its logo: each page's own picture is used instead.
+    const imageUses = new Map<string, number>();
+    for (const p of prepared.values()) if (p.imageUrl) imageUses.set(p.imageUrl, (imageUses.get(p.imageUrl) ?? 0) + 1);
     for (const p of prepared.values()) {
-      try { p.photo = await storePhoto(p.imageUrl); if (p.photo) photos++; } catch (err) {
+      const uses = p.imageUrl ? imageUses.get(p.imageUrl)! : 0;
+      if (uses >= 3 && uses > prepared.size / 2) {
+        p.imageUrl = p.bodyImageUrl && p.bodyImageUrl !== p.imageUrl ? p.bodyImageUrl : undefined;
+        // A logo copied by an earlier sync is cleared too, unless a real photo replaces it below.
+        p.logoDropped = true;
+      }
+    }
+    // Photos first (network), then the library in one transaction.
+    let photos = 0, photoErrors = 0, datasheetPhotos = 0;
+    for (const p of prepared.values()) {
+      try { p.photo = await storePhoto(p.imageUrl); if (p.photo) { photos++; p.photoSource = "page"; } } catch (err) {
         photoErrors++;
         if (photoErrors <= 3) console.warn(`${LOG} ${s.name}: photo for ${p.model} not copied: ${err instanceof Error ? err.message : err}`);
       }
+      // No photo on the page: the largest picture in its datasheet, if it has one.
+      if (!p.photo && p.datasheetUrl) {
+        try {
+          p.photo = await photoFromDatasheet(p.datasheetUrl!);
+          if (p.photo) { photos++; datasheetPhotos++; p.photoSource = "datasheet"; p.imageUrl = p.datasheetUrl; }
+        } catch (err) {
+          photoErrors++;
+          if (photoErrors <= 3) console.warn(`${LOG} ${s.name}: datasheet photo for ${p.model} not taken: ${err instanceof Error ? err.message : err}`);
+        }
+      }
     }
     const db = await pool.connect();
-    const summary = { found: prepared.size, new: 0, updated: 0, photos, photoErrors, withSpecs: 0, possiblyDiscontinued: 0, pagesRead: got.pagesRead, pageErrors: got.pageErrors.length };
+    const summary = { found: prepared.size, new: 0, updated: 0, photos, datasheetPhotos, photoErrors, withSpecs: 0, possiblyDiscontinued: 0, pagesRead: got.pagesRead, pageErrors: got.pageErrors.length };
     try {
       await db.query("BEGIN");
       // A library device is linked to one model of this supplier, never several.
@@ -387,15 +783,17 @@ export async function runSupplierSync(supplierId: string): Promise<{ ok: boolean
           if (deviceId) { status = "linked"; taken.add(deviceId); }
         }
         const values = [s.id, p.key, p.model, p.name, p.manufacturer, p.libraryCategory, p.category ?? null, p.description ?? null, p.partNumber ?? null,
-          JSON.stringify(p.fields), JSON.stringify(p.specs), p.photo, p.imageUrl ?? null, p.datasheetUrl ?? null, p.sourceUrl, !!p.endOfSale, status, deviceId];
+          JSON.stringify(p.fields), JSON.stringify(p.specs), p.photo, p.imageUrl ?? null, p.datasheetUrl ?? null, p.sourceUrl, !!p.endOfSale, status, deviceId, p.photoSource, !!p.logoDropped];
         await db.query(
           `INSERT INTO supplier_products (supplier_id, model_key, model, name, manufacturer, category, supplier_category, description, part_number, fields, specs,
-             image_url, source_image_url, datasheet_url, source_url, end_of_sale, status, device_id, missing_syncs, last_seen_at)
-           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,0,now())
+             image_url, source_image_url, datasheet_url, source_url, end_of_sale, status, device_id, photo_source, missing_syncs, last_seen_at)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,0,now())
            ON CONFLICT (supplier_id, model_key) DO UPDATE SET model = EXCLUDED.model, name = EXCLUDED.name, manufacturer = EXCLUDED.manufacturer,
              category = EXCLUDED.category, supplier_category = EXCLUDED.supplier_category, description = EXCLUDED.description, part_number = EXCLUDED.part_number,
-             fields = EXCLUDED.fields, specs = EXCLUDED.specs, image_url = COALESCE(EXCLUDED.image_url, supplier_products.image_url),
-             source_image_url = EXCLUDED.source_image_url, datasheet_url = EXCLUDED.datasheet_url, source_url = EXCLUDED.source_url,
+             fields = EXCLUDED.fields, specs = EXCLUDED.specs,
+             image_url = CASE WHEN EXCLUDED.image_url IS NULL AND $20 THEN NULL ELSE COALESCE(EXCLUDED.image_url, supplier_products.image_url) END,
+             photo_source = CASE WHEN EXCLUDED.image_url IS NULL AND $20 THEN NULL WHEN EXCLUDED.image_url IS NULL THEN supplier_products.photo_source ELSE EXCLUDED.photo_source END,
+             source_image_url = CASE WHEN EXCLUDED.image_url IS NULL AND $20 THEN NULL WHEN EXCLUDED.image_url IS NULL THEN supplier_products.source_image_url ELSE EXCLUDED.source_image_url END, datasheet_url = EXCLUDED.datasheet_url, source_url = EXCLUDED.source_url,
              end_of_sale = EXCLUDED.end_of_sale, status = EXCLUDED.status, device_id = EXCLUDED.device_id, missing_syncs = 0, last_seen_at = now()`,
           values
         );
@@ -432,21 +830,23 @@ export async function runSupplierSync(supplierId: string): Promise<{ ok: boolean
     } finally {
       db.release();
     }
-    console.log(`${LOG} ${s.name}: ${summary.found} models (${summary.new} new, ${summary.updated} library devices updated), ${photos} photos, ${got.pagesRead} pages read`);
+    console.log(`${LOG} ${s.name}: ${summary.found} models (${summary.new} new, ${summary.updated} library devices updated), ${photos} photos (${datasheetPhotos} from datasheets), ${got.pagesRead} pages read`);
     return { ok: true, summary };
   } catch (err) {
     return await fail(err instanceof SiteError ? err.message : `Something went wrong reading the site (${err instanceof Error ? err.message : String(err)}).`);
+  } finally {
+    await releaseBrowser?.();
   }
 }
 
-// Each 'sync' supplier once a month (checked hourly), one after another.
+// Each 'sync' supplier every 30 days (checked hourly), one after another.
 let running = false;
 export async function runDueSupplierSyncs() {
   if (running) return;
   running = true;
   try {
     const due = (await pool.query(
-      `SELECT id FROM device_suppliers WHERE method = 'sync' AND (last_sync_at IS NULL OR last_sync_at < now() - interval '1 month') ORDER BY sort_order, name`
+      `SELECT id FROM device_suppliers WHERE method = 'sync' AND (last_sync_at IS NULL OR last_sync_at < now() - make_interval(days => ${SYNC_EVERY_DAYS})) ORDER BY sort_order, name`
     )).rows;
     for (const d of due) await runSupplierSync(d.id);
   } catch (err) {
@@ -458,41 +858,6 @@ export async function runDueSupplierSyncs() {
 export function startSupplierSyncs() {
   setTimeout(() => { void runDueSupplierSyncs(); }, 10 * 60 * 1000);
   setInterval(() => { void runDueSupplierSyncs(); }, 60 * 60 * 1000);
-}
-
-// ---------- Add from link ----------
-// What a product page says, as a draft for the Add form. A supplier's own reader is used when the
-// link is on its site (SALTO's page data, Axis's model code); anything else is read generically.
-export async function draftFromLink(url: string): Promise<any> {
-  let u: URL;
-  try { u = new URL(url.trim()); } catch { throw new SiteError("That isn't a web address. Paste the product page's link."); }
-  const suppliers: Supplier[] = (await pool.query(`SELECT * FROM device_suppliers`)).rows;
-  const supplier = suppliers.find((s) => s.website && sameSite(s.website, u.toString())) || null;
-  let p: ParsedProduct | null = null;
-  if (supplier?.reader === "salto") {
-    const data = await readPage(`${u.origin}/page-data${u.pathname.replace(/\/?$/, "/")}page-data.json`, (json) => ({ product: JSON.parse(json)?.result?.data?.product ?? null }));
-    if (data.result.product) p = saltoProduct(data.result.product, u.toString(), "", u.origin);
-  }
-  if (!p) {
-    const page = await readPage(u.toString(), (html, finalUrl) => {
-      if (supplier?.reader === "rasilient") return rasilientTables(html, finalUrl)[0] ?? parseProductPage(html, finalUrl);
-      return parseProductPage(html, finalUrl);
-    });
-    p = page.result;
-    if (supplier?.reader === "axis") {
-      const code = p.name.match(/^(AXIS\s+[A-Z0-9][A-Z0-9-]*)/i)?.[1];
-      if (code) p.model = code.toUpperCase().replace(/^AXIS/, "AXIS");
-    }
-  }
-  const manufacturer = p.manufacturer || supplier?.name || clean(u.hostname.replace(/^(www|en)\./, "").split(".")[0]);
-  let photo: string | null = null;
-  try { photo = await storePhoto(p.imageUrl); } catch (err) { console.warn(`${LOG} photo from ${u.hostname} not copied:`, err instanceof Error ? err.message : err); }
-  const category = libraryCategory(p.category, p.name, p.description);
-  return {
-    model: p.model, name: p.name, manufacturer, category, system: systemFor(category), description: p.description ?? "", sku: p.partNumber ?? "",
-    specs: p.specs, ...columnsFromSpecs(p.specs), datasheetUrl: p.datasheetUrl ?? "", sourceUrl: p.sourceUrl, sourceImageUrl: p.imageUrl ?? null,
-    photo, supplierId: supplier?.id ?? null, supplierName: supplier?.name ?? null, supplierCategory: p.category ?? null,
-  };
 }
 
 // Adds supplier_products rows to the library (the "Add" and "Add all" buttons).
@@ -514,12 +879,12 @@ export async function addSupplierProducts(ids: string[]): Promise<number> {
         const fields = r.fields || {};
         const skuTaken = r.part_number ? (await db.query(`SELECT 1 FROM devices WHERE lower(sku) = lower($1)`, [r.part_number])).rowCount : 0;
         const cols = ["model", "manufacturer", "category", "system", "description", "specs", "image_url", "source_image_url", "datasheet_url", "source_url",
-          "source_supplier_id", "source_updated_at", "supplier_change_note", "possibly_discontinued", "possibly_discontinued_reason", "sku"];
+          "source_supplier_id", "source_updated_at", "supplier_change_note", "possibly_discontinued", "possibly_discontinued_reason", "sku", "photo_source"];
         const flagged = r.end_of_sale || r.missing_syncs >= 2;
         const vals: unknown[] = [r.model, r.manufacturer || r.supplier_name, r.category || "other", systemFor(r.category || "other"), r.description, JSON.stringify(r.specs || []),
           r.image_url, r.source_image_url, r.datasheet_url, r.source_url, r.supplier_id, new Date(), `Added from ${r.supplier_name} on ${fmtDate(new Date())}.`,
           !!flagged, flagged ? (r.end_of_sale ? `Marked end of sale on ${r.supplier_name}'s site` : `Not on ${r.supplier_name}'s site for ${r.missing_syncs} syncs`) : null,
-          skuTaken ? null : r.part_number || null];
+          skuTaken ? null : r.part_number || null, r.image_url ? r.photo_source : null];
         for (const [field, value] of Object.entries(fields)) {
           const col = COLUMN_SQL[field];
           if (col && typeof value === "string" && value) { cols.push(col); vals.push(value); }
