@@ -4,7 +4,7 @@ import crypto from "crypto";
 import sharp from "sharp";
 import pool from "../db";
 import { UPLOAD_ROOT } from "./uploads";
-import { holdBrowser, readFile, readPage, remember, remembered, SiteError } from "./supplierFetch";
+import { addWork, checkRun, holdBrowser, newSyncRun, readFile, readPage, remember, remembered, SiteError, SyncStopped, syncRun, workDone, type SyncRun } from "./supplierFetch";
 import {
   absolute, clean, columnsFromSpecs, decode, dedupeSpecs, firstLargeImage, jsonLd, libraryCategory, links, logoLike, mainPart, metaTags, modelKey,
   parseProductPage, systemFor, textOf, type ParsedProduct, type Spec, SPEC_COLUMNS,
@@ -38,8 +38,12 @@ async function tryProduct(url: string, out: Collected, read: () => Promise<Parse
   } catch (err) {
     if (!(err instanceof SiteError)) throw err;
     out.pageErrors.push(`${url}: ${err.message}`);
+  } finally {
+    workDone();
   }
 }
+// The product pages a reader is about to read, counted for the progress ("Syncing · 87 of 152").
+function counted<T>(list: T[]): T[] { addWork(list.length); return list; }
 
 // Axis: category pages list series; series pages list models; a model page has a spec table.
 async function readAxis(s: Supplier): Promise<Collected> {
@@ -57,7 +61,7 @@ async function readAxis(s: Supplier): Promise<Collected> {
       series.result.filter((m) => !m.endsWith("-series")).forEach((m) => models.add(m));
     }
   }
-  for (const url of [...models].slice(0, MAX_PRODUCTS)) {
+  for (const url of counted([...models].slice(0, MAX_PRODUCTS))) {
     await tryProduct(url, out, async () => {
       const page = await readPage(url, (html, finalUrl) => {
         const p = parseProductPage(html, finalUrl);
@@ -85,8 +89,10 @@ async function readSalto(s: Supplier): Promise<Collected> {
   const seen = new Set<string>();
   const queue: { url: string; category: string; depth: number }[] = s.categories.map((c) => ({ url: `${origin}${catalogue}${c.replace(/^\/|\/$/g, "")}/`, category: c, depth: 0 }));
   const productUrls = new Map<string, string>();
+  addWork(queue.length);
   while (queue.length) {
     const { url, category, depth } = queue.shift()!;
+    workDone();
     if (seen.has(url)) continue;
     seen.add(url);
     const pathName = new URL(url).pathname;
@@ -108,7 +114,7 @@ async function readSalto(s: Supplier): Promise<Collected> {
     if (depth >= 2) continue;
     const page = await readPage(url, linksIn);
     out.pagesRead++;
-    for (const u of page.result) if (!seen.has(u)) queue.push({ url: u, category, depth: depth + 1 });
+    for (const u of page.result) if (!seen.has(u)) { queue.push({ url: u, category, depth: depth + 1 }); addWork(1); }
     if (out.products.length >= MAX_PRODUCTS) break;
   }
   return out;
@@ -151,9 +157,10 @@ function saltoProduct(p: any, url: string, categorySlug: string, origin: string)
 async function readRasilient(s: Supplier): Promise<Collected> {
   const out: Collected = { products: [], pagesRead: 0, pageErrors: [] };
   const byModel = new Map<string, ParsedProduct>();
-  for (const url of s.pages) {
+  for (const url of counted(s.pages)) {
     const page = await readPage(url, (html, finalUrl) => rasilientTables(html, finalUrl));
     out.pagesRead++;
+    workDone();
     for (const p of page.result) {
       const had = byModel.get(p.model);
       if (!had) { byModel.set(p.model, p); continue; }
@@ -227,7 +234,7 @@ async function readGeneric(s: Supplier, parsePage: (html: string, url: string) =
       if (depth < 3) for (const l of page.result.listings) if (!seen.has(l)) queue.push({ url: l, depth: depth + 1 });
     }
   }
-  for (const url of [...new Set([...productUrls].map((u) => u.replace(/\/+$/, "/")))].slice(0, MAX_PRODUCTS)) {
+  for (const url of counted([...new Set([...productUrls].map((u) => u.replace(/\/+$/, "/")))].slice(0, MAX_PRODUCTS))) {
     await tryProduct(url, out, async () => {
       const page = await readPage(url, (html, finalUrl) => parsePage(html, finalUrl), { reuseHours: PRODUCT_REUSE_HOURS, kind });
       out.pagesRead++;
@@ -261,7 +268,7 @@ export function nascentPage(html: string, url: string): ParsedProduct {
 // A processing unit's heading has no code; its datasheet's file name does (IZIDPUG-Technical-Datasheet…).
 async function readInex(s: Supplier): Promise<Collected> {
   const out: Collected = { products: [], pagesRead: 0, pageErrors: [] };
-  for (const url of s.pages) {
+  for (const url of counted(s.pages)) {
     try {
       const page = await readPage(url, (html, finalUrl) => inexModels(html, finalUrl), { kind: "inex" });
       out.pagesRead++;
@@ -269,6 +276,8 @@ async function readInex(s: Supplier): Promise<Collected> {
     } catch (err) {
       if (!(err instanceof SiteError)) throw err;
       out.pageErrors.push(`${url}: ${err.message}`);
+    } finally {
+      workDone();
     }
   }
   return out;
@@ -399,7 +408,7 @@ async function readSdc(s: Supplier): Promise<Collected> {
       out.pageErrors.push(`${catUrl}: ${err.message}`);
     }
   }
-  for (const [url, cat] of [...series].slice(0, MAX_PRODUCTS)) {
+  for (const [url, cat] of counted([...series].slice(0, MAX_PRODUCTS))) {
     await tryProduct(url, out, async () => {
       const page = await readPage(url, (html, finalUrl) => sdcSeries(html, finalUrl, cat), { reuseHours: PRODUCT_REUSE_HOURS, kind: "sdc" });
       out.pagesRead++;
@@ -465,7 +474,7 @@ async function readBioconnect(s: Supplier): Promise<Collected> {
     page.result.links.forEach((u) => pages.add(u.replace(/\/$/, "")));
     out.products.push(...page.result.suprema);
   }
-  for (const url of [...pages].slice(0, MAX_PRODUCTS)) {
+  for (const url of counted([...pages].slice(0, MAX_PRODUCTS))) {
     await tryProduct(url, out, async () => {
       const page = await readPage(url, (html, finalUrl) => {
         const p = parseProductPage(html, finalUrl);
@@ -539,7 +548,7 @@ async function readBst(s: Supplier): Promise<Collected> {
       out.pageErrors.push(`${fam}: ${err.message}`);
     }
   }
-  for (const [url, family] of [...models].slice(0, MAX_PRODUCTS)) {
+  for (const [url, family] of counted([...models].slice(0, MAX_PRODUCTS))) {
     await tryProduct(url, out, async () => {
       const page = await readPage(url, (html, finalUrl, rendered) => bstModel(html, finalUrl, family, rendered?.opened ?? []),
         { reuseHours: PRODUCT_REUSE_HOURS, kind: "bst-model", browser: { waitFor: "h1.model-title", captureClick: "Download Datasheet" } });
@@ -610,11 +619,11 @@ export async function storePhoto(sourceUrl: string | undefined, picture?: RawPic
 }
 
 // A photo from the model's datasheet PDF (never from another website). A datasheet found to have
-// none isn't read again for 25 days.
+// none isn't read again while its link stays the same (up to a year).
 export async function photoFromDatasheet(datasheetUrl: string): Promise<string | null> {
   const name = crypto.createHash("sha1").update(`${datasheetUrl}#datasheet`).digest("hex").slice(0, 24) + ".webp";
   if (fs.existsSync(path.join(PHOTO_DIR, name))) return `/uploads/device-library/${name}`;
-  if (await remembered<null>("datasheet-photo", datasheetUrl, 25 * 24)) return null;
+  if (await remembered<null>("datasheet-photo", datasheetUrl, 365 * 24)) return null;
   const pdf = await readFile(datasheetUrl, "pdf");
   const picture = pdf && pdf.data.subarray(0, 5).toString("latin1") === "%PDF-" ? await largestPicture(pdf.data) : null;
   if (!picture) { await remember("datasheet-photo", datasheetUrl, null); return null; }
@@ -702,21 +711,67 @@ async function matchDevice(db: import("pg").PoolClient, p: Prepared): Promise<st
   return hit?.id ?? null;
 }
 
-export async function runSupplierSync(supplierId: string): Promise<{ ok: boolean; error?: string; summary?: any }> {
+// A sync is stopped after 30 minutes. A claim older than SYNC_STALE_MINUTES is from a server that
+// stopped mid-sync, so another sync may start.
+const SYNC_LIMIT_MINUTES = Math.min(30, Number(process.env.SUPPLIER_SYNC_LIMIT_MINUTES) || 30);
+const SYNC_LIMIT_MS = SYNC_LIMIT_MINUTES * 60_000;
+export const SYNC_STALE_MINUTES = 35;
+const STOPPED = `Stopped after ${SYNC_LIMIT_MINUTES >= 1 ? `${Math.round(SYNC_LIMIT_MINUTES)} minutes` : `${Math.round(SYNC_LIMIT_MINUTES * 60)} seconds`}: the site was too slow to read in time.`;
+type SyncResult = { ok: boolean; error?: string; summary?: any };
+
+export async function runSupplierSync(supplierId: string): Promise<SyncResult> {
   const claim = await pool.query(
-    `UPDATE device_suppliers SET sync_started_at = now() WHERE id = $1 AND (sync_started_at IS NULL OR sync_started_at < now() - interval '3 hours') RETURNING *`,
+    `UPDATE device_suppliers SET sync_started_at = now(), sync_queued_at = NULL, sync_progress = NULL
+     WHERE id = $1 AND (sync_started_at IS NULL OR sync_started_at < now() - make_interval(mins => ${SYNC_STALE_MINUTES})) RETURNING *`,
     [supplierId]
   );
   const s: Supplier | undefined = claim.rows[0];
-  if (!s) return { ok: false, error: "A sync of this supplier is already running." };
+  if (!s) {
+    await pool.query(`UPDATE device_suppliers SET sync_queued_at = NULL WHERE id = $1`, [supplierId]);
+    return { ok: false, error: "A sync of this supplier is already running." };
+  }
+  const run = newSyncRun(SYNC_LIMIT_MS, STOPPED);
   const started = new Date();
-  // A site built by JavaScript: Chromium runs only while this sync does.
-  const releaseBrowser = s.needs_browser ? holdBrowser() : null;
-  const fail = async (message: string) => {
-    console.error(`${LOG} ${s.name} sync failed: ${message}`);
-    await pool.query(`UPDATE device_suppliers SET sync_started_at = NULL, last_sync_at = now(), last_sync_ok = FALSE, last_sync_error = $2 WHERE id = $1`, [s.id, message]);
+  const ms = () => Date.now() - started.getTime();
+  // The first outcome (finished, failed, or stopped at 30 minutes) is the one recorded.
+  let settled = false;
+  const fail = async (message: string): Promise<SyncResult> => {
+    if (settled) return { ok: false, error: message };
+    settled = true;
+    console.error(`${LOG} ${s.name} sync failed after ${Math.round(ms() / 1000)} s: ${message}`);
+    await pool.query(
+      `UPDATE device_suppliers SET sync_started_at = NULL, sync_progress = NULL, last_sync_at = now(), last_sync_ok = FALSE, last_sync_error = $2, last_sync_ms = $3 WHERE id = $1`,
+      [s.id, message, ms()]
+    );
     return { ok: false, error: message };
   };
+  // Progress for the Suppliers list, written every 2 seconds while it changes.
+  let written = "";
+  const ticker = setInterval(() => {
+    const v = JSON.stringify(run.progress);
+    if (settled || v === written) return;
+    written = v;
+    pool.query(`UPDATE device_suppliers SET sync_progress = $2 WHERE id = $1 AND sync_started_at IS NOT NULL`, [s.id, v]).catch(() => {});
+  }, 2000);
+  // A site built by JavaScript: one Chromium for the whole run, started now and closed at the end.
+  const releaseBrowser = s.needs_browser ? holdBrowser() : null;
+  let timer: NodeJS.Timeout | undefined;
+  const stopped = new Promise<SyncResult>((resolve) => {
+    timer = setTimeout(() => {
+      run.stopped = STOPPED;
+      resolve(fail(run.stopped));
+    }, SYNC_LIMIT_MS + 5_000);
+  });
+  try {
+    return await Promise.race([syncRun.run(run, () => syncSupplier(s, run, started, fail, () => { if (settled) return false; settled = true; return true; }, ms)), stopped]);
+  } finally {
+    clearTimeout(timer);
+    clearInterval(ticker);
+    await releaseBrowser?.();
+  }
+}
+
+async function syncSupplier(s: Supplier, run: SyncRun, started: Date, fail: (m: string) => Promise<SyncResult>, settle: () => boolean, ms: () => number): Promise<SyncResult> {
   try {
     const reader = READERS[s.reader] || readGeneric;
     if (!s.pages.length) return await fail("No pages to read are set for this supplier.");
@@ -748,26 +803,49 @@ export async function runSupplierSync(supplierId: string): Promise<{ ok: boolean
         p.logoDropped = true;
       }
     }
-    // Photos first (network), then the library in one transaction.
-    let photos = 0, photoErrors = 0, datasheetPhotos = 0;
-    for (const p of prepared.values()) {
-      try { p.photo = await storePhoto(p.imageUrl); if (p.photo) { photos++; p.photoSource = "page"; } } catch (err) {
-        photoErrors++;
-        if (photoErrors <= 3) console.warn(`${LOG} ${s.name}: photo for ${p.model} not copied: ${err instanceof Error ? err.message : err}`);
+    // Photos first (network), then the library in one transaction. A model whose photo link is the one
+    // already copied keeps that copy; only new models and changed links are downloaded, and a datasheet
+    // is read for a photo only when the model has none. Four at a time (each site still gets one a second).
+    const had = new Map<string, { image_url: string | null; source_image_url: string | null; photo_source: string | null }>(
+      (await pool.query(`SELECT model_key, image_url, source_image_url, photo_source FROM supplier_products WHERE supplier_id = $1`, [s.id])).rows.map((r) => [r.model_key, r])
+    );
+    let photos = 0, photoErrors = 0, datasheetPhotos = 0, photosCopied = 0;
+    const list = [...prepared.values()];
+    addWork(list.length);
+    const photoFor = async (p: Prepared) => {
+      const old = had.get(p.key);
+      if (old?.image_url && old.photo_source !== "datasheet" && p.imageUrl && old.source_image_url === p.imageUrl) {
+        p.photo = old.image_url; p.photoSource = "page"; photos++; return;
+      }
+      if (p.imageUrl) {
+        try { p.photo = await storePhoto(p.imageUrl); if (p.photo) { photos++; photosCopied++; p.photoSource = "page"; } } catch (err) {
+          if (err instanceof SyncStopped) throw err;
+          photoErrors++;
+          if (photoErrors <= 3) console.warn(`${LOG} ${s.name}: photo for ${p.model} not copied: ${err instanceof Error ? err.message : err}`);
+        }
       }
       // No photo on the page: the largest picture in its datasheet, if it has one.
       if (!p.photo && p.datasheetUrl) {
+        if (old?.image_url && old.photo_source === "datasheet" && old.source_image_url === p.datasheetUrl) {
+          p.photo = old.image_url; p.photoSource = "datasheet"; p.imageUrl = p.datasheetUrl; photos++; datasheetPhotos++; return;
+        }
         try {
           p.photo = await photoFromDatasheet(p.datasheetUrl!);
-          if (p.photo) { photos++; datasheetPhotos++; p.photoSource = "datasheet"; p.imageUrl = p.datasheetUrl; }
+          if (p.photo) { photos++; photosCopied++; datasheetPhotos++; p.photoSource = "datasheet"; p.imageUrl = p.datasheetUrl; }
         } catch (err) {
+          if (err instanceof SyncStopped) throw err;
           photoErrors++;
           if (photoErrors <= 3) console.warn(`${LOG} ${s.name}: datasheet photo for ${p.model} not taken: ${err instanceof Error ? err.message : err}`);
         }
       }
-    }
+    };
+    let next = 0;
+    await Promise.all(Array.from({ length: Math.min(4, list.length) }, async () => {
+      while (next < list.length) { const p = list[next++]; try { await photoFor(p); } finally { workDone(); } }
+    }));
+    checkRun();
     const db = await pool.connect();
-    const summary = { found: prepared.size, new: 0, updated: 0, photos, datasheetPhotos, photoErrors, withSpecs: 0, possiblyDiscontinued: 0, pagesRead: got.pagesRead, pageErrors: got.pageErrors.length };
+    const summary = { found: prepared.size, new: 0, updated: 0, photos, photosCopied, datasheetPhotos, photoErrors, withSpecs: 0, possiblyDiscontinued: 0, pagesRead: got.pagesRead, pageErrors: got.pageErrors.length };
     try {
       await db.query("BEGIN");
       // A library device is linked to one model of this supplier, never several.
@@ -818,10 +896,13 @@ export async function runSupplierSync(supplierId: string): Promise<{ ok: boolean
         );
         summary.possiblyDiscontinued += r.rowCount ?? 0;
       }
+      // Stopped at 30 minutes meanwhile: nothing of this run is kept.
+      checkRun();
+      if (!settle()) throw new SyncStopped("This sync was already stopped.");
       await db.query(
-        `UPDATE device_suppliers SET sync_started_at = NULL, last_sync_at = now(), last_sync_ok = TRUE, last_sync_error = NULL,
-           last_sync_summary = $2, sync_count = sync_count + 1 WHERE id = $1`,
-        [s.id, JSON.stringify({ ...summary, missing: gone.length })]
+        `UPDATE device_suppliers SET sync_started_at = NULL, sync_progress = NULL, last_sync_at = now(), last_sync_ok = TRUE, last_sync_error = NULL,
+           last_sync_summary = $2, last_sync_ms = $3, sync_count = sync_count + 1 WHERE id = $1`,
+        [s.id, JSON.stringify({ ...summary, missing: gone.length, requests: run.requests, unchangedSkipped: run.skipped }), ms()]
       );
       await db.query("COMMIT");
     } catch (err) {
@@ -830,32 +911,55 @@ export async function runSupplierSync(supplierId: string): Promise<{ ok: boolean
     } finally {
       db.release();
     }
-    console.log(`${LOG} ${s.name}: ${summary.found} models (${summary.new} new, ${summary.updated} library devices updated), ${photos} photos (${datasheetPhotos} from datasheets), ${got.pagesRead} pages read`);
+    console.log(`${LOG} ${s.name}: ${summary.found} models (${summary.new} new, ${summary.updated} library devices updated), ${photos} photos (${photosCopied} copied, ${datasheetPhotos} from datasheets), ${got.pagesRead} pages read, ${run.requests} requests, ${run.skipped} unchanged pages skipped, ${Math.round(ms() / 1000)} s`);
     return { ok: true, summary };
   } catch (err) {
-    return await fail(err instanceof SiteError ? err.message : `Something went wrong reading the site (${err instanceof Error ? err.message : String(err)}).`);
-  } finally {
-    await releaseBrowser?.();
+    return await fail(err instanceof SiteError || err instanceof SyncStopped ? err.message : `Something went wrong reading the site (${err instanceof Error ? err.message : String(err)}).`);
   }
 }
 
-// Each 'sync' supplier every 30 days (checked hourly), one after another.
-let running = false;
+// ---------- The queue: up to 6 suppliers at once, never one supplier twice ----------
+// Each site still gets at most one request a second (supplierFetch), whoever asks.
+const MAX_PARALLEL = 6;
+const queue: string[] = [];
+const active = new Set<string>();
+export async function queueSupplierSyncs(ids: string[]): Promise<string[]> {
+  const added = [...new Set(ids)].filter((id) => !queue.includes(id) && !active.has(id));
+  if (!added.length) return [];
+  await pool.query(`UPDATE device_suppliers SET sync_queued_at = now() WHERE id = ANY($1::uuid[])`, [added]);
+  queue.push(...added);
+  pump();
+  return added;
+}
+export const isSyncQueuedOrRunning = (id: string) => queue.includes(id) || active.has(id);
+function pump() {
+  while (active.size < MAX_PARALLEL && queue.length) {
+    const id = queue.shift()!;
+    active.add(id);
+    runSupplierSync(id)
+      .catch((err) => console.error(`${LOG} sync failed:`, err))
+      .finally(() => { active.delete(id); pump(); });
+  }
+}
+
+// Each 'sync' supplier every 30 days (checked hourly).
 export async function runDueSupplierSyncs() {
-  if (running) return;
-  running = true;
   try {
     const due = (await pool.query(
       `SELECT id FROM device_suppliers WHERE method = 'sync' AND (last_sync_at IS NULL OR last_sync_at < now() - make_interval(days => ${SYNC_EVERY_DAYS})) ORDER BY sort_order, name`
     )).rows;
-    for (const d of due) await runSupplierSync(d.id);
+    await queueSupplierSyncs(due.map((d) => d.id));
   } catch (err) {
     console.error(`${LOG} monthly supplier sync failed:`, err);
-  } finally {
-    running = false;
   }
 }
 export function startSupplierSyncs() {
+  // Syncs queued before a restart are queued again (the queue lives in this process).
+  setTimeout(() => {
+    pool.query(`SELECT id FROM device_suppliers WHERE sync_queued_at IS NOT NULL AND method = 'sync' ORDER BY sync_queued_at`)
+      .then((r) => queueSupplierSyncs(r.rows.map((x) => x.id)))
+      .catch((err) => console.error(`${LOG} queued syncs not restarted:`, err));
+  }, 5_000);
   setTimeout(() => { void runDueSupplierSyncs(); }, 10 * 60 * 1000);
   setInterval(() => { void runDueSupplierSyncs(); }, 60 * 60 * 1000);
 }

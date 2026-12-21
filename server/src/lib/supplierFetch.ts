@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from "async_hooks";
 import dns from "dns/promises";
 import net from "net";
 import fs from "fs";
@@ -21,6 +22,32 @@ const MAX_CRAWL_DELAY_MS = 30_000;
 
 // A problem worth showing an admin as it is ("Last sync failed: <message>").
 export class SiteError extends Error {}
+// A sync that ran past its time limit: not one page's problem, so readers don't skip past it.
+export class SyncStopped extends Error {}
+
+// ---------- One sync run ----------
+// What the reads of one supplier's sync share: its time limit, its progress, and the sites' sitemaps.
+export type SyncRun = {
+  deadline: number;
+  stopped?: string;
+  stopMessage: string;
+  progress: { done: number; total: number };
+  // Pages not asked for again because the sitemap says they haven't changed, and pages asked for.
+  skipped: number; requests: number;
+  sitemaps: Map<string, Promise<Map<string, number>>>;
+  revalidations: Map<string, number>;
+};
+export const syncRun = new AsyncLocalStorage<SyncRun>();
+export function newSyncRun(limitMs: number, stopMessage: string): SyncRun {
+  return { deadline: Date.now() + limitMs, stopMessage, progress: { done: 0, total: 0 }, skipped: 0, requests: 0, sitemaps: new Map(), revalidations: new Map() };
+}
+export function checkRun() {
+  const run = syncRun.getStore();
+  if (run && (run.stopped || Date.now() > run.deadline)) throw new SyncStopped(run.stopped || run.stopMessage);
+}
+// Work the progress counts ("Syncing · 87 of 152").
+export function addWork(n: number) { const run = syncRun.getStore(); if (run) run.progress.total += n; }
+export function workDone(n = 1) { const run = syncRun.getStore(); if (run) run.progress.done = Math.min(run.progress.total, run.progress.done + n); }
 
 // ---------- One request per second per site ----------
 const nextSlot = new Map<string, number>();
@@ -42,12 +69,28 @@ function isPrivateAddress(ip: string): boolean {
   if (v.startsWith("::ffff:")) return isPrivateAddress(v.slice(7));
   return v === "::1" || v === "::" || v.startsWith("fc") || v.startsWith("fd") || v.startsWith("fe80");
 }
+// Addresses are looked up once every 5 minutes per host, not for every request (several syncs at
+// once would otherwise flood the resolver).
+const dnsCache = new Map<string, { at: number; addresses: { address: string }[] }>();
+async function lookup(hostname: string): Promise<{ address: string }[]> {
+  const hit = dnsCache.get(hostname);
+  if (hit && Date.now() - hit.at < 5 * 60_000) return hit.addresses;
+  let addresses: { address: string }[] | undefined;
+  for (let attempt = 0; !addresses; attempt++) {
+    try { addresses = await dns.lookup(hostname, { all: true }); } catch (err) {
+      if (attempt >= 1) throw err;
+      await new Promise((r) => setTimeout(r, 2000));
+    }
+  }
+  dnsCache.set(hostname, { at: Date.now(), addresses });
+  return addresses;
+}
 async function checkAddress(url: URL) {
   if (url.protocol !== "https:" && url.protocol !== "http:") throw new SiteError("Only http and https links can be read.");
   if (url.username || url.password) throw new SiteError("Links with a user name or password can't be read.");
   let addresses: { address: string }[];
   try {
-    addresses = await dns.lookup(url.hostname, { all: true });
+    addresses = await lookup(url.hostname);
   } catch (err: any) {
     throw new SiteError(`Couldn't reach ${url.hostname} (${err?.code || "no address"}).`);
   }
@@ -56,7 +99,7 @@ async function checkAddress(url: URL) {
 
 // ---------- robots.txt ----------
 type Rule = { allow: boolean; path: string };
-const robotsCache = new Map<string, { at: number; rules: Rule[] }>();
+const robotsCache = new Map<string, { at: number; rules: Rule[]; sitemaps: string[] }>();
 
 export function parseRobots(text: string): Rule[] {
   // Groups: consecutive User-agent lines, then their rules. Ours if it names us, else "*".
@@ -113,9 +156,13 @@ export function robotsAllows(rules: Rule[], path: string): boolean {
   return !best || best.allow;
 }
 async function robotsFor(url: URL): Promise<Rule[]> {
+  return (await robotsEntry(url)).rules;
+}
+async function robotsEntry(url: URL): Promise<{ rules: Rule[]; sitemaps: string[] }> {
   const hit = robotsCache.get(url.origin);
-  if (hit && Date.now() - hit.at < 24 * 3600_000) return hit.rules;
+  if (hit && Date.now() - hit.at < 24 * 3600_000) return hit;
   let rules: Rule[] = [];
+  let sitemaps: string[] = [];
   try {
     await waitForTurn(url.host);
     const res = await fetch(url.origin + "/robots.txt", { headers: { "User-Agent": USER_AGENT }, signal: AbortSignal.timeout(TIMEOUT_MS), redirect: "follow" });
@@ -129,6 +176,7 @@ async function robotsFor(url: URL): Promise<Rule[]> {
       // A site that answers every address with its app page (no robots.txt) has no rules.
       if (!/^\s*</.test(text)) {
         rules = parseRobots(text);
+        sitemaps = [...text.matchAll(/^\s*sitemap\s*:\s*(\S+)/gim)].map((m) => m[1]);
         crawlDelay.set(url.host, Math.min(MAX_CRAWL_DELAY_MS, parseCrawlDelay(text) * 1000));
       }
     }
@@ -136,8 +184,9 @@ async function robotsFor(url: URL): Promise<Rule[]> {
     if (err instanceof SiteError) throw err;
     throw new SiteError(`Couldn't reach ${url.hostname} (${networkCode(err)}).`);
   }
-  robotsCache.set(url.origin, { at: Date.now(), rules });
-  return rules;
+  const entry = { at: Date.now(), rules, sitemaps };
+  robotsCache.set(url.origin, entry);
+  return entry;
 }
 
 function isChallenge(status: number, body: string): boolean {
@@ -156,15 +205,26 @@ async function request(input: string, opts: { headers?: Record<string, string>; 
   let url: URL;
   try { url = new URL(input); } catch { throw new SiteError(`That isn't a web address: ${input}`); }
   for (let hop = 0; hop < 6; hop++) {
+    checkRun();
     await checkAddress(url);
     const rules = await robotsFor(url);
     if (!robotsAllows(rules, url.pathname + url.search)) throw new SiteError(`${url.hostname}'s robots.txt doesn't allow reading ${url.pathname}.`);
     await waitForTurn(url.host);
-    let res: Response;
-    try {
-      res = await fetch(url, { headers: { "User-Agent": USER_AGENT, "Accept-Language": "en-US,en;q=0.8", ...opts.headers }, redirect: "manual", signal: AbortSignal.timeout(TIMEOUT_MS) });
-    } catch (err) {
-      throw new SiteError(`Couldn't reach ${url.hostname} (${networkCode(err)}).`);
+    checkRun();
+    const run = syncRun.getStore();
+    if (run) run.requests++;
+    let res: Response | undefined;
+    // A connection that fails outright (reset, refused, timed out before connecting) is tried once more.
+    for (let attempt = 0; !res; attempt++) {
+      try {
+        res = await fetch(url, { headers: { "User-Agent": USER_AGENT, "Accept-Language": "en-US,en;q=0.8", ...opts.headers }, redirect: "manual", signal: AbortSignal.timeout(TIMEOUT_MS) });
+      } catch (err) {
+        const code = networkCode(err);
+        if (attempt >= 1 || !/ECONNRESET|ECONNREFUSED|ENOTFOUND|EAI_AGAIN|ETIMEDOUT|UND_ERR_CONNECT_TIMEOUT|UND_ERR_SOCKET/.test(code)) throw new SiteError(`Couldn't reach ${url.hostname} (${code}).`);
+        await new Promise((r) => setTimeout(r, 2000));
+        await waitForTurn(url.host);
+        checkRun();
+      }
     }
     if (res.status >= 300 && res.status < 400 && res.headers.get("location")) {
       url = new URL(res.headers.get("location")!, url);
@@ -210,6 +270,8 @@ type ReadOpts = {
   kind?: string;
   // Render the page in headless Chromium first (a site built by JavaScript).
   browser?: { waitFor?: string; captureClick?: string };
+  // Don't consult the sitemap (reading the sitemap itself).
+  noSitemap?: boolean;
 };
 export async function readPage<T>(url: string, parse: (html: string, finalUrl: string, rendered?: Rendered) => T, opts: ReadOpts = {}): Promise<PageResult<T>> {
   const kind = opts.kind ?? "page";
@@ -219,6 +281,16 @@ export async function readPage<T>(url: string, parse: (html: string, finalUrl: s
   const current = cached?.result?.__v === PARSE_VERSION;
   if (cached && current && opts.reuseHours && Date.now() - new Date(cached.fetched_at).getTime() < opts.reuseHours * 3600_000) {
     return { result: unwrap<T>(cached.result), url, fromCache: true };
+  }
+  checkRun();
+  // The site's sitemap says the page hasn't changed since it was read: not asked for again.
+  if (cached && current && !opts.browser && !opts.noSitemap) {
+    const lastmod = await sitemapLastmod(url);
+    if (lastmod !== undefined && lastmod <= new Date(cached.fetched_at).getTime()) {
+      const run = syncRun.getStore();
+      if (run) run.skipped++;
+      return { result: unwrap<T>(cached.result), url, fromCache: true };
+    }
   }
   if (opts.browser) {
     const r = await renderPage(url, opts.browser);
@@ -246,6 +318,70 @@ async function saveCache(key: string, etag: string | null, lastModified: string 
     [key, etag, lastModified, JSON.stringify({ __v: PARSE_VERSION, value: result })]
   );
 }
+// ---------- Sitemaps: when each page last changed ----------
+// Loaded once per sync and site, and only when it saves work: after a few cached pages of that site
+// have needed asking again. Sitemap files are themselves read with their validators.
+const SITEMAP_AFTER = 5;
+const MAX_SITEMAP_FILES = 20;
+const pageKey = (u: string) => {
+  try {
+    const x = new URL(u);
+    return `${x.hostname.replace(/^www\./, "").toLowerCase()}${x.pathname.replace(/\/+$/, "")}${x.search}`;
+  } catch { return u; }
+};
+async function sitemapLastmod(url: string): Promise<number | undefined> {
+  const run = syncRun.getStore();
+  if (!run) return undefined;
+  let origin: string;
+  try { origin = new URL(url).origin; } catch { return undefined; }
+  if (!run.sitemaps.has(origin)) {
+    const seen = (run.revalidations.get(origin) ?? 0) + 1;
+    run.revalidations.set(origin, seen);
+    if (seen < SITEMAP_AFTER) return undefined;
+    run.sitemaps.set(origin, loadSitemaps(origin, new URL(url).pathname).catch(() => new Map()));
+  }
+  return (await run.sitemaps.get(origin)!).get(pageKey(url));
+}
+async function loadSitemaps(origin: string, pagePath: string): Promise<Map<string, number>> {
+  const dates = new Map<string, number>();
+  const robots = await robotsEntry(new URL(origin)).catch(() => ({ sitemaps: [] as string[] }));
+  let listed = robots.sitemaps;
+  // One sitemap per language or region (/en-us/sitemap.xml, /de-de/…): only the one for this section.
+  const dir = (u: string) => { try { return new URL(u).pathname.replace(/[^/]*$/, ""); } catch { return "/"; } };
+  const ours = listed.filter((u) => dir(u) !== "/" && pagePath.startsWith(dir(u)));
+  if (listed.length > 2 && ours.length) listed = ours;
+  const queue = listed.length ? [...listed] : [`${origin}/sitemap.xml`];
+  const seen = new Set<string>();
+  const host = new URL(origin).hostname.replace(/^www\./, "");
+  while (queue.length && seen.size < MAX_SITEMAP_FILES) {
+    const file = queue.shift()!;
+    if (seen.has(file) || /\.gz$/i.test(file)) continue;
+    try { if (new URL(file).hostname.replace(/^www\./, "") !== host) continue; } catch { continue; }
+    seen.add(file);
+    try {
+      const page = await readPage(file, (xml) => {
+        const entries: [string, number][] = [];
+        const children: string[] = [];
+        const isIndex = /<sitemapindex\b/i.test(xml);
+        for (const m of xml.matchAll(/<(url|sitemap)\b[^>]*>([\s\S]*?)<\/\1>/gi)) {
+          const loc = m[2].match(/<loc>\s*(?:<!\[CDATA\[)?\s*([^<\s\]]+)/i)?.[1]?.replace(/&amp;/g, "&");
+          if (!loc) continue;
+          if (isIndex || m[1].toLowerCase() === "sitemap") { children.push(loc); continue; }
+          const when = Date.parse(m[2].match(/<lastmod>\s*([^<\s]+)/i)?.[1] || "");
+          if (Number.isFinite(when)) entries.push([loc, when]);
+        }
+        return { entries, children };
+      }, { kind: "sitemap-dates", noSitemap: true });
+      for (const [loc, when] of page.result.entries) dates.set(pageKey(loc), when);
+      queue.push(...page.result.children);
+    } catch (err) {
+      if (err instanceof SyncStopped) throw err;
+      /* no sitemap, or one that can't be read: pages are asked for as usual */
+    }
+  }
+  return dates;
+}
+
 // What was remembered about a URL (e.g. "this datasheet has no photo"), if newer than maxHours.
 export async function remembered<T>(kind: string, url: string, maxHours: number): Promise<{ value: T } | null> {
   const r = (await pool.query(`SELECT fetched_at, result FROM supplier_page_cache WHERE url = $1`, [`${kind}:${url}`])).rows[0];
@@ -322,10 +458,14 @@ type RenderResult = { status: number; url: string; html: string; frames: { url: 
 export async function renderPage(input: string, opts: { waitFor?: string; captureClick?: string } = {}): Promise<RenderResult> {
   let url: URL;
   try { url = new URL(input); } catch { throw new SiteError(`That isn't a web address: ${input}`); }
+  checkRun();
   await checkAddress(url);
   if (!robotsAllows(await robotsFor(url), url.pathname + url.search)) throw new SiteError(`${url.hostname}'s robots.txt doesn't allow reading ${url.pathname}.`);
   const b = await getBrowser();
   await waitForTurn(url.host);
+  checkRun();
+  const run = syncRun.getStore();
+  if (run) run.requests++;
   const context = await b.newContext({ userAgent: USER_AGENT, locale: "en-US", serviceWorkers: "block", acceptDownloads: false });
   try {
     await context.addInitScript(() => {

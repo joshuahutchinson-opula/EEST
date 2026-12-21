@@ -141,6 +141,7 @@ export const API = {
     create: (data: Partial<DeviceSupplier>) => apiFetch<DeviceSupplier>("/device-suppliers", { method: "POST", body: JSON.stringify(data) }),
     update: (id: string, data: Partial<DeviceSupplier>) => apiFetch<DeviceSupplier>(`/device-suppliers/${id}`, { method: "PATCH", body: JSON.stringify(data) }),
     sync: (id: string) => apiFetch<{ started: boolean }>(`/device-suppliers/${id}/sync`, { method: "POST" }),
+    syncAll: () => apiFetch<{ queued: number; alreadySyncing: number }>("/device-suppliers/sync-all", { method: "POST" }),
     newProducts: () => apiFetch<SupplierProduct[]>("/device-suppliers/new"),
     add: (data: { ids?: string[]; all?: boolean; supplierId?: string }) => apiFetch<{ added: number; linked: number }>("/device-suppliers/new/add", { method: "POST", body: JSON.stringify(data) }),
     ignore: (ids: string[]) => apiFetch<{ ignored: number }>("/device-suppliers/new/ignore", { method: "POST", body: JSON.stringify({ ids }) }),

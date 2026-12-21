@@ -81,12 +81,20 @@ Admins see three tabs in the Device Library: **Library**, **New from suppliers**
 - **Suppliers**: each supplier has a name, website and method: *Monthly sync* (with the pages and
   categories to read) or *Off*. The defaults are seeded once, into an empty table.
 - **Monthly sync**: the server checks hourly and syncs a supplier when its last sync was more than
-  30 days ago; the Suppliers list shows each one's next due date. **Sync now** starts one at once.
+  30 days ago; the Suppliers list shows each one's next due date. **Sync now** starts one, and
+  **Sync all** queues every Monthly sync supplier. Up to 6 suppliers sync at once (never one
+  supplier twice); each row shows *Queued*, *Syncing · 87 of 152* (product pages, then photos),
+  *Done · 2 min* or *Failed: <reason>*. A sync still running after 30 minutes is stopped and
+  nothing of it is kept (`SUPPLIER_SYNC_LIMIT_MINUTES` can lower that limit, e.g. for a test).
   It reads each listing page, then each product page. It takes the page's structured data
   (JSON-LD Product, Open Graph) first, then its spec table; some suppliers have their own reader.
   It reads politely: its user agent is `EEST-OperationsCenter-DeviceLibrary/1.0`; it obeys
   robots.txt (including a `Crawl-delay`); it sends at most 1 request a second to each site; and
-  it caches pages (`supplier_page_cache`).
+  it caches pages (`supplier_page_cache`), asking again with their ETag / Last-Modified. Once a
+  sync has several cached pages of a site to check, it reads the site's sitemap and skips pages
+  whose `lastmod` is older than the copy it has. Photos are copied only for new models or changed
+  photo links, and a datasheet is read for a photo only when a model has none. A "needs a browser"
+  supplier uses one Chromium for its whole run.
   A site behind a bot check (e.g. Cloudflare's "Just a moment…") is reported, not bypassed.
 - **Needs a browser**: a supplier whose site is built by JavaScript (e.g. BST Security) is read
   with headless Chromium (`playwright-core`). Chromium starts only while such a supplier syncs and

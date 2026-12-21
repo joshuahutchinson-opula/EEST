@@ -47,14 +47,18 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
 const inputCls = "w-full h-9 rounded-xl px-3 text-[14px] text-fg focus:outline-none";
 
 // ---------- Suppliers list ----------
+// How long a sync took: "40 s", "2 min".
+const took = (ms: number | null) => (ms == null ? "" : ms < 60_000 ? `${Math.max(1, Math.round(ms / 1000))} s` : `${Math.round(ms / 60_000)} min`);
 function syncStatus(s: DeviceSupplier): { text: string; color?: string } {
   if (s.method === "off") return { text: "Off" };
-  if (s.syncing) return { text: "Syncing…", color: BLUE };
+  if (s.syncing) return { text: s.progress?.total ? `Syncing · ${s.progress.done} of ${s.progress.total}` : "Syncing · reading the site's lists", color: BLUE };
+  if (s.queued) return { text: "Queued", color: BLUE };
   const next = s.nextSyncAt ? ` · Next sync ${shortDate(s.nextSyncAt)}` : "";
   if (!s.lastSyncAt) return { text: `Not synced yet${next}` };
-  if (s.lastSyncOk === false) return { text: `Last sync failed: ${s.lastSyncError || "unknown reason"}${next}`, color: RED };
+  const t = took(s.lastSyncMs);
+  if (s.lastSyncOk === false) return { text: `Failed: ${s.lastSyncError || "unknown reason"}${t ? ` (after ${t})` : ""} · ${shortDate(s.lastSyncAt)}${next}`, color: RED };
   const m = s.lastSyncSummary;
-  return { text: `Last synced ${shortDate(s.lastSyncAt)}${m ? ` · ${m.found ?? 0} models, ${m.photos ?? 0} photos` : ""}${next}`, color: GREEN };
+  return { text: `${t ? `Done · ${t} · ` : ""}Last synced ${shortDate(s.lastSyncAt)}${m ? ` · ${m.found ?? 0} models, ${m.photos ?? 0} photos` : ""}${next}`, color: GREEN };
 }
 
 export function SuppliersPanel({ onChanged }: { onChanged: () => void }) {
@@ -63,24 +67,34 @@ export function SuppliersPanel({ onChanged }: { onChanged: () => void }) {
   const [editing, setEditing] = useState<DeviceSupplier | "new" | null>(null);
   const load = useCallback(async () => { try { const r = await API.deviceSuppliers.list(); setSuppliers(r.suppliers); setReaders(r.readers); } catch (e) { toast.error(errText(e, "Couldn't load suppliers")); } }, []);
   useEffect(() => { load(); }, [load]);
-  // While any supplier syncs, check every few seconds; then refresh the library once.
-  const anySyncing = suppliers.some((s) => s.syncing);
+  // While any supplier syncs or waits, check every few seconds; then refresh the library once.
+  const anySyncing = suppliers.some((s) => s.syncing || s.queued);
   useEffect(() => {
     if (!anySyncing) return;
-    const t = setInterval(load, 5000);
+    const t = setInterval(load, 3000);
     return () => { clearInterval(t); onChanged(); };
   }, [anySyncing, load, onChanged]);
 
   const syncNow = async (s: DeviceSupplier) => {
     try { await API.deviceSuppliers.sync(s.id); toast.success(`Syncing ${s.name}…`); load(); } catch (e) { toast.error(errText(e, "Couldn't start the sync")); }
   };
+  const syncAll = async () => {
+    try {
+      const r = await API.deviceSuppliers.syncAll();
+      toast.success(r.queued ? `Syncing ${r.queued} suppliers, up to 6 at a time` : "Every supplier is already syncing");
+      load();
+    } catch (e) { toast.error(errText(e, "Couldn't start the syncs")); }
+  };
 
   return (
     <div>
       {editing && <SupplierForm supplier={editing === "new" ? null : editing} readers={readers} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); load(); }} />}
       <div className="flex items-center justify-between mb-3">
-        <p className="text-muted text-body">Monthly syncs read each supplier's product pages. New models wait in "New from suppliers" for an admin.</p>
-        <button onClick={() => setEditing("new")} className="flex items-center gap-1.5 h-8 px-3 rounded-xl text-muted text-body font-bold hover:text-ink cursor-pointer whitespace-nowrap" style={G.btn}><Plus className="w-3.5 h-3.5" /> Add supplier</button>
+        <p className="text-muted text-body">Monthly syncs read each supplier's product pages, up to 6 suppliers at once. New models wait in "New from suppliers" for an admin.</p>
+        <div className="flex items-center gap-1.5">
+          <button onClick={syncAll} disabled={!suppliers.some((s) => s.method === "sync" && !s.syncing && !s.queued)} className="flex items-center gap-1.5 h-8 px-3 rounded-xl text-muted text-body font-bold hover:text-ink cursor-pointer whitespace-nowrap disabled:opacity-60 disabled:cursor-default" style={G.btn}><RefreshCw className="w-3.5 h-3.5" /> Sync all</button>
+          <button onClick={() => setEditing("new")} className="flex items-center gap-1.5 h-8 px-3 rounded-xl text-muted text-body font-bold hover:text-ink cursor-pointer whitespace-nowrap" style={G.btn}><Plus className="w-3.5 h-3.5" /> Add supplier</button>
+        </div>
       </div>
       <div className="rounded-2xl overflow-hidden" style={G.card}>
         {suppliers.map((s, i) => {
@@ -98,7 +112,7 @@ export function SuppliersPanel({ onChanged }: { onChanged: () => void }) {
                 <p className="text-meta font-bold mt-0.5 break-words" style={{ color: st.color ?? "var(--color-muted)" }}>{st.text}</p>
               </div>
               <div className="flex items-center gap-1.5">
-                {s.method === "sync" && <button onClick={() => syncNow(s)} disabled={s.syncing} className="flex items-center gap-1.5 h-8 px-3 rounded-xl text-muted text-body font-bold hover:text-ink cursor-pointer disabled:opacity-60 disabled:cursor-default" style={G.btn}>{s.syncing ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RefreshCw className="w-3.5 h-3.5" />} {s.syncing ? "Syncing…" : "Sync now"}</button>}
+                {s.method === "sync" && <button onClick={() => syncNow(s)} disabled={s.syncing || s.queued} className="flex items-center gap-1.5 h-8 px-3 rounded-xl text-muted text-body font-bold hover:text-ink cursor-pointer disabled:opacity-60 disabled:cursor-default" style={G.btn}>{s.syncing ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RefreshCw className="w-3.5 h-3.5" />} {s.syncing ? "Syncing…" : s.queued ? "Queued" : "Sync now"}</button>}
                 <button onClick={() => setEditing(s)} aria-label={`Edit ${s.name}`} className="flex items-center gap-1.5 h-8 px-3 rounded-xl text-muted text-body font-bold hover:text-ink cursor-pointer" style={G.btn}><Pencil className="w-3.5 h-3.5" /> Edit</button>
               </div>
             </div>

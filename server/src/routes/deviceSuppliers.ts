@@ -2,7 +2,7 @@ import { Router, Request, Response, NextFunction } from "express";
 import pool from "../db";
 import { requireAdmin } from "../lib/roles";
 import { signFileUrl } from "../lib/uploads";
-import { addSupplierProducts, READER_NAMES, runSupplierSync, SYNC_EVERY_DAYS } from "../lib/supplierSync";
+import { addSupplierProducts, isSyncQueuedOrRunning, queueSupplierSyncs, READER_NAMES, SYNC_EVERY_DAYS, SYNC_STALE_MINUTES } from "../lib/supplierSync";
 
 // EEST-058: the Device Library's suppliers (admins only): the list, Sync now, and the "New from
 // suppliers" list (Add, Add all, Ignore). Nothing here shows a price.
@@ -15,13 +15,19 @@ const METHODS = ["sync", "off"];
 const list = (v: unknown) => (Array.isArray(v) ? v : typeof v === "string" ? v.split(/\r?\n/) : []).map((x) => String(x).trim()).filter(Boolean).slice(0, 60);
 const isWebLink = (v: string) => { try { return ["http:", "https:"].includes(new URL(v).protocol); } catch { return false; } };
 
+const isSyncing = (r: any) => !!r.sync_started_at && Date.now() - new Date(r.sync_started_at).getTime() < SYNC_STALE_MINUTES * 60_000;
 function mapSupplier(r: any) {
   return {
     id: r.id, name: r.name, website: r.website || "", method: r.method, reader: r.reader, pages: r.pages || [], categories: r.categories || [],
     needsBrowser: !!r.needs_browser,
     // Due SYNC_EVERY_DAYS after the last sync (checked hourly); never synced: due now.
     nextSyncAt: r.method !== "sync" ? null : r.last_sync_at ? new Date(new Date(r.last_sync_at).getTime() + SYNC_EVERY_DAYS * 86_400_000).toISOString() : new Date().toISOString(),
-    syncing: !!r.sync_started_at && Date.now() - new Date(r.sync_started_at).getTime() < 3 * 3600_000,
+    syncing: isSyncing(r),
+    // Waiting for one of the 6 sync slots (Sync all).
+    queued: !!r.sync_queued_at && !isSyncing(r),
+    // While syncing: product pages and photos done of those found so far.
+    progress: isSyncing(r) && r.sync_progress ? { done: Number(r.sync_progress.done) || 0, total: Number(r.sync_progress.total) || 0 } : null,
+    lastSyncMs: r.last_sync_ms ?? null,
     lastSyncAt: r.last_sync_at, lastSyncOk: r.last_sync_ok, lastSyncError: r.last_sync_error, lastSyncSummary: r.last_sync_summary,
     syncCount: r.sync_count, newCount: Number(r.new_count || 0), modelCount: Number(r.model_count || 0), libraryCount: Number(r.library_count || 0),
   };
@@ -109,13 +115,20 @@ router.patch("/:id", wrap(async (req: Request, res: Response) => {
   res.json(mapSupplier(row));
 }));
 
-// POST /api/device-suppliers/:id/sync — "Sync now". Runs in the background; the list shows progress.
+// POST /api/device-suppliers/sync-all — every Monthly sync supplier, up to 6 at once. The list shows progress.
+router.post("/sync-all", wrap(async (_req: Request, res: Response) => {
+  const ids = (await pool.query(`SELECT id FROM device_suppliers WHERE method = 'sync' ORDER BY sort_order, name`)).rows.map((r) => r.id);
+  const queued = await queueSupplierSyncs(ids);
+  res.status(202).json({ queued: queued.length, alreadySyncing: ids.length - queued.length });
+}));
+
+// POST /api/device-suppliers/:id/sync — "Sync now". Queued (it starts at once when a slot is free).
 router.post("/:id/sync", wrap(async (req: Request, res: Response) => {
   const s = (await pool.query(`SELECT id, method, sync_started_at FROM device_suppliers WHERE id::text = $1`, [req.params.id])).rows[0];
   if (!s) return res.status(404).json({ error: "Supplier not found" });
   if (s.method !== "sync") return res.status(400).json({ error: "Only suppliers set to Monthly sync can be synced." });
-  if (s.sync_started_at && Date.now() - new Date(s.sync_started_at).getTime() < 3 * 3600_000) return res.status(409).json({ error: "This supplier is already syncing." });
-  void runSupplierSync(s.id).catch((err) => console.error("[eest-058] sync failed:", err));
+  if (isSyncing(s) || isSyncQueuedOrRunning(s.id)) return res.status(409).json({ error: "This supplier is already syncing." });
+  await queueSupplierSyncs([s.id]);
   res.status(202).json({ started: true });
 }));
 

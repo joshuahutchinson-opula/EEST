@@ -1457,6 +1457,10 @@ export async function initDB() {
     await client.query(`ALTER TABLE device_suppliers ALTER COLUMN method SET DEFAULT 'off'`);
     // A site built by JavaScript is rendered in headless Chromium.
     await client.query(`ALTER TABLE device_suppliers ADD COLUMN IF NOT EXISTS needs_browser BOOLEAN NOT NULL DEFAULT FALSE`);
+    // Sync all: waiting in the queue, progress while running, and how long the last sync took.
+    await client.query(`ALTER TABLE device_suppliers ADD COLUMN IF NOT EXISTS sync_queued_at TIMESTAMPTZ`);
+    await client.query(`ALTER TABLE device_suppliers ADD COLUMN IF NOT EXISTS sync_progress JSONB`);
+    await client.query(`ALTER TABLE device_suppliers ADD COLUMN IF NOT EXISTS last_sync_ms INTEGER`);
     // Where a model's photo came from: its page, or its datasheet PDF.
     await client.query(`ALTER TABLE supplier_products ADD COLUMN IF NOT EXISTS photo_source TEXT`);
     await client.query(`ALTER TABLE devices ADD COLUMN IF NOT EXISTS photo_source TEXT`);

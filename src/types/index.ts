@@ -365,7 +365,7 @@ export interface CatalogDevice {
 export type SupplierMethod = "sync" | "off";
 export interface DeviceSupplier {
   id: string; name: string; website: string; method: SupplierMethod; reader: string; pages: string[]; categories: string[]; needsBrowser: boolean; nextSyncAt: string | null;
-  syncing: boolean; lastSyncAt: string | null; lastSyncOk: boolean | null; lastSyncError: string | null;
+  syncing: boolean; queued: boolean; progress: { done: number; total: number } | null; lastSyncMs: number | null; lastSyncAt: string | null; lastSyncOk: boolean | null; lastSyncError: string | null;
   lastSyncSummary: { found?: number; new?: number; updated?: number; photos?: number; withSpecs?: number; possiblyDiscontinued?: number; pageErrors?: number } | null;
   syncCount: number; newCount: number; modelCount: number; libraryCount: number;
 }
