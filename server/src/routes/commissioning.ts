@@ -95,22 +95,9 @@ router.post("/:projectId/sync", async (req: Request, res: Response) => {
   }
 });
 
-router.post("/:projectId", async (req: Request, res: Response) => {
-  try {
-    const { projectId } = req.params;
-    const { deviceId, deviceName, location } = req.body;
-    const result = await pool.query(
-      `INSERT INTO commissioning_checklists (project_id, device_id, device_name, location)
-       VALUES ($1, $2, $3, $4)
-       RETURNING id, project_id AS "projectId", device_id AS "deviceId", device_name AS "deviceName", location, status, notes, photos`,
-      [projectId, deviceId || null, deviceName, location || null]
-    );
-    res.status(201).json(withSignedPhotos(result.rows[0]));
-  } catch (err: any) {
-    if (err?.code === "23505") return res.status(409).json({ error: "That device is already on this project's checklist" });
-    console.error("POST /commissioning/:projectId error:", err);
-    res.status(500).json({ error: "Failed to add commissioning item" });
-  }
+// EEST-064: devices come only from the project's Equipment; none are added from Installation, by anyone.
+router.post("/:projectId", (_req: Request, res: Response) => {
+  res.status(403).json({ error: "Devices come from the project's Equipment; they can't be added from Installation" });
 });
 
 router.patch("/:projectId/:deviceId", async (req: Request, res: Response) => {

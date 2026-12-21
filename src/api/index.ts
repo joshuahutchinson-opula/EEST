@@ -409,7 +409,6 @@ export const API = {
   commissioning: {
     list: (projectId: string) => apiFetch<CommissioningItem[]>(`/commissioning/${projectId}`),
     sync: (projectId: string) => apiFetch<void>(`/commissioning/${projectId}/sync`, { method: "POST" }),
-    add: (projectId: string, data: any) => apiFetch<CommissioningItem>(`/commissioning/${projectId}`, { method: "POST", body: JSON.stringify(data) }),
     update: (projectId: string, deviceId: string, data: any) => apiFetch<void>(`/commissioning/${projectId}/${deviceId}`, { method: "PATCH", body: JSON.stringify(data) }),
     bulk: (projectId: string, deviceIds: string[], status: string) => apiFetch<void>(`/commissioning/${projectId}/bulk`, { method: "POST", body: JSON.stringify({ deviceIds, status }) }),
     generateReport: (projectId: string) => apiFetchBlob(`/commissioning/${projectId}/report`, { method: "POST" }),
