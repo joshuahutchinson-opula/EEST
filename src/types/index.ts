@@ -316,7 +316,9 @@ export interface ProjectConstraint {
 export interface ConstraintInput { title?: string; details?: string; neededFrom?: ConstraintNeededFrom; siteId?: string | null; neededBy?: string | null; blocksSite?: boolean; deviceIds?: string[]; showToClient?: boolean; status?: "open" | "resolved" }
 export interface InstallZone { id: string; name: string; siteId?: string; devices: InstallDevice[]; projectId?: string; clientCode?: string; isQuickSupport?: boolean; doors?: InstallDoor[] }
 
-export type DeviceTag = "LPR" | "Night Vision" | "Thermal" | "PTZ" | "Panoramic" | "WDR" | "Lightfinder" | "IR" | "4K" | "8MP" | "Indoor" | "Outdoor";
+// A device's tags: the ones an admin set, such as "Panoramic" or "IR". The Device Library adds the ones its
+// specs show (src/pages/device-library/shared.ts deviceTags).
+export type DeviceTag = string;
 
 export type CameraType = "Dome" | "Bullet" | "PTZ" | "Box" | "Panoramic" | "Thermal";
 

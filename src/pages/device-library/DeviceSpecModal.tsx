@@ -7,7 +7,7 @@ import { toast } from "sonner";
 import { API } from "../../api";
 import { PossiblyDiscontinuedBadge, shortDate, SourceLinks, SpecList } from "./Suppliers";
 import { DeviceImage } from "./DeviceImage";
-import { CAT_COLOR_DS, TAG_STYLES } from "./shared";
+import { CAT_COLOR_DS, deviceTags, tagStyle } from "./shared";
 import type { CatalogDevice } from "../../types";
 import { themed } from "../../lib/contrast";
 
@@ -25,7 +25,6 @@ export function DeviceSpecModal({ device, onClose, onChanged }: { device: Catalo
   const specs: { label: string; value?: string }[] = [
     { label: "SKU", value: device.sku },
     { label: "Category", value: cc.label },
-    { label: "System", value: device.system },
     { label: "Camera Type", value: device.cameraType },
     { label: "Resolution", value: device.resolution },
     { label: "Sensor", value: device.sensor },
@@ -51,7 +50,7 @@ export function DeviceSpecModal({ device, onClose, onChanged }: { device: Catalo
           <div className="absolute bottom-4 left-4 flex flex-wrap gap-1.5">
             <span className="inline-block px-2 py-0.5 rounded-lg text-label font-extrabold uppercase" style={{ background: cc.bg, color: themed(cc.text) }}>{cc.label}</span>
             {device.cameraType && <span className="inline-block px-2 py-0.5 rounded-lg text-label font-extrabold uppercase" style={{ background: "rgba(var(--ink),0.08)", color: "var(--color-fg)" }}>{device.cameraType}</span>}
-            {device.tags?.map((tag) => { const ts = TAG_STYLES[tag]; return ts ? <span key={tag} className="inline-block px-2 py-0.5 rounded-lg text-label font-extrabold uppercase" style={{ background: ts.bg, color: themed(ts.text), border: `1px solid ${ts.border}` }}>{tag}</span> : null; })}
+            {deviceTags(device).map((tag) => { const ts = tagStyle(tag, device.category); return <span key={tag} className="inline-block px-2 py-0.5 rounded-lg text-label font-extrabold uppercase" style={{ background: ts.bg, color: themed(ts.text), border: `1px solid ${ts.border}` }}>{tag}</span>; })}
           </div>
         </div>
         <div className="flex-1 flex flex-col overflow-hidden">

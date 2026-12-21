@@ -7,15 +7,15 @@ import { G } from "../../lib/constants";
 import { isTechRole, useAutoTutorial, useCurrency, useRole } from "../../lib/contexts";
 import { DeviceImage } from "./DeviceImage";
 import { DeviceSpecModal } from "./DeviceSpecModal";
-import { CAT_COLOR_DS, TAG_STYLES } from "./shared";
+import { CAT_COLOR_DS, deviceTags, tagStyle } from "./shared";
 import { NewFromSuppliers, PossiblyDiscontinuedBadge, SuppliersPanel } from "./Suppliers";
 import type { CatalogDevice, DeviceTag, Page, SystemType, TutorialStep } from "../../types";
 import { SELECTION_CHANGED } from "../../components/GlobalSearch";
 import { themed } from "../../lib/contrast";
 
 export const DEVICE_LIBRARY_STEPS: TutorialStep[] = [
-  { target: "dl-search", title: "Search & Filter", description: "Search by model, SKU, or tag, or narrow down by category and system (VSS, EAC, Intercom)." },
-  { target: "dl-import", title: "Bulk CSV Import", description: "Bring devices in as a CSV with Model, Manufacturer, Category, System, Price, SKU, and Image URL columns. Suppliers' monthly syncs list new models under New from suppliers." },
+  { target: "dl-search", title: "Search & Filter", description: "Search by model, SKU, or tag (such as Panoramic, IR, 4-Door or 16-Ch), or narrow down by category." },
+  { target: "dl-import", title: "Bulk CSV Import", description: "Bring devices in as a CSV with Model, Manufacturer, Category, Price, SKU, Image URL, and Tags (separated by semicolons) columns. Suppliers' monthly syncs list new models under New from suppliers." },
   { target: "dl-card", title: "Device Cards", description: "Click any device to see its full spec sheet." },
 ];
 
@@ -29,7 +29,6 @@ export function DeviceLibrary({ navigate: _navigate }: { navigate: (p: Page) => 
     return () => window.removeEventListener(SELECTION_CHANGED, onChange);
   }, []);
   const [categoryFilter, setCategoryFilter] = useState<string>("all");
-  const [systemFilter, setSystemFilter] = useState<SystemType | "all">("all");
   const [selectedDevice, setSelectedDevice] = useState<CatalogDevice | null>(null);
   const [devices, setDevices] = useState<CatalogDevice[]>([]);
   const [, setLoading] = useState(true);
@@ -60,7 +59,7 @@ export function DeviceLibrary({ navigate: _navigate }: { navigate: (p: Page) => 
         const vals = line.split(",").map(v => v.trim().replace(/"/g,""));
         const obj: any = {};
         headers.forEach((h,i) => { obj[h] = vals[i]; });
-        return { model: obj.Model||obj.model||"", manufacturer: obj.Manufacturer||obj.manufacturer||"Unknown", category: parseCategory(obj.Category||obj.category), system: (obj.System as SystemType) || "VSS", cameraType: obj["Camera Type"]||undefined, resolution: obj["Max Video Resolution"]||undefined, lens: obj["Sensor/Lens/Horizontal FOV"]||undefined, price: parseFloat(obj.Price||"0")||undefined, sku: obj.SKU||obj.Model||undefined, imageUrl: obj["Image URL"]||obj.Image||undefined, tags: [] as DeviceTag[] };
+        return { model: obj.Model||obj.model||"", manufacturer: obj.Manufacturer||obj.manufacturer||"Unknown", category: parseCategory(obj.Category||obj.category), system: (obj.System as SystemType) || "VSS", cameraType: obj["Camera Type"]||undefined, resolution: obj["Max Video Resolution"]||undefined, lens: obj["Sensor/Lens/Horizontal FOV"]||undefined, price: parseFloat(obj.Price||"0")||undefined, sku: obj.SKU||obj.Model||undefined, imageUrl: obj["Image URL"]||obj.Image||undefined, tags: String(obj.Tags||obj.tags||"").split(/[;|]/).map((t: string) => t.trim()).filter(Boolean) as DeviceTag[] };
       });
       if (parsed.length > 0) { await API.devices.bulk(parsed); toast.success(`Imported ${parsed.length} devices`); fetchDevices(); }
     } catch { toast.error("CSV import failed"); }
@@ -71,10 +70,9 @@ export function DeviceLibrary({ navigate: _navigate }: { navigate: (p: Page) => 
   const filtered = useMemo(() => {
     let result = devices;
     if (categoryFilter !== "all") result = result.filter((d) => d.category === categoryFilter);
-    if (systemFilter !== "all") result = result.filter((d) => d.system === systemFilter);
-    if (search.trim()) { const q = search.toLowerCase(); result = result.filter((d) => d.model.toLowerCase().includes(q) || d.manufacturer.toLowerCase().includes(q) || (d.sku??"").toLowerCase().includes(q) || (d.tags??[]).some(t=>t.toLowerCase().includes(q))); }
+    if (search.trim()) { const q = search.toLowerCase(); result = result.filter((d) => d.model.toLowerCase().includes(q) || d.manufacturer.toLowerCase().includes(q) || (d.sku??"").toLowerCase().includes(q) || deviceTags(d).some(t=>t.toLowerCase().includes(q))); }
     return result;
-  }, [devices, search, categoryFilter, systemFilter]);
+  }, [devices, search, categoryFilter]);
 
   return (
     <div className="px-3 md:px-5 py-4 md:py-6">
@@ -93,12 +91,6 @@ export function DeviceLibrary({ navigate: _navigate }: { navigate: (p: Page) => 
       <div className="mb-4 md:mb-5 flex items-center gap-2 flex-wrap">
         <div data-tour="dl-search" className="relative flex-1 min-w-[160px] max-w-sm"><Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted" /><input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search model, SKU, tags…" className="h-9 rounded-xl pl-9 w-full text-[14px] text-fg focus:outline-none" style={G.input} /></div>
         <div className="flex gap-1.5 flex-wrap">{categories.map((c) => (<button key={c.id} onClick={() => setCategoryFilter(c.id)} className="h-8 px-2.5 rounded-xl text-body font-bold cursor-pointer whitespace-nowrap" style={categoryFilter===c.id?{background:"rgba(59,130,246,0.15)",color:"var(--color-c-blue-400)",border:"1px solid rgba(59,130,246,0.35)"}:{...G.btn,color:"var(--color-muted)"}}>{c.label}</button>))}</div>
-        <select value={systemFilter} onChange={(e) => setSystemFilter(e.target.value as SystemType | "all")} className="h-8 rounded-xl px-2 text-body cursor-pointer" style={{ ...G.btn, background: "var(--color-canvas)", color: "var(--color-fg)" }}>
-          <option value="all" style={{ background: "var(--color-canvas)", color: "var(--color-fg)" }}>All Systems</option>
-          <option value="VSS" style={{ background: "var(--color-canvas)", color: "var(--color-fg)" }}>VSS</option>
-          <option value="EAC" style={{ background: "var(--color-canvas)", color: "var(--color-fg)" }}>EAC</option>
-          <option value="Intercom" style={{ background: "var(--color-canvas)", color: "var(--color-fg)" }}>Intercom</option>
-        </select>
         {!tech && <label data-tour="dl-import" className="flex items-center gap-1.5 h-8 px-3 rounded-xl text-muted text-body font-bold hover:text-ink cursor-pointer" style={G.btn}><Upload className="w-3.5 h-3.5" /> {csvUploading ? "Importing…" : "Import CSV"}<input type="file" accept=".csv" className="hidden" onChange={handleCSVUpload} disabled={csvUploading} /></label>}
       </div>
       {devices.length === 0 ? <EmptyState icon={Store} title="Device store is empty" description="Import a CSV to populate the catalog." /> : filtered.length === 0 ? <EmptyState icon={Search} title="No devices match" description="Try adjusting filters." /> : (
@@ -113,13 +105,12 @@ export function DeviceLibrary({ navigate: _navigate }: { navigate: (p: Page) => 
                     <span className="inline-block px-2 py-0.5 rounded-lg text-label font-extrabold uppercase" style={{ background: cc.bg, color: themed(cc.text) }}>{cc.label}</span>
                     {device.cameraType && <span className="inline-block px-2 py-0.5 rounded-lg text-label font-extrabold uppercase" style={{ background: "rgba(var(--ink),0.08)", color: "var(--color-fg)" }}>{device.cameraType}</span>}
                   </div>
-                  <div className="absolute bottom-2 left-2"><span className="inline-block px-1.5 py-0.5 rounded text-label font-extrabold uppercase" style={{ background: "rgba(0,0,0,0.6)", color: "var(--color-on-solid)" }}>{device.system}</span></div>
                 </div>
                 <div className="p-3">
                   <p className="text-muted text-meta font-bold">{device.manufacturer}</p>
                   <p className="text-ink text-[14px] font-extrabold mt-0.5 truncate">{device.model}</p>
                   {device.possiblyDiscontinued && !device.discontinued && <div className="mt-1"><PossiblyDiscontinuedBadge title={device.possiblyDiscontinuedReason} /></div>}
-                  <div className="flex flex-wrap gap-1 mt-2">{device.tags?.slice(0,3).map((tag) => { const ts = TAG_STYLES[tag]; return ts ? <span key={tag} className="inline-block px-1.5 py-0.5 rounded-md text-label font-extrabold uppercase" style={{ background: ts.bg, color: themed(ts.text) }}>{tag}</span> : null; })}</div>
+                  <div className="flex flex-wrap gap-1 mt-2">{deviceTags(device).slice(0,3).map((tag) => { const ts = tagStyle(tag, device.category); return <span key={tag} className="inline-block px-1.5 py-0.5 rounded-md text-label font-extrabold uppercase" style={{ background: ts.bg, color: themed(ts.text) }}>{tag}</span>; })}</div>
                   <div className="flex items-center justify-between mt-2 pt-2" style={{ borderTop: "1px solid rgba(var(--ink),0.06)" }}><span className="text-muted text-meta font-mono">{device.sku}</span><span className="font-extrabold text-body" style={{ color: themed(cc.text) }}>{device.price ? fmt(device.price) : "—"}</span></div>
                 </div>
               </div>

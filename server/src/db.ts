@@ -1471,6 +1471,7 @@ export async function initDB() {
     }
     await seedDeviceSuppliers(client);
     await retirePasteALink(client);
+    await removeAxisTestCamera(client);
 
     await backfillTeamNames(client);
     await backfillAssetDevices(client);
@@ -1538,6 +1539,28 @@ async function seedDeviceSuppliers(client: import("pg").PoolClient) {
 // "Paste a link" is gone: once, where any supplier still uses it, INEX, BST and Janus switch to the
 // monthly sync, BioConnect, NASCENT and SDC are added, and any other "Paste a link" supplier is Off.
 // Suppliers an admin set up otherwise are left as they are.
+// The "Axis test camera" an admin added to try the Device Library, removed once. Only a device typed
+// in by hand (not one a supplier sync added) from Axis with the word "test" in its model or SKU.
+// Inventory items that pointed at it keep their own name; other links are cleared by their foreign keys.
+async function removeAxisTestCamera(client: import("pg").PoolClient) {
+  const done = await client.query(`SELECT 1 FROM app_settings WHERE key = 'axis_test_camera_removed'`);
+  if (done.rowCount) return;
+  const match = `source_supplier_id IS NULL AND (manufacturer ILIKE '%axis%' OR model ILIKE '%axis%')
+    AND (model ~* '\\mtest\\M' OR sku ~* '\\mtest\\M')`;
+  await client.query("BEGIN");
+  try {
+    await client.query(`UPDATE inventory_items SET device_id = NULL WHERE device_id IN (SELECT id FROM devices WHERE ${match})`);
+    const gone = await client.query(`DELETE FROM devices WHERE ${match} RETURNING manufacturer, model`);
+    await client.query(`INSERT INTO app_settings (key, value, updated_by) VALUES ('axis_test_camera_removed', $1, 'System') ON CONFLICT (key) DO NOTHING`,
+      [JSON.stringify(gone.rows)]);
+    await client.query("COMMIT");
+    for (const r of gone.rows) console.log(`Removed test device from the Device Library: ${r.manufacturer} ${r.model}`);
+  } catch (e) {
+    await client.query("ROLLBACK");
+    throw e;
+  }
+}
+
 async function retirePasteALink(client: import("pg").PoolClient) {
   const pending = await client.query(`SELECT 1 FROM device_suppliers WHERE method = 'link' LIMIT 1`);
   if (!pending.rowCount) return;
