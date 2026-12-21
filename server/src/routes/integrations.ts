@@ -378,22 +378,32 @@ router.post("/tasks/:id/comments", taskAction(() => "/comments", (b) => ({ body:
 // POST /api/integrations/cams/tasks/:id/photos — multipart, images in the field "files".
 router.post("/tasks/:id/photos", taskAction(() => "/attachments"));
 
-// ── My stock and the Device Library (read-only, no prices) ──────────────────
+// ── Inventory and the Device Library (read-only, no prices) ──────────────────
 
-// GET /api/integrations/cams/stock — inventory whose location is this technician's vehicle.
+// GET /api/integrations/cams/stock?location=vehicle|storage|all — inventory on this technician's
+// vehicle (the default), in the storage unit, or all of it, each with its location. No prices.
+const STOCK_WHERE: Record<string, string> = {
+  vehicle: "ii.location_type = 'vehicle' AND lower(ii.location_technician) = lower($1)",
+  storage: "ii.location_type = 'storage'",
+  all: "TRUE",
+};
 router.get("/stock", async (req: Request, res: Response) => {
   try {
+    const where = STOCK_WHERE[String(req.query.location || "vehicle")] ?? STOCK_WHERE.vehicle;
+    const name = memberOf(req).name;
     const rows = (await pool.query(
-      `${ITEM_SELECT} WHERE ii.location_type = 'vehicle' AND lower(ii.location_technician) = lower($1) AND NOT COALESCE(ii.is_demo, FALSE) ORDER BY lower(ii.name)`,
-      [memberOf(req).name])).rows;
+      `${ITEM_SELECT} WHERE ${where} AND NOT COALESCE(ii.is_demo, FALSE) ORDER BY lower(ii.name)`,
+      where.includes("$1") ? [name] : [])).rows;
     res.json({ items: rows.map((r) => {
       const i = mapItem(r, true);
+      const mine = r.location_type === "vehicle" && String(r.location_technician || "").toLowerCase() === String(name || "").toLowerCase();
       return { id: i.id, kind: i.kind, name: i.name, quantity: i.quantityOnHand, status: i.status, category: i.category, manufacturer: i.manufacturer, model: i.model,
-        partNumber: i.partNumber, sizeSpec: i.sizeSpec, serialNumber: i.serialNumber, macAddress: i.macAddress, storageSpot: i.storageSpot, projectName: i.projectName };
+        partNumber: i.partNumber, sizeSpec: i.sizeSpec, serialNumber: i.serialNumber, macAddress: i.macAddress, storageSpot: i.storageSpot, projectName: i.projectName,
+        locationType: r.location_type || undefined, locationName: mine ? "My vehicle" : i.locationName };
     }) });
   } catch (err) {
     console.error("GET /integrations/cams/stock error:", err);
-    res.status(500).json({ error: "Failed to load your stock" });
+    res.status(500).json({ error: "Failed to load the inventory" });
   }
 });
 

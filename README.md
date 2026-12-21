@@ -366,8 +366,9 @@ maintenance ticks and closing the linked CAMS request all happen as they do in E
 
 ### Stock and Device Library (read-only)
 
-- `GET /api/integrations/cams/stock`: inventory whose location is the tech's vehicle (the
-  Technician vehicle location with the tech's name). No costs.
+- `GET /api/integrations/cams/stock?location=vehicle|storage|all`: inventory on the tech's vehicle
+  (the Technician vehicle location with the tech's name; the default), in the Storage unit, or all
+  of it. Each item carries `locationName` ("My vehicle" for the tech's own). No costs.
 - `GET /api/integrations/cams/device-library`: the Device Library as the Tech role sees it (no
   prices).
 
