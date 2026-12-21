@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Camera } from "lucide-react";
+import { fileHref } from "../../api";
 
 // Catalog image URLs are external (manufacturer sites) and go dead over time — falls back to
 // the same placeholder used for devices with no image at all, instead of a broken-image icon.
@@ -8,5 +9,5 @@ export function DeviceImage({ device, className, iconClassName, style }: { devic
   if (!device.imageUrl || failed) {
     return <div className="w-full h-full flex items-center justify-center"><Camera className={iconClassName} /></div>;
   }
-  return <img src={device.imageUrl} alt={device.model} className={className} style={style} onError={() => setFailed(true)} />;
+  return <img src={fileHref(device.imageUrl)} alt={device.model} className={className} style={style} onError={() => setFailed(true)} />;
 }

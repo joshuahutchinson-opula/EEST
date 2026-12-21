@@ -22,5 +22,7 @@ export const CAT_COLOR_DS: Record<string, { bg: string; text: string; label: str
   analytics: { bg: "rgba(249,115,22,0.12)", text: "#fb923c", label: "VMS" },
   intercom: { bg: "rgba(20,184,166,0.12)", text: "#2dd4bf", label: "Intercom" },
   server: { bg: "rgba(234,179,8,0.12)", text: "#facc15", label: "Server" },
+  storage: { bg: "rgba(34,197,94,0.12)", text: "#4ade80", label: "Storage" },
+  monitor: { bg: "rgba(236,72,153,0.12)", text: "#f472b6", label: "Monitor" },
   other: { bg: "rgba(100,100,100,0.12)", text: "var(--color-muted)", label: "Other" },
 };

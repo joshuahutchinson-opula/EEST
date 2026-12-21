@@ -14,6 +14,7 @@ import { initDB } from "./db";
 import projectsRouter from "./routes/projects";
 import quotesRouter from "./routes/quotes";
 import devicesRouter from "./routes/devices";
+import deviceSuppliersRouter from "./routes/deviceSuppliers";
 import installRouter, { logAdminAssignedDevices } from "./routes/install";
 import authRouter from "./routes/auth";
 import { authMiddleware } from "./middleware/auth";
@@ -65,6 +66,7 @@ import constraintsRouter from "./routes/constraints";
 import handoverRouter from "./routes/handover";
 import { startHandoverPacks } from "./lib/handoverPack";
 import { startConstraintReminders } from "./lib/constraints";
+import { startSupplierSyncs } from "./lib/supplierSync";
 import { requireWorkbook } from "./lib/features";
 
 dotenv.config();
@@ -83,6 +85,8 @@ app.use("/api", authMiddleware);
 app.use("/api/projects", projectsRouter);
 app.use("/api/quotes", quotesRouter);
 app.use("/api/devices", devicesRouter);
+// EEST-058: suppliers that fill the Device Library (admins only).
+app.use("/api/device-suppliers", deviceSuppliersRouter);
 app.use("/api/install", installRouter);
 app.use("/api/projects", projectAssetsRouter);
 app.use("/api/auth", authRouter);
@@ -150,6 +154,8 @@ initDB()
     // INT-13: a reminder to the client 3 days before a constraint is needed.
     startConstraintReminders();
     startHandoverPacks();
+    // EEST-058: each supplier set to Weekly sync is read once a week.
+    startSupplierSyncs();
     // INT-9: once, CAMS's client names are set back to the clients' codes.
     setTimeout(() => { runInt9CodeFix().catch((err) => console.error("[int9] Client code fix failed:", err)); }, 15_000);
     // INT-16: once, every linked client's code and full name go to CAMS again.

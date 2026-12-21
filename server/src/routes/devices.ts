@@ -1,6 +1,56 @@
 import { Router, Request, Response } from "express";
 import pool from "../db";
 import { isTech, requireAdmin } from "../lib/roles";
+import { signFileUrl } from "../lib/uploads";
+import { SPEC_COLUMNS } from "../lib/supplierParse";
+
+// EEST-058: what a device row looks like to the app. Photos copied from a supplier are in the app's
+// own storage (signed link); the supplier's page, datasheet and photo links are kept. Price only for admins.
+type SpecField = (typeof SPEC_COLUMNS)[number];
+function mapDevice(row: any, tech: boolean) {
+  return {
+    id: row.id,
+    model: row.model,
+    manufacturer: row.manufacturer || "",
+    category: row.category || "camera",
+    system: row.system || undefined,
+    resolution: row.resolution || undefined,
+    lens: row.lens || undefined,
+    sensor: row.sensor || undefined,
+    nightVision: row.night_vision || undefined,
+    weatherRating: row.weather_rating || undefined,
+    powerInput: row.power_input || undefined,
+    storage: row.storage || undefined,
+    channels: row.channels || undefined,
+    readers: row.readers || undefined,
+    authentication: row.authentication || undefined,
+    price: !tech && row.price ? Number(row.price) : undefined,
+    sku: row.sku || undefined,
+    imageUrl: row.image_url ? signFileUrl(row.image_url) : undefined,
+    frameRate: row.frame_rate || undefined,
+    compression: row.compression || undefined,
+    fov: row.fov || undefined,
+    operatingTemp: row.operating_temp || undefined,
+    tags: row.tags || [],
+    discontinued: row.discontinued,
+    description: row.description || undefined,
+    specs: Array.isArray(row.specs) && row.specs.length ? row.specs : undefined,
+    datasheetUrl: row.datasheet_url || undefined,
+    sourceUrl: row.source_url || undefined,
+    sourceImageUrl: row.source_image_url || undefined,
+    sourceSupplier: row.supplier_name || undefined,
+    sourceUpdatedAt: row.source_updated_at || undefined,
+    supplierChangeNote: row.supplier_change_note || undefined,
+    possiblyDiscontinued: row.possibly_discontinued || undefined,
+    possiblyDiscontinuedReason: row.possibly_discontinued_reason || undefined,
+  };
+}
+const DEVICE_SELECT = `SELECT d.*, s.name AS supplier_name FROM devices d LEFT JOIN device_suppliers s ON s.id = d.source_supplier_id`;
+// The spec columns an admin set in this request: a supplier sync won't change them afterwards.
+const FIELD_OF_BODY: Record<string, SpecField> = Object.fromEntries(SPEC_COLUMNS.map((f) => [f, f]));
+const typedFields = (body: any) => Object.keys(FIELD_OF_BODY).filter((f) => typeof body?.[f] === "string" && body[f].trim() !== "");
+// Only stored device photos (/uploads/device-library/…) or a web link may be saved as a photo.
+const photoValue = (v: unknown) => (typeof v === "string" && (/^https?:\/\//.test(v) || /^\/uploads\/device-library\/[a-f0-9]+\.webp$/.test(v)) ? v : undefined);
 
 const router = Router();
 
@@ -20,32 +70,8 @@ async function recordPrice(deviceId: string, price: unknown) {
 router.get("/", async (req: Request, res: Response) => {
   try {
     const tech = isTech(req);
-    const result = await pool.query("SELECT * FROM devices WHERE discontinued = false ORDER BY manufacturer, model");
-    const devices = result.rows.map((row) => ({
-      id: row.id,
-      model: row.model,
-      manufacturer: row.manufacturer || "",
-      category: row.category || "camera",
-      resolution: row.resolution || undefined,
-      lens: row.lens || undefined,
-      sensor: row.sensor || undefined,
-      nightVision: row.night_vision || undefined,
-      weatherRating: row.weather_rating || undefined,
-      powerInput: row.power_input || undefined,
-      storage: row.storage || undefined,
-      channels: row.channels || undefined,
-      readers: row.readers || undefined,
-      authentication: row.authentication || undefined,
-      price: !tech && row.price ? Number(row.price) : undefined,
-      sku: row.sku || undefined,
-      imageUrl: row.image_url || undefined,
-      frameRate: row.frame_rate || undefined,
-      compression: row.compression || undefined,
-      fov: row.fov || undefined,
-      operatingTemp: row.operating_temp || undefined,
-      tags: row.tags || [],
-      discontinued: row.discontinued,
-    }));
+    const result = await pool.query(`${DEVICE_SELECT} WHERE d.discontinued = false ORDER BY d.manufacturer, d.model`);
+    const devices = result.rows.map((row) => mapDevice(row, tech));
     res.json(devices);
   } catch (err) {
     console.error("GET /devices error:", err);
@@ -57,18 +83,9 @@ router.get("/", async (req: Request, res: Response) => {
 router.get("/:id", async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
-    const result = await pool.query("SELECT * FROM devices WHERE id = $1", [id]);
+    const result = await pool.query(`${DEVICE_SELECT} WHERE d.id = $1`, [id]);
     if (result.rows.length === 0) return res.status(404).json({ error: "Device not found" });
-    const row = result.rows[0];
-    res.json({
-      id: row.id, model: row.model, manufacturer: row.manufacturer, category: row.category,
-      resolution: row.resolution, lens: row.lens, sensor: row.sensor,
-      nightVision: row.night_vision, weatherRating: row.weather_rating, powerInput: row.power_input,
-      storage: row.storage, channels: row.channels, readers: row.readers, authentication: row.authentication,
-      price: !isTech(req) && row.price ? Number(row.price) : undefined, sku: row.sku, imageUrl: row.image_url,
-      frameRate: row.frame_rate, compression: row.compression, fov: row.fov,
-      operatingTemp: row.operating_temp, tags: row.tags, discontinued: row.discontinued,
-    });
+    res.json(mapDevice(result.rows[0], isTech(req)));
   } catch (err) {
     console.error("GET /devices/:id error:", err);
     res.status(500).json({ error: "Failed to fetch device" });
@@ -79,15 +96,26 @@ router.get("/:id", async (req: Request, res: Response) => {
 router.post("/", requireAdmin, async (req: Request, res: Response) => {
   try {
     const { model, manufacturer, category, resolution, lens, sensor, nightVision, weatherRating, powerInput, storage, channels, readers, authentication, price, sku, imageUrl, frameRate, compression, fov, operatingTemp, tags } = req.body;
+    // EEST-058 (Add from link): the page's description, specs list and links come too.
+    const { system, description, specs, datasheetUrl, sourceUrl, sourceImageUrl, sourceSupplierId } = req.body;
+    if (!model || !String(model).trim()) return res.status(400).json({ error: "A model is needed." });
+    const httpLink = (v: unknown) => (typeof v === "string" && /^https?:\/\//.test(v) ? v : null);
+    const specList = Array.isArray(specs) ? specs.filter((x: any) => x && typeof x.label === "string" && typeof x.value === "string").slice(0, 120).map((x: any) => ({ label: x.label.slice(0, 100), value: x.value.slice(0, 500) })) : [];
+    const fromSupplier = !!httpLink(sourceUrl);
     const result = await pool.query(
-      `INSERT INTO devices (model, manufacturer, category, resolution, lens, sensor, night_vision, weather_rating, power_input, storage, channels, readers, authentication, price, sku, image_url, frame_rate, compression, fov, operating_temp, tags)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21) RETURNING *`,
-      [model, manufacturer, category, resolution, lens, sensor, nightVision, weatherRating, powerInput, storage, channels, readers, authentication, price, sku, imageUrl, frameRate, compression, fov, operatingTemp, tags || []]
+      `INSERT INTO devices (model, manufacturer, category, resolution, lens, sensor, night_vision, weather_rating, power_input, storage, channels, readers, authentication, price, sku, image_url, frame_rate, compression, fov, operating_temp, tags,
+         system, description, specs, datasheet_url, source_url, source_image_url, source_supplier_id, source_updated_at, supplier_change_note, admin_fields)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,COALESCE($22,'VSS'),$23,$24,$25,$26,$27,$28,$29,$30,$31) RETURNING *`,
+      [model, manufacturer, category, resolution, lens, sensor, nightVision, weatherRating, powerInput, storage, channels, readers, authentication, price, sku || null, photoValue(imageUrl) ?? null, frameRate, compression, fov, operatingTemp, tags || [],
+       ["VSS", "EAC", "Intercom"].includes(system) ? system : null, description || null, JSON.stringify(specList), httpLink(datasheetUrl), httpLink(sourceUrl), httpLink(sourceImageUrl),
+       fromSupplier && /^[0-9a-f-]{36}$/i.test(String(sourceSupplierId ?? "")) ? sourceSupplierId : null, fromSupplier ? new Date() : null, fromSupplier ? `Added from ${new URL(sourceUrl).hostname} on ${new Date().toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}.` : null,
+       typedFields(req.body)]
     );
     await recordPrice(result.rows[0].id, result.rows[0].price);
-    res.status(201).json(result.rows[0]);
+    res.status(201).json(mapDevice(result.rows[0], false));
   } catch (err) {
     console.error("POST /devices error:", err);
+    if ((err as any)?.code === "23505") return res.status(409).json({ error: "Another device already has that SKU." });
     res.status(500).json({ error: "Failed to create device" });
   }
 });
@@ -97,6 +125,8 @@ router.patch("/:id", requireAdmin, async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
     const { model, manufacturer, category, resolution, lens, sensor, nightVision, weatherRating, powerInput, storage, channels, readers, authentication, price, sku, imageUrl, frameRate, compression, fov, operatingTemp, tags, discontinued } = req.body;
+    // EEST-058: an admin confirms "Possibly discontinued" (discontinued: true) or clears it (possiblyDiscontinued: false).
+    const clearFlag = req.body.possiblyDiscontinued === false || discontinued === true || discontinued === false;
     const result = await pool.query(
       `UPDATE devices SET
         model=COALESCE($2,model), manufacturer=COALESCE($3,manufacturer), category=COALESCE($4,category),
@@ -106,22 +136,19 @@ router.patch("/:id", requireAdmin, async (req: Request, res: Response) => {
         authentication=COALESCE($14,authentication), price=COALESCE($15,price), sku=COALESCE($16,sku),
         image_url=COALESCE($17,image_url), frame_rate=COALESCE($18,frame_rate), compression=COALESCE($19,compression),
         fov=COALESCE($20,fov), operating_temp=COALESCE($21,operating_temp), tags=COALESCE($22,tags),
-        discontinued=COALESCE($23,discontinued)
+        discontinued=COALESCE($23,discontinued),
+        possibly_discontinued = CASE WHEN $24 THEN FALSE ELSE possibly_discontinued END,
+        possibly_discontinued_reason = CASE WHEN $24 THEN NULL ELSE possibly_discontinued_reason END,
+        admin_fields = ARRAY(SELECT DISTINCT unnest(admin_fields || $25::text[]))
        WHERE id=$1 RETURNING *`,
-      [id, model, manufacturer, category, resolution, lens, sensor, nightVision, weatherRating, powerInput, storage, channels, readers, authentication, price, sku, imageUrl, frameRate, compression, fov, operatingTemp, tags, discontinued]
+      [id, model, manufacturer, category, resolution, lens, sensor, nightVision, weatherRating, powerInput, storage, channels, readers, authentication, price, sku, photoValue(imageUrl) ?? null, frameRate, compression, fov, operatingTemp, tags, discontinued,
+       clearFlag, [...typedFields(req.body), ...(photoValue(imageUrl) ? ["imageUrl"] : [])]]
     );
     if (result.rows.length === 0) return res.status(404).json({ error: "Device not found" });
     const row = result.rows[0];
     await recordPrice(row.id, row.price);
-    res.json({
-      id: row.id, model: row.model, manufacturer: row.manufacturer, category: row.category,
-      resolution: row.resolution, lens: row.lens, sensor: row.sensor,
-      nightVision: row.night_vision, weatherRating: row.weather_rating, powerInput: row.power_input,
-      storage: row.storage, channels: row.channels, readers: row.readers, authentication: row.authentication,
-      price: row.price ? Number(row.price) : undefined, sku: row.sku, imageUrl: row.image_url,
-      frameRate: row.frame_rate, compression: row.compression, fov: row.fov,
-      operatingTemp: row.operating_temp, tags: row.tags, discontinued: row.discontinued,
-    });
+    const full = (await pool.query(`${DEVICE_SELECT} WHERE d.id = $1`, [row.id])).rows[0];
+    res.json(mapDevice(full, false));
   } catch (err) {
     console.error("PATCH /devices/:id error:", err);
     res.status(500).json({ error: "Failed to update device" });
@@ -143,6 +170,9 @@ router.post("/bulk", requireAdmin, async (req: Request, res: Response) => {
         [d.model, d.manufacturer, d.category, d.resolution, d.lens, d.sensor, d.nightVision, d.weatherRating, d.powerInput, d.storage, d.channels, d.readers, d.authentication, d.price, d.sku, d.imageUrl, d.frameRate, d.compression, d.fov, d.operatingTemp, d.tags || []]
       );
       await recordPrice(result.rows[0].id, result.rows[0].price);
+      // EEST-058: what the CSV filled in is the admin's; a supplier sync won't change it.
+      const typed = typedFields(d);
+      if (typed.length) await pool.query(`UPDATE devices SET admin_fields = ARRAY(SELECT DISTINCT unnest(admin_fields || $2::text[])) WHERE id = $1`, [result.rows[0].id, typed]);
       count++;
     }
     res.status(201).json({ imported: count });

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
-import { Search, Store, Upload } from "lucide-react";
+import { Link2, Search, Store, Upload } from "lucide-react";
 import { API } from "../../api";
 import { EmptyState } from "../../components/EmptyState";
 import { G } from "../../lib/constants";
@@ -8,13 +8,14 @@ import { isTechRole, useAutoTutorial, useCurrency, useRole } from "../../lib/con
 import { DeviceImage } from "./DeviceImage";
 import { DeviceSpecModal } from "./DeviceSpecModal";
 import { CAT_COLOR_DS, TAG_STYLES } from "./shared";
+import { AddFromLinkModal, NewFromSuppliers, PossiblyDiscontinuedBadge, SuppliersPanel } from "./Suppliers";
 import type { CatalogDevice, DeviceTag, Page, SystemType, TutorialStep } from "../../types";
 import { SELECTION_CHANGED } from "../../components/GlobalSearch";
 import { themed } from "../../lib/contrast";
 
 export const DEVICE_LIBRARY_STEPS: TutorialStep[] = [
   { target: "dl-search", title: "Search & Filter", description: "Search by model, SKU, or tag, or narrow down by category and system (VSS, EAC, Intercom)." },
-  { target: "dl-import", title: "Bulk CSV Import", description: "The catalog is populated by importing a CSV — there's no single-item add form, so bring devices in as a spreadsheet with Model, Manufacturer, Category, System, Price, SKU, and Image URL columns." },
+  { target: "dl-import", title: "Bulk CSV Import", description: "Bring devices in as a CSV with Model, Manufacturer, Category, System, Price, SKU, and Image URL columns, or use Add from link to fill a device from its product page. Suppliers' weekly syncs list new models under New from suppliers." },
   { target: "dl-card", title: "Device Cards", description: "Click any device to see its full spec sheet." },
 ];
 
@@ -34,9 +35,15 @@ export function DeviceLibrary({ navigate: _navigate }: { navigate: (p: Page) => 
   const [, setLoading] = useState(true);
   const { fmt } = useCurrency();
   const [csvUploading, setCsvUploading] = useState(false);
+  // EEST-058 (admins): the library, models new on suppliers' sites, and the suppliers list.
+  const [tab, setTab] = useState<"library" | "new" | "suppliers">("library");
+  const [newCount, setNewCount] = useState<number | null>(null);
+  const [addingFromLink, setAddingFromLink] = useState(false);
 
   const fetchDevices = useCallback(async () => { setLoading(true); try { const data = await API.devices.list(); setDevices(data); } catch { setDevices([]); } finally { setLoading(false); } }, []);
   useEffect(() => { fetchDevices(); }, [fetchDevices]);
+  useEffect(() => { if (!tech) API.deviceSuppliers.newProducts().then((r) => setNewCount(r.length)).catch(() => {}); }, [tech]);
+  const onDeviceChanged = (d: CatalogDevice) => { setDevices((ds) => ds.map((x) => (x.id === d.id ? d : x))); setSelectedDevice(d); };
 
   const handleCSVUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]; if (!file) return;
@@ -61,7 +68,7 @@ export function DeviceLibrary({ navigate: _navigate }: { navigate: (p: Page) => 
     finally { setCsvUploading(false); e.target.value = ""; }
   };
 
-  const categories: { id: string; label: string }[] = [{ id: "all", label: "All" },{ id: "camera", label: "Cameras" },{ id: "access-control", label: "Access" },{ id: "nvr", label: "NVR" },{ id: "server", label: "Server" },{ id: "analytics", label: "VMS" },{ id: "intercom", label: "Intercom" }];
+  const categories: { id: string; label: string }[] = [{ id: "all", label: "All" },{ id: "camera", label: "Cameras" },{ id: "access-control", label: "Access" },{ id: "nvr", label: "NVR" },{ id: "server", label: "Server" },{ id: "storage", label: "Storage" },{ id: "monitor", label: "Monitor" },{ id: "analytics", label: "VMS" },{ id: "intercom", label: "Intercom" }];
   const filtered = useMemo(() => {
     let result = devices;
     if (categoryFilter !== "all") result = result.filter((d) => d.category === categoryFilter);
@@ -72,10 +79,20 @@ export function DeviceLibrary({ navigate: _navigate }: { navigate: (p: Page) => 
 
   return (
     <div className="px-3 md:px-5 py-4 md:py-6">
-      {selectedDevice && <DeviceSpecModal device={selectedDevice} onClose={() => setSelectedDevice(null)} />}
+      {selectedDevice && <DeviceSpecModal device={selectedDevice} onClose={() => setSelectedDevice(null)} onChanged={onDeviceChanged} />}
+      {addingFromLink && <AddFromLinkModal onClose={() => setAddingFromLink(false)} onSaved={() => { setAddingFromLink(false); fetchDevices(); }} />}
       <div className="flex items-center justify-between mb-4 md:mb-6">
         <div><h1 className="text-ink font-extrabold text-2xl md:text-3xl tracking-tight">Device Library</h1><p className="text-muted text-body mt-0.5">{filtered.length} products</p></div>
+        {!tech && <button onClick={() => setAddingFromLink(true)} className="flex items-center gap-1.5 h-8 px-3 rounded-xl text-muted text-body font-bold hover:text-ink cursor-pointer" style={G.btn}><Link2 className="w-3.5 h-3.5" /> Add from link</button>}
       </div>
+      {!tech && <div role="tablist" className="flex gap-1.5 mb-4 flex-wrap">
+        {([["library", "Library"], ["new", `New from suppliers${newCount ? ` (${newCount})` : ""}`], ["suppliers", "Suppliers"]] as const).map(([id, label]) => (
+          <button key={id} role="tab" aria-selected={tab === id} onClick={() => setTab(id)} className="h-8 px-3 rounded-xl text-body font-bold cursor-pointer whitespace-nowrap" style={tab === id ? { background: "rgba(59,130,246,0.15)", color: "var(--color-c-blue-400)", border: "1px solid rgba(59,130,246,0.35)" } : { ...G.btn, color: "var(--color-muted)" }}>{label}</button>
+        ))}
+      </div>}
+      {!tech && tab === "new" && <NewFromSuppliers onChanged={fetchDevices} onCount={setNewCount} />}
+      {!tech && tab === "suppliers" && <SuppliersPanel onChanged={fetchDevices} />}
+      {(tech || tab === "library") && <>
       <div className="mb-4 md:mb-5 flex items-center gap-2 flex-wrap">
         <div data-tour="dl-search" className="relative flex-1 min-w-[160px] max-w-sm"><Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted" /><input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search model, SKU, tags…" className="h-9 rounded-xl pl-9 w-full text-[14px] text-fg focus:outline-none" style={G.input} /></div>
         <div className="flex gap-1.5 flex-wrap">{categories.map((c) => (<button key={c.id} onClick={() => setCategoryFilter(c.id)} className="h-8 px-2.5 rounded-xl text-body font-bold cursor-pointer whitespace-nowrap" style={categoryFilter===c.id?{background:"rgba(59,130,246,0.15)",color:"var(--color-c-blue-400)",border:"1px solid rgba(59,130,246,0.35)"}:{...G.btn,color:"var(--color-muted)"}}>{c.label}</button>))}</div>
@@ -99,11 +116,12 @@ export function DeviceLibrary({ navigate: _navigate }: { navigate: (p: Page) => 
                     <span className="inline-block px-2 py-0.5 rounded-lg text-label font-extrabold uppercase" style={{ background: cc.bg, color: themed(cc.text) }}>{cc.label}</span>
                     {device.cameraType && <span className="inline-block px-2 py-0.5 rounded-lg text-label font-extrabold uppercase" style={{ background: "rgba(var(--ink),0.08)", color: "var(--color-fg)" }}>{device.cameraType}</span>}
                   </div>
-                  <div className="absolute bottom-2 left-2"><span className="inline-block px-1.5 py-0.5 rounded text-label font-extrabold uppercase" style={{ background: "rgba(0,0,0,0.5)", color: "var(--color-fg)" }}>{device.system}</span></div>
+                  <div className="absolute bottom-2 left-2"><span className="inline-block px-1.5 py-0.5 rounded text-label font-extrabold uppercase" style={{ background: "rgba(0,0,0,0.6)", color: "var(--color-on-solid)" }}>{device.system}</span></div>
                 </div>
                 <div className="p-3">
                   <p className="text-muted text-meta font-bold">{device.manufacturer}</p>
                   <p className="text-ink text-[14px] font-extrabold mt-0.5 truncate">{device.model}</p>
+                  {device.possiblyDiscontinued && !device.discontinued && <div className="mt-1"><PossiblyDiscontinuedBadge title={device.possiblyDiscontinuedReason} /></div>}
                   <div className="flex flex-wrap gap-1 mt-2">{device.tags?.slice(0,3).map((tag) => { const ts = TAG_STYLES[tag]; return ts ? <span key={tag} className="inline-block px-1.5 py-0.5 rounded-md text-label font-extrabold uppercase" style={{ background: ts.bg, color: themed(ts.text) }}>{tag}</span> : null; })}</div>
                   <div className="flex items-center justify-between mt-2 pt-2" style={{ borderTop: "1px solid rgba(var(--ink),0.06)" }}><span className="text-muted text-meta font-mono">{device.sku}</span><span className="font-extrabold text-body" style={{ color: themed(cc.text) }}>{device.price ? fmt(device.price) : "—"}</span></div>
                 </div>
@@ -112,6 +130,7 @@ export function DeviceLibrary({ navigate: _navigate }: { navigate: (p: Page) => 
           })}
         </div>
       )}
+      </>}
     </div>
   );
 }

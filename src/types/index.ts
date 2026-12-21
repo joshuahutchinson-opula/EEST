@@ -324,7 +324,7 @@ export interface CatalogDevice {
   id: string;
   model: string;
   manufacturer: string;
-  category: "camera" | "access-control" | "nvr" | "analytics" | "intercom" | "other" | "switch" | "poe-injector" | "patch-panel" | "rack" | "ups" | "server";
+  category: "camera" | "access-control" | "nvr" | "analytics" | "intercom" | "other" | "switch" | "poe-injector" | "patch-panel" | "rack" | "ups" | "server" | "monitor" | "storage";
   system: SystemType;
   cameraType?: CameraType;
   resolution?: string;
@@ -347,7 +347,34 @@ export interface CatalogDevice {
   operatingTemp?: string;
   msrp?: number;
   tags?: DeviceTag[];
+  // EEST-058: what a supplier's site says about the model.
+  description?: string;
+  specs?: { label: string; value: string }[];
+  datasheetUrl?: string;
+  sourceUrl?: string;
+  sourceImageUrl?: string;
+  sourceSupplier?: string;
+  sourceSupplierId?: string;
+  sourceUpdatedAt?: string;
+  supplierChangeNote?: string;
+  possiblyDiscontinued?: boolean;
+  possiblyDiscontinuedReason?: string;
 }
+
+// EEST-058: the Device Library's suppliers and what their sites list.
+export type SupplierMethod = "sync" | "link" | "off";
+export interface DeviceSupplier {
+  id: string; name: string; website: string; method: SupplierMethod; reader: string; pages: string[]; categories: string[];
+  syncing: boolean; lastSyncAt: string | null; lastSyncOk: boolean | null; lastSyncError: string | null;
+  lastSyncSummary: { found?: number; new?: number; updated?: number; photos?: number; withSpecs?: number; possiblyDiscontinued?: number; pageErrors?: number } | null;
+  syncCount: number; newCount: number; modelCount: number; libraryCount: number;
+}
+export interface SupplierProduct {
+  id: string; supplierId: string; supplier: string; model: string; name: string; manufacturer: string; category: CatalogDevice["category"];
+  supplierCategory: string | null; description: string | null; partNumber: string | null; specs: { label: string; value: string }[];
+  imageUrl: string | null; datasheetUrl: string | null; sourceUrl: string; endOfSale: boolean; possiblyDiscontinued: boolean; firstSeenAt: string;
+}
+export type SupplierDraft = Partial<CatalogDevice> & { name?: string; photo: string | null; photoUrl: string | null; supplierId: string | null; supplierName: string | null; supplierCategory: string | null };
 
 export interface Column { id: Stage; label: string; color: string; }
 

@@ -1387,6 +1387,75 @@ export async function initDB() {
     await client.query(`ALTER TABLE inventory_transactions ADD COLUMN IF NOT EXISTS location_label TEXT`);
     await moveLegacyInventoryLocations(client);
 
+    // EEST-058: the Device Library fills itself from suppliers' websites. A supplier is read weekly
+    // (method 'sync': its pages and categories), by pasted link ('link'), or not at all ('off').
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS device_suppliers (
+        id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+        name TEXT NOT NULL UNIQUE,
+        website TEXT,
+        method TEXT NOT NULL DEFAULT 'link',
+        reader TEXT NOT NULL DEFAULT 'generic',
+        pages TEXT[] NOT NULL DEFAULT '{}',
+        categories TEXT[] NOT NULL DEFAULT '{}',
+        sort_order INTEGER NOT NULL DEFAULT 0,
+        sync_count INTEGER NOT NULL DEFAULT 0,
+        last_sync_at TIMESTAMPTZ,
+        last_sync_ok BOOLEAN,
+        last_sync_error TEXT,
+        last_sync_summary JSONB,
+        sync_started_at TIMESTAMPTZ,
+        created_at TIMESTAMPTZ DEFAULT now()
+      )
+    `);
+    // What each supplier's site lists. status 'new' rows are the "New from suppliers" list; 'added'
+    // and 'linked' rows point at their library device; 'ignored' rows stay hidden.
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS supplier_products (
+        id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+        supplier_id UUID NOT NULL REFERENCES device_suppliers(id) ON DELETE CASCADE,
+        model_key TEXT NOT NULL,
+        model TEXT NOT NULL,
+        name TEXT,
+        manufacturer TEXT,
+        category TEXT,
+        supplier_category TEXT,
+        description TEXT,
+        part_number TEXT,
+        fields JSONB NOT NULL DEFAULT '{}',
+        specs JSONB NOT NULL DEFAULT '[]',
+        image_url TEXT,
+        source_image_url TEXT,
+        datasheet_url TEXT,
+        source_url TEXT,
+        end_of_sale BOOLEAN NOT NULL DEFAULT FALSE,
+        status TEXT NOT NULL DEFAULT 'new',
+        device_id UUID REFERENCES devices(id) ON DELETE SET NULL,
+        missing_syncs INTEGER NOT NULL DEFAULT 0,
+        first_seen_at TIMESTAMPTZ DEFAULT now(),
+        last_seen_at TIMESTAMPTZ DEFAULT now(),
+        UNIQUE (supplier_id, model_key)
+      )
+    `);
+    // Pages already read: what was taken from each, and its validators for the next visit.
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS supplier_page_cache (
+        url TEXT PRIMARY KEY,
+        etag TEXT,
+        last_modified TEXT,
+        fetched_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+        result JSONB NOT NULL
+      )
+    `);
+    for (const col of ["description TEXT", "specs JSONB NOT NULL DEFAULT '[]'", "datasheet_url TEXT", "source_url TEXT",
+      "source_image_url TEXT", "source_supplier_id UUID REFERENCES device_suppliers(id) ON DELETE SET NULL", "source_updated_at TIMESTAMPTZ",
+      "supplier_change_note TEXT", "possibly_discontinued BOOLEAN NOT NULL DEFAULT FALSE", "possibly_discontinued_reason TEXT",
+      // Columns an admin typed (form, CSV, or already filled before the supplier link): a sync never changes them.
+      "admin_fields TEXT[] NOT NULL DEFAULT '{}'"]) {
+      await client.query(`ALTER TABLE devices ADD COLUMN IF NOT EXISTS ${col}`);
+    }
+    await seedDeviceSuppliers(client);
+
     await backfillTeamNames(client);
     await backfillAssetDevices(client);
 
@@ -1397,6 +1466,38 @@ export async function initDB() {
 }
 
 export default pool;
+
+// EEST-058: the suppliers the Device Library starts with. Added once each by name; an admin's later
+// changes (and deletions) are never undone. reader picks how a supplier's site is read
+// (server/src/lib/supplierSync.ts); categories say which parts of the pages to keep.
+const DEFAULT_SUPPLIERS: { name: string; website: string; method: "sync" | "link" | "off"; reader: string; pages: string[]; categories: string[] }[] = [
+  { name: "Axis", website: "https://www.axis.com", method: "sync", reader: "axis", pages: ["https://www.axis.com/en-us/products"],
+    categories: ["box-cameras", "bullet-cameras", "dome-cameras", "ptz-cameras", "panoramic-cameras", "thermal-cameras", "network-door-controllers", "network-readers", "video-intercoms", "video-recorders"] },
+  { name: "HID", website: "https://www.hidglobal.com", method: "sync", reader: "generic",
+    pages: ["https://www.hidglobal.com/categories/controllers", "https://www.hidglobal.com/categories/door-readers", "https://www.hidglobal.com/categories/biometrics", "https://www.hidglobal.com/categories/cards-and-credentials"],
+    categories: ["Controllers", "Door readers", "Biometrics", "Cards and credentials"] },
+  { name: "Teledyne FLIR", website: "https://www.flir.com", method: "sync", reader: "generic", pages: ["https://www.flir.com/browse/security/"], categories: ["Security"] },
+  { name: "SALTO", website: "https://saltosystems.com", method: "sync", reader: "salto", pages: ["https://saltosystems.com/en/products/"],
+    categories: ["door-controllers", "access-control-wall-readers", "electronic-locks", "electronic-cylinders", "credentials", "face-recognition-terminals", "door-intercom-systems", "mortise-locks", "cylindrical-latch-locks", "electronic-padlocks", "electronic-locker-locks", "panic-exit-devices", "peripherals"] },
+  { name: "Rasilient", website: "https://rasilient.com", method: "sync", reader: "rasilient",
+    pages: ["https://rasilient.com/solutions/servers-video-surveillance/", "https://rasilient.com/solutions/storage-forensic-grade-nfd-video-surveillance/"], categories: ["Servers", "Storage"] },
+  { name: "GVision", website: "https://gvision-usa.com", method: "sync", reader: "generic", pages: ["https://gvision-usa.com/product-category/security-cctv-monitors/"], categories: ["Security CCTV Monitors"] },
+  { name: "INEX Technologies", website: "https://inextechnologies.com", method: "link", reader: "generic", pages: [], categories: [] },
+  { name: "BST Security", website: "https://en.bstsecurity.com", method: "link", reader: "generic", pages: [], categories: [] },
+  { name: "Janus Fire Systems", website: "https://janusfiresystems.com", method: "link", reader: "generic", pages: [], categories: [] },
+  { name: "EyeLock", website: "https://www.eyelock.com", method: "off", reader: "generic", pages: [], categories: [] },
+];
+
+async function seedDeviceSuppliers(client: import("pg").PoolClient) {
+  const claim = await client.query(`SELECT 1 FROM device_suppliers LIMIT 1`);
+  if (claim.rowCount) return;
+  for (const [i, s] of DEFAULT_SUPPLIERS.entries()) {
+    await client.query(
+      `INSERT INTO device_suppliers (name, website, method, reader, pages, categories, sort_order) VALUES ($1,$2,$3,$4,$5,$6,$7) ON CONFLICT (name) DO NOTHING`,
+      [s.name, s.website, s.method, s.reader, s.pages, s.categories, i]
+    );
+  }
+}
 // People used to be recorded under their Microsoft display name ("Shanice Vernon") rather than their
 // team name ("Shanice"). Rewrites those to team names wherever the email is known, then carries each
 // display name -> team name pair learned that way over to the name-only columns (owners, uploaders,

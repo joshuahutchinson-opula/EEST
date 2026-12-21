@@ -73,6 +73,31 @@ Frontend (build time):
 | `VITE_PORTAL_URL` | Portal origin; on that host the app shows only the client and contractor portal |
 | `VITE_SENTRY_DSN`, `VITE_SENTRY_ENVIRONMENT` | Frontend error monitoring; off when unset |
 
+## Device Library suppliers
+
+Admins see three tabs in the Device Library: **Library**, **New from suppliers** and
+**Suppliers**, plus an **Add from link** button. Techs see only the library, without prices.
+
+- **Suppliers**: each supplier has a name, website and method: *Weekly sync* (with the pages and
+  categories to read), *Paste a link* or *Off*. The defaults are seeded once, into an empty table.
+- **Weekly sync**: the server checks hourly and syncs a supplier 7 days after its last sync;
+  **Sync now** starts one at once. It reads each listing page, then each product page. It takes
+  the page's structured data (JSON-LD Product, Open Graph) first, then its spec table. It reads
+  politely: its user agent is `EEST-OperationsCenter-DeviceLibrary/1.0`; it obeys robots.txt;
+  it sends at most 1 request a second to each site; and it caches pages (`supplier_page_cache`).
+  A site behind a bot check (e.g. Cloudflare's "Just a moment…") is reported, not bypassed.
+- New models wait in **New from suppliers** (Add, Add all, Ignore); nothing joins the library
+  without an admin. Models already in the library (same maker + model, or SKU) get their photo,
+  specs and links updated, with a change note. A sync never changes a price or a field an admin
+  typed (`devices.admin_fields`).
+- A model missing from the site for 2 syncs, or marked end of sale, is flagged *Possibly
+  discontinued*. An admin confirms it (sets Discontinued) or clears it from the device's card.
+  Nothing is deleted.
+- Photos are copied into `UPLOAD_DIR/device-library/` (resized to fit 800×800, WebP); the source
+  link is kept. Datasheets stay as links.
+- If a site fails or changes layout, the sync logs it (`[eest-058]`), the Suppliers list shows
+  *Last sync failed: <reason>*, and the library is left as it was.
+
 ## SharePoint file storage
 
 When `SHAREPOINT_SITE_ID` and `SHAREPOINT_DRIVE_ID` are set (with the Graph app settings
