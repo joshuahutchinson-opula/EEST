@@ -217,7 +217,8 @@ export function NewFromSuppliers({ onChanged, onCount }: { onChanged: () => void
                     <p className="text-muted text-meta font-bold truncate">{p.manufacturer}{p.supplierCategory ? ` · ${p.supplierCategory}` : ""}</p>
                     <button onClick={() => setOpen(p)} className="text-left text-ink text-[14px] font-extrabold mt-0.5 hover:underline cursor-pointer break-words">{p.model}</button>
                     {p.name && p.name !== p.model && <p className="text-muted text-meta line-clamp-2">{p.name}</p>}
-                    <p className="text-muted text-meta mt-1">{p.specs.length} specs{p.datasheetUrl ? " · datasheet" : ""}</p>
+                    {p.specsNote ? <div className="mt-1"><SpecsNotFoundBadge note={p.specsNote} /></div>
+                      : <p className="text-muted text-meta mt-1">{p.specs.length} specs{p.datasheetUrl ? " · datasheet" : ""}{p.importSource === "web" ? " · from the web" : ""}</p>}
                     {p.possiblyDiscontinued && <div className="mt-1"><PossiblyDiscontinuedBadge title={p.endOfSale ? "Marked end of sale on the supplier's site" : "Missing from the supplier's site"} /></div>}
                     <div className="flex gap-1.5 mt-auto pt-2">
                       <button onClick={() => add([p.id])} disabled={busy} className="flex-1 h-8 rounded-xl text-on-solid text-body font-extrabold cursor-pointer disabled:opacity-60" style={{ background: "var(--color-solid-blue)" }}>Add</button>
@@ -246,8 +247,9 @@ function ProductDetail({ p, busy, onAdd, onIgnore, onClose }: { p: SupplierProdu
           {p.name && p.name !== p.model && <p className="text-ink text-[15px] font-bold">{p.name}</p>}
           {p.possiblyDiscontinued && <div className="mt-1"><PossiblyDiscontinuedBadge /></div>}
           {p.description && <p className="text-fg text-body mt-2">{p.description}</p>}
-          <SourceLinks sourceUrl={p.sourceUrl} datasheetUrl={p.datasheetUrl} />
+          {p.importSource === "web" ? <WebImportLinks p={p} /> : <SourceLinks sourceUrl={p.sourceUrl} datasheetUrl={p.datasheetUrl} />}
           {p.imageUrl && p.photoSource === "datasheet" && <p className="text-muted text-meta mt-1">Photo from the datasheet</p>}
+          {p.specsNote && <div className="mt-2"><SpecsNotFoundBadge note={p.specsNote} /></div>}
           <SpecList specs={p.specs} />
         </div>
       </div>
@@ -256,6 +258,31 @@ function ProductDetail({ p, busy, onAdd, onIgnore, onClose }: { p: SupplierProdu
         <button onClick={onAdd} disabled={busy} className="h-9 px-4 rounded-xl text-on-solid text-body font-extrabold cursor-pointer min-h-[44px] disabled:opacity-60" style={{ background: "var(--color-solid-blue)" }}>Add to library</button>
       </div>
     </Modal>
+  );
+}
+
+function SpecsNotFoundBadge({ note }: { note: string }) {
+  return (
+    <span className="inline-block px-2 py-0.5 rounded-lg text-label font-extrabold uppercase" style={{ background: "rgba(245,158,11,0.15)", color: AMBER, border: "1px solid rgba(245,158,11,0.35)" }}
+      title="No page could confirm this model's specs, so only its name and description were taken.">{note}</span>
+  );
+}
+
+// A model imported from the web: the page its specs came from, the maker's own page, and the photo's page.
+function WebImportLinks({ p }: { p: SupplierProduct }) {
+  const host = (u: string) => { try { return new URL(u).hostname.replace(/^www\./, ""); } catch { return u; } };
+  const link = (href: string, text: string) => (
+    <a href={href} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 hover:underline" style={{ color: BLUE }}><ExternalLink className="w-3.5 h-3.5" /> {text}</a>
+  );
+  return (
+    <div className="mt-2">
+      <div className="flex flex-wrap gap-x-4 gap-y-1 text-body font-bold">
+        {p.sourceUrl && link(p.sourceUrl, `Specs from ${host(p.sourceUrl)}`)}
+        {p.officialUrl && link(p.officialUrl, `${p.manufacturer} page`)}
+        {p.imageUrl && p.photoPageUrl && p.photoPageUrl !== p.sourceUrl && link(p.photoPageUrl, `Photo from ${host(p.photoPageUrl)}`)}
+      </div>
+      <p className="text-muted text-meta mt-1">Imported from the web, not read from {p.manufacturer}'s site.</p>
+    </div>
   );
 }
 

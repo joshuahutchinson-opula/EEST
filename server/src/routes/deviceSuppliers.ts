@@ -143,7 +143,8 @@ router.get("/new", wrap(async (_req: Request, res: Response) => {
     category: r.category, supplierCategory: r.supplier_category, description: r.description, partNumber: r.part_number,
     specs: r.specs || [], fields: r.fields || {}, imageUrl: r.image_url ? signFileUrl(r.image_url) : null, sourceImageUrl: r.source_image_url, photoSource: r.photo_source || null,
     datasheetUrl: r.datasheet_url, sourceUrl: r.source_url, endOfSale: r.end_of_sale, possiblyDiscontinued: r.end_of_sale || r.missing_syncs >= 2,
-    firstSeenAt: r.first_seen_at,
+    firstSeenAt: r.first_seen_at, importSource: r.import_source || null, officialUrl: r.official_url || null, photoPageUrl: r.photo_page_url || null,
+    specsNote: r.specs_note || null,
   })));
 }));
 

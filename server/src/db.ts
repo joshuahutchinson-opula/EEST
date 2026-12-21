@@ -1464,6 +1464,11 @@ export async function initDB() {
     // Where a model's photo came from: its page, or its datasheet PDF.
     await client.query(`ALTER TABLE supplier_products ADD COLUMN IF NOT EXISTS photo_source TEXT`);
     await client.query(`ALTER TABLE devices ADD COLUMN IF NOT EXISTS photo_source TEXT`);
+    // Models imported once from the web rather than read by a sync (lib/hidImport.ts): import_source 'web',
+    // the maker's own page, the page the photo came from, and "Specs not found" where none were confirmed.
+    for (const col of ["import_source TEXT", "official_url TEXT", "photo_page_url TEXT", "specs_note TEXT"]) {
+      await client.query(`ALTER TABLE supplier_products ADD COLUMN IF NOT EXISTS ${col}`);
+    }
     await seedDeviceSuppliers(client);
     await retirePasteALink(client);
 
@@ -1505,7 +1510,8 @@ const ADDED_SUPPLIERS: DefaultSupplier[] = [
 const DEFAULT_SUPPLIERS: DefaultSupplier[] = [
   { name: "Axis", website: "https://www.axis.com", method: "sync", reader: "axis", pages: ["https://www.axis.com/en-us/products"],
     categories: ["box-cameras", "bullet-cameras", "dome-cameras", "ptz-cameras", "panoramic-cameras", "thermal-cameras", "network-door-controllers", "network-readers", "video-intercoms", "video-recorders"] },
-  { name: "HID", website: "https://www.hidglobal.com", method: "sync", reader: "generic",
+  // HID's site blocks the sync; its readers come from a one-time web import instead (lib/hidImport.ts).
+  { name: "HID", website: "https://www.hidglobal.com", method: "off", reader: "generic",
     pages: ["https://www.hidglobal.com/categories/controllers", "https://www.hidglobal.com/categories/door-readers", "https://www.hidglobal.com/categories/biometrics", "https://www.hidglobal.com/categories/cards-and-credentials"],
     categories: ["Controllers", "Door readers", "Biometrics", "Cards and credentials"] },
   { name: "Teledyne FLIR", website: "https://www.flir.com", method: "sync", reader: "generic", pages: ["https://www.flir.com/browse/security/"], categories: ["Security"] },

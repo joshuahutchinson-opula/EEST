@@ -882,9 +882,11 @@ async function syncSupplier(s: Supplier, run: SyncRun, started: Date, fail: (m: 
           if (changes.includes("possibly discontinued")) summary.possiblyDiscontinued++;
         }
       }
-      // Models no longer on the site: after 2 syncs in a row, their devices are flagged.
+      // Models no longer on the site: after 2 syncs in a row, their devices are flagged. Models imported
+      // from the web were never read from the site, so a sync that doesn't find them says nothing.
       const gone = (await db.query(
-        `UPDATE supplier_products SET missing_syncs = missing_syncs + 1 WHERE supplier_id = $1 AND last_seen_at < $2 RETURNING device_id, missing_syncs`,
+        `UPDATE supplier_products SET missing_syncs = missing_syncs + 1 WHERE supplier_id = $1 AND last_seen_at < $2 AND import_source IS NULL
+         RETURNING device_id, missing_syncs`,
         [s.id, started]
       )).rows;
       for (const g of gone.filter((g) => g.device_id && g.missing_syncs >= 2)) {

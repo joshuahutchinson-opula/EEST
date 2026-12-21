@@ -1,0 +1,1122 @@
+[
+  {
+    "slug": "amico", "name": "HID Amico Biometric Facial Recognition Readers", "category": "Biometric readers",
+    "description": "Delivering seamless, secure and contactless access, with exceptional value",
+    "part": "VL35LF-000-0000",
+    "specs": [
+      ["Part numbers", "Amico 3.5″: VL35LF-000-0000 (10k), VL35LF-001-0000 (50k), VL35LF-002-0000 (100k), VL35LF-E00-0000 (Elite/MOB keys); Amico 7″: VL70LF-000-0000, VL70LF-002-0000, VL70LF-E00-0000"],
+      ["Screen", "3.5″ or 7″ TFT colour LCD with capacitive touchscreen; the 7″ has a built-in SIP intercom"],
+      ["Camera", "Two 1080p Full HD cameras (visible light and infrared)"],
+      ["Credentials", "Seos, HID Mobile Access, iCLASS, iCLASS SE, HID Prox, MIFARE (ISO14443A), CSN (ISO14443B), DESFire EV1/2/3 (EV1 compatibility mode)"],
+      ["Capacity", "200,000 users; face 1:N 10,000, extendable to 100,000 by licence or part number"],
+      ["Communication", "OSDP v2.2; 1 RS-485 port (external access module or OSDP); 1 10/100 Mbps Ethernet port"],
+      ["Dimensions", "3.5″: 86 x 142 x 26 mm; 7″: 119.4 x 247 x 34.6 mm"]
+    ],
+    "source": "https://insetis.com/product/hid-amico-biometric-facial-recognition-readers/",
+    "photo": "https://insetis.com/wp-content/uploads/2026/01/hid-amico-readers-hero.webp"
+  },
+  {
+    "slug": "4500-fingerprint-reader", "name": "HID DigitalPersona 4500 Fingerprint Reader", "category": "Biometric readers",
+    "description": "Optical USB fingerprint reader",
+    "specs": [
+      ["Image resolution", "512 dpi, 8-bit grayscale"],
+      ["Capture area", "14.6 x 18.1 mm"],
+      ["Interface", "USB 2.0 full speed, USB-A"],
+      ["Data encryption", "Proprietary 32-bit polynomial encryption with rolling key"],
+      ["Power supply", "5.0 VDC ±5% from USB; under 100 mA scanning"],
+      ["Operating temperature", "0 to 40 °C"],
+      ["Dimensions", "65 x 36 x 15.5 mm, 105 g"],
+      ["Certifications", "FCC Class B, CE, ICES, BSMI, MIC, USB, WHQL"]
+    ],
+    "source": "https://www.nedogroup.com/images/inner-text/security-surveillance/fingerprint-readers/hid-4500.pdf",
+    "photo": "https://insetis.com/wp-content/uploads/2026/01/eat-digitalpersona-4500-top-hid-1400px.webp",
+    "photoPage": "https://insetis.com/product/hid-digitalpersona-4500-fingerprint-reader/"
+  },
+  {
+    "slug": "5300-reader", "name": "HID DigitalPersona 5300 Fingerprint Reader", "category": "Biometric readers",
+    "description": "FBI PIV, FAP 30 certified USB fingerprint reader",
+    "specs": [
+      ["Image resolution", "500 dpi"],
+      ["Capture area", "20.32 x 25.4 mm"],
+      ["Interface", "USB 2.0 High Speed (Windows native USB Video Class driver)"],
+      ["Power supply", "5.0 V ±5%"],
+      ["Environmental rating", "IP64 seal between top case and glass surface"],
+      ["Operating temperature", "-10 to 55 °C"],
+      ["Dimensions", "86 x 53 x 31 mm, 245 g"],
+      ["Certifications", "FIPS 201 PIV, Mobile ID FAP 30, RoHS, UL, USB, WEEE, FCC, CE"]
+    ],
+    "source": "https://idversol.com/wp-content/uploads/2022/04/HID-DigitalPersona-5300-Reader-2021.09.07.pdf",
+    "photo": "https://insetis.com/wp-content/uploads/2026/01/hid-digitalpersona-5300-reader-500.webp",
+    "photoPage": "https://insetis.com/product/hid-digitalpersona-5300-fingerprint-reader/"
+  },
+  {
+    "slug": "tc510-reader", "name": "HID EikonTouch TC510 Fingerprint Reader", "category": "Biometric readers",
+    "description": "Capacitive silicon USB fingerprint reader with enhanced usability and durability",
+    "part": "TC510",
+    "specs": [
+      ["Model number", "TC510 (sensor TCS1S)"],
+      ["Image resolution", "508 dpi; 256 x 360 pixels"],
+      ["Interface", "USB 2.0 full speed; Type-A, Micro-B or Type-C; 20 cm or 183 cm cable"],
+      ["Data encryption", "Up to AES-256"],
+      ["Power supply", "~130 mA imaging, ~1 mA standby at 5 V"],
+      ["Environmental rating", "IP65 housing"],
+      ["Operating temperature", "-10 to 50 °C"],
+      ["Dimensions", "35 x 63.5 x 14.2 mm, 124 g"],
+      ["Operating systems", "Windows, Linux, Android"]
+    ],
+    "source": "https://www.thebarcodewarehouse.co.uk/Documents/HID/HID-EikonTouch-TC510-Reader-Datasheet.pdf",
+    "photo": "https://insetis.com/wp-content/uploads/2026/01/eat-eikontouch-510-top.webp",
+    "photoPage": "https://insetis.com/product/hid-eikontouch-tc510-fingerprint-reader/"
+  },
+  {
+    "slug": "tc710-reader", "name": "HID EikonTouch TC710 Fingerprint Reader", "category": "Biometric readers",
+    "description": "Capacitive silicon USB fingerprint reader with enhanced usability and FBI PIV certification",
+    "specs": [
+      ["Image resolution", "508 dpi"],
+      ["Capture area", "12.8 x 18 mm, 256 x 360 pixels"],
+      ["Presentation attack detection", "ISO/IEC 30107-3 Level 1 certified"],
+      ["Interface", "USB 2.0 full speed; USB-A, Micro-B or USB-C; 20 cm or 183 cm cable"],
+      ["Data encryption", "Up to AES-256"],
+      ["Power supply", "5.0 VDC from USB; ~130 mA scanning, ~1 mA standby"],
+      ["Environmental rating", "IP65 enclosure"],
+      ["Operating temperature", "-10 to 50 °C"],
+      ["Dimensions", "63.5 x 35 x 14.2 mm, 124 g"],
+      ["Certifications", "NIST/FBI PIV/FIPS-201"]
+    ],
+    "source": "https://www.igel.com/wp-content/uploads/2022/10/eat-hid-eikontouch-tc710-ds-en_1.pdf",
+    "photo": "https://insetis.com/wp-content/uploads/2026/01/eat-eikontouch-tc710-500px.webp",
+    "photoPage": "https://insetis.com/product/hid-eikontouch-tc710-fingerprint-reader/"
+  },
+  {
+    "slug": "iclass-se-express-r10", "name": "HID iCLASS SE Express R10", "category": "Card readers",
+    "description": "Mini-mullion contactless smartcard reader — Seos and optional ISO 14443A UID support only",
+    "specs": [
+      ["Credentials", "13.56 MHz: iCLASS Seos; ISO14443A (MIFARE Classic, MIFARE DESFire EV1 and EV2) UID"],
+      ["Interface", "Wiegand"],
+      ["Mounting", "Mini-mullion"],
+      ["Dimensions", "4.8 x 10.3 x 2.3 cm (1.9″ x 4.1″ x 0.9″)"],
+      ["Warranty", "Limited lifetime"]
+    ],
+    "source": "https://insetis.com/product/hid-iclass-se-express-r10/",
+    "photo": "https://insetis.com/wp-content/uploads/2026/01/iclass-se-express-r10-reader-blk-800px.webp"
+  },
+  {
+    "slug": "r10", "name": "HID iCLASS SE R10", "category": "Card readers",
+    "description": "Mini-mullion contactless smartcard reader",
+    "part": "900N",
+    "specs": [
+      ["Base part number", "900N"],
+      ["Credentials", "13.56 MHz: SIO on iCLASS Seos, iCLASS SE/SR, MIFARE DESFire EV1, MIFARE Classic; read range iCLASS Seos 6 cm, iCLASS 9 cm"],
+      ["Interface", "Wiegand, Clock-and-Data, OSDP via RS-485; pigtail or terminal strip"],
+      ["Mounting", "Mullion-mounted door installations or any flat surface"],
+      ["Environmental rating", "IP55; IP65 with optional gasket"],
+      ["Power supply", "5-16 VDC; 60 mA standard, 35 mA IPM, 200 mA peak at 16 V"],
+      ["Operating temperature", "-35 to 65 °C"],
+      ["Dimensions", "4.8 x 10.3 x 2.3 cm"]
+    ],
+    "source": "https://www.colorid.com/uploads/4/2/2/9/42295857/iclass_se_reader-family_datasheet_colorid.pdf",
+    "photo": "https://insetis.com/wp-content/uploads/2026/01/iclass-se-r10.webp",
+    "photoPage": "https://insetis.com/product/hid-iclass-se-r10/"
+  },
+  {
+    "slug": "r15", "name": "HID iCLASS SE R15", "category": "Card readers",
+    "description": "Mullion contactless smart card reader",
+    "part": "910N",
+    "specs": [
+      ["Base part number", "910N"],
+      ["Credentials", "13.56 MHz: SIO on iCLASS Seos, iCLASS SE/SR, MIFARE DESFire EV1, MIFARE Classic; read range iCLASS Seos 6 cm, iCLASS 9 cm"],
+      ["Interface", "Wiegand, Clock-and-Data, OSDP via RS-485; pigtail or terminal strip"],
+      ["Mounting", "Mullion-mounted door installations or any flat surface"],
+      ["Environmental rating", "IP55; IP65 with optional gasket"],
+      ["Power supply", "5-16 VDC; 60 mA standard, 35 mA IPM, 200 mA peak at 16 V"],
+      ["Operating temperature", "-35 to 65 °C"],
+      ["Dimensions", "4.8 x 15.3 x 2.3 cm"]
+    ],
+    "source": "https://www.colorid.com/uploads/4/2/2/9/42295857/iclass_se_reader-family_datasheet_colorid.pdf",
+    "photo": "https://insetis.com/wp-content/uploads/2026/01/iclass-se-r15.webp",
+    "photoPage": "https://insetis.com/product/hid-iclass-se-r15/"
+  },
+  {
+    "slug": "r40", "name": "HID iCLASS SE R40", "category": "Card readers",
+    "description": "Contactless smart card reader — wall switch",
+    "part": "920N",
+    "specs": [
+      ["Base part number", "920N"],
+      ["Credentials", "13.56 MHz: SIO on iCLASS Seos, iCLASS SE/SR, MIFARE DESFire EV1, MIFARE Classic; read range iCLASS Seos 8 cm, iCLASS 13 cm"],
+      ["Interface", "Wiegand, Clock-and-Data, OSDP via RS-485; pigtail or terminal strip"],
+      ["Mounting", "Wall switch size; covers single-gang boxes, slotted plate for EU/Asian back boxes"],
+      ["Environmental rating", "IP55; IP65 with optional gasket"],
+      ["Power supply", "5-16 VDC; 65 mA standard, 40 mA IPM, 200 mA peak at 16 V"],
+      ["Operating temperature", "-35 to 65 °C"],
+      ["Dimensions", "8.4 x 12.2 x 2.4 cm"]
+    ],
+    "source": "https://www.colorid.com/uploads/4/2/2/9/42295857/iclass_se_reader-family_datasheet_colorid.pdf",
+    "photo": "https://insetis.com/wp-content/uploads/2026/01/iclass-se-r40.webp",
+    "photoPage": "https://insetis.com/product/hid-iclass-se-r40/"
+  },
+  {
+    "slug": "r90", "name": "HID iCLASS SE R90", "category": "Long-range readers",
+    "description": "Contactless smart card reader — long range",
+    "part": "940N",
+    "specs": [
+      ["Base part number", "940N"],
+      ["Credentials", "13.56 MHz: SIO on iCLASS Seos, iCLASS SE/SR, MIFARE DESFire EV1, MIFARE Classic; read range iCLASS Seos 12 cm, iCLASS 36 cm"],
+      ["Interface", "Wiegand, Clock-and-Data, OSDP via RS-485; terminal strip"],
+      ["Mounting", "Metal gooseneck pedestal, without a metal back plate"],
+      ["Environmental rating", "IP65"],
+      ["Power supply", "12 or 24 VDC; 110 mA standard, 30 mA IPM, 300 mA peak at 12 V"],
+      ["Operating temperature", "-35 to 65 °C"],
+      ["Dimensions", "33.3 x 33.3 x 3.9 cm, 1844 g"]
+    ],
+    "source": "https://www.colorid.com/uploads/4/2/2/9/42295857/iclass_se_reader-family_datasheet_colorid.pdf",
+    "photo": "https://insetis.com/wp-content/uploads/2026/01/iclass-se-r90-credential.webp",
+    "photoPage": "https://insetis.com/product/hid-iclass-se-r90/"
+  },
+  {
+    "slug": "r95-0", "name": "HID iCLASS SE R95", "category": "Card readers",
+    "description": "Smart card reader — EU/Asia recessed profile",
+    "specs": [
+      ["Credentials", "13.56 MHz: iCLASS Seos, iCLASS SE, standard iCLASS, MIFARE Classic, MIFARE DESFire EV1/EV2"],
+      ["Interface", "OSDP; Wiegand or Clock & Data"],
+      ["Mounting", "Fits inside EU/Asia square electrical junction boxes"],
+      ["Warranty", "Limited lifetime"]
+    ],
+    "source": "https://insetis.com/product/hid-iclass-se-r95/",
+    "photo": "https://insetis.com/wp-content/uploads/2026/01/iclass-se-r95.webp"
+  },
+  {
+    "slug": "rklb40", "name": "HID iCLASS SE RKLB40", "category": "Biometric readers",
+    "description": "Smart card reader — wall switch keypad with biometric",
+    "specs": [
+      ["Credentials", "13.56 MHz: iCLASS Seos (8K), iCLASS SR (16-32K), iCLASS (16-32K)"],
+      ["Interface", "Wiegand or Clock & Data"],
+      ["Dimensions", "12.2 x 15.6 x 3.0 cm (4.8″ x 6.1″ x 1.2″)"],
+      ["Warranty", "One year"]
+    ],
+    "source": "https://insetis.com/product/hid-iclass-se-rklb40/",
+    "photo": "https://insetis.com/wp-content/uploads/2026/01/iclass-se-rklb40-rev_copy.webp"
+  },
+  {
+    "slug": "rm40", "name": "HID iCLASS SE RM40", "category": "Card readers",
+    "description": "Smart card reader — wall switch with magnetic stripe",
+    "specs": [
+      ["Credentials", "13.56 MHz: iCLASS Seos, iCLASS SE, iCLASS, MIFARE Classic, MIFARE DESFire EV1; magnetic stripe"],
+      ["Interface", "OSDP; Wiegand or Clock & Data"],
+      ["Dimensions", "11.4 x 11.8 x 3.0 cm (4.5″ x 4.6″ x 1.2″)"],
+      ["Warranty", "Limited lifetime"]
+    ],
+    "source": "https://insetis.com/product/hid-iclass-se-rm40/",
+    "photo": "https://insetis.com/wp-content/uploads/2026/01/iclass-se-rm40.webp"
+  },
+  {
+    "slug": "rmk40", "name": "HID iCLASS SE RMK40", "category": "Keypad readers",
+    "description": "Smart card reader — wall switch keypad with magnetic stripe",
+    "specs": [
+      ["Credentials", "13.56 MHz: iCLASS Seos, iCLASS SE, iCLASS, MIFARE Classic, MIFARE DESFire EV1; magnetic stripe; keypad"],
+      ["Interface", "OSDP; Wiegand or Clock & Data"],
+      ["Dimensions", "11.4 x 11.8 x 3.0 cm (4.5″ x 4.6″ x 1.2″)"],
+      ["Warranty", "Limited lifetime"]
+    ],
+    "source": "https://insetis.com/product/hid-iclass-se-rmk40/",
+    "photo": "https://insetis.com/wp-content/uploads/2026/01/iclass-se-rmk40.webp"
+  },
+  {
+    "slug": "u90-long-range-readers", "name": "HID iCLASS SE U90", "category": "Long-range readers",
+    "description": "Contactless smart card reader — UHF long range",
+    "part": "RDRSEU90",
+    "specs": [
+      ["Base part number", "RDRSEU90"],
+      ["Credentials", "UHF EPC Class 1 Gen 2, ISO 18000-6C; 865-868 MHz or 902-928 MHz by region"],
+      ["Read range", "Up to 5 m, depending on installation and windshield"],
+      ["Interface", "Wiegand, OSDP (RS-485); Ethernet port with web interface"],
+      ["Mounting", "US and EU wall boxes; 75, 100 and 200 mm VESA mounts"],
+      ["Environmental rating", "IP65"],
+      ["Power supply", "12 or 24 VDC"],
+      ["Dimensions", "23.1 x 23.1 x 7.0 cm"]
+    ],
+    "source": "https://www.epmuae.com/wp-content/uploads/2020/07/pacs-iclass-se-u90-reader-datasheet-en.pdf",
+    "photo": "https://insetis.com/wp-content/uploads/2026/01/u90-front-with-uhdf-card.webp",
+    "photoPage": "https://insetis.com/product/hid-iclass-se-u90/"
+  },
+  {
+    "slug": "l-scan", "name": "HID L Scan Tenprint and Palm Scanners", "category": "Biometric readers",
+    "description": "Compact, high-resolution scanners for tenprint and palm print capture",
+    "part": "920189-00",
+    "specs": [
+      ["Part numbers", "L Scan 500: 920189-01 (with membrane), 920189-00 (without); L Scan 1000: 920190-01 (with membrane), 920190-00 (without)"],
+      ["Image resolution", "500 ppi (L Scan 500) or 1000 ppi (L Scan 1000); 12-bit grayscale"],
+      ["Capture area", "Palm 127 x 130 mm"],
+      ["Interface", "USB 3.0"],
+      ["Power supply", "100-240 V AC"],
+      ["Environmental rating", "IP54"],
+      ["Operating temperature", "0 to 50 °C"],
+      ["Dimensions", "306 x 308 x 133 mm, 7.6 kg"],
+      ["Certifications", "Appendix F (palm), CE, FCC, UL, GS, REACH, RoHS"]
+    ],
+    "source": "https://almaalim-eg.com/images/subpages/10087Created_At_1696847717.eat-l-scan-500-1000-ds-en_1.pdf",
+    "photo": "https://insetis.com/wp-content/uploads/2026/01/lscan-hero.webp",
+    "photoPage": "https://insetis.com/product/hid-l-scan-tenprint-and-palm-scanners/"
+  },
+  {
+    "slug": "lumidigm-m-series-usb-desktop-readers", "name": "HID Lumidigm M-Series USB Desktop Readers", "category": "Biometric readers",
+    "description": "Secure and cost-effective multispectral biometrics for logical access",
+    "part": "M321",
+    "specs": [
+      ["Models", "M321 (embedded, with liveness detection), M301 (embedded, legacy), M311 (streaming)"],
+      ["Image resolution", "500 dpi, 8-bit grayscale"],
+      ["Capture area", "13.9 x 17.4 mm"],
+      ["Interface", "USB 1.1 or 2.0 (M321/M301); USB 2.0 480 Mbps (M311)"],
+      ["Environmental rating", "IP50"],
+      ["Dimensions", "47 x 78 x 52 mm"],
+      ["Operating systems", "Windows, Linux; Android (M321 or M301 only)"]
+    ],
+    "source": "https://www.identytech.com/wp-content/uploads/2018/03/Fingerprint-Scanners.pdf",
+    "photo": "https://insetis.com/wp-content/uploads/2026/01/hid-lumidigm-m-series-reader-1.webp",
+    "photoPage": "https://insetis.com/product/hid-lumidigm-m-series-usb-desktop-readers/"
+  },
+  {
+    "slug": "lumidigm-v-series-usb-desktop-readers", "name": "HID Lumidigm V-Series USB Desktop Fingerprint Readers", "category": "Biometric readers",
+    "description": "Deliver a superior user experience without sacrificing security",
+    "part": "V302-40",
+    "specs": [
+      ["Models", "V302-40 (embedded), V302-xx (embedded, legacy), V311-00 (streaming); V371 reader adds a 13.56 MHz card reader (MIFARE Classic, DESFire)"],
+      ["Image resolution", "500 dpi, 8-bit grayscale"],
+      ["Capture area", "18 x 28 mm ellipse"],
+      ["Interface", "USB 1.1 or 2.0 (V302); USB 2.0 480 Mbps (V311)"],
+      ["Environmental rating", "IP65"],
+      ["Power supply", "+5 VDC; 460 mA peak (V302), 300 mA peak (V311)"],
+      ["Operating temperature", "-10 to 60 °C"],
+      ["Dimensions", "83 x 102 x 60 mm (V302/V311); 79.2 x 124.3 x 63.2 mm (V371)"]
+    ],
+    "source": "https://www.identytech.com/wp-content/uploads/2018/03/Fingerprint-Scanners.pdf",
+    "photo": "https://insetis.com/wp-content/uploads/2026/01/lumidigm-v-series-v300-sensor.webp",
+    "photoPage": "https://insetis.com/product/hid-lumidigm-v-series-usb-desktop-fingerprint-readers/"
+  },
+  {
+    "slug": "5365", "name": "HID MiniProx 5365", "category": "Proximity readers",
+    "description": "125 kHz mullion mount proximity reader",
+    "part": "5365",
+    "specs": [
+      ["Base part numbers", "5365 (Wiegand), 5368 (Clock-and-Data)"],
+      ["Credentials", "125 kHz proximity; ProxCard II up to 14 cm"],
+      ["Interface", "Wiegand (500 ft) or Clock-and-Data (50 ft)"],
+      ["Mounting", "Mullion; mounts directly onto metal"],
+      ["Environmental rating", "IP55"],
+      ["Power supply", "5-16 VDC; 30 mA max average"],
+      ["Operating temperature", "-30 to 65 °C"],
+      ["Dimensions", "6.0″ x 1.7″ x 1.0″"]
+    ],
+    "source": "https://www.barcodesinc.com/media/pdf/HID/miniprox-5365.pdf",
+    "photo": "https://insetis.com/wp-content/uploads/2026/01/miniprox_blk.webp",
+    "photoPage": "https://insetis.com/product/hid-miniprox-5365/"
+  },
+  {
+    "slug": "r95", "name": "HID multiCLASS SE R95", "category": "Card readers",
+    "description": "Contactless smart card reader – EU/Asia recessed profile",
+    "specs": [
+      ["Credentials", "13.56 MHz: iCLASS Seos, iCLASS SE, standard iCLASS, MIFARE Classic, MIFARE DESFire EV1/EV2; 125 kHz: HID Prox, EM Prox"],
+      ["Interface", "OSDP; Wiegand or Clock & Data"],
+      ["Mounting", "Fits inside EU/Asia square electrical junction boxes"],
+      ["Warranty", "Limited lifetime"]
+    ],
+    "source": "https://insetis.com/product/hid-multiclass-se-r95/",
+    "photo": "https://insetis.com/wp-content/uploads/2026/01/iclass-se-r95_0.webp"
+  },
+  {
+    "slug": "rk40", "name": "HID multiCLASS SE RK40", "category": "Keypad readers",
+    "description": "Smart card reader - wall switch keypad",
+    "specs": [
+      ["Credentials", "13.56 MHz: iCLASS Seos, iCLASS SE, iCLASS, MIFARE Classic, MIFARE DESFire EV1; keypad"],
+      ["Interface", "OSDP; Wiegand or Clock & Data"],
+      ["Dimensions", "8.5 x 12.2 x 2.8 cm (3.3″ x 4.8″ x 1.1″)"],
+      ["Warranty", "Limited lifetime"]
+    ],
+    "source": "https://insetis.com/product/hid-multiclass-se-rk40/",
+    "photo": "https://insetis.com/wp-content/uploads/2026/01/iclass-se-rk40.webp"
+  },
+  {
+    "slug": "rmp40", "name": "HID multiCLASS SE RMP40", "category": "Card readers",
+    "description": "Smart card reader – wall switch with magnetic stripe",
+    "specs": [
+      ["Credentials", "125 kHz: HID Prox, Indala, Dorado, EM Prox; 13.56 MHz: iCLASS Seos, iCLASS SE, iCLASS, MIFARE Classic, MIFARE DESFire EV1; magnetic stripe"],
+      ["Interface", "OSDP; Wiegand or Clock & Data"],
+      ["Dimensions", "11.4 x 11.8 x 3.0 cm (4.5″ x 4.6″ x 1.2″)"],
+      ["Warranty", "Limited lifetime"]
+    ],
+    "source": "https://insetis.com/product/hid-multiclass-se-rmp40/",
+    "photo": "https://insetis.com/wp-content/uploads/2026/01/multiclass-se-magstripe-rmp40.webp"
+  },
+  {
+    "slug": "rmpk40", "name": "HID multiCLASS SE RMPK40", "category": "Keypad readers",
+    "description": "Contactless smart card reader – wall switch keypad with magnetic stripe",
+    "specs": [
+      ["Credentials", "125 kHz: HID Prox, Indala, Dorado, EM Prox; 13.56 MHz: iCLASS Seos, iCLASS SE, iCLASS, MIFARE Classic, MIFARE DESFire EV1; magnetic stripe; keypad"],
+      ["Interface", "OSDP; Wiegand or Clock & Data"],
+      ["Dimensions", "11.4 x 11.8 x 3.0 cm (4.5″ x 4.6″ x 1.2″)"],
+      ["Warranty", "Limited lifetime"]
+    ],
+    "source": "https://insetis.com/product/hid-multiclass-se-rmpk40/",
+    "photo": "https://insetis.com/wp-content/uploads/2026/01/multiclass-se-magstripe-rmpk40_1.webp"
+  },
+  {
+    "slug": "rp10", "name": "HID multiCLASS SE RP10", "category": "Card readers",
+    "description": "Mini-mullion contactless smart card reader",
+    "part": "900P",
+    "specs": [
+      ["Base part numbers", "900P, 900L"],
+      ["Credentials", "13.56 MHz & 125 kHz: iCLASS SE, SE for DESFire EV1 and MIFARE Classic, HID Prox/AWID, Indala, EM4102"],
+      ["Interface", "Pigtail or terminal strip"],
+      ["Mounting", "Mini-mullion; U.S. single-gang J-box or any flat surface"],
+      ["Environmental rating", "IP55"],
+      ["Power supply", "5-16 VDC; 60 mA standard, 35 mA IPM, 100 mA peak"],
+      ["Operating temperature", "-35 to 65 °C"],
+      ["Dimensions", "4.8 x 10.3 x 2.3 cm"]
+    ],
+    "source": "https://adiglobal.cz/iiWWW/docs.nsf/all/4C6CFDF0985B1477C1257A1900586848/$FILE/multiCLASS%20SE%20RPx%20-%20Datasheet_EN.pdf",
+    "photo": "https://insetis.com/wp-content/uploads/2026/01/multiclass-se-rp-10.webp",
+    "photoPage": "https://insetis.com/product/hid-multiclass-se-rp10/"
+  },
+  {
+    "slug": "rp15", "name": "HID multiCLASS SE RP15", "category": "Card readers",
+    "description": "Mullion contactless smart card reader",
+    "part": "910P",
+    "specs": [
+      ["Base part numbers", "910P, 910L"],
+      ["Credentials", "13.56 MHz & 125 kHz: iCLASS SE, SE for DESFire EV1 and MIFARE Classic, HID Prox/AWID, Indala, EM4102"],
+      ["Interface", "Pigtail or terminal strip"],
+      ["Mounting", "Mullion; U.S. single-gang J-box or any flat surface"],
+      ["Environmental rating", "IP55"],
+      ["Power supply", "5-16 VDC; 60 mA standard, 35 mA IPM, 100 mA peak"],
+      ["Operating temperature", "-35 to 65 °C"],
+      ["Dimensions", "4.8 x 15.3 x 2.3 cm"]
+    ],
+    "source": "https://adiglobal.cz/iiWWW/docs.nsf/all/4C6CFDF0985B1477C1257A1900586848/$FILE/multiCLASS%20SE%20RPx%20-%20Datasheet_EN.pdf",
+    "photo": "https://insetis.com/wp-content/uploads/2026/01/multiclass-se-rp15.webp",
+    "photoPage": "https://insetis.com/product/hid-multiclass-se-rp15/"
+  },
+  {
+    "slug": "rp40", "name": "HID multiCLASS SE RP40", "category": "Card readers",
+    "description": "Contactless smart card reader - wall switch",
+    "part": "920P",
+    "specs": [
+      ["Base part numbers", "920P, 920L"],
+      ["Credentials", "13.56 MHz & 125 kHz: iCLASS SE, SE for DESFire EV1 and MIFARE Classic, HID Prox/AWID, Indala, EM4102"],
+      ["Interface", "Pigtail or terminal strip"],
+      ["Mounting", "Wall switch size; single-gang boxes, slotted plate for EU/Asian back boxes"],
+      ["Environmental rating", "IP55"],
+      ["Power supply", "5-16 VDC; 75 mA standard, 35 mA IPM, 110 mA peak"],
+      ["Operating temperature", "-35 to 65 °C"],
+      ["Dimensions", "8.4 x 12.2 x 2.4 cm"]
+    ],
+    "source": "https://adiglobal.cz/iiWWW/docs.nsf/all/4C6CFDF0985B1477C1257A1900586848/$FILE/multiCLASS%20SE%20RPx%20-%20Datasheet_EN.pdf",
+    "photo": "https://insetis.com/wp-content/uploads/2026/01/multiclass-se-rp40-red.webp",
+    "photoPage": "https://insetis.com/product/hid-multiclass-se-rp40/"
+  },
+  {
+    "slug": "rpk40", "name": "HID multiCLASS SE RPK40", "category": "Keypad readers",
+    "description": "Contactless smart card reader - wall switch keypad",
+    "part": "921P",
+    "specs": [
+      ["Base part numbers", "921P, 921L"],
+      ["Credentials", "13.56 MHz & 125 kHz: iCLASS SE, SE for DESFire EV1 and MIFARE Classic, HID Prox/AWID, Indala, EM4102; 4x3 keypad"],
+      ["Interface", "Pigtail or terminal strip"],
+      ["Mounting", "Wall switch size; single-gang boxes, slotted plate for EU/Asian back boxes"],
+      ["Environmental rating", "IP55"],
+      ["Power supply", "5-16 VDC; 110 mA standard, 65 mA IPM, 130 mA peak"],
+      ["Operating temperature", "-35 to 65 °C"],
+      ["Dimensions", "8.5 x 12.2 x 2.8 cm"]
+    ],
+    "source": "https://adiglobal.cz/iiWWW/docs.nsf/all/4C6CFDF0985B1477C1257A1900586848/$FILE/multiCLASS%20SE%20RPx%20-%20Datasheet_EN.pdf",
+    "photo": "https://insetis.com/wp-content/uploads/2026/01/HID®-multiCLASS-SE®-RPK40.webp",
+    "photoPage": "https://insetis.com/product/hid-multiclass-se-rpk40/"
+  },
+  {
+    "slug": "nomad-30-pocket-readers", "name": "HID NOMAD 30 Pocket Reader", "category": "Biometric readers",
+    "description": "Smallest, plug and play fingerprint reader for law enforcement",
+    "specs": [
+      ["Sensor", "TFT, FAP 30 PIV certified"],
+      ["Image resolution", "400 x 500 pixels (500 dpi)"],
+      ["Capture area", "20.32 x 25.4 mm"],
+      ["Interface", "USB 2.0 Type-C receptacle; powered via USB"],
+      ["Environmental rating", "IP65 sensor and bezel"],
+      ["Dimensions", "95 x 45 x 8.5 mm"],
+      ["Certifications", "FBI IQS PIV, FAP 30; UL recognized, RoHS"]
+    ],
+    "source": "https://trgsolutions.lat/wp-content/uploads/2018/10/20180423-DS-En-Nomad-30-Pocket-Reader-1.pdf",
+    "photo": "https://insetis.com/wp-content/uploads/2026/01/nomad-30-product-hero.webp",
+    "photoPage": "https://insetis.com/product/hid-nomad-30-pocket-reader/"
+  },
+  {
+    "slug": "omnikey-3021", "name": "HID OMNIKEY 3021", "category": "Desktop/USB readers",
+    "description": "High-performance smart card reader with a USB interface",
+    "part": "OMNIKEY 3021",
+    "specs": [
+      ["Base model number", "OMNIKEY 3021"],
+      ["Credentials", "Contact smart cards, ISO 7816; 420 kbps"],
+      ["Interface", "USB 2.0 Full Speed; USB Type A, 150 cm cable; native CCID driver"],
+      ["Operating temperature", "0 to 55 °C"],
+      ["Dimensions", "74 x 64 x 13 mm, 48 g"],
+      ["Certifications", "USB 2.0; TAA; GSA FIPS 201 approved list"]
+    ],
+    "source": "https://www.igel.com/wp-content/uploads/2022/05/HID-omnikey-3021-usb-reader-en_May22.pdf",
+    "photo": "https://insetis.com/wp-content/uploads/2025/12/ok3021-rdr-ang.webp",
+    "photoPage": "https://insetis.com/product/hid-omnikey-3021/"
+  },
+  {
+    "slug": "omnikey-3121", "name": "HID OMNIKEY 3121", "category": "Desktop/USB readers",
+    "description": "USB connected smart card reader for desktop use",
+    "part": "R31210320-01",
+    "specs": [
+      ["Part numbers", "R31210320-01, R31210349-1, R31210399"],
+      ["Credentials", "Contact smart cards, ISO 7816; 420 kbps"],
+      ["Interface", "USB 2.0 Full Speed; USB Type A, 150 cm cable; native CCID driver"],
+      ["Mounting", "Desktop, with standing base"],
+      ["Operating temperature", "0 to 55 °C"],
+      ["Dimensions", "80 x 67 x 28 mm; reader 110 g"]
+    ],
+    "source": "https://www.cardlogix.com/wp-content/uploads/HID-Omnikey-3121-usb-smart-card-reader-datasheet-english.pdf",
+    "photo": "https://insetis.com/wp-content/uploads/2025/12/3111_3121_card_oku.webp",
+    "photoPage": "https://insetis.com/product/hid-omnikey-3121/"
+  },
+  {
+    "slug": "omnikey-5022-reader", "name": "HID OMNIKEY 5022", "category": "Desktop/USB readers",
+    "description": "Contactless high frequency smart card reader",
+    "part": "OMNIKEY 5022",
+    "specs": [
+      ["Base model number", "OMNIKEY 5022"],
+      ["Credentials", "13.56 MHz: ISO 14443 A/B (up to 848 kbps), ISO 15693, iCLASS, Seos"],
+      ["Interface", "USB 2.0 Full Speed; USB Type A, 150 cm cable; native CCID driver"],
+      ["Operating temperature", "0 to 70 °C"],
+      ["Dimensions", "59 x 59 x 11.4 mm, ~70 g"]
+    ],
+    "source": "https://www.barcodesinc.com/media/pdf/HID/omnikey-5022.pdf",
+    "photo": "https://insetis.com/wp-content/uploads/2025/12/ok5022-product-hero.webp",
+    "photoPage": "https://insetis.com/product/hid-omnikey-5022/"
+  },
+  {
+    "slug": "omnikey-5022-ip67", "name": "HID OMNIKEY 5022 IP67", "category": "Desktop/USB readers",
+    "description": "Contactless smart card reader for sterile and cleanroom environments",
+    "part": "OMNIKEY 5022 IP67",
+    "specs": [
+      ["Base model number", "OMNIKEY 5022 IP67"],
+      ["Credentials", "13.56 MHz contactless smart cards, incl. MIFARE Classic and DESFire EV3"],
+      ["Interface", "USB 2.0 Full Speed; USB Type A, 150 cm cable; native CCID driver"],
+      ["Environmental rating", "IP67"],
+      ["Dimensions", "69.6 x 63.5 x 22.1 mm, ~96 g"]
+    ],
+    "source": "https://nfcw.de/wp-content/uploads/2026/09/04idt-omnikey-5022-ip67-ds-en.pdf",
+    "photo": "https://insetis.com/wp-content/uploads/2025/12/OMNIKEY-5022-IP67-hero-500.webp",
+    "photoPage": "https://insetis.com/product/hid-omnikey-5022-ip67/"
+  },
+  {
+    "slug": "omnikey-5023-reader", "name": "HID OMNIKEY 5023", "category": "Desktop/USB readers",
+    "description": "Contactless high-frequency smart card reader",
+    "part": "OMNIKEY 5023",
+    "specs": [
+      ["Base model number", "OMNIKEY 5023"],
+      ["Credentials", "13.56 MHz: ISO 14443 A/B, up to 848 kbps"],
+      ["Interface", "USB 2.0 Full Speed; USB Type A, 150 cm cable"],
+      ["Operating temperature", "0 to 70 °C"],
+      ["Dimensions", "59 x 59 x 11.4 mm, ~70 g"]
+    ],
+    "source": "https://www.smartcardfocus.com/files/CM5023CLDB/Datasheet_idt-omnikey-5023-usb-reader-ds-en_0._Aug2026.pdf",
+    "photo": "https://insetis.com/wp-content/uploads/2025/12/ok5021-front_1.webp",
+    "photoPage": "https://insetis.com/product/hid-omnikey-5023/"
+  },
+  {
+    "slug": "omnikey-5025cl", "name": "HID OMNIKEY 5025CL", "category": "Desktop/USB readers",
+    "description": "Contactless HID Prox card reader",
+    "part": "OMNIKEY 5025 CL",
+    "specs": [
+      ["Base model number", "OMNIKEY 5025 CL"],
+      ["Credentials", "125 kHz HID Prox"],
+      ["Interface", "USB 2.0 Full Speed; USB Type A, 200 cm cable"],
+      ["Operating temperature", "0 to 70 °C"],
+      ["Dimensions", "59 x 59 x 11.4 mm, ~100 g"]
+    ],
+    "source": "https://www.smartcardfocus.com/files/CM5025CL/Datasheet_idt-omnikey-5025-cl-reader-ds-en_Aug2026.pdf",
+    "photo": "https://insetis.com/wp-content/uploads/2025/12/ok-5025cl-right-facing_0.webp",
+    "photoPage": "https://insetis.com/product/hid-omnikey-5025cl/"
+  },
+  {
+    "slug": "omnikey-5027-contactless-reader", "name": "HID OMNIKEY 5027", "category": "Desktop/USB readers",
+    "description": "Preconfigured high-frequency contactless reader",
+    "part": "OMNIKEY 5027",
+    "specs": [
+      ["Base model number", "OMNIKEY 5027"],
+      ["Credentials", "13.56 MHz: ISO 14443 A/B, T=CL"],
+      ["Interface", "USB 2.0 Full Speed, keyboard wedge; USB Type A, 150 cm cable"],
+      ["Operating temperature", "0 to 70 °C"],
+      ["Dimensions", "59 x 59 x 11.4 mm, ~71 g"]
+    ],
+    "source": "https://www.cardlogix.com/wp-content/uploads/HID-Omnikey-5027-Contactless-Smart-Card-Reader-Keyboard-Wedge-Datasheet.pdf",
+    "photo": "https://insetis.com/wp-content/uploads/2025/12/ok5021-front_1_0.webp",
+    "photoPage": "https://insetis.com/product/hid-omnikey-5027/"
+  },
+  {
+    "slug": "omnikey-5422", "name": "HID OMNIKEY 5422", "category": "Desktop/USB readers",
+    "description": "Dual interface contact and contactless smart card reader",
+    "part": "OMNIKEY 5422",
+    "specs": [
+      ["Base model number", "OMNIKEY 5422"],
+      ["Credentials", "Contactless ISO 14443 A/B (up to 848 kbps); contact ISO 7816 Class A/B/C"],
+      ["Interface", "USB 2.0 Full Speed; USB Type A, 150 cm cable"],
+      ["Operating temperature", "0 to 55 °C"],
+      ["Dimensions", "71 x 93 x 16 mm, ~100 g"]
+    ],
+    "source": "https://www.barcodesinc.com/media/pdf/HID/omnikey-5422.pdf",
+    "photo": "https://insetis.com/wp-content/uploads/2025/12/ok5421-front-3qrtr-lft-side_0-scaled.webp",
+    "photoPage": "https://insetis.com/product/hid-omnikey-5422/"
+  },
+  {
+    "slug": "omnikey-5427ck", "name": "HID OMNIKEY 5427CK", "category": "Desktop/USB readers",
+    "description": "Dual frequency reader that supports mobile access",
+    "part": "OMNIKEY 5427CK",
+    "specs": [
+      ["Base model number", "OMNIKEY 5427CK"],
+      ["Credentials", "Seos, iCLASS SE, HID Prox; ISO 14443A/B, ISO 15693; optional Bluetooth Low Energy for mobile access"],
+      ["Interface", "USB 2.0 Full Speed; USB Type A, 150 cm cable"],
+      ["Operating temperature", "0 to 55 °C"],
+      ["Dimensions", "71 x 93 x 16 mm, ~100 g"]
+    ],
+    "source": "https://www.smartcardfocus.com/files/CM5427CKGEN2.1/Datasheet_idt-omnikey-5427-ck-reader-ds-en_2_Aug2026.pdf",
+    "photo": "https://insetis.com/wp-content/uploads/2025/12/omnikeyr-5427-ck.webp",
+    "photoPage": "https://insetis.com/product/hid-omnikey-5427ck/"
+  },
+  {
+    "slug": "omnikey-6121-mobile-smart-card-reader", "name": "HID OMNIKEY 6121 Mobile", "category": "Desktop/USB readers",
+    "description": "SIM-sized smart card reader",
+    "specs": [
+      ["Credentials", "SIM-sized contact smart cards, ISO 7816"],
+      ["Interface", "USB 2.0 Full Speed; native CCID driver"],
+      ["Operating temperature", "0 to 55 °C"],
+      ["Dimensions", "74 x 21 x 10 mm, 10 g"]
+    ],
+    "source": "https://www.cryptotech.com.pl/wp-content/uploads/2025/09/idt-omnikey-6121-mobile-usb-reader-ds-en.pdf",
+    "photo": "https://insetis.com/wp-content/uploads/2025/12/ok6121_l_cap_off_oku.webp",
+    "photoPage": "https://insetis.com/product/hid-omnikey-6121-mobile/"
+  },
+  {
+    "slug": "omnikey-se-plug", "name": "HID OMNIKEY Plug Series", "category": "Desktop/USB readers",
+    "description": "The RFID readers that are as mobile as you are",
+    "part": "RDU55200-00-000000",
+    "specs": [
+      ["Part numbers", "OMNIKEY SE Plug RDU55200-00-000000; OMNIKEY Plug RDU55210-00-000000"],
+      ["Credentials", "13.56 MHz: ISO 14443A/B, ISO 15693"],
+      ["Interface", "USB-C, full speed 12 Mbps; CCID; USB-CDC"],
+      ["Power supply", "5.0 V ±0.2 V from the USB-C connector"],
+      ["Operating temperature", "-20 to 60 °C"],
+      ["Dimensions", "40.8 x 17.8 x 8.0 mm, 5 g"]
+    ],
+    "source": "https://nfcw.de/wp-content/uploads/2026/09/idt-omnikey-se-plug-ds-en-v3-1.pdf",
+    "photo": "https://insetis.com/wp-content/uploads/2025/12/omnikey-se-plug-hero.webp",
+    "photoPage": "https://insetis.com/product/hid-omnikey-se-plug/"
+  },
+  {
+    "slug": "pam-x", "name": "HID pivCLASS Authentication Module (PAM-X)", "category": "PIV readers",
+    "description": "Modernize trusted identity infrastructure without replacing your system.",
+    "note": "Specs not found"
+  },
+  {
+    "slug": "pivclass-rkclb40", "name": "HID pivCLASS Biometric Reader", "category": "PIV readers",
+    "description": "Providing HID's highest level of secure access",
+    "part": "924NPR",
+    "specs": [
+      ["Base part numbers", "RKCLB40-P 924NPR; RPKCLB40-P 924PPR"],
+      ["Credentials", "13.56 MHz (RPKCLB40 adds 125 kHz); FIPS 201 cards by contact or contactless interface; optical fingerprint sensor; illuminated 4x3 keypad"],
+      ["Interface", "RS-485 (full duplex, four-wire); pigtail or terminal strip"],
+      ["Mounting", "Double-gang size"],
+      ["Environmental rating", "Indoor; IP55"],
+      ["Power supply", "+12 VDC"],
+      ["Operating temperature", "-10 to 50 °C"],
+      ["Dimensions", "4.8″ x 6.1″ x 1.2″"]
+    ],
+    "source": "https://literature.puertoricosupplier.com/085/GQ85293.pdf",
+    "photo": "https://insetis.com/wp-content/uploads/2026/01/pivclass-rkclb40.webp",
+    "photoPage": "https://insetis.com/product/hid-pivclass-biometric-reader/"
+  },
+  {
+    "slug": "pivclass-r10", "name": "HID pivCLASS R10", "category": "PIV readers",
+    "description": "Our smallest pivCLASS reader, ideal for mullion-mounted door installations",
+    "part": "900NHR",
+    "specs": [
+      ["Base part numbers", "R10-H 900NHR; RP10-H 900PHR"],
+      ["Credentials", "13.56 MHz (RP10-H adds 125 kHz); FIPS 201 cards"],
+      ["Interface", "Full duplex four-wire RS-485; pigtail or terminal strip"],
+      ["Mounting", "Mini-mullion; U.S. single-gang"],
+      ["Environmental rating", "IP55; IP65 with optional gasket (IP65GSKT)"],
+      ["Power supply", "+12 VDC"],
+      ["Operating temperature", "-35 to 65 °C"],
+      ["Dimensions", "1.9″ x 4.1″ x 0.9″"]
+    ],
+    "source": "https://objects.eanixter.com/PD386953.PDF",
+    "photo": "https://insetis.com/wp-content/uploads/2026/01/pivclass-r10.webp",
+    "photoPage": "https://insetis.com/product/hid-pivclass-r10/"
+  },
+  {
+    "slug": "pivclass-r40", "name": "HID pivCLASS R40", "category": "PIV readers",
+    "description": "The contactless wall switch pivCLASS reader, our most popular profile",
+    "part": "920NHR",
+    "specs": [
+      ["Base part numbers", "R40-H 920NHR; RP40-H 920PHR"],
+      ["Credentials", "13.56 MHz (RP40-H adds 125 kHz); FIPS 201 cards"],
+      ["Interface", "Full duplex four-wire RS-485; pigtail or terminal strip"],
+      ["Mounting", "Wall switch size, with slotted mounting plate"],
+      ["Environmental rating", "IP55; IP65 with optional gasket (IP65GSKT)"],
+      ["Power supply", "+12 VDC"],
+      ["Operating temperature", "-35 to 65 °C"],
+      ["Dimensions", "3.3″ x 4.8″ x 1.0″"]
+    ],
+    "source": "https://objects.eanixter.com/PD386953.PDF",
+    "photo": "https://insetis.com/wp-content/uploads/2026/01/pivclass-r40.webp",
+    "photoPage": "https://insetis.com/product/hid-pivclass-r40/"
+  },
+  {
+    "slug": "pivclass-rk40", "name": "HID pivCLASS RK40", "category": "PIV readers",
+    "description": "Wall switch with keypad pivCLASS reader, designed to support PIN match at panel",
+    "part": "921NHR",
+    "specs": [
+      ["Base part numbers", "Full duplex: 921NHR, 921PHR; half duplex: 921NHP, 921PHP"],
+      ["Credentials", "13.56 MHz (P models add 125 kHz); FIPS 201 cards; 4x3 keypad"],
+      ["Interface", "RS-485; pigtail or terminal strip"],
+      ["Mounting", "Wall switch size; single-gang switch box"],
+      ["Environmental rating", "IP55; IP65 with optional gasket (IP65GSKT)"],
+      ["Power supply", "+12 VDC"],
+      ["Operating temperature", "-35 to 65 °C"],
+      ["Dimensions", "8.5 x 12.2 x 2.8 cm"]
+    ],
+    "source": "https://www.rbh-access.com/downloads/rk-40.pdf",
+    "photo": "https://insetis.com/wp-content/uploads/2026/01/pivclass-rk40_0-1.webp",
+    "photoPage": "https://insetis.com/product/hid-pivclass-rk40/"
+  },
+  {
+    "slug": "pivclass-rkcl40", "name": "HID pivCLASS RKCL40", "category": "PIV readers",
+    "description": "Dual interface pivCLASS reader with LCD",
+    "specs": [
+      ["Credentials", "FIPS 201 (PIV, PIV-I, CIV, CAC, TWIC, FRAC); iCLASS SE/SR, standard iCLASS, SE for MIFARE Classic and DESFire EV1; HID Prox, AWID, EM4102"],
+      ["Read range", "Up to 2″ for ISO14443 A cards"],
+      ["Interface", "Wiegand (40, 64, 75-bit GSA, 128-bit UUID, 200-bit FASC-N); pivCLASS protocol (PAM) or OSDP"],
+      ["Dimensions", "12.2 x 15.6 x 3.0 cm (4.8″ x 6.1″ x 1.2″)"],
+      ["Warranty", "One year"]
+    ],
+    "source": "https://insetis.com/product/hid-pivclass-rkcl40/",
+    "photo": "https://insetis.com/wp-content/uploads/2026/01/pivclass-rkcl40.webp"
+  },
+  {
+    "slug": "prox-premier-readers", "name": "HID Prox Premier Readers", "category": "Proximity readers",
+    "description": "Same trusted technology. Easier to manage.",
+    "part": "920PXNNEK20000",
+    "specs": [
+      ["Part numbers", "900PXNNEK20000 (mullion), 920PXNNEK20000 (wall switch)"],
+      ["Credentials", "HID Prox; SIO on Seos; mobile credentials powered by Seos (HID Mobile Access via NFC)"],
+      ["Interface", "Wiegand"],
+      ["Dimensions", "900PXNNEK20000: 4.8 x 10.3 x 2.3 cm; 920PXNNEK20000: 8.4 x 12.2 x 2.4 cm"],
+      ["Warranty", "Limited lifetime"]
+    ],
+    "source": "https://insetis.com/product/hid-prox-premier-readers/",
+    "photo": "https://insetis.com/wp-content/uploads/2026/01/prox-premier.webp"
+  },
+  {
+    "slug": "entryprox", "name": "HID Proximity EntryProx", "category": "Proximity readers",
+    "description": "125 kHz stand-alone proximity reader",
+    "part": "4045CGNU0",
+    "specs": [
+      ["Base part number", "4045CGNU0"],
+      ["Credentials", "125 kHz HID cards and keytags; up to 2,000 cards; 12-position keypad for PIN"],
+      ["Interface", "Stand-alone with strike and aux relays (Form C, 1 A @ 30 VDC); Wiegand output mode (500 ft)"],
+      ["Mounting", "US or EU single-gang box, wall surface, or glass"],
+      ["Environmental rating", "IP55"],
+      ["Power supply", "10-15 VDC; 150 mA @ 12 VDC"],
+      ["Operating temperature", "-35 to 66 °C"],
+      ["Dimensions", "13.33 x 6.98 x 4.1 cm"]
+    ],
+    "source": "https://www.jmisecurity.com/HID-Datasheets/EntryProx.pdf",
+    "photo": "https://insetis.com/wp-content/uploads/2026/01/entryprox.webp",
+    "photoPage": "https://insetis.com/product/hid-proximity-entryprox/"
+  },
+  {
+    "slug": "5375", "name": "HID Proximity MaxiProx 5375", "category": "Long-range readers",
+    "description": "125 kHz long range proximity reader",
+    "part": "5375",
+    "specs": [
+      ["Base part number", "5375"],
+      ["Credentials", "125 kHz proximity; ProxCard II up to 60.9 cm; up to 6′ with ProxPass"],
+      ["Interface", "Wiegand, Clock-and-Data; serial RS-232, RS-422, RS-485"],
+      ["Mounting", "Non-metallic surfaces for best read range"],
+      ["Environmental rating", "IP55"],
+      ["Power supply", "12 or 24 VDC; 200 mA avg / 700 mA peak at 12 V"],
+      ["Operating temperature", "-30 to 65 °C"],
+      ["Dimensions", "30.0 x 30.0 x 2.54 cm, 1.4 kg"]
+    ],
+    "source": "https://www.pcscsecurity.com/wp-content/uploads/2014/05/maxiprox_ds_en.pdf",
+    "photo": "https://insetis.com/wp-content/uploads/2026/01/maxiprox_5375.webp",
+    "photoPage": "https://insetis.com/product/hid-proximity-maxiprox-5375/"
+  },
+  {
+    "slug": "5365-hazardous-location", "name": "HID Proximity MiniProx Hazardous Location 5365", "category": "Proximity readers",
+    "description": "125 kHz mullion mount proximity card reader",
+    "specs": [
+      ["Credentials", "125 kHz proximity; ProxCard II up to 14 cm"],
+      ["Interface", "Wiegand (500 ft) or Clock-and-Data (50 ft)"],
+      ["Power supply", "5.1-16 VDC; 50 mA average, 120 mA peak at 12 VDC"],
+      ["Operating temperature", "-30 to 65 °C"],
+      ["Dimensions", "15.2 x 4.3 x 2.54 cm, 108 g"],
+      ["Certifications", "UL 1604 Hazardous Locations Class I, Div. 2, Groups A, B, C, D (with the Haz. Loc. junction box); UL 294"]
+    ],
+    "source": "https://insetis.com/product/hid-proximity-miniprox-hazardous-location-5365/",
+    "photo": "https://insetis.com/wp-content/uploads/2026/01/mini-hazard-working.webp"
+  },
+  {
+    "slug": "6005", "name": "HID Proximity ProxPoint Plus 6005", "category": "Proximity readers",
+    "description": "125 kHz mini mullion proximity reader",
+    "part": "6005B",
+    "specs": [
+      ["Model numbers", "6005B (Wiegand), 6008B (Clock-and-Data)"],
+      ["Credentials", "125 kHz proximity; ProxCard II up to 7.6 cm"],
+      ["Interface", "Wiegand or Clock-and-Data, 500 ft; pigtail"],
+      ["Mounting", "Mounts directly onto metal such as door mullions"],
+      ["Environmental rating", "IP55"],
+      ["Power supply", "5-16 VDC; 30 mA average, 75 mA peak"],
+      ["Operating temperature", "-30 to 65 °C"],
+      ["Dimensions", "7.96 x 4.37 x 1.68 cm"]
+    ],
+    "source": "https://www.trentsecurity.com/pdf/hid-6005-datasheet.pdf",
+    "photo": "https://insetis.com/wp-content/uploads/2026/01/proxpointplus_blk_6005_6008.webp",
+    "photoPage": "https://insetis.com/product/hid-proximity-proxpoint-plus-6005/"
+  },
+  {
+    "slug": "5355", "name": "HID Proximity ProxPro 5355", "category": "Proximity readers",
+    "description": "125 kHz wall switch proximity reader",
+    "part": "5355",
+    "specs": [
+      ["Model number", "5355 (Wiegand or Clock-and-Data, configurable)"],
+      ["Credentials", "125 kHz proximity; ProxCard II up to 20 cm"],
+      ["Interface", "Wiegand or Clock-and-Data (500 ft); optional RS-232 / RS-422"],
+      ["Mounting", "U.S. single-gang switch box; optional glass mount kit 5455AGM00"],
+      ["Environmental rating", "IP55"],
+      ["Power supply", "10-28.5 VDC; 100 mA average (12 VDC), 120 mA peak (24 VDC)"],
+      ["Dimensions", "12.7 x 12.7 x 2.54 cm"]
+    ],
+    "source": "https://www.controlsoft.com/wp-content/uploads/2021/07/hid-prox-proxpro-reader.pdf",
+    "photo": "https://insetis.com/wp-content/uploads/2026/01/proxpro_blk_5355_5352_5358.webp",
+    "photoPage": "https://insetis.com/product/hid-proximity-proxpro-5355/"
+  },
+  {
+    "slug": "5455", "name": "HID Proximity ProxPro II 5455", "category": "Proximity readers",
+    "description": "125 kHz wall switch proximity reader",
+    "part": "5455",
+    "specs": [
+      ["Base part numbers", "5455 (Wiegand), 5458 (Clock-and-Data)"],
+      ["Credentials", "125 kHz proximity; ProxCard II up to 22 cm"],
+      ["Interface", "Wiegand or Clock-and-Data"],
+      ["Mounting", "Single-gang electrical box; mounts on metal; optional glass kit"],
+      ["Environmental rating", "IP55"],
+      ["Power supply", "5-16 VDC; 25 mA average, 125 mA peak at 12 VDC"],
+      ["Operating temperature", "-30 to 65 °C"],
+      ["Dimensions", "12.7 x 12.7 x 2.54 cm, 385 g"]
+    ],
+    "source": "https://www.barcodesinc.com/media/pdf/HID/proxpro-ii-5455.pdf",
+    "photo": "https://insetis.com/wp-content/uploads/2026/12/hid-proxpro-ii-5455-grey.webp",
+    "photoPage": "https://insetis.com/product/hid-proximity-proxpro-ii-5455/"
+  },
+  {
+    "slug": "5355-keypad", "name": "HID Proximity ProxPro with Keypad 5355", "category": "Proximity readers",
+    "description": "125 kHz wall switch keypad proximity reader",
+    "specs": [
+      ["Credentials", "125 kHz proximity; ProxCard II up to 20 cm; integrated keypad"],
+      ["Interface", "Wiegand or Clock and Data, 500 ft"],
+      ["Power supply", "10-28.5 VDC; 100 mA average (12 VDC), 120 mA peak (24 VDC)"],
+      ["Operating temperature", "-30 to 65 °C"],
+      ["Dimensions", "12.7 x 12.7 x 2.54 cm, 336 g"],
+      ["Certifications", "UL 294, FCC, Canada, CE"]
+    ],
+    "source": "https://insetis.com/product/hid-proximity-proxpro-with-keypad-5355/",
+    "photo": "https://insetis.com/wp-content/uploads/2026/12/hid-proxpro-keypad-5355-grey.webp"
+  },
+  {
+    "slug": "5395", "name": "HID Proximity ThinLine II 5395", "category": "Proximity readers",
+    "description": "125 kHz proximity wall switch reader",
+    "part": "5395",
+    "specs": [
+      ["Model numbers", "5395 (Wiegand), 5398 (Clock-and-Data)"],
+      ["Credentials", "125 kHz proximity; ProxCard II up to 14 cm"],
+      ["Interface", "Wiegand (500 ft) or Clock-and-Data (50 ft)"],
+      ["Mounting", "Single-gang electrical box; mounts on metal"],
+      ["Environmental rating", "IP55"],
+      ["Power supply", "5-16 VDC; 20 mA average, 115 mA peak at 12 VDC"],
+      ["Dimensions", "11.9 x 7.6 x 1.7 cm"]
+    ],
+    "source": "https://www.hw-group.com/files/prox-thinline-ii-reader-ds-en.pdf",
+    "photo": "https://insetis.com/wp-content/uploads/2026/01/thinline-classic-straight.webp",
+    "photoPage": "https://insetis.com/product/hid-proximity-thinline-ii-5395/"
+  },
+  {
+    "slug": "20-piv", "name": "HID Signo 20 PIV Reader", "category": "PIV readers",
+    "description": "Contactless PIV Reader – mullion-mount design",
+    "part": "20HNKS-03-00059X",
+    "specs": [
+      ["Part numbers", "20HNKS-03-00059X, 20HTKS-03-00059X, 20HNKS-03-0004XR, 20HTKS-03-0004XR (HID ordering guide)"],
+      ["Credentials", "13.56 MHz: Seos, iCLASS SE, iCLASS, MIFARE DESFire EV1/EV2, MIFARE Classic; 125 kHz: HID Prox, Indala, Dorado, EM Prox"],
+      ["Interface", "OSDP; Wiegand"],
+      ["Mounting", "Mullion"],
+      ["Dimensions", "45 x 121.5 x 19.5 mm"],
+      ["Warranty", "Limited lifetime"]
+    ],
+    "source": "https://insetis.com/product/hid-signo-20-piv-reader/",
+    "photo": "https://insetis.com/wp-content/uploads/2026/01/pacs-product-signo-20-reader.webp"
+  },
+  {
+    "slug": "20k-piv", "name": "HID Signo 20K PIV Reader", "category": "PIV readers",
+    "description": "Our smallest PIV reader with keypad",
+    "part": "20KHNKS-03-00059X",
+    "specs": [
+      ["Part numbers", "20KHNKS-03-00059X, 20KHTKS-03-00059X, 20KHNKS-03-0004XR, 20KHTKS-03-0004XR (HID ordering guide)"],
+      ["Credentials", "13.56 MHz: Seos, iCLASS SE, iCLASS, MIFARE DESFire EV1/EV2, MIFARE Classic; 125 kHz: HID Prox, Indala, Dorado, EM Prox; keypad"],
+      ["Interface", "OSDP; Wiegand"],
+      ["Mounting", "Mullion"],
+      ["Dimensions", "45 x 121.5 x 21.5 mm"],
+      ["Warranty", "Limited lifetime"]
+    ],
+    "source": "https://insetis.com/product/hid-signo-20k-piv-reader/",
+    "photo": "https://insetis.com/wp-content/uploads/2026/01/pacs-product-signo-20k-reader.webp"
+  },
+  {
+    "slug": "40-piv", "name": "HID Signo 40 PIV Reader", "category": "PIV readers",
+    "description": "Contactless PIV Reader with wall switch mount",
+    "part": "40HNKS-03-00059X",
+    "specs": [
+      ["Part numbers", "40HNKS-03-00059X, 40HTKS-03-00059X, 40HNKS-03-0004XR, 40HTKS-03-0004XR (HID ordering guide)"],
+      ["Credentials", "13.56 MHz: Seos, iCLASS SE, iCLASS, MIFARE DESFire EV1/EV2, MIFARE Classic; 125 kHz: HID Prox, Indala, Dorado, EM Prox"],
+      ["Interface", "OSDP; Wiegand"],
+      ["Mounting", "Wall switch"],
+      ["Dimensions", "80 x 121.5 x 19.5 mm"],
+      ["Warranty", "Limited lifetime"]
+    ],
+    "source": "https://insetis.com/product/hid-signo-40-piv-reader/",
+    "photo": "https://insetis.com/wp-content/uploads/2026/01/pacs-product-signo-40-reader.webp"
+  },
+  {
+    "slug": "40k-piv", "name": "HID Signo 40K PIV Reader", "category": "PIV readers",
+    "description": "Contactless PIV reader with keypad and wall switch mount",
+    "part": "40KHNKS-03-00059X",
+    "specs": [
+      ["Part numbers", "40KHNKS-03-00059X, 40KHTKS-03-00059X, 40KHNKS-03-0004XR, 40KHTKS-03-0004XR (HID ordering guide)"],
+      ["Credentials", "13.56 MHz: Seos, iCLASS SE, iCLASS, MIFARE DESFire EV1/EV2, MIFARE Classic; 125 kHz: HID Prox, Indala, Dorado, EM Prox; keypad"],
+      ["Interface", "OSDP; Wiegand"],
+      ["Mounting", "Wall switch"],
+      ["Dimensions", "80 x 121.5 x 21.5 mm"],
+      ["Warranty", "Limited lifetime"]
+    ],
+    "source": "https://insetis.com/product/hid-signo-40k-piv-reader/",
+    "photo": "https://insetis.com/wp-content/uploads/2026/01/pacs-product-signo-40k-reader.webp"
+  },
+  {
+    "slug": "25b", "name": "HID Signo Biometric Reader 25B", "category": "Biometric readers",
+    "description": "Multi-technology, mobile ready, fingerprint reader",
+    "part": "25BNKS-10-000000",
+    "specs": [
+      ["Part number", "25BNKS-10-000000 (HID ordering guide)"],
+      ["Sensor", "Patented multispectral fingerprint sensor; 1:1 verification and 1:N identification; template on card (Seos, DESFire)"],
+      ["Credentials", "Seos, iCLASS SE, iCLASS legacy, MIFARE Classic/Plus and DESFire EV1/EV2/EV3 (UID/CSN), HID Mobile Access (Bluetooth/NFC)"],
+      ["Interface", "TCP/IP (host); OSDP v2.1.7 with Secure Channel, Wiegand-out (controller)"],
+      ["Environmental rating", "IP67, IK09"],
+      ["Power supply", "12 VDC"],
+      ["Operating temperature", "-20 to 66 °C"],
+      ["Dimensions", "5 x 20.4 x 5.5 cm"]
+    ],
+    "source": "https://insetis.com/product/hid-signo-biometric-reader-25b/",
+    "photo": "https://insetis.com/wp-content/uploads/2026/01/signo-25b-front.webp"
+  },
+  {
+    "slug": "signo-decor-reader-30", "name": "HID Signo Décor Reader 30", "category": "Card readers",
+    "description": "Flush-mount. Design-led. Signo-grade.",
+    "part": "30TKS",
+    "specs": [
+      ["Part numbers", "30TWS (white facia), 30TKS (black facia) (HID ordering guide)"],
+      ["Credentials", "13.56 MHz (NFC) and 2.4 GHz (Bluetooth): Seos, mobile credentials powered by Seos; no 125 kHz"],
+      ["Interface", "OSDP"],
+      ["Mounting", "Flush; EU, UK and China style back boxes"],
+      ["Environmental rating", "IK10; UL294 outdoor and indoor"],
+      ["Power supply", "12 to 24 V"],
+      ["Operating temperature", "-35 to 66 °C"],
+      ["Dimensions", "Glass facia 90.6 x 90.4 x 7.3 mm, 165 g; module 27 g"]
+    ],
+    "source": "https://www.digitalid.co.uk/media/download/HID%20Signo%2030%20Decor%20Reader%20Datasheet.pdf",
+    "photo": "https://insetis.com/wp-content/uploads/2026/10/pacs-signo-decor-reader-30.webp",
+    "photoPage": "https://insetis.com/product/hid-signo-decor-reader-30/"
+  },
+  {
+    "slug": "signo-decor-reader-31", "name": "HID Signo Décor Reader 31", "category": "Card readers",
+    "description": "Flush-mount. Design-led. Signo-grade.",
+    "specs": [
+      ["Finish", "Black"],
+      ["Mounting", "Flush; U.S. single-gang style back boxes"],
+      ["Dimensions", "74 x 116 mm"],
+      ["Credentials", "Bluetooth and NFC (HID Mobile Access, digital wallet) and cards"],
+      ["Interface", "OSDP"],
+      ["Environmental rating", "IP65, IK10 (Signo Décor line)"]
+    ],
+    "source": "https://www.securitysystemsnews.com/article/hid-launches-signo-d-cor-reader-for-design-focused-access-control-projects"
+  },
+  {
+    "slug": "signo-enrollment-reader", "name": "HID Signo Enrollment Reader", "category": "Biometric readers",
+    "description": "Multispectral imaging technology, compact footprint",
+    "part": "SIGNO-B-USB",
+    "specs": [
+      ["Model", "SIGNO-B-USB (used with HID Signo Biometric 25B)"],
+      ["Image resolution", "500 dpi, 8-bit grayscale; multispectral imaging"],
+      ["Interface", "USB 2.0 high speed (480 Mbps), 1 m cable"],
+      ["Environmental rating", "IP50; IP65 at the platen"],
+      ["Power supply", "+5 VDC, 125 mA"],
+      ["Dimensions", "47.1 x 76.8 x 52.5 mm"]
+    ],
+    "source": "https://www.alldataresource.com/assets/hid_global/HID-SIGNO-B-USB-Signo-Fingerprint-Enrollment-USB-Reader-Datasheet.pdf",
+    "photo": "https://insetis.com/wp-content/uploads/2026/01/signo-b-enrollment-reader-hero.webp",
+    "photoPage": "https://insetis.com/product/hid-signo-enrollment-reader/"
+  },
+  {
+    "slug": "signo-express-reader", "name": "HID Signo Express Reader", "category": "Card readers",
+    "description": "Simplicity meets security for traditional physical access control",
+    "part": "20XTKK-X0-000000",
+    "specs": [
+      ["Part numbers", "20XTKK-X0-000000, 20XTKK-X1-000000, 20XTKK-X2-000000, 20XTKK-X3-000000"],
+      ["Credentials", "13.56 MHz (NFC): Seos; MIFARE Classic and DESFire EV1/EV2/EV3 CSN (X2, X3); Bluetooth mobile credentials (X0, X2)"],
+      ["Interface", "Wiegand; terminal connection"],
+      ["Dimensions", "45 x 121.5 x 19.5 mm"],
+      ["Warranty", "Limited lifetime"]
+    ],
+    "source": "https://insetis.com/product/hid-signo-express-reader/",
+    "photo": "https://insetis.com/wp-content/uploads/2026/01/signo-express-hero.webp"
+  },
+  {
+    "slug": "20k", "name": "HID Signo Keypad Reader 20K", "category": "Keypad readers",
+    "description": "Contactless smartcard keypad reader – multi-technology, mobile ready, mullion mount",
+    "part": "20KNKS-00-000000",
+    "specs": [
+      ["Part numbers", "20KNKS-00-000000 (pigtail), 20KTKS-00-000000 (terminal strip) (HID ordering guide)"],
+      ["Credentials", "Seos, iCLASS SE/SR, iCLASS, MIFARE Classic, DESFire EV1/EV2/EV3, FeliCa, CEPAS; HID/AWID, Indala, EM prox; Bluetooth mobile; 2x6 keypad"],
+      ["Interface", "Wiegand, Clock-and-Data, RS-485 (OSDP); pigtail or terminal strip"],
+      ["Mounting", "Mullion or any flat surface"],
+      ["Environmental rating", "IP65; UL294 outdoor and indoor"],
+      ["Power supply", "12 VDC; 75 mA max avg, 48 mA IPM"],
+      ["Operating temperature", "-35 to 66 °C"],
+      ["Dimensions", "45 x 121.5 x 21.5 mm"]
+    ],
+    "source": "https://www.controlsoft.com/wp-content/uploads/2024/04/HID-signo-readers-datasheet.pdf",
+    "photo": "https://insetis.com/wp-content/uploads/2026/01/pacs-product-signo-20k-reader_0.webp",
+    "photoPage": "https://insetis.com/product/hid-signo-keypad-reader-20k/"
+  },
+  {
+    "slug": "40k", "name": "HID Signo Keypad Reader 40K", "category": "Keypad readers",
+    "description": "Contactless smartcard keypad reader – multi-technology, mobile ready, wall switch mount",
+    "part": "40KNKS-00-000000",
+    "specs": [
+      ["Part numbers", "40KNKS-00-000000 (pigtail), 40KTKS-00-000000 (terminal strip) (HID ordering guide)"],
+      ["Credentials", "Seos, iCLASS SE/SR, iCLASS, MIFARE Classic, DESFire EV1/EV2/EV3, FeliCa, CEPAS; HID/AWID, Indala, EM prox; Bluetooth mobile; 3x4 keypad"],
+      ["Interface", "Wiegand, Clock-and-Data, RS-485 (OSDP); pigtail or terminal strip"],
+      ["Mounting", "Single-gang switch boxes, slotted plate for other back boxes"],
+      ["Environmental rating", "IP65; UL294 outdoor and indoor"],
+      ["Power supply", "12 VDC; 80 mA max avg, 55 mA IPM"],
+      ["Operating temperature", "-35 to 66 °C"],
+      ["Dimensions", "80 x 121.5 x 21.5 mm"]
+    ],
+    "source": "https://www.controlsoft.com/wp-content/uploads/2024/04/HID-signo-readers-datasheet.pdf",
+    "photo": "https://insetis.com/wp-content/uploads/2026/01/pacs-product-signo-40k-reader_0.webp",
+    "photoPage": "https://insetis.com/product/hid-signo-keypad-reader-40k/"
+  },
+  {
+    "slug": "signo-mechanical-keypad-reader-40t", "name": "HID Signo Mechanical Keypad Reader 40T", "category": "Keypad readers",
+    "description": "Reliable mechanical keypad reader designed for demanding installations",
+    "specs": [
+      ["Credentials", "Seos, iCLASS SE/SR, iCLASS, MIFARE Classic, DESFire EV1/EV2/EV3, FeliCa, CEPAS; HID/AWID, Indala, EM prox; Bluetooth mobile; mechanical keypad"],
+      ["Interface", "Wiegand, Clock-and-Data, RS-485 (OSDP); terminal strip only"],
+      ["Mounting", "Single-gang switch boxes, slotted plate for other back boxes"],
+      ["Environmental rating", "IP65; UL294 outdoor and indoor"],
+      ["Power supply", "12 VDC; 120 mA max avg, 75 mA IPM"],
+      ["Operating temperature", "-35 to 66 °C"],
+      ["Dimensions", "80 x 122.5 x 24.5 mm"]
+    ],
+    "source": "https://www.controlsoft.com/wp-content/uploads/2024/04/HID-signo-readers-datasheet.pdf",
+    "photo": "https://insetis.com/wp-content/uploads/2026/01/signo-40t-reader.webp",
+    "photoPage": "https://insetis.com/product/hid-signo-mechanical-keypad-reader-40t/"
+  },
+  {
+    "slug": "signo-piv-contact-reader", "name": "HID Signo PIV Contact Reader", "category": "PIV readers",
+    "description": "Versatile reader solution for the U.S. Federal Government",
+    "specs": [
+      ["Credentials", "PKI-based FIPS-201 (PIV, PIV-I, CIV, CAC, TWIC, FRAC); Seos, iCLASS SE/SR, iCLASS, MIFARE Classic, DESFire EV1/EV2/EV3; HID Prox, EM4102, AWID"],
+      ["Interface", "OSDP"],
+      ["Dimensions", "80 x 122.5 x 24.5 mm"],
+      ["Warranty", "Limited lifetime"]
+    ],
+    "source": "https://insetis.com/product/hid-signo-piv-contact-reader/",
+    "photo": "https://insetis.com/wp-content/uploads/2026/01/signo-piv-contact-reader-hero.webp"
+  },
+  {
+    "slug": "signo-piv-mechanical-keypad", "name": "HID Signo PIV Mechanical Keypad Reader", "category": "PIV readers",
+    "description": "Versatile reader solution for the U.S. Federal Government",
+    "specs": [
+      ["Credentials", "BLE 2.4-2.480 GHz, HF 13.56 MHz, LF 125 kHz"],
+      ["Interface", "Wiegand (500 ft at 18 AWG); RS-485 (4,000 ft bus at 24 AWG)"],
+      ["Power supply", "12 VDC; 97 mA standby, 100 mA max avg, 250 mA peak"],
+      ["Operating temperature", "-35 to 66 °C"],
+      ["Regulatory reference", "40T"]
+    ],
+    "source": "https://insetis.com/product/hid-signo-piv-mechanical-keypad-reader/",
+    "photo": "https://insetis.com/wp-content/uploads/2026/01/signo40t-tactile-reader-straight-500.webp"
+  },
+  {
+    "slug": "20", "name": "HID Signo Reader 20", "category": "Card readers",
+    "description": "Contactless smartcard reader — multi-technology, mobile ready, mullion mount",
+    "part": "20NKS-00-000000",
+    "specs": [
+      ["Part numbers", "20NKS-00-000000 (pigtail), 20TKS-00-000000 (terminal strip) (HID ordering guide)"],
+      ["Credentials", "Seos, iCLASS SE/SR, iCLASS, MIFARE Classic, DESFire EV1/EV2/EV3, FeliCa, CEPAS; HID/AWID, Indala, EM prox; Bluetooth mobile"],
+      ["Interface", "Wiegand, Clock-and-Data, RS-485 (OSDP); pigtail or terminal strip"],
+      ["Mounting", "Mullion or any flat surface"],
+      ["Environmental rating", "IP65; UL294 outdoor and indoor"],
+      ["Power supply", "12 VDC; 70 mA max avg, 45 mA IPM"],
+      ["Operating temperature", "-35 to 66 °C"],
+      ["Dimensions", "45 x 121.5 x 19.5 mm"]
+    ],
+    "source": "https://www.controlsoft.com/wp-content/uploads/2024/04/HID-signo-readers-datasheet.pdf",
+    "photo": "https://insetis.com/wp-content/uploads/2026/01/pacs-product-signo-20-reader_0.webp",
+    "photoPage": "https://insetis.com/product/hid-signo-reader-20/"
+  },
+  {
+    "slug": "40", "name": "HID Signo Reader 40", "category": "Card readers",
+    "description": "Contactless smartcard reader — multi-technology, mobile ready, wall switch mount",
+    "part": "40NKS-00-000000",
+    "specs": [
+      ["Part numbers", "40NKS-00-000000 (pigtail), 40TKS-00-000000 (terminal strip) (HID ordering guide)"],
+      ["Credentials", "Seos, iCLASS SE/SR, iCLASS, MIFARE Classic, DESFire EV1/EV2/EV3, FeliCa, CEPAS; HID/AWID, Indala, EM prox; Bluetooth mobile"],
+      ["Interface", "Wiegand, Clock-and-Data, RS-485 (OSDP); pigtail or terminal strip"],
+      ["Mounting", "Single-gang switch boxes, slotted plate for other back boxes"],
+      ["Environmental rating", "IP65; UL294 outdoor and indoor"],
+      ["Power supply", "12 VDC; 75 mA max avg, 45 mA IPM"],
+      ["Operating temperature", "-35 to 66 °C"],
+      ["Dimensions", "80 x 121.5 x 19.5 mm"]
+    ],
+    "source": "https://www.controlsoft.com/wp-content/uploads/2024/04/HID-signo-readers-datasheet.pdf",
+    "photo": "https://insetis.com/wp-content/uploads/2026/01/signo-40-reader.webp",
+    "photoPage": "https://insetis.com/product/hid-signo-reader-40/"
+  },
+  {
+    "slug": "signo-white-readers", "name": "HID Signo Readers in White", "category": "Card readers",
+    "description": "Providing a clean, minimalist and modern look",
+    "specs": [
+      ["Models", "Signo 20, 20K, 40 and 40K in white"],
+      ["Credentials", "13.56 MHz: Seos, iCLASS SE, iCLASS, MIFARE DESFire EV1/EV2/EV3, MIFARE Classic; 125 kHz: HID Prox, Indala, Dorado, EM Prox"],
+      ["Interface", "OSDP, Wiegand; HID Linq compatible"],
+      ["Dimensions", "20: 45 x 121.5 x 19.5 mm; 20K: 45 x 121.5 x 21.5 mm; 40: 80 x 121.5 x 19.5 mm; 40K: 80 x 121.5 x 21.5 mm"],
+      ["Warranty", "Limited lifetime"]
+    ],
+    "source": "https://insetis.com/product/hid-signo-readers-in-white/",
+    "photo": "https://insetis.com/wp-content/uploads/2026/01/signo-family-stacked-white-hero.webp"
+  },
+  {
+    "slug": "vento-sca-reader", "name": "HID Vento SCA Reader", "category": "Card readers",
+    "description": "SCOSTA-CL compliant contactless access control for India's critical infrastructure",
+    "note": "Specs not found"
+  }
+]

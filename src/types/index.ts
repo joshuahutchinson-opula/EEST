@@ -373,6 +373,9 @@ export interface SupplierProduct {
   id: string; supplierId: string; supplier: string; model: string; name: string; manufacturer: string; category: CatalogDevice["category"];
   supplierCategory: string | null; description: string | null; partNumber: string | null; specs: { label: string; value: string }[];
   imageUrl: string | null; datasheetUrl: string | null; sourceUrl: string; endOfSale: boolean; possiblyDiscontinued: boolean; firstSeenAt: string; photoSource?: string | null;
+  // Imported once from the web rather than read by a sync: the maker's own page, where the photo came from,
+  // and "Specs not found" when no page confirmed the model's specs.
+  importSource?: "web" | null; officialUrl?: string | null; photoPageUrl?: string | null; specsNote?: string | null;
 }
 
 export interface Column { id: Stage; label: string; color: string; }

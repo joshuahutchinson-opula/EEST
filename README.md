@@ -110,8 +110,17 @@ Admins see three tabs in the Device Library: **Library**, **New from suppliers**
 - Photos are copied into `UPLOAD_DIR/device-library/` (resized to fit 800×800, WebP); the source
   link is kept. Datasheets stay as links. A model with no photo but a datasheet PDF gets the
   largest picture on the PDF's first two pages that is at least 300 px wide (pictures repeated on
-  both pages, such as logos, are skipped), marked *Photo from the datasheet*. Photos never come
-  from other websites.
+  both pages, such as logos, are skipped), marked *Photo from the datasheet*. A sync never takes
+  photos from other websites (the HID import below is the one exception, with HID's permission).
+- **HID**: HID's site blocks the sync, so its *Monthly sync* is Off and its readers were imported
+  once from the web, with HID's permission (`server/src/lib/hidReaders.json`, run at server start
+  by `lib/hidImport.ts`; it never runs twice). Each of the 72 models has HID's name and one-line
+  description, specs and part numbers from an HID datasheet hosted elsewhere or a distributor's or
+  reseller's page for that exact model, the link to that page, HID's own page as the *HID page*
+  link, and HID's product photo (copied once from the reseller's page that shows it). A model no
+  page confirmed has only its name and description and is marked *Specs not found*. They wait in
+  **New from suppliers** like synced models (`supplier_products.import_source = 'web'`), and a
+  later HID sync never flags them as missing.
 - If a site fails or changes layout, the sync logs it (`[eest-058]`), the Suppliers list shows
   *Last sync failed: <reason>*, and the library is left as it was.
 

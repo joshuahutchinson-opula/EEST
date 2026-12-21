@@ -67,6 +67,7 @@ import handoverRouter from "./routes/handover";
 import { startHandoverPacks } from "./lib/handoverPack";
 import { startConstraintReminders } from "./lib/constraints";
 import { startSupplierSyncs } from "./lib/supplierSync";
+import { importHidReaders } from "./lib/hidImport";
 import { requireWorkbook } from "./lib/features";
 
 dotenv.config();
@@ -156,6 +157,8 @@ initDB()
     startHandoverPacks();
     // EEST-058: each supplier set to Monthly sync is read once a month.
     startSupplierSyncs();
+    // EEST-058: once, HID's readers join "New from suppliers" from the web (HID's site blocks the sync).
+    importHidReaders().catch((err) => console.error("[eest-058] HID import failed:", err));
     // INT-9: once, CAMS's client names are set back to the clients' codes.
     setTimeout(() => { runInt9CodeFix().catch((err) => console.error("[int9] Client code fix failed:", err)); }, 15_000);
     // INT-16: once, every linked client's code and full name go to CAMS again.
